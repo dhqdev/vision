@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+### Novidades
+
+- escolha automática do melhor add-on por tipo de conteúdo e APIs documentadas por tópico (545d8e0)
+
 ## [0.2.0] - 2026-12-18
 
 ### Novidades
@@ -71,6 +77,7 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/dhqdev/vision/releases/tag/v0.3.0
 [0.2.0]: https://github.com/dhqdev/vision/releases/tag/v0.2.0
 [0.1.0]: https://github.com/dhqdev/vision/releases/tag/v0.1.0

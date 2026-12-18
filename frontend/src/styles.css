@@ -905,3 +905,87 @@ video::cue {
     width: 120px;
   }
 }
+
+/* Super admin ------------------------------------------------------------- */
+.good-text {
+  color: var(--good);
+}
+.warn-text {
+  color: var(--warn);
+}
+.bad-text {
+  color: var(--bad);
+}
+.nowrap {
+  white-space: nowrap;
+}
+.table-wrap {
+  overflow-x: auto;
+  margin: 0.5rem 0 1rem;
+}
+.table td {
+  vertical-align: top;
+}
+.addon-cell {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+.addon-logo.small {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  font-size: 0.9rem;
+}
+.add-system {
+  margin-top: 0.5rem;
+}
+.add-system input:first-child {
+  flex: 2;
+}
+label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+section.card {
+  margin-bottom: 1.25rem;
+}
+.system-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+.system-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.2rem 0.7rem 0.2rem 0.25rem;
+  font-size: 0.88rem;
+}
+.system-pill img,
+.system-pill .dot-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+}
+.system-pill .state {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--good);
+}
+.system-pill .state.off {
+  background: var(--bad);
+}

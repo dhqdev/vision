@@ -14,6 +14,7 @@ type User struct {
 	Name         string     `json:"name"`
 	PasswordHash string     `json:"-"`
 	Role         string     `json:"role"`
+	SuperAdmin   bool       `json:"superAdmin"`
 	Disabled     bool       `json:"disabled"`
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
@@ -26,20 +27,20 @@ const (
 	RoleUser  = "user"
 )
 
-const userCols = `id, email, name, password_hash, role, disabled, created_at, updated_at, last_login_at`
+const userCols = `id, email, name, password_hash, role, super_admin, disabled, created_at, updated_at, last_login_at`
 
 func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 	var u User
-	var disabled int
+	var disabled, super int
 	var created, updated int64
 	var lastLogin sql.NullInt64
-	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &disabled, &created, &updated, &lastLogin); err != nil {
+	if err := row.Scan(&u.ID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &super, &disabled, &created, &updated, &lastLogin); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	u.Disabled = disabled == 1
+	u.Disabled, u.SuperAdmin = disabled == 1, super == 1
 	u.CreatedAt, u.UpdatedAt, u.LastLoginAt = msToTime(created), msToTime(updated), nullMsToTime(lastLogin)
 	return &u, nil
 }
@@ -47,8 +48,8 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 // CreateUser inserts a user. Email uniqueness is case-insensitive.
 func (s *Store) CreateUser(ctx context.Context, u *User) error {
 	now := nowMs()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO users (`+userCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-		u.ID, u.Email, u.Name, u.PasswordHash, u.Role, boolInt(u.Disabled), now, now)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO users (`+userCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+		u.ID, u.Email, u.Name, u.PasswordHash, u.Role, boolInt(u.SuperAdmin), boolInt(u.Disabled), now, now)
 	if isUniqueErr(err) {
 		return ErrConflict
 	}
@@ -112,6 +113,25 @@ func (s *Store) UpdatePassword(ctx context.Context, id, hash string) error {
 func (s *Store) SetUserRole(ctx context.Context, id, role string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE users SET role = ?, updated_at = ? WHERE id = ?`, role, nowMs(), id)
 	return affected(res, err)
+}
+
+// SetSuperAdmin marks the account managed by VISION_SUPERADMIN_* (always an
+// enabled admin). Every other account loses the flag.
+func (s *Store) SetSuperAdmin(ctx context.Context, id string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := nowMs()
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET super_admin = 0, updated_at = ? WHERE super_admin = 1 AND id <> ?`, now, id); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE users SET super_admin = 1, role = 'admin', disabled = 0, updated_at = ? WHERE id = ?`, now, id)
+	if err := affected(res, err); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // SetUserDisabled enables or disables an account.

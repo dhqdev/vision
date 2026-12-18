@@ -1,0 +1,342 @@
+[
+ {
+  "name": "Radio Browser",
+  "transportUrl": "https://radiobrowser.core1024.workers.dev/manifest.json",
+  "categories": [
+   "radios"
+  ],
+  "description": "Rádios do mundo todo a partir do radio-browser.info.",
+  "source": "https://github.com/Stremio-Community/stremio-addons-list/issues/59"
+ },
+ {
+  "name": "Greek Radio",
+  "transportUrl": "https://stremio.duckdns.org/manifest.json",
+  "categories": [
+   "radios"
+  ],
+  "description": "Estações de rádio gregas.",
+  "source": "https://github.com/milouk/stremio-greek-radio"
+ },
+ {
+  "name": "Greekio",
+  "transportUrl": "https://greekio.ndamalos.workers.dev/manifest.json",
+  "categories": [
+   "live tv",
+   "radios",
+   "tv shows"
+  ],
+  "description": "TV grega ao vivo e séries sob demanda das emissoras gregas.",
+  "source": "https://github.com/ndamalos/greekio"
+ },
+ {
+  "name": "RTVE",
+  "transportUrl": "https://rtve-stremio-addon.vercel.app/manifest.json",
+  "categories": [
+   "live tv",
+   "radios",
+   "tv shows"
+  ],
+  "description": "TV e rádio públicas da Espanha (RTVE).",
+  "source": "https://github.com/Pigamer37/rtve-stremio-addon"
+ },
+ {
+  "name": "Israel TV Plus",
+  "transportUrl": "https://dor2500.github.io/israel-tv-plus/stremio/manifest.json",
+  "categories": [
+   "live tv",
+   "radios"
+  ],
+  "description": "Canais de TV e rádios de Israel ao vivo.",
+  "source": "https://github.com/dor2500/israel-tv-plus"
+ },
+ {
+  "name": "Israel TV",
+  "transportUrl": "https://israel-tv.israeltv2.workers.dev/manifest.json",
+  "categories": [
+   "live tv"
+  ],
+  "description": "Canais de TV de Israel ao vivo.",
+  "source": "https://github.com/israeltv2/israel-tv"
+ },
+ {
+  "name": "IPTV (dearbulut)",
+  "transportUrl": "https://dearbulut.github.io/iptv/stremio/manifest.json",
+  "categories": [
+   "live tv"
+  ],
+  "description": "Lista de canais IPTV ao vivo.",
+  "source": "https://github.com/dearbulut/iptv"
+ },
+ {
+  "name": "USA TV Next",
+  "transportUrl": "https://raw.githubusercontent.com/yowmamasita/usa-tv-next/main/manifest.json",
+  "categories": [
+   "live tv"
+  ],
+  "description": "Canais de TV dos EUA ao vivo.",
+  "source": "https://github.com/yowmamasita/usa-tv-next"
+ },
+ {
+  "name": "UK TV List",
+  "transportUrl": "https://hertn.github.io/uk-tv-list/manifest.json",
+  "categories": [
+   "live tv"
+  ],
+  "description": "Canais de TV do Reino Unido ao vivo.",
+  "source": "https://github.com/hertn/uk-tv-list"
+ },
+ {
+  "name": "TRT",
+  "transportUrl": "https://brk094-debug.github.io/trt-addon/manifest.json",
+  "categories": [
+   "live tv"
+  ],
+  "description": "Canais da TRT (Turquia) ao vivo.",
+  "source": "https://github.com/brk094-debug/trt-addon"
+ },
+ {
+  "name": "Persian Stream",
+  "transportUrl": "https://pstream.ir/manifest.json",
+  "categories": [
+   "live tv"
+  ],
+  "description": "Canais e conteúdo em persa.",
+  "source": "https://github.com/Esmaeli/Persian-stremio"
+ },
+ {
+  "name": "Yukistreams",
+  "transportUrl": "https://stremio.yukistreams.xyz/manifest.json",
+  "categories": [
+   "anime",
+   "asian drama",
+   "movies",
+   "tv shows",
+   "debrid support"
+  ],
+  "description": "Animes, doramas, filmes e séries, com Real-Debrid/TorBox opcionais.",
+  "source": "https://github.com/kunolabs/yukistreams-addon"
+ },
+ {
+  "name": "Dramacool",
+  "transportUrl": "https://stremio-dramacool-addon.xyz/manifest.json",
+  "categories": [
+   "asian drama"
+  ],
+  "description": "Catálogos, metadados e streams de doramas asiáticos.",
+  "source": "https://github.com/blackpill/stremio-addons-extra/issues/190"
+ },
+ {
+  "name": "Access Bollywood",
+  "transportUrl": "https://varad25.github.io/bollywood-ott/manifest.json",
+  "categories": [
+   "bollywood",
+   "movies",
+   "tv shows"
+  ],
+  "description": "Catálogo dos filmes e séries indianos novos na Netflix, Prime, Hulu e Zee5 (só catálogo).",
+  "source": "https://github.com/Varad25/bollywood-ott"
+ },
+ {
+  "name": "DesiFlix",
+  "transportUrl": "https://desiflix.stremioaddon.workers.dev/manifest.json",
+  "categories": [
+   "bollywood",
+   "live tv",
+   "tv shows"
+  ],
+  "description": "Novelas, séries e filmes indianos por canal.",
+  "source": "https://github.com/caliboycoder/DesiStremio"
+ },
+ {
+  "name": "DhakaFlix",
+  "transportUrl": "https://dhakaflix-five.vercel.app/manifest.json",
+  "categories": [
+   "bollywood",
+   "movies"
+  ],
+  "description": "Filmes de Bollywood e do sul da Ásia.",
+  "source": "https://github.com/JahidHasanCO/DhakaFlix-Stremio-Addon"
+ },
+ {
+  "name": "Soundtrack",
+  "transportUrl": "https://stremio-soundtrack.hereliesaz.workers.dev/manifest.json",
+  "categories": [
+   "music"
+  ],
+  "description": "Trilhas sonoras dos filmes e séries.",
+  "source": "https://github.com/HereLiesAz/stremio-soundtrack"
+ },
+ {
+  "name": "Recitales",
+  "transportUrl": "https://stremio-recitales.vercel.app/manifest.json",
+  "categories": [
+   "music",
+   "misc"
+  ],
+  "description": "Shows e recitais musicais.",
+  "source": "https://github.com/dattadream/stremio-recitales"
+ },
+ {
+  "name": "MyTrakt Sync",
+  "homepage": "https://mytrakt.elfhosted.com/",
+  "categories": [
+   "tracking"
+  ],
+  "configurationRequired": true,
+  "description": "Catálogos e sincronização com Trakt e Simkl (configure com sua conta e cole a URL gerada).",
+  "source": "https://mytrakt.com/"
+ },
+ {
+  "name": "AIOLists",
+  "homepage": "https://github.com/SebastianMorel/AIOLists",
+  "categories": [
+   "tracking",
+   "metadata"
+  ],
+  "configurationRequired": true,
+  "selfHosted": true,
+  "description": "Listas do MDBList e do Trakt como catálogos.",
+  "source": "https://github.com/SebastianMorel/AIOLists"
+ },
+ {
+  "name": "Syncribullet",
+  "homepage": "https://github.com/aliyss/syncribullet",
+  "categories": [
+   "tracking"
+  ],
+  "configurationRequired": true,
+  "selfHosted": true,
+  "description": "Sincroniza o que você assiste com Simkl, AniList, Kitsu, MDBList e TVTime.",
+  "source": "https://github.com/aliyss/syncribullet"
+ },
+ {
+  "name": "AniSync",
+  "homepage": "https://github.com/atharvkharbade/anisync-addon",
+  "categories": [
+   "tracking",
+   "anime"
+  ],
+  "configurationRequired": true,
+  "selfHosted": true,
+  "description": "Anime com rastreamento em MyAnimeList, AniList e Simkl.",
+  "source": "https://github.com/atharvkharbade/anisync-addon"
+ },
+ {
+  "name": "UsenetStreamer",
+  "homepage": "https://github.com/Sanket9225/UsenetStreamer",
+  "categories": [
+   "usenet"
+  ],
+  "configurationRequired": true,
+  "selfHosted": true,
+  "description": "Streams direto da Usenet (Prowlarr/NZBHydra, Newznab, Easynews, NZBDav). Precisa da sua instância e do seu provedor Usenet.",
+  "source": "https://github.com/Sanket9225/UsenetStreamer"
+ },
+ {
+  "name": "Yastream",
+  "homepage": "https://stremio-addons.net/addons/yastream",
+  "categories": [
+   "asian drama",
+   "http streams",
+   "tv shows",
+   "movies"
+  ],
+  "description": "Doramas coreanos, chineses e japoneses (k-drama, c-drama, j-drama) com links diretos.",
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/yastream"
+ },
+ {
+  "name": "Dramayo",
+  "homepage": "https://stremio-addons.net/addons/dramayo",
+  "categories": [
+   "asian drama",
+   "http streams",
+   "tv shows"
+  ],
+  "description": "Busca e streams de doramas asiáticos de uma biblioteca grande, por links diretos.",
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/dramayo"
+ },
+ {
+  "name": "Asian Club",
+  "homepage": "https://stremio-addons.net/addons/asian-club",
+  "categories": [
+   "asian drama",
+   "tv shows",
+   "movies"
+  ],
+  "description": "Catálogos de filmes e séries asiáticas.",
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/asian-club"
+ },
+ {
+  "name": "K-Drama Crush",
+  "homepage": "https://stremio-addons.net/addons/k-dramas-binged",
+  "categories": [
+   "asian drama",
+   "tv shows"
+  ],
+  "description": "Catálogo de k-dramas populares.",
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/k-dramas-binged"
+ },
+ {
+  "name": "Absolute Cinema",
+  "homepage": "https://stremio-addons.net/addons/absolute-cinema",
+  "categories": [
+   "asian drama",
+   "movies",
+   "tv shows"
+  ],
+  "description": "Catálogos variados, incluindo doramas coreanos, japoneses, chineses, tailandeses e filipinos.",
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/absolute-cinema"
+ },
+ {
+  "name": "Bollywood Streams",
+  "homepage": "https://stremio-addons.net/addons/bollywood-streams",
+  "categories": [
+   "bollywood",
+   "movies",
+   "torrents"
+  ],
+  "description": "Filmes em hindi, punjabi e sul-indianos dublados, via torrents públicos.",
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/bollywood-streams"
+ },
+ {
+  "name": "Heartio",
+  "homepage": "https://stremio-addons.net/addons/heartio",
+  "categories": [
+   "radios",
+   "music"
+  ],
+  "description": "Rádios ao vivo (fontes do iHeartRadio) no Stremio. Não oficial.",
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/heartio"
+ },
+ {
+  "name": "Music IPTV",
+  "homepage": "https://stremio-addons.net/addons/music-iptv",
+  "categories": [
+   "music",
+   "live tv"
+  ],
+  "description": "Mais de 700 canais de música ao vivo.",
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/music-iptv"
+ },
+ {
+  "name": "StreamAsia",
+  "homepage": "https://guides.viren070.me/stremio/addons/streamasia",
+  "categories": [
+   "asian drama",
+   "http streams",
+   "tv shows",
+   "movies"
+  ],
+  "description": "Filmes e doramas asiáticos (fonte Dramacool), com legendas.",
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://guides.viren070.me/stremio/addons/streamasia"
+ }
+]

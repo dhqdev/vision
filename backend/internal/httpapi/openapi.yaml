@@ -33,6 +33,10 @@ tags:
   - name: Configurações
   - name: Streaming
   - name: Admin
+  - name: Super Admin
+    description: |
+      Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD).
+      Add-ons do sistema ficam ativos para todos os usuários, antes dos add-ons pessoais.
 
 paths:
   /healthz:
@@ -242,6 +246,13 @@ paths:
       summary: Remove todos os add-ons e reinstala os padrões
       responses:
         "200": { description: OK }
+  /api/addons/system:
+    get:
+      tags: [Add-ons]
+      summary: Add-ons ativos para todos (sistema), sem as URLs
+      description: Lista os add-ons do sistema habilitados. As URLs de transporte não são expostas (podem conter chaves).
+      responses:
+        "200": { description: "{ addons: [{ key, name, version, description, logo, types, resources, online }] }" }
   /api/addons/{key}:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string } }
@@ -676,6 +687,98 @@ paths:
       summary: Limpa o cache de respostas dos add-ons
       responses:
         "200": { description: OK }
+  /api/superadmin/addons:
+    get:
+      tags: [Super Admin]
+      summary: Add-ons do sistema com status (HTTP, latência, teste de streams, disponibilidade)
+      responses:
+        "200": { description: "{ summary: { total, enabled, online, degraded, offline, unknown, lastCheckAt, checkIntervalSecs }, addons: [SystemAddon] }" }
+        "403": { description: Não é o super admin }
+    post:
+      tags: [Super Admin]
+      summary: Ativa um add-on para todos
+      description: Informe a URL do manifest ou o id do catálogo. O manifest precisa responder; em seguida o add-on é verificado.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                transportUrl: { type: string }
+                registryId: { type: string }
+                note: { type: string }
+      responses:
+        "201": { description: SystemAddon }
+        "409": { description: Já é um add-on do sistema }
+        "422": { description: "manifest_unavailable / self_hosted_addon" }
+  /api/superadmin/addons/order:
+    put:
+      tags: [Super Admin]
+      summary: Ordem dos add-ons do sistema (o primeiro com meta responde os detalhes)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [keys]
+              properties:
+                keys: { type: array, items: { type: string } }
+      responses:
+        "200": { description: Lista atualizada }
+  /api/superadmin/addons/check:
+    post:
+      tags: [Super Admin]
+      summary: Verifica todos os add-ons do sistema agora
+      responses:
+        "200": { description: Lista com o status atualizado }
+  /api/superadmin/addons/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Super Admin]
+      summary: Um add-on do sistema
+      responses:
+        "200": { description: SystemAddon }
+    patch:
+      tags: [Super Admin]
+      summary: Ativa/desativa, anota ou troca a URL (add-on reconfigurado)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                note: { type: string }
+                transportUrl: { type: string }
+      responses:
+        "200": { description: SystemAddon }
+        "409": { description: Add-on protegido (Cinemeta) não pode ser desativado }
+    delete:
+      tags: [Super Admin]
+      summary: Remove um add-on do sistema
+      responses:
+        "204": { description: OK }
+        "409": { description: Add-on protegido }
+  /api/superadmin/addons/{key}/check:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Super Admin]
+      summary: Verifica um add-on agora
+      responses:
+        "200": { description: SystemAddon }
+  /api/superadmin/catalog/check:
+    get:
+      tags: [Super Admin]
+      summary: Resultado/progresso da verificação do catálogo inteiro
+      responses:
+        "200": { description: "{ running, startedAt, checkedAt, done, total, online, byCategory: { categoria: [no ar, total] }, items }" }
+    post:
+      tags: [Super Admin]
+      summary: Inicia (em segundo plano) a verificação de todos os add-ons do catálogo
+      responses:
+        "202": { description: "{ started, status }" }
 
 components:
   securitySchemes:

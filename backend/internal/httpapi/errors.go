@@ -35,6 +35,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, http.StatusNotFound, "unknown_registry_addon", err.Error())
 	case errors.Is(err, addons.ErrNoPublicInstance):
 		writeError(w, r, http.StatusUnprocessableEntity, "self_hosted_addon", err.Error())
+	case errors.Is(err, addons.ErrManifestUnavailable):
+		writeError(w, r, http.StatusUnprocessableEntity, "manifest_unavailable", err.Error())
 	case errors.Is(err, stremio.ErrInvalidTransportURL):
 		writeError(w, r, http.StatusBadRequest, "invalid_addon_url", err.Error())
 	case errors.Is(err, stremio.ErrInvalidManifest):

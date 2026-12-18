@@ -148,6 +148,10 @@ func (s *Server) handleUpdateMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if u.SuperAdmin && in.Email != nil && !strings.EqualFold(strings.TrimSpace(*in.Email), u.Email) {
+		writeError(w, r, http.StatusConflict, "managed_by_stack", "o e-mail do super admin é definido na stack (VISION_SUPERADMIN_EMAIL)")
+		return
+	}
 	name, email := u.Name, u.Email
 	if in.Name != nil {
 		name = strings.TrimSpace(*in.Name)
@@ -188,6 +192,10 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if u.SuperAdmin {
+		writeError(w, r, http.StatusConflict, "managed_by_stack", "a senha do super admin é definida na stack (VISION_SUPERADMIN_PASSWORD)")
+		return
+	}
 	if !auth.CheckPassword(u.PasswordHash, in.CurrentPassword) {
 		writeError(w, r, http.StatusUnauthorized, "invalid_password", "current password is wrong")
 		return
@@ -223,6 +231,10 @@ func (s *Server) handleDeleteMe(w http.ResponseWriter, r *http.Request) {
 	u, err := s.Store.GetUserByID(ctx, principal(r).UserID)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if u.SuperAdmin {
+		writeError(w, r, http.StatusConflict, "managed_by_stack", "o super admin é definido na stack e não pode ser apagado")
 		return
 	}
 	if !auth.CheckPassword(u.PasswordHash, in.Password) {

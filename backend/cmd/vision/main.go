@@ -137,6 +137,13 @@ func run() error {
 	}
 
 	bootstrapAdmin(ctx, cfg, st, addonSvc, log)
+	if err := bootstrapSuperAdmin(ctx, cfg, authSvc, log); err != nil {
+		return err
+	}
+	go func() {
+		addonSvc.SeedSystem(ctx, cfg.SystemAddons)
+		addonSvc.RunHealthChecks(ctx, cfg.AddonCheckInterval)
+	}()
 
 	handler := httpapi.New(httpapi.Deps{
 		Config: cfg, Store: st, Auth: authSvc, Addons: addonSvc,
@@ -197,6 +204,23 @@ func startTorrents(cfg *config.Config, log *slog.Logger) *streaming.TorrentEngin
 	}
 	log.Info("torrent engine started", "port", e.ListenPort(), "dir", cfg.TorrentDir, "maxCache", cfg.TorrentMaxCache)
 	return e
+}
+
+// bootstrapSuperAdmin syncs the super admin defined in the stack.
+func bootstrapSuperAdmin(ctx context.Context, cfg *config.Config, authSvc *auth.Service, log *slog.Logger) error {
+	if cfg.SuperAdminEmail == "" && cfg.SuperAdminPassword == "" {
+		log.Warn("no super admin configured: set VISION_SUPERADMIN_EMAIL and VISION_SUPERADMIN_PASSWORD to manage the system add-ons")
+		return nil
+	}
+	if cfg.SuperAdminEmail == "" || cfg.SuperAdminPassword == "" {
+		return errors.New("set both VISION_SUPERADMIN_EMAIL and VISION_SUPERADMIN_PASSWORD")
+	}
+	u, res, err := authSvc.EnsureSuperAdmin(ctx, cfg.SuperAdminEmail, cfg.SuperAdminPassword)
+	if err != nil {
+		return fmt.Errorf("super admin: %w", err)
+	}
+	log.Info("super admin ready", "email", u.Email, "created", res.Created, "passwordUpdated", res.PasswordUpdated)
+	return nil
 }
 
 // bootstrapAdmin creates the administrator from VISION_ADMIN_EMAIL/PASSWORD.

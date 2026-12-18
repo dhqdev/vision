@@ -31,8 +31,9 @@ var (
 
 // Claims are carried by access tokens.
 type Claims struct {
-	Role  string `json:"role"`
-	Email string `json:"email"`
+	Role       string `json:"role"`
+	Email      string `json:"email"`
+	SuperAdmin bool   `json:"sa,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -193,8 +194,9 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 func (s *Service) signAccess(u *store.User) (string, error) {
 	now := time.Now()
 	claims := Claims{
-		Role:  u.Role,
-		Email: u.Email,
+		Role:       u.Role,
+		Email:      u.Email,
+		SuperAdmin: u.SuperAdmin,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   u.ID,
 			Issuer:    s.issuer,
@@ -248,13 +250,17 @@ type ctxKey struct{}
 
 // Principal is the authenticated user attached to a request context.
 type Principal struct {
-	UserID string
-	Role   string
-	Email  string
+	UserID     string
+	Role       string
+	Email      string
+	SuperAdmin bool
 }
 
 // IsAdmin reports whether the principal is an administrator.
 func (p *Principal) IsAdmin() bool { return p != nil && p.Role == store.RoleAdmin }
+
+// IsSuperAdmin reports whether the principal is the super admin defined in the stack.
+func (p *Principal) IsSuperAdmin() bool { return p != nil && p.SuperAdmin && p.Role == store.RoleAdmin }
 
 // WithPrincipal stores the principal in ctx.
 func WithPrincipal(ctx context.Context, p *Principal) context.Context {
@@ -265,4 +271,58 @@ func WithPrincipal(ctx context.Context, p *Principal) context.Context {
 func FromContext(ctx context.Context) *Principal {
 	p, _ := ctx.Value(ctxKey{}).(*Principal)
 	return p
+}
+
+// SuperAdminResult tells what EnsureSuperAdmin did.
+type SuperAdminResult struct {
+	Created         bool
+	PasswordUpdated bool
+}
+
+// EnsureSuperAdmin makes the account defined in the stack
+// (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD) the super admin: it is
+// created if missing, kept enabled with the admin role, and its password follows
+// the stack (changing the variable and restarting resets it; every session of
+// the account is then revoked). Any other account loses the super admin flag.
+func (s *Service) EnsureSuperAdmin(ctx context.Context, email, password string) (*store.User, SuperAdminResult, error) {
+	var res SuperAdminResult
+	email, err := NormalizeEmail(email)
+	if err != nil {
+		return nil, res, fmt.Errorf("VISION_SUPERADMIN_EMAIL: %w", err)
+	}
+	u, err := s.store.GetUserByEmail(ctx, email)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		hash, herr := HashPassword(password)
+		if herr != nil {
+			return nil, res, fmt.Errorf("VISION_SUPERADMIN_PASSWORD: %w", herr)
+		}
+		name, _, _ := strings.Cut(email, "@")
+		u = &store.User{ID: NewID(), Email: email, Name: name, PasswordHash: hash, Role: store.RoleAdmin, SuperAdmin: true}
+		if err := s.store.CreateUser(ctx, u); err != nil {
+			return nil, res, err
+		}
+		res.Created = true
+	case err != nil:
+		return nil, res, err
+	default:
+		if !CheckPassword(u.PasswordHash, password) {
+			hash, herr := HashPassword(password)
+			if herr != nil {
+				return nil, res, fmt.Errorf("VISION_SUPERADMIN_PASSWORD: %w", herr)
+			}
+			if err := s.store.UpdatePassword(ctx, u.ID, hash); err != nil {
+				return nil, res, err
+			}
+			if err := s.store.RevokeUserTokens(ctx, u.ID); err != nil {
+				return nil, res, err
+			}
+			res.PasswordUpdated = true
+		}
+	}
+	if err := s.store.SetSuperAdmin(ctx, u.ID); err != nil {
+		return nil, res, err
+	}
+	u, err = s.store.GetUserByID(ctx, u.ID)
+	return u, res, err
 }

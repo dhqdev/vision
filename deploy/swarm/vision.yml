@@ -11,8 +11,12 @@
 # ANTES DO DEPLOY:
 #   1. DNS: registro A  vision.tekvosoft.com  →  IP do servidor (sem proxy laranja
 #      do Cloudflare na primeira emissão do certificado, se usar Cloudflare).
-#   2. Preencha VISION_ADMIN_EMAIL e VISION_ADMIN_PASSWORD (mínimo 8 caracteres).
-#      O admin é criado no primeiro boot; depois a senha se troca pela interface.
+#   2. Preencha VISION_SUPERADMIN_EMAIL e VISION_SUPERADMIN_PASSWORD (senha com
+#      no mínimo 8 caracteres). É o login do dono do servidor: ele vê a aba
+#      "Super Admin" (add-ons para todos + status de cada um). A senha segue a
+#      stack: mudou aqui e fez o deploy de novo, a senha muda e as sessões
+#      antigas caem. Se já usou VISION_ADMIN_EMAIL antes, pode usar o mesmo
+#      e-mail aqui: a conta existente vira super admin.
 #   3. (Opcional, recomendado) libere 42069 TCP e UDP no firewall da VPS para o
 #      BitTorrent ter boa velocidade.
 #
@@ -31,11 +35,16 @@ services:
       - VISION_PUBLIC_URL=https://vision.tekvosoft.com
       - VISION_CORS_ORIGINS=https://vision.tekvosoft.com
       - VISION_TRUST_PROXY=true
-      # --- Administrador (criado no primeiro boot) ---
-      - VISION_ADMIN_EMAIL=
-      - VISION_ADMIN_PASSWORD=
+      # --- Super admin (login do painel "Super Admin") ---
+      - VISION_SUPERADMIN_EMAIL=
+      - VISION_SUPERADMIN_PASSWORD=
       # false = só o admin entra; mude para true para outras pessoas criarem conta
       - VISION_ALLOW_REGISTRATION=false
+      # --- Add-ons ---
+      # Os add-ons do sistema (Cinemeta, TMDB, Torrentio, Brazuca, MediaFusion,
+      # FenixFlix, FrostStream...) são instalados sozinhos no primeiro boot e
+      # valem para todos. Status verificado automaticamente (0 desliga):
+      - VISION_ADDON_CHECK_INTERVAL=10m
       # --- Streaming ---
       - VISION_TORRENT_ENABLED=true
       - VISION_TORRENT_PORT=42069

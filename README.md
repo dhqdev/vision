@@ -144,25 +144,62 @@ Detalhes em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
 
 ## Add-ons incluídos
 
-O catálogo curado (`GET /api/registry`) tem 29 add-ons populares; a lista da
-comunidade é sincronizada a cada 12 h e entra no mesmo catálogo. Qualquer
-add-on pode ser instalado pela URL do `manifest.json`.
+### Add-ons do sistema (já ativos para todos)
 
-| Categoria | Add-ons |
+No primeiro boot o Vision instala sozinho, para **todos os usuários**:
+
+| Add-on | Para quê |
 |---|---|
-| Oficiais (padrão) | Cinemeta *(protegido)*, OpenSubtitles v3, WatchHub, YouTube, Public Domain Movies |
-| Anime | Anime Kitsu *(padrão)*, Anime Catalogs |
-| Catálogos / metadados | The Movie Database (TMDB), Streaming Catalogs, Torrent Catalogs, TMDB Collections, Marvel Universe, Star Wars Universe, DC Universe |
-| Streams (P2P/debrid, opcionais) | Torrentio, AIOStreams *(self-hosted)*, Comet, MediaFusion, Jackettio, TorBox, Peerflix, Orion, Debridio, TorrentsDB |
-| Brasil | Brazuca Torrents |
-| Legendas | SubSource, SubDL, OpenSubtitles V3 Pro, SubHero |
+| Cinemeta *(protegido)* | catálogos e detalhes (oficial) |
+| The Movie Database (TMDB) e TMDB Alternatives | catálogos/metadados em português |
+| OpenSubtitles v3 | legendas (oficial) |
+| WatchHub | onde assistir legalmente (oficial) |
+| Public Domain Movies | filmes de domínio público (oficial) |
+| Brazuca Torrents, CineTorrent | streams brasileiros (P2P) |
+| Torrentio | streams (P2P; com debrid se configurado) |
+| MediaFusion (ElfHosted) | filmes, séries e TV ao vivo |
+| FenixFlix, FrostStream | filmes, séries e canais ao vivo |
 
-Para mudar os add-ons instalados em novas contas:
-`VISION_DEFAULT_ADDONS=cinemeta,opensubtitles-v3,tmdb`.
+A lista sai de `VISION_SYSTEM_ADDONS` (ids do catálogo ou URLs) e é aplicada só
+uma vez: depois quem manda é o painel **Super Admin**. Ficaram de fora o
+*Local Files* (só funciona no app desktop do Stremio) e o *Ratings* (precisa
+das suas chaves MDBList/TMDB: configure e adicione pelo painel).
 
-Add-ons com configuração (Torrentio, Comet, debrid…) são instalados pela URL
+### Painel Super Admin
+
+Login e senha definidos na stack (`VISION_SUPERADMIN_EMAIL` /
+`VISION_SUPERADMIN_PASSWORD`). A aba mostra, para cada add-on do sistema:
+status HTTP do manifest (200 ou não), tempo de resposta, teste de streams
+(pede os streams de um título conhecido e conta quantos vieram) e
+disponibilidade (% de verificações OK). Dá para ativar/desativar, reordenar,
+trocar a URL (depois de configurar o add-on), anotar, remover e adicionar novos
+para todos. A verificação roda sozinha a cada `VISION_ADDON_CHECK_INTERVAL`.
+
+O botão **Verificar catálogo inteiro** testa todos os add-ons do catálogo a
+partir do servidor e mostra quantos estão no ar por categoria, com o botão
+*Ativar para todos* em cada um.
+
+### Catálogo (`GET /api/registry`)
+
+34 add-ons curados + 127 da lista da comunidade do
+[stremio-addons.net](https://stremio-addons.net) (a fonte dela é o repositório
+[Stremio-Community/stremio-addons-list](https://github.com/Stremio-Community/stremio-addons-list)),
+nas mesmas categorias do site: anime, doramas, bollywood, debrid, streams HTTP,
+TV ao vivo, metadados, outros, filmes, música, rádios, legendas, torrents,
+rastreamento, séries e usenet. A lista vem embutida no binário; para atualizar:
+
+```bash
+python3 scripts/catalog/build_community_catalog.py
+```
+
+As coleções públicas do Stremio também são sincronizadas a cada 12 h e entram
+no mesmo catálogo. Qualquer add-on pode ser instalado pela URL do
+`manifest.json`.
+
+Add-ons com configuração (Torrentio com debrid, Comet, MediaFusion…) usam a URL
 gerada na página `/configure` do próprio add-on. A URL pode conter chaves de
-debrid: o Vision guarda a URL só para o seu usuário e a mascara nos logs.
+debrid: o Vision mascara nos logs e nunca mostra a URL de um add-on do sistema
+para os usuários.
 
 ## Configuração
 
@@ -175,14 +212,17 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_DATA_DIR` | `./data` (`/data` no Docker) | banco SQLite, segredo, cache de torrent |
 | `VISION_WEB_DIR` | — | serve a interface web (pasta `dist`/`web`) no mesmo binário |
 | `VISION_JWT_SECRET` | gerado em `data/secret.key` | segredo dos tokens (≥ 32 caracteres) |
-| `VISION_ADMIN_EMAIL` / `VISION_ADMIN_PASSWORD` | — | cria um admin na inicialização |
+| `VISION_SUPERADMIN_EMAIL` / `VISION_SUPERADMIN_PASSWORD` | — | login do super admin (a senha segue a variável a cada boot) |
+| `VISION_ADMIN_EMAIL` / `VISION_ADMIN_PASSWORD` | — | cria um admin comum na inicialização |
 | `VISION_ALLOW_REGISTRATION` | `true` | permite novos cadastros |
 | `VISION_ACCESS_TOKEN_TTL` / `VISION_REFRESH_TOKEN_TTL` | `1h` / `720h` | validade dos tokens |
 | `VISION_STREAM_TOKEN_TTL` | `6h` | validade das URLs de mídia assinadas |
 | `VISION_CORS_ORIGINS` | `*` | origens permitidas (separadas por vírgula) |
 | `VISION_TRUST_PROXY` | `true` | lê o IP real de `X-Real-IP`/`X-Forwarded-For` |
 | `VISION_AUTH_RATE_PER_MINUTE` / `VISION_API_RATE_PER_MINUTE` | `20` / `600` | rate limit por IP (auth) e por usuário |
-| `VISION_DEFAULT_ADDONS` | oficiais + anime-kitsu | IDs do catálogo instalados em novas contas |
+| `VISION_SYSTEM_ADDONS` | lista acima | add-ons do sistema instalados no primeiro boot (ids ou URLs) |
+| `VISION_ADDON_CHECK_INTERVAL` | `10m` | verificação automática dos add-ons do sistema (`0` desliga) |
+| `VISION_DEFAULT_ADDONS` | — | add-ons pessoais instalados em novas contas |
 | `VISION_ADDON_TIMEOUT` | `15s` | timeout por chamada a add-on |
 | `VISION_REGISTRY_SOURCES` | coleções do Stremio | listas da comunidade |
 | `VISION_REGISTRY_SYNC_INTERVAL` | `12h` | `0` desativa a sincronização |
@@ -292,7 +332,7 @@ edite o arquivo `VERSION` (ex. `1.0.0`) e faça push: ela é publicada como est�
 A stack pronta para `vision.tekvosoft.com` está em
 [`deploy/swarm/vision.yml`](deploy/swarm/vision.yml) (rede `network_public`,
 entrypoint `websecure`, certresolver `letsencryptresolver`). Preencha
-`VISION_ADMIN_EMAIL`/`VISION_ADMIN_PASSWORD` e faça o deploy:
+`VISION_SUPERADMIN_EMAIL`/`VISION_SUPERADMIN_PASSWORD` e faça o deploy:
 
 ```bash
 docker stack deploy -c deploy/swarm/vision.yml vision
@@ -308,7 +348,7 @@ inicialização (não precisa de Postgres/Redis). O Traefik manda `/api` e
 backend/
   cmd/vision/            main: config, serviços, jobs, HTTP
   internal/stremio/      protocolo de add-ons (tipos, URLs, cliente, lint)
-  internal/addons/       coleção por usuário + catálogo curado e sincronização
+  internal/addons/       coleção por usuário, add-ons do sistema, saúde, catálogo
   internal/aggregator/   catálogos, busca, meta, streams, legendas em paralelo
   internal/library/      biblioteca, progresso, configurações do usuário
   internal/streaming/    torrent, proxy, legendas, transcode, URLs assinadas

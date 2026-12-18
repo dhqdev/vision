@@ -33,8 +33,10 @@ type Config struct {
 	AccessTokenTTL     time.Duration
 	RefreshTokenTTL    time.Duration
 	AllowRegistration  bool
-	AdminEmail         string
+	AdminEmail         string // optional regular admin created at boot
 	AdminPassword      string
+	SuperAdminEmail    string // super admin (stack): manages the system add-ons
+	SuperAdminPassword string
 	CORSOrigins        []string
 	TrustProxy         bool
 	StreamTokenTTL     time.Duration
@@ -45,7 +47,9 @@ type Config struct {
 	AddonTimeout         time.Duration
 	AllowPrivateNetworks bool
 	AllowLoopback        bool
-	DefaultAddons        []string
+	DefaultAddons        []string // personal add-ons installed for new accounts
+	SystemAddons         []string // system add-ons installed on first boot (registry ids or URLs)
+	AddonCheckInterval   time.Duration
 	RegistrySources      []string
 	RegistrySyncInterval time.Duration
 	CacheMaxEntries      int
@@ -66,16 +70,27 @@ type Config struct {
 	TranscodeVideo   bool
 }
 
-// DefaultAddonIDs are the registry entries installed for every new user.
-// They are Stremio's official add-ons plus the Anime Kitsu catalog: all of them
-// provide catalogs, metadata, subtitles or legal streams only.
-var DefaultAddonIDs = []string{
+// DefaultAddonIDs are personal add-ons installed for every new user. Empty by
+// default: everyone already gets the system add-ons managed by the super admin.
+var DefaultAddonIDs = []string{}
+
+// DefaultSystemAddons are installed once, on the first boot, as system add-ons
+// (active for every user). Order matters: the first add-on with "meta" answers
+// details pages, so Cinemeta comes first. The super admin changes the list in
+// the panel afterwards.
+var DefaultSystemAddons = []string{
 	"cinemeta",
+	"tmdb",
+	"tmdb-alternatives",
 	"opensubtitles-v3",
 	"watchhub",
-	"youtube",
 	"public-domain-movies",
-	"anime-kitsu",
+	"brazuca-torrents",
+	"torrentio",
+	"cinetorrent",
+	"mediafusion",
+	"fenixflix",
+	"froststream",
 }
 
 // DefaultRegistrySources are the community add-on collections Stremio itself uses.
@@ -97,6 +112,8 @@ func Load() (*Config, error) {
 		AllowRegistration:  envBool("VISION_ALLOW_REGISTRATION", true),
 		AdminEmail:         strings.TrimSpace(env("VISION_ADMIN_EMAIL", "")),
 		AdminPassword:      env("VISION_ADMIN_PASSWORD", ""),
+		SuperAdminEmail:    strings.TrimSpace(env("VISION_SUPERADMIN_EMAIL", "")),
+		SuperAdminPassword: env("VISION_SUPERADMIN_PASSWORD", ""),
 		CORSOrigins:        envList("VISION_CORS_ORIGINS", []string{"*"}),
 		TrustProxy:         envBool("VISION_TRUST_PROXY", true),
 		AuthRatePerMinute:  envInt("VISION_AUTH_RATE_PER_MINUTE", 20),
@@ -106,6 +123,7 @@ func Load() (*Config, error) {
 		AllowPrivateNetworks: envBool("VISION_ALLOW_PRIVATE_NETWORKS", true),
 		AllowLoopback:        envBool("VISION_ALLOW_LOOPBACK", false),
 		DefaultAddons:        envList("VISION_DEFAULT_ADDONS", DefaultAddonIDs),
+		SystemAddons:         envList("VISION_SYSTEM_ADDONS", DefaultSystemAddons),
 		RegistrySources:      envList("VISION_REGISTRY_SOURCES", DefaultRegistrySources),
 		CacheMaxEntries:      envInt("VISION_CACHE_MAX_ENTRIES", 5000),
 
@@ -132,6 +150,7 @@ func Load() (*Config, error) {
 		{&c.StreamTokenTTL, "VISION_STREAM_TOKEN_TTL", "6h", false},
 		{&c.AddonTimeout, "VISION_ADDON_TIMEOUT", "15s", false},
 		{&c.RegistrySyncInterval, "VISION_REGISTRY_SYNC_INTERVAL", "12h", true},
+		{&c.AddonCheckInterval, "VISION_ADDON_CHECK_INTERVAL", "10m", true},
 		{&c.TorrentIdleTimeout, "VISION_TORRENT_IDLE_TIMEOUT", "5m", false},
 		{&c.TorrentMetaTimeout, "VISION_TORRENT_META_TIMEOUT", "60s", false},
 	}

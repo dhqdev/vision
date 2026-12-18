@@ -52,7 +52,7 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
-	a, err := s.Addons.Get(r.Context(), principal(r).UserID, r.PathValue("addon"))
+	a, err := s.Addons.Resolve(r.Context(), principal(r).UserID, r.PathValue("addon"))
 	if err != nil {
 		s.fail(w, r, err)
 		return

@@ -204,3 +204,57 @@ func cacheTTL(resource, cacheControl string) time.Duration {
 	}
 	return ttl
 }
+
+// ProbeResult is the raw outcome of a health-check request.
+type ProbeResult struct {
+	Status    int    // HTTP status; 0 when the request did not complete
+	LatencyMs int64  // time until the body was read (or the error)
+	Body      []byte // response body when Status is 200
+	Error     string // empty on HTTP 200; URLs are redacted
+}
+
+// Probe performs an uncached GET and reports the HTTP status, latency and
+// body, for the add-on health checks of the super admin panel.
+func (c *Client) Probe(ctx context.Context, u string) ProbeResult {
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	res := ProbeResult{}
+	done := func() ProbeResult { res.LatencyMs = time.Since(start).Milliseconds(); return res }
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		res.Error = sanitizeErr(err)
+		return done()
+	}
+	req.Header.Set("User-Agent", version.UserAgent())
+	req.Header.Set("Accept", "application/json")
+	resp, err := c.http.Do(req)
+	if err != nil {
+		switch {
+		case errors.Is(err, netguard.ErrBlocked):
+			res.Error = netguard.ErrBlocked.Error()
+		case errors.Is(err, context.DeadlineExceeded):
+			res.Error = "timeout"
+		default:
+			res.Error = sanitizeErr(err)
+		}
+		return done()
+	}
+	defer resp.Body.Close()
+	res.Status = resp.StatusCode
+	if resp.StatusCode != http.StatusOK {
+		res.Error = http.StatusText(resp.StatusCode)
+		io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
+		return done()
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, c.maxBody+1))
+	switch {
+	case err != nil:
+		res.Error = "read body: " + sanitizeErr(err)
+	case int64(len(body)) > c.maxBody:
+		res.Error = "response too large"
+	default:
+		res.Body = body
+	}
+	return done()
+}

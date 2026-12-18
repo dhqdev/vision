@@ -40,6 +40,7 @@ type Installed struct {
 	Enabled      bool              `json:"enabled"`
 	Position     int               `json:"position"`
 	ConfigureURL string            `json:"configureUrl,omitempty"`
+	System       bool              `json:"system,omitempty"` // managed by the super admin, active for everyone
 	InstalledAt  time.Time         `json:"installedAt"`
 	UpdatedAt    time.Time         `json:"updatedAt"`
 }
@@ -54,6 +55,10 @@ type Service struct {
 
 	syncMu   sync.Mutex
 	lastSync []SyncResult
+
+	checkMu  sync.Mutex // one system health pass at a time
+	regMu    sync.Mutex
+	regCheck *RegistryCheck
 }
 
 // NewService creates the service.
@@ -101,19 +106,43 @@ func (s *Service) List(ctx context.Context, userID string) ([]Installed, error) 
 	return out, nil
 }
 
-// Enabled returns only the enabled add-ons of the user, in order.
+// Enabled returns the add-ons active for the user, in order: first the system
+// add-ons (managed by the super admin, for everyone), then the user's own
+// enabled add-ons that are not already in the system list.
 func (s *Service) Enabled(ctx context.Context, userID string) ([]Installed, error) {
+	out, err := s.systemInstalled(ctx)
+	if err != nil {
+		return nil, err
+	}
+	seen := make(map[string]bool, len(out))
+	for _, a := range out {
+		seen[a.Key] = true
+	}
 	all, err := s.List(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	out := all[:0]
 	for _, a := range all {
-		if a.Enabled {
+		if a.Enabled && !seen[a.Key] {
 			out = append(out, a)
 		}
 	}
 	return out, nil
+}
+
+// Resolve returns an add-on active for the user by key: a system add-on or
+// one of the user's own.
+func (s *Service) Resolve(ctx context.Context, userID, key string) (*Installed, error) {
+	sys, err := s.systemInstalled(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range sys {
+		if sys[i].Key == key {
+			return &sys[i], nil
+		}
+	}
+	return s.Get(ctx, userID, key)
 }
 
 // Get returns one installed add-on.
@@ -366,6 +395,8 @@ type RegistryItem struct {
 	RegistryEntry
 	Source       string `json:"source"` // "curated" or a community source URL
 	Installed    bool   `json:"installed"`
+	System       bool   `json:"system"`           // already active for everyone (system add-on)
+	Online       *bool  `json:"online,omitempty"` // result of the latest catalog check, if any
 	InstallCount int    `json:"installCount"`
 	Key          string `json:"key,omitempty"`
 }
@@ -397,8 +428,12 @@ func (s *Service) Registry(ctx context.Context, userID string, f RegistryFilter)
 	}
 	seen := map[string]bool{}
 	items := []RegistryItem{}
-	for _, e := range Curated {
-		it := RegistryItem{RegistryEntry: e, Source: "curated", Installed: installed[e.TransportURL], InstallCount: counts[e.TransportURL]}
+	for i, e := range AllEntries() {
+		src := "curated"
+		if i >= len(Curated) {
+			src = "stremio-addons"
+		}
+		it := RegistryItem{RegistryEntry: e, Source: src, Installed: installed[e.TransportURL], InstallCount: counts[e.TransportURL]}
 		if e.TransportURL != "" {
 			it.Key = KeyFor(e.TransportURL)
 			seen[e.TransportURL] = true
@@ -431,6 +466,20 @@ func (s *Service) Registry(ctx context.Context, userID string, f RegistryFilter)
 		items = append(items, RegistryItem{RegistryEntry: e, Source: c.Source, Installed: installed[c.TransportURL],
 			InstallCount: counts[c.TransportURL], Key: KeyFor(c.TransportURL)})
 	}
+	system := map[string]bool{}
+	if rows, err := s.store.ListSystemAddons(ctx); err == nil {
+		for _, r := range rows {
+			if r.Enabled {
+				system[r.TransportURL] = true
+			}
+		}
+	}
+	for i := range items {
+		items[i].System = system[items[i].TransportURL]
+		if on, known := s.OnlineInLastCheck(items[i].TransportURL); known {
+			items[i].Online = &on
+		}
+	}
 	out := items[:0]
 	q := strings.ToLower(strings.TrimSpace(f.Query))
 	for _, it := range items {
@@ -440,10 +489,10 @@ func (s *Service) Registry(ctx context.Context, userID string, f RegistryFilter)
 		if f.Category != "" && !contains(it.Categories, f.Category) {
 			continue
 		}
-		if f.Type != "" && !contains(it.Types, f.Type) {
+		if f.Type != "" && len(it.Types) > 0 && !contains(it.Types, f.Type) { // unknown types are kept
 			continue
 		}
-		if f.Resource != "" && !contains(it.Resources, f.Resource) {
+		if f.Resource != "" && len(it.Resources) > 0 && !contains(it.Resources, f.Resource) {
 			continue
 		}
 		if f.Source == "curated" && it.Source != "curated" || f.Source == "community" && it.Source == "curated" {

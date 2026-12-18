@@ -13,8 +13,8 @@ services:
     restart: unless-stopped
     environment:
       # VISION_JWT_SECRET: troque-por-um-segredo-com-32-caracteres-ou-mais
-      # VISION_ADMIN_EMAIL: admin@exemplo.com
-      # VISION_ADMIN_PASSWORD: uma-senha-forte
+      # VISION_SUPERADMIN_EMAIL: admin@exemplo.com   # login da aba "Super Admin"
+      # VISION_SUPERADMIN_PASSWORD: uma-senha-forte
       VISION_ALLOW_REGISTRATION: "true"
       VISION_PUBLIC_URL: ${VISION_PUBLIC_URL:-}
       VISION_TORRENT_ENABLED: "true"

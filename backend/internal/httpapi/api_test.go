@@ -102,8 +102,11 @@ func fakeAddon(t *testing.T) *httptest.Server {
 }
 
 type testAPI struct {
-	t   *testing.T
-	srv *httptest.Server
+	t      *testing.T
+	srv    *httptest.Server
+	store  *store.Store
+	auth   *auth.Service
+	addons *addons.Service
 }
 
 func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAPI {
@@ -123,16 +126,18 @@ func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAP
 	policy := netguard.Policy{AllowPrivate: true, AllowLoopback: true}
 	client := stremio.NewClient(netguard.NewClient(policy, 10*time.Second), cache.New[[]byte](100), cfg.AddonTimeout)
 	signer := streaming.NewSigner(cfg.JWTSecret, cfg.StreamTokenTTL)
+	authSvc := auth.NewService(st, cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
+	addonSvc := addons.NewService(st, client, cfg.DefaultAddons, nil, log)
 	h := New(Deps{
-		Config: cfg, Store: st, Auth: auth.NewService(st, cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL),
-		Addons: addons.NewService(st, client, cfg.DefaultAddons, nil, log), Agg: aggregator.New(client, cfg.AddonTimeout, log),
+		Config: cfg, Store: st, Auth: authSvc,
+		Addons: addonSvc, Agg: aggregator.New(client, cfg.AddonTimeout, log),
 		Library: library.New(st), Client: client, Signer: signer,
 		Proxy: streaming.NewProxy(netguard.NewClient(policy, 0), signer), Subtitles: streaming.NewSubtitleConverter(netguard.NewClient(policy, 10*time.Second)),
 		Log: log, StartedAt: time.Now(),
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &testAPI{t: t, srv: srv}
+	return &testAPI{t: t, srv: srv, store: st, auth: authSvc, addons: addonSvc}
 }
 
 // do sends a request and decodes the JSON answer into out (if not nil).

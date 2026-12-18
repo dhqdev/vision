@@ -5,6 +5,7 @@ export interface User {
   email: string;
   name: string;
   role: "admin" | "user";
+  superAdmin?: boolean;
   disabled: boolean;
   createdAt: string;
   updatedAt: string;
@@ -58,6 +59,7 @@ export interface InstalledAddon {
   enabled: boolean;
   position: number;
   configureUrl?: string;
+  system?: boolean;
   installedAt: string;
   updatedAt: string;
 }
@@ -82,7 +84,10 @@ export interface RegistryItem {
   selfHosted: boolean;
   notes?: string;
   source: string;
+  sourceUrl?: string;
   installed: boolean;
+  system?: boolean;
+  online?: boolean;
   installCount: number;
   key?: string;
   logo?: string;
@@ -273,4 +278,103 @@ export interface ServerInfo {
   setupRequired: boolean;
   defaultAddons: string[];
   features: { torrent: boolean; torrentPort: number; transcode: boolean; transcodeVideo: boolean; ffmpeg: string };
+}
+
+export interface RegistryCategory {
+  id: string;
+  label: string;
+  count: number;
+}
+
+// Super admin ---------------------------------------------------------------
+
+export type HealthState = "online" | "degraded" | "offline" | "unknown";
+
+export interface AddonHealth {
+  state: HealthState;
+  checkedAt?: string;
+  status: number;
+  latencyMs: number;
+  error?: string;
+  streamTested: boolean;
+  streamStatus: number;
+  streamCount: number;
+  streamLatencyMs: number;
+  lastOkAt?: string;
+  checksTotal: number;
+  checksOk: number;
+  uptime: number;
+}
+
+export interface SystemAddon {
+  key: string;
+  transportUrl: string;
+  configureUrl?: string;
+  registryId?: string;
+  note: string;
+  name: string;
+  version?: string;
+  description?: string;
+  logo?: string;
+  types: string[];
+  resources: string[];
+  protected: boolean;
+  enabled: boolean;
+  position: number;
+  addedAt: string;
+  updatedAt: string;
+  health: AddonHealth;
+}
+
+export interface SystemSummary {
+  total: number;
+  enabled: number;
+  online: number;
+  degraded: number;
+  offline: number;
+  unknown: number;
+  lastCheckAt?: string;
+  checkIntervalSecs: number;
+}
+
+export interface PublicSystemAddon {
+  key: string;
+  name: string;
+  version?: string;
+  description?: string;
+  logo?: string;
+  types: string[];
+  resources: string[];
+  online: boolean;
+}
+
+export interface RegistryHealth {
+  id: string;
+  name: string;
+  transportUrl?: string;
+  homepage?: string;
+  categories: string[];
+  source: string;
+  status: number;
+  latencyMs: number;
+  error?: string;
+  version?: string;
+  types: string[];
+  resources: string[];
+  online: boolean;
+  inSystem: boolean;
+  configurable: boolean;
+  configurationRequired: boolean;
+  selfHosted: boolean;
+}
+
+export interface RegistryCheck {
+  running: boolean;
+  startedAt?: string;
+  checkedAt?: string;
+  done?: number;
+  total: number;
+  online?: number;
+  byCategory?: Record<string, [number, number]>;
+  items: RegistryHealth[];
 }

@@ -1,0 +1,1866 @@
+[
+ {
+  "id": "usa-tv",
+  "name": "USA TV",
+  "description": "USA TV provides access to HD/FHD channels across various categories including local channels, news, sports, entertainment, lifestyle, kids' shows, Spanish-language programming, documentaries, and much more.",
+  "transportUrl": "https://848b3516657c-usatv.baby-beamup.club/manifest.json",
+  "categories": [
+   "metadata",
+   "tv"
+  ],
+  "popularity": 102,
+  "p2p": false,
+  "reactions": 109,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/409"
+ },
+ {
+  "id": "comet-elfhosted",
+  "name": "Comet | ElfHosted",
+  "description": "Stremio's fastest torrent/debrid search add-on.",
+  "transportUrl": "https://comet.elfhosted.com/manifest.json",
+  "categories": [
+   "anime",
+   "debrid",
+   "movies",
+   "series",
+   "torrent"
+  ],
+  "popularity": 103,
+  "p2p": true,
+  "reactions": 82,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/408"
+ },
+ {
+  "id": "cyberflix-catalog",
+  "name": "Cyberflix Catalog",
+  "description": "Discover a vast selection of Movies and TV shows from popular streaming services like Netflix, Disney Plus, HBO Max, Amazon Prime, and more with Cyberflix.",
+  "transportUrl": "https://cyberflix.elfhosted.com/manifest.json",
+  "categories": [
+   "anime",
+   "asian-drama",
+   "metadata",
+   "misc",
+   "movies",
+   "series"
+  ],
+  "popularity": 104,
+  "p2p": false,
+  "reactions": 80,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/119"
+ },
+ {
+  "id": "knightcrawler-elfhosted",
+  "name": "KnightCrawler | ElfHosted",
+  "description": "This is an ElfHosted instance of Knight Crawler, a fork of torrentio.strem.fm, which provides torrent streams from torrent providers' RSS feeds, and DebridMediaManager hashes.",
+  "transportUrl": "https://torrentio.elfhosted.com/manifest.json",
+  "categories": [
+   "debrid",
+   "movies",
+   "series",
+   "torrent"
+  ],
+  "popularity": 106,
+  "p2p": true,
+  "reactions": 45,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/283"
+ },
+ {
+  "id": "aiostreams-782",
+  "name": "AIOStreams",
+  "description": "Combine all your streams into one addon and display them with consistent formatting, sorting, and filtering after removing duplicates across addons and debrid services. Report issues and request features at:",
+  "transportUrl": "https://aiostreams.elfhosted.com/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 112,
+  "p2p": false,
+  "reactions": 24,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/782"
+ },
+ {
+  "id": "peerflix-110",
+  "name": "Peerflix",
+  "description": "Peerflix addon for stremio. Including Spanish (from Spain) and English torrents for movies and tv shows. From sources like Bitsearch.to, Popcorntime, YTS, Dontorrent, Mejortorrent and Wolfmax 4k.",
+  "transportUrl": "https://peerflix.mov/manifest.json",
+  "categories": [
+   "debrid",
+   "movies",
+   "series",
+   "torrent"
+  ],
+  "popularity": 113,
+  "p2p": true,
+  "reactions": 22,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/110"
+ },
+ {
+  "id": "argentina-tv",
+  "name": "Argentina TV",
+  "description": "Noticias, canales de aire, deportes, programas infantiles y mucho más de la televisión Argentina.",
+  "transportUrl": "https://848b3516657c-argentinatv.baby-beamup.club/manifest.json",
+  "categories": [
+   "metadata",
+   "tv"
+  ],
+  "popularity": 114,
+  "p2p": false,
+  "reactions": 22,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/389"
+ },
+ {
+  "id": "skyflix",
+  "name": "SKYFLIX",
+  "description": "SKYFLIX conta com streams de filmes e series, o catalogo só está habilitado a pesquisa usando imdb, para doações Telegram: @joelsilva00 source:",
+  "transportUrl": "https://skyflix.onrender.com/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 115,
+  "p2p": false,
+  "reactions": 20,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/800"
+ },
+ {
+  "id": "thepiratebay",
+  "name": "ThePirateBay+",
+  "description": "Provides P2P streams options for movies and series from thepiratebay website",
+  "transportUrl": "https://thepiratebay-plus.strem.fun/manifest.json",
+  "categories": [
+   "anime",
+   "movies",
+   "series",
+   "torrent"
+  ],
+  "popularity": 116,
+  "p2p": true,
+  "reactions": 19,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/21"
+ },
+ {
+  "id": "debrid-search",
+  "name": "Debrid Search",
+  "description": "Stremio Addon to search downloads and torrents in your Debrid cloud. Currently supports RealDebrid and DebridLink. Source code -",
+  "transportUrl": "https://68d69db7dc40-debrid-search.baby-beamup.club/manifest.json",
+  "categories": [
+   "anime",
+   "debrid",
+   "movies",
+   "series",
+   "torrent"
+  ],
+  "popularity": 119,
+  "p2p": true,
+  "reactions": 17,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/226"
+ },
+ {
+  "id": "filmwhisper-ai-search",
+  "name": "FilmWhisper: AI Search",
+  "description": "Uses Google's Gemini AI to recommend movies and series based on search input. Example \"Movie where the parents leave the child at home and go on vacation\" Will return \"Home Alone\" and 19 other similar movies. Will now also do tv.",
+  "transportUrl": "https://ai.filmwhisper.dev/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 120,
+  "p2p": false,
+  "reactions": 15,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/812"
+ },
+ {
+  "id": "torrentio-brazuca",
+  "name": "Torrentio Brazuca",
+  "description": "Preconfigured version of Torrentio addon for Brazilian content. To configure advanced options visit",
+  "transportUrl": "https://torrentio.strem.fun/brazuca/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 121,
+  "p2p": false,
+  "reactions": 14,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/20"
+ },
+ {
+  "id": "cometfr",
+  "name": "CometFR",
+  "description": "Comet with French content Hey, un Addon sympa pour les FRANÇAIS Avec Ygg, Sharewood, DMM et torrentio scrapper N'hésitez pas à soutenir le développeur pour son enorme taf:",
+  "transportUrl": "https://comet.stremiofr.com/manifest.json",
+  "categories": [
+   "debrid",
+   "movies",
+   "series"
+  ],
+  "popularity": 122,
+  "p2p": false,
+  "reactions": 14,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/428"
+ },
+ {
+  "id": "easynews",
+  "name": "Easynews",
+  "description": "Stream movies and series straight from Easynews web search!",
+  "transportUrl": "https://ea627ddf0ee7-easynews.baby-beamup.club/manifest.json",
+  "categories": [
+   "http",
+   "movies",
+   "series"
+  ],
+  "popularity": 123,
+  "p2p": false,
+  "reactions": 13,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/167"
+ },
+ {
+  "id": "stremify-hayduk",
+  "name": "Stremify | Hayduk",
+  "description": "Stremio addon for http streams",
+  "transportUrl": "https://stremify.elfhosted.com/manifest.json",
+  "categories": [
+   "http"
+  ],
+  "popularity": 124,
+  "p2p": false,
+  "reactions": 13,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/404"
+ },
+ {
+  "id": "msubtitles",
+  "name": "MSubtitles",
+  "description": "MSubtitles is an add-on that allows you to manage your subtitles or follow the subtitles of other users completely free of charge..",
+  "transportUrl": "https://msubtitles.lowlevel1989.click/conf/api/v1/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 125,
+  "p2p": false,
+  "reactions": 12,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/211"
+ },
+ {
+  "id": "animeo",
+  "name": "animeo",
+  "description": "This addon automatically updates your Anilist entries as you watch anime series and movies. More info here:",
+  "transportUrl": "https://7a625ac658ec-animeo.baby-beamup.club/manifest.json",
+  "categories": [
+   "anime",
+   "misc"
+  ],
+  "popularity": 126,
+  "p2p": false,
+  "reactions": 11,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/212"
+ },
+ {
+  "id": "israel-tv-for-stremio",
+  "name": "israel tv for stremio",
+  "description": "I wanted to ask conecrning the poster, background and logo of the meta object.\\Are they stored locally or are they links ?",
+  "transportUrl": "https://stremioaddon.vercel.app/manifest.json",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 127,
+  "p2p": false,
+  "reactions": 11,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/731"
+ },
+ {
+  "id": "dramacool",
+  "name": "Dramacool",
+  "description": "Provides catalogs (popular, ongoing, completed, by-country), metadata and streams for Asian Drama from Dramacool.",
+  "transportUrl": "https://stremio-dramacool-addon.xyz/manifest.json",
+  "categories": [
+   "asian-drama",
+   "http",
+   "metadata",
+   "subtitles"
+  ],
+  "popularity": 128,
+  "p2p": false,
+  "reactions": 11,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/423"
+ },
+ {
+  "id": "stremio-iptv-by-dexter21767",
+  "name": "Stremio IPTV by dexter21767",
+  "description": "",
+  "transportUrl": "https://ryann-devv.github.io/Stremio-IPTV/manifest.json",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 129,
+  "p2p": false,
+  "reactions": 10,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/291"
+ },
+ {
+  "id": "imdb-catalogs",
+  "name": "IMDB Catalogs",
+  "description": "IMDB Movie and Series lists. Supports optional settings to use Rating Posters from RPDB.",
+  "transportUrl": "https://1fe84bc728af-imdb-catalogs.baby-beamup.club/manifest.json",
+  "categories": [
+   "metadata"
+  ],
+  "popularity": 130,
+  "p2p": false,
+  "reactions": 9,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/28"
+ },
+ {
+  "id": "yifysubtitles-subtitles-by-dexter21767",
+  "name": "yifysubtitles subtitles by dexter21767",
+  "description": "Addon for getting subtitles from yifysubtitles, by Dexter21767.",
+  "transportUrl": "https://2ecbbd610840-yifysubtitles.baby-beamup.club/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 132,
+  "p2p": false,
+  "reactions": 8,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/43"
+ },
+ {
+  "id": "subdl-subtitles",
+  "name": "SubDL Subtitles",
+  "description": "SubDL subtitles based on user-provided API key",
+  "transportUrl": "https://subdl.strem.bar/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 133,
+  "p2p": false,
+  "reactions": 8,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/355"
+ },
+ {
+  "id": "subsource-subtitles",
+  "name": "SubSource Subtitles",
+  "description": "Addon for getting subtitles from Subsource.net",
+  "transportUrl": "https://subsource.strem.bar/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 134,
+  "p2p": false,
+  "reactions": 8,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/381"
+ },
+ {
+  "id": "easynews-418",
+  "name": "Easynews+",
+  "description": "Provides media content from Easynews. Includes a search catalog and improved stream filters. This addon can also be self-hosted. What is Easynews? Easynews is a premium Usenet provider that offers a web-based Usenet browser.",
+  "transportUrl": "https://b89262c192b0-stremio-easynews-addon.baby-beamup.club/manifest.json",
+  "categories": [
+   "http",
+   "movies",
+   "series"
+  ],
+  "popularity": 135,
+  "p2p": false,
+  "reactions": 8,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/418"
+ },
+ {
+  "id": "torrentio-lite",
+  "name": "Torrentio Lite",
+  "description": "Preconfigured Lite version of Torrentio addon. To configure advanced options visit",
+  "transportUrl": "https://torrentio.strem.fun/lite/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 136,
+  "p2p": false,
+  "reactions": 7,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/19"
+ },
+ {
+  "id": "trakt-up-next",
+  "name": "Trakt Up Next",
+  "description": "Personalized Stremio series catalogs showcasing unwatched and recently aired episodes. Automagically powered by Trakt watched data.",
+  "transportUrl": "https://up-next.dontwanttos.top/manifest.json",
+  "categories": [
+   "series"
+  ],
+  "popularity": 137,
+  "p2p": false,
+  "reactions": 7,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/265"
+ },
+ {
+  "id": "syncribullet",
+  "name": "syncribullet",
+  "description": "Info Currently the addon live synchronizes with following services: Anilist Simkl Additionally it adds the services as Catalogs to Stremio End Goal To implement a two way sync over multiple services with Stremio acting as the Sender and the…",
+  "transportUrl": "https://56bca7d190fc-syncribullet.baby-beamup.club/manifest.json",
+  "categories": [
+   "anime",
+   "metadata",
+   "misc",
+   "movies",
+   "series"
+  ],
+  "popularity": 138,
+  "p2p": false,
+  "reactions": 7,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/267"
+ },
+ {
+  "id": "jackett-community",
+  "name": "Jackett Community",
+  "description": "This is a free, community, ElfHosted instance of the Stremio-Jackett Addon (in community mode), for the Stremio community (reasonable rate-limits apply).",
+  "transportUrl": "https://stremio-jackett.elfhosted.com/manifest.json",
+  "categories": [
+   "debrid",
+   "movies",
+   "series"
+  ],
+  "popularity": 139,
+  "p2p": false,
+  "reactions": 7,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/332"
+ },
+ {
+  "id": "ppvstreams",
+  "name": "ppvstreams",
+  "description": "Watch live football, basketball,rugby and nfl matches and ppv events from ppv land .",
+  "transportUrl": "https://f816ca630cf7-ppvstreams.baby-beamup.club/manifest.json",
+  "categories": [
+   "http",
+   "tv"
+  ],
+  "popularity": 140,
+  "p2p": false,
+  "reactions": 6,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/735"
+ },
+ {
+  "id": "my-cine",
+  "name": "MY CINE",
+  "description": "MY CINE is a proxy addon of torrentio addon + FREE DEBRID (CLOUD HOST FOR TORRENT) and best of all, completely free MY CINE é um proxy addon do addon torrentio + FREE DEBRID (CLOUD HOST PARA TORRENT) e o melhor totalmente gratis site:",
+  "transportUrl": "https://mycine.alwaysdata.net/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 141,
+  "p2p": false,
+  "reactions": 7,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/820"
+ },
+ {
+  "id": "rpdb-catalogs",
+  "name": "RPDB Catalogs",
+  "description": "Catalogs to accurately track new / popular / best releases, and add ratings from all popular rating websites to posters. Based on the RatingPosterDB API.",
+  "transportUrl": "https://1fe84bc728af-rpdb.baby-beamup.club/manifest.json",
+  "categories": [
+   "metadata"
+  ],
+  "popularity": 142,
+  "p2p": false,
+  "reactions": 6,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/29"
+ },
+ {
+  "id": "re-turkcealtyazi-org",
+  "name": "[RE] TurkceAltyazi.Org",
+  "description": "TurkceAltyazi.org yurtdışından erişimde CloudFlare ile korunduğundan bu eklentinin çeşitli maliyetleri olmaktadır.",
+  "transportUrl": "https://turkcealtyaziorg-stremio-addon.mycodelab.live/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 143,
+  "p2p": false,
+  "reactions": 6,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/321"
+ },
+ {
+  "id": "canal-ricos-addon",
+  "name": "Canal Ricos Addon",
+  "description": "Assista uma programação variada com o canal ricos direto de Perus - São Paulo",
+  "transportUrl": "https://zoreu.github.io/ricosstremio/manifest.json",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 144,
+  "p2p": false,
+  "reactions": 6,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/353"
+ },
+ {
+  "id": "plexio",
+  "name": "Plexio",
+  "description": "Plexio is an addon that connects Plex with Stremio, enabling you to stream your Plex content directly within the Stremio interface.",
+  "transportUrl": "https://plexio.stream/manifest.json",
+  "categories": [
+   "http",
+   "metadata",
+   "misc",
+   "movies",
+   "series",
+   "subtitles"
+  ],
+  "popularity": 145,
+  "p2p": false,
+  "reactions": 6,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/750"
+ },
+ {
+  "id": "letterboxd",
+  "name": "Letterboxd",
+  "description": "Track (nearly) anything and anyone on Letterboxd! Add catalogs for your watchlist, movies directed by Billy Crystal or movies written by Gary Whitta.",
+  "transportUrl": "https://letterboxd.almosteffective.com/manifest.json",
+  "categories": [
+   "movies"
+  ],
+  "popularity": 147,
+  "p2p": false,
+  "reactions": 5,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/312"
+ },
+ {
+  "id": "rede-canais",
+  "name": "Rede Canais",
+  "description": "Fornece streams de filmes e séries do Rede Canais, além de streams de diversos canais de TV, incluindo Pluto TV e canais 24h de séries famosas.",
+  "transportUrl": "https://e78422d452bf-rede-canais-addon.baby-beamup.club/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 149,
+  "p2p": false,
+  "reactions": 5,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/769"
+ },
+ {
+  "id": "rotten-tomatoes",
+  "name": "Rotten Tomatoes",
+  "description": "Certified Fresh movies and series. With RPDB support.",
+  "transportUrl": "https://7a82163c306e-rottentomatoes.baby-beamup.club/manifest.json",
+  "categories": [
+   "metadata",
+   "movies",
+   "series"
+  ],
+  "popularity": 151,
+  "p2p": false,
+  "reactions": 4,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/368"
+ },
+ {
+  "id": "one-pace-catalog",
+  "name": "One Pace Catalog",
+  "description": "One Pace!",
+  "transportUrl": "https://onepaceaddon-zoropogger.koyeb.app/manifest.json",
+  "categories": [
+   "anime"
+  ],
+  "popularity": 152,
+  "p2p": false,
+  "reactions": 4,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/369"
+ },
+ {
+  "id": "heb-subs-premium",
+  "name": "Heb Subs Premium",
+  "description": "Stremio addon for Hebrew subtitles from all the top notch websites in one convenient location. Currently support Wizdom, OpenSubtitles, Ktuvit & Machine Translation",
+  "transportUrl": "https://stremiohebsubs.onrender.com/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 153,
+  "p2p": false,
+  "reactions": 4,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/400"
+ },
+ {
+  "id": "cinemeta-with-ratings",
+  "name": "Cinemeta (with ratings)",
+  "description": "This addon allows adding ratings to Cinemeta posters with a RPDB Key. The addon only works with paid RPDB Keys (not free keys).",
+  "transportUrl": "https://cinemeta.ratingposterdb.com/manifest.json",
+  "categories": [
+   "metadata"
+  ],
+  "popularity": 154,
+  "p2p": false,
+  "reactions": 4,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/425"
+ },
+ {
+  "id": "mdblist",
+  "name": "MDBList",
+  "description": "Addon for MDBList custom lists, optionally supports rating posters from RPDB.",
+  "transportUrl": "https://1fe84bc728af-stremio-mdblist.baby-beamup.club/manifest.json",
+  "categories": [
+   "metadata"
+  ],
+  "popularity": 155,
+  "p2p": false,
+  "reactions": 4,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/431"
+ },
+ {
+  "id": "xtream-pro",
+  "name": "Xtream Pro",
+  "description": "xtream codes for stremio international dns required to work properly",
+  "transportUrl": "https://xtreampro.onrender.com/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 157,
+  "p2p": false,
+  "reactions": 4,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/826"
+ },
+ {
+  "id": "age-ratings-display-age-ratings-at-the-top-of-yo",
+  "name": "Age Ratings - Display Age Ratings at the top of your streams in Stremio",
+  "description": "Display Age Ratings at the top of your streams in Stremio Configure & Install: Available Age Ratings: Country Age Ratings Common Sense Media Age Rating Example of Age Ratings on Fire TV:",
+  "transportUrl": "https://72059fbbd1e5-stremio-addon-age-ratings.baby-beamup.club/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 158,
+  "p2p": false,
+  "reactions": 4,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/835"
+ },
+ {
+  "id": "peario",
+  "name": "Peario",
+  "description": "Watch movies with your all your friends in sync !",
+  "transportUrl": "https://addon.peario.xyz/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 159,
+  "p2p": false,
+  "reactions": 3,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/60"
+ },
+ {
+  "id": "noodles-tv",
+  "name": "(っ◔◡◔)っ NOODLES TV",
+  "description": "MIXED IPTV by Ⓝⓞ๏Ⓓ𝕃έᔕ",
+  "transportUrl": "https://noodlestv.pages.dev/manifest.json",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 160,
+  "p2p": false,
+  "reactions": 3,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/245"
+ },
+ {
+  "id": "latino-movies",
+  "name": "Latino movies",
+  "description": "Explora un universo de emocionantes películas en español con nuestro complemento Stremio. Desde éxitos de taquilla hasta joyas cinematográficas ocultas, disfruta de una amplia variedad de géneros.",
+  "transportUrl": "https://latino-movies.vercel.app/manifest.json",
+  "categories": [
+   "movies"
+  ],
+  "popularity": 161,
+  "p2p": false,
+  "reactions": 3,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/274"
+ },
+ {
+  "id": "music-concerts",
+  "name": "Music Concerts",
+  "description": "Live Music Concerts on IMDB",
+  "transportUrl": "https://7a82163c306e-stremio-concerts.baby-beamup.club/manifest.json",
+  "categories": [
+   "metadata",
+   "music"
+  ],
+  "popularity": 162,
+  "p2p": false,
+  "reactions": 3,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/281"
+ },
+ {
+  "id": "simkl-watchlists",
+  "name": "Simkl Watchlists",
+  "description": "Addon to display your Simkl watchlists in stremio.",
+  "transportUrl": "https://stremio-simkl-backend.nktfh100.com/manifest.json",
+  "categories": [
+   "metadata",
+   "misc",
+   "movies",
+   "series"
+  ],
+  "popularity": 163,
+  "p2p": false,
+  "reactions": 3,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/374"
+ },
+ {
+  "id": "pinoy-movies",
+  "name": "Pinoy Movies",
+  "description": "This catalog features Filipino movies sourced from TMDB, showcasing the latest Filipino releases.",
+  "transportUrl": "https://dindz-addon.onrender.com/manifest.json",
+  "categories": [
+   "movies"
+  ],
+  "popularity": 164,
+  "p2p": false,
+  "reactions": 3,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/714"
+ },
+ {
+  "id": "premiumize",
+  "name": "Premiumize",
+  "description": "Stream movies and series via premiumize",
+  "transportUrl": "https://premiumize.duckdns.org/manifest.json",
+  "categories": [
+   "movies",
+   "series",
+   "torrent"
+  ],
+  "popularity": 165,
+  "p2p": true,
+  "reactions": 3,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/752"
+ },
+ {
+  "id": "subhero-subtitles-with-language-filtering",
+  "name": "SubHero - Subtitles with language filtering",
+  "description": "Subtitle addon with language filtering. Using wyzie API which scrapes multiple subtitle sources.",
+  "transportUrl": "https://subhero.onrender.com/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 166,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/755"
+ },
+ {
+  "id": "ytztvio",
+  "name": "Ytztvio",
+  "description": "Ytztvio Ytztvio is a Stremio Add-on that wraps around the APIs of YTS and EZTV to provide torrent streams for movies and TV shows. Features Fetch movie torrents from YTS by IMDb ID.",
+  "transportUrl": "https://ytztvio.vercel.app/manifest.json",
+  "categories": [
+   "movies",
+   "series",
+   "torrent"
+  ],
+  "popularity": 167,
+  "p2p": true,
+  "reactions": 3,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/763"
+ },
+ {
+  "id": "ftv-channels",
+  "name": "FTV Channels",
+  "description": "Live streams of various ftv channels in various qualities.",
+  "transportUrl": "https://ftv-stremio.surge.sh/manifest.json",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 168,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/13"
+ },
+ {
+  "id": "greek-tv",
+  "name": "Greek TV",
+  "description": "Greek TV Stremio Add-on",
+  "transportUrl": "https://stremio-greek-tv.herokuapp.com/manifest.json",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 169,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/51"
+ },
+ {
+  "id": "consumet",
+  "name": "Consumet",
+  "description": "Provides anime and Asian movies from the Consumet API",
+  "transportUrl": "https://b89262c192b0-stremio-consumet-addon.baby-beamup.club/manifest.json",
+  "categories": [
+   "anime",
+   "movies",
+   "series"
+  ],
+  "popularity": 171,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/141"
+ },
+ {
+  "id": "kinopub",
+  "name": "KinoPub",
+  "description": "Adds kino.pub as a stream source.",
+  "transportUrl": "https://0a5433015240-stremio-kinopub.baby-beamup.club/manifest.json",
+  "categories": [
+   "movies",
+   "series"
+  ],
+  "popularity": 172,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/268"
+ },
+ {
+  "id": "xtremio-iptv-elfhosted",
+  "name": "Xtremio IPTV | ElfHosted",
+  "description": "This is an ElfHosted instance of the popular IPTV Addon[^1], which lets you plug in your IPTV M3U URLs, and then consume your IPTV content in Stremio.",
+  "transportUrl": "https://xtremio.elfhosted.com/manifest.json",
+  "categories": [
+   "movies",
+   "series",
+   "tv"
+  ],
+  "popularity": 173,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/303"
+ },
+ {
+  "id": "zamunda",
+  "name": "Zamunda",
+  "description": "Addon providing streaming and subtitles from www.zamunda.net. For more information please go to:",
+  "transportUrl": "https://c0a3c220c521-stremio-zamunda.baby-beamup.club/manifest.json",
+  "categories": [
+   "movies",
+   "series",
+   "subtitles",
+   "torrent"
+  ],
+  "popularity": 174,
+  "p2p": true,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/334"
+ },
+ {
+  "id": "dizipal",
+  "name": "Dizipal",
+  "description": "dizipal yurtdışından erişimde CloudFlare ile korunduğundan bu eklentinin çeşitli maliyetleri olmaktadır.",
+  "transportUrl": "https://dizipal-stremio-addon.mycodelab.live/manifest.json",
+  "categories": [
+   "http"
+  ],
+  "popularity": 175,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/367"
+ },
+ {
+  "id": "brazuca-mp4",
+  "name": "Brazuca MP4",
+  "description": "Brazuca MP4 Addon",
+  "transportUrl": "https://94c8cb9f702d-brazuca-mp4.baby-beamup.club/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 176,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/759"
+ },
+ {
+  "id": "youtube-pro",
+  "name": "Youtube PRO",
+  "description": "This addon enables searching for different videos on YouTube, requires Youtube Addon installed to stream videos",
+  "transportUrl": "https://youtubepro-macu.onrender.com/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 177,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/810"
+ },
+ {
+  "id": "xtremio",
+  "name": "Xtremio",
+  "description": "Xtremio Addon for Stremio Description The Xtremio Addon for Stremio is a powerful tool that allows users to stream movies, TV series, and live television directly from their Xtream server within the Stremio platform.",
+  "transportUrl": "https://xtremio.vercel.app/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 178,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/818"
+ },
+ {
+  "id": "subtito-ai-translated-subtitles",
+  "name": "Subtito - AI Translated Subtitles",
+  "description": "The content you love, with the subtitles you need. AI translated subtitles in your language. Choose from the best AI models from OpenAI and Google.",
+  "transportUrl": "https://subtito.com/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 179,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/828"
+ },
+ {
+  "id": "fshare-video",
+  "name": "Fshare Video",
+  "description": "Watch latest video on Fshare.vn",
+  "transportUrl": "https://fshare.gaixixon.workers.dev/userid:secret/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 180,
+  "p2p": false,
+  "reactions": 2,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/830"
+ },
+ {
+  "id": "radios",
+  "name": "Radios",
+  "description": "Over 93.000 radio stations from SHOUTcast.",
+  "transportUrl": "https://1fe84bc728af-stremio-radios.baby-beamup.club/manifest.json",
+  "categories": [
+   "music",
+   "radios"
+  ],
+  "popularity": 181,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/12"
+ },
+ {
+  "id": "podnapisi-subtitles-by-dexter21767",
+  "name": "podnapisi subtitles by dexter21767",
+  "description": "Addon for getting subtitles from podnapisi, by Dexter21767.",
+  "transportUrl": "https://2ecbbd610840-podnapisi.baby-beamup.club/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 182,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/45"
+ },
+ {
+  "id": "hanime",
+  "name": "Hanime",
+  "description": "Enjoy your unlimited hentai & anime collection. We are the definitive source for the best curated 720p / 1080p HD hentai videos for free.",
+  "transportUrl": "https://86f0740f37f6-hanime-stremio.baby-beamup.club/manifest.json",
+  "categories": [
+   "anime"
+  ],
+  "popularity": 183,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/210"
+ },
+ {
+  "id": "animecix",
+  "name": "Animecix",
+  "description": "Animecix'den türkçe animeleri stremionuza getirir. Proxy Kullandığımız için eklenti yavaş çalışabilir.",
+  "transportUrl": "https://animecixnet-stremio-addon.mycodelab.live/manifest.json",
+  "categories": [
+   "anime",
+   "http"
+  ],
+  "popularity": 184,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/266"
+ },
+ {
+  "id": "latin-movies",
+  "name": "Latin movies",
+  "description": "Explora un universo de emocionantes películas en español con nuestro complemento Stremio. Desde éxitos de taquilla hasta joyas cinematográficas ocultas, disfruta de una amplia variedad de géneros.",
+  "transportUrl": "https://latinmovies.vercel.app/manifest.json",
+  "categories": [
+   "movies"
+  ],
+  "popularity": 185,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/272"
+ },
+ {
+  "id": "mal-stremio-addon",
+  "name": "MAL-Stremio Addon",
+  "description": "Addon for MyAnimeList users' watchlists and content tracking. Users can view their watchlists from within Stremio, and content watched on Stremio will be marked/updated on MyAnimeList (If it's already in their watchlist). For more details:",
+  "transportUrl": "https://mal-stremio.vercel.app/manifest.json",
+  "categories": [
+   "anime",
+   "misc"
+  ],
+  "popularity": 186,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/305"
+ },
+ {
+  "id": "dubbing-indonesia",
+  "name": "Dubbing Indonesia",
+  "description": "Kumpulan film, tv seri dan anime menggunakan dubbing bahasa indonesia",
+  "transportUrl": "https://f7094476a780-dubbindo.baby-beamup.club/manifest.json",
+  "categories": [
+   "anime",
+   "asian-drama",
+   "bollywood",
+   "http",
+   "movies",
+   "series"
+  ],
+  "popularity": 187,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/365"
+ },
+ {
+  "id": "letterboxed",
+  "name": "letterboxed",
+  "description": "addon for letterboxed watchlists!",
+  "transportUrl": "https://letterbot-main-rgvilis-projects.vercel.app/manifest.json",
+  "categories": [
+   "misc",
+   "movies"
+  ],
+  "popularity": 188,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/392"
+ },
+ {
+  "id": "opensubtitles-pro-703",
+  "name": "opensubtitles PRO",
+  "description": "",
+  "transportUrl": "https://opensubtitlesv3-pro.dexter21767.com/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 189,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/703"
+ },
+ {
+  "id": "sagas-and-marathons",
+  "name": "Sagas and Marathons",
+  "description": "The plugin adds a single \"movie\" catalog with multiple sagas for movies. Source code at:",
+  "transportUrl": "https://www.figarocorso.info/stremio/manifest.json",
+  "categories": [
+   "movies"
+  ],
+  "popularity": 190,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/724"
+ },
+ {
+  "id": "einthusantv",
+  "name": "EinthusanTV",
+  "description": "Addon for Streaming movies from Einthusan.TV by Asaddon",
+  "transportUrl": "https://einthusan.asaddon.com/manifest.json",
+  "categories": [
+   "bollywood",
+   "http",
+   "movies"
+  ],
+  "popularity": 191,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/744"
+ },
+ {
+  "id": "cricket-streams",
+  "name": "Cricket Streams",
+  "description": "Cricket Streams is a Stremio Add-on that provides live cricket channels for streaming cricket matches ● Wait 30 sec to load the stream",
+  "transportUrl": "https://cricketstreaming.vercel.app/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 192,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/780"
+ },
+ {
+  "id": "docchi",
+  "name": "Docchi",
+  "description": "An addon that provides anime streams with Polish subtitles based on web players provided by the Docchi.pl website For more details:",
+  "transportUrl": "https://stremio.docci.pl/manifest.json",
+  "categories": [
+   "anime"
+  ],
+  "popularity": 193,
+  "p2p": false,
+  "reactions": 1,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/788"
+ },
+ {
+  "id": "napflix-siesta-video-platform-by-dexter21767",
+  "name": "Napflix | Siesta Video Platform. by dexter21767",
+  "description": "We all know the feeling of insomnia. Your body wants to sleep but your mind is still awake and active. So how can we steady up our mind.",
+  "transportUrl": "https://2ecbbd610840-napflix.baby-beamup.club/manifest.json",
+  "categories": [
+   "http",
+   "metadata"
+  ],
+  "popularity": 194,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/39"
+ },
+ {
+  "id": "video-games",
+  "name": "Video Games",
+  "description": "Game trailer, gameplay videos and prices",
+  "transportUrl": "https://caching.stremio.net/stremio-games.now.sh/manifest.json",
+  "categories": [
+   "metadata",
+   "misc"
+  ],
+  "popularity": 196,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/56"
+ },
+ {
+  "id": "opensubtitles-org-subtitles-by-dexter21767",
+  "name": "opensubtitles.org subtitles by dexter21767",
+  "description": "Addon for getting subtitles from opensubtitles.org, by Dexter21767.",
+  "transportUrl": "https://2ecbbd610840-opensubtitles.baby-beamup.club/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 197,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/173"
+ },
+ {
+  "id": "torrentfreaks-top-10-by-krazykayaker",
+  "name": "TorrentFreaks Top-10 by KrazyKayaker",
+  "description": "Provides an up-to-date list of TorrentFreak's \"Top 10 Most Pirated Movies of the Week\". It contains all the Top-10's from today until 2020. Visit for details.",
+  "transportUrl": "https://stremio-torrentfreak.krazykayaker.com/manifest.json",
+  "categories": [
+   "movies"
+  ],
+  "popularity": 198,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/174"
+ },
+ {
+  "id": "maine-news",
+  "name": "Maine News",
+  "description": "Stremio Add-On to Watch Maine Local News Stations",
+  "transportUrl": "https://a0da031547f5-stremio-mainelocalnews.baby-beamup.club/manifest.json",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 199,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/264"
+ },
+ {
+  "id": "titlovi-com-subtitles",
+  "name": "Titlovi.com Subtitles",
+  "description": "This is an unofficial Stremio addon for Titlovi.com - one of the largest subtitle databases for ex-Yugoslavia languages (Serbian, Croatian, Bosnian, Macedonian, Slovenian).",
+  "transportUrl": "https://stremio-titlovi-com.azurewebsites.net/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 200,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/337"
+ },
+ {
+  "id": "aio-substitle",
+  "name": "AIO Substitle",
+  "description": "Subtitle addon gets subtitles from Subscene, OpenSubtitles, and Kitsu, and uses Microsoft Translator to trans the subtitle. Suggest: Use trans the subtitle for TV series (small subtitle file) Bugs report: dev.namnv@gmail.com",
+  "transportUrl": "https://3b4bbf5252c4-aio-streaming.baby-beamup.club/manifest.json",
+  "categories": [
+   "anime",
+   "movies",
+   "series",
+   "subtitles"
+  ],
+  "popularity": 201,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/447"
+ },
+ {
+  "id": "stremio-serializd",
+  "name": "stremio-serializd",
+  "description": "Provides a user's Serializd account's lists as catalogs.",
+  "transportUrl": "https://serializd.almosteffective.com/manifest.json",
+  "categories": [
+   "metadata",
+   "series"
+  ],
+  "popularity": 202,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/727"
+ },
+ {
+  "id": "vidsrc-strem",
+  "name": "VidSrc strem",
+  "description": "adds option to stream movies and series form vidsrc website.This addon is hosted on vercel. This addon open's link in external browser.Not in inbuild player. works on android",
+  "transportUrl": "https://vidsrc-api-stremio.vercel.app/manifest.json",
+  "categories": [
+   "anime",
+   "asian-drama",
+   "bollywood",
+   "http",
+   "movies",
+   "series"
+  ],
+  "popularity": 203,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/749"
+ },
+ {
+  "id": "auto-subtitle-translate-by-sonsuzanime-deepl",
+  "name": "Auto Subtitle Translate by SonsuzAnime (DeepL)",
+  "description": "This addon takes subtitles from OpenSubtitlesV3 then translates into desired language.For donations: Bug report: infinity@sonsuzanime.com",
+  "transportUrl": "https://deeplsubtitle.sonsuzanime.com/manifest.json",
+  "categories": [
+   "subtitles"
+  ],
+  "popularity": 204,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/766"
+ },
+ {
+  "id": "re-turkcealtyazi-org-781",
+  "name": "[RE]TurkceAltyazi.Org",
+  "description": "Merhaba, iyi günler. Eklenti için teşekkür ederim. Eklenti 2 gündür çalışmıyor. TV, telefon ve bilgisayarda denedim. Eklentiyi kaldırıp yeniden yükledim. Değişen bir şey olmadı.",
+  "transportUrl": "https://bf17379232ce-turkcealtyaziorg-stremio-addon.baby-beamup.club/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 205,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/781"
+ },
+ {
+  "id": "napisy24-pl-stremio-addon",
+  "name": "Napisy24.pl Stremio Addon",
+  "description": "Addon that provide polish subtitles for movies & series from Napisy24.pl portal For more details:",
+  "transportUrl": "https://napisy24-stremio-addon.leapcell.app/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 206,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/809"
+ },
+ {
+  "id": "anime-season",
+  "name": "Anime Season",
+  "description": "Actively maintained since June 2023! Our add-on consists of static JSON files hosted via GitHub Pages, updating every other day. This ensures maximum availability and independence from Stremio's infrastructure.",
+  "transportUrl": "https://victorgveloso.github.io/animes-season-addon/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 207,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/816"
+ },
+ {
+  "id": "jamovies",
+  "name": "jamovies",
+  "description": "jamovies idk",
+  "transportUrl": "https://eja-addon.vercel.app/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 208,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/817"
+ },
+ {
+  "id": "napisy24-stremio-addon",
+  "name": "Napisy24 Stremio Addon",
+  "description": "Addon for getting polish subtitles from the Napisy24.pl website It is based on Napisy24 \"API documentation\" from those two forum posts: [\\[1\\]]( [\\[2\\]]( The addon is far from perfect and has its flaws.",
+  "transportUrl": "https://napisy24-stremio.top/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 209,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/819"
+ },
+ {
+  "id": "stremio-ai-search",
+  "name": "Stremio AI Search",
+  "description": "An intelligent search addon for Stremio powered by Google's Gemini AI. Get personalized movie and TV series recommendations based on natural language queries. It uses TMDB search, BYOK for AI and TMDB. Natural Language e.g.",
+  "transportUrl": "https://stremio.itcon.au/aisearch/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 210,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/821"
+ },
+ {
+  "id": "greektv",
+  "name": "GreekTV",
+  "description": "Greek Tv Channels",
+  "transportUrl": "https://stremio-greek-tv-latest.onrender.com/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 211,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/829"
+ },
+ {
+  "id": "stremlist",
+  "name": "Stremlist",
+  "description": "🎬 Stremlist - a free Stremio addon that integrates your IMDb watchlist I'm excited to share Stremlist, an addon I've developed that lets you access your IMDb watchlist directly in Stremio.",
+  "transportUrl": "https://stremlist.com/manifest.json",
+  "categories": [
+   "misc"
+  ],
+  "popularity": 212,
+  "p2p": false,
+  "reactions": 0,
+  "source": "https://github.com/stremio-community/stremio-addons-list/issues/836"
+ },
+ {
+  "id": "radio-browser",
+  "name": "Radio Browser",
+  "description": "Rádios do mundo todo a partir do radio-browser.info.",
+  "transportUrl": "https://radiobrowser.core1024.workers.dev/manifest.json",
+  "homepage": "",
+  "categories": [
+   "radios"
+  ],
+  "popularity": 500,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/Stremio-Community/stremio-addons-list/issues/59"
+ },
+ {
+  "id": "greek-radio",
+  "name": "Greek Radio",
+  "description": "Estações de rádio gregas.",
+  "transportUrl": "https://stremio.duckdns.org/manifest.json",
+  "homepage": "",
+  "categories": [
+   "radios"
+  ],
+  "popularity": 501,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/milouk/stremio-greek-radio"
+ },
+ {
+  "id": "greekio",
+  "name": "Greekio",
+  "description": "TV grega ao vivo e séries sob demanda das emissoras gregas.",
+  "transportUrl": "https://greekio.ndamalos.workers.dev/manifest.json",
+  "homepage": "",
+  "categories": [
+   "radios",
+   "series",
+   "tv"
+  ],
+  "popularity": 502,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/ndamalos/greekio"
+ },
+ {
+  "id": "rtve",
+  "name": "RTVE",
+  "description": "TV e rádio públicas da Espanha (RTVE).",
+  "transportUrl": "https://rtve-stremio-addon.vercel.app/manifest.json",
+  "homepage": "",
+  "categories": [
+   "radios",
+   "series",
+   "tv"
+  ],
+  "popularity": 503,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/Pigamer37/rtve-stremio-addon"
+ },
+ {
+  "id": "israel-tv-plus",
+  "name": "Israel TV Plus",
+  "description": "Canais de TV e rádios de Israel ao vivo.",
+  "transportUrl": "https://dor2500.github.io/israel-tv-plus/stremio/manifest.json",
+  "homepage": "",
+  "categories": [
+   "radios",
+   "tv"
+  ],
+  "popularity": 504,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/dor2500/israel-tv-plus"
+ },
+ {
+  "id": "israel-tv",
+  "name": "Israel TV",
+  "description": "Canais de TV de Israel ao vivo.",
+  "transportUrl": "https://israel-tv.israeltv2.workers.dev/manifest.json",
+  "homepage": "",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 505,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/israeltv2/israel-tv"
+ },
+ {
+  "id": "iptv-dearbulut",
+  "name": "IPTV (dearbulut)",
+  "description": "Lista de canais IPTV ao vivo.",
+  "transportUrl": "https://dearbulut.github.io/iptv/stremio/manifest.json",
+  "homepage": "",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 506,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/dearbulut/iptv"
+ },
+ {
+  "id": "usa-tv-next",
+  "name": "USA TV Next",
+  "description": "Canais de TV dos EUA ao vivo.",
+  "transportUrl": "https://raw.githubusercontent.com/yowmamasita/usa-tv-next/main/manifest.json",
+  "homepage": "",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 507,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/yowmamasita/usa-tv-next"
+ },
+ {
+  "id": "uk-tv-list",
+  "name": "UK TV List",
+  "description": "Canais de TV do Reino Unido ao vivo.",
+  "transportUrl": "https://hertn.github.io/uk-tv-list/manifest.json",
+  "homepage": "",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 508,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/hertn/uk-tv-list"
+ },
+ {
+  "id": "trt",
+  "name": "TRT",
+  "description": "Canais da TRT (Turquia) ao vivo.",
+  "transportUrl": "https://brk094-debug.github.io/trt-addon/manifest.json",
+  "homepage": "",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 509,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/brk094-debug/trt-addon"
+ },
+ {
+  "id": "persian-stream",
+  "name": "Persian Stream",
+  "description": "Canais e conteúdo em persa.",
+  "transportUrl": "https://pstream.ir/manifest.json",
+  "homepage": "",
+  "categories": [
+   "tv"
+  ],
+  "popularity": 510,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/Esmaeli/Persian-stremio"
+ },
+ {
+  "id": "yukistreams",
+  "name": "Yukistreams",
+  "description": "Animes, doramas, filmes e séries, com Real-Debrid/TorBox opcionais.",
+  "transportUrl": "https://stremio.yukistreams.xyz/manifest.json",
+  "homepage": "",
+  "categories": [
+   "anime",
+   "asian-drama",
+   "debrid",
+   "movies",
+   "series"
+  ],
+  "popularity": 511,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/kunolabs/yukistreams-addon"
+ },
+ {
+  "id": "access-bollywood",
+  "name": "Access Bollywood",
+  "description": "Catálogo dos filmes e séries indianos novos na Netflix, Prime, Hulu e Zee5 (só catálogo).",
+  "transportUrl": "https://varad25.github.io/bollywood-ott/manifest.json",
+  "homepage": "",
+  "categories": [
+   "bollywood",
+   "movies",
+   "series"
+  ],
+  "popularity": 513,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/Varad25/bollywood-ott"
+ },
+ {
+  "id": "desiflix",
+  "name": "DesiFlix",
+  "description": "Novelas, séries e filmes indianos por canal.",
+  "transportUrl": "https://desiflix.stremioaddon.workers.dev/manifest.json",
+  "homepage": "",
+  "categories": [
+   "bollywood",
+   "series",
+   "tv"
+  ],
+  "popularity": 514,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/caliboycoder/DesiStremio"
+ },
+ {
+  "id": "dhakaflix",
+  "name": "DhakaFlix",
+  "description": "Filmes de Bollywood e do sul da Ásia.",
+  "transportUrl": "https://dhakaflix-five.vercel.app/manifest.json",
+  "homepage": "",
+  "categories": [
+   "bollywood",
+   "movies"
+  ],
+  "popularity": 515,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/JahidHasanCO/DhakaFlix-Stremio-Addon"
+ },
+ {
+  "id": "soundtrack",
+  "name": "Soundtrack",
+  "description": "Trilhas sonoras dos filmes e séries.",
+  "transportUrl": "https://stremio-soundtrack.hereliesaz.workers.dev/manifest.json",
+  "homepage": "",
+  "categories": [
+   "music"
+  ],
+  "popularity": 516,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/HereLiesAz/stremio-soundtrack"
+ },
+ {
+  "id": "recitales",
+  "name": "Recitales",
+  "description": "Shows e recitais musicais.",
+  "transportUrl": "https://stremio-recitales.vercel.app/manifest.json",
+  "homepage": "",
+  "categories": [
+   "misc",
+   "music"
+  ],
+  "popularity": 517,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://github.com/dattadream/stremio-recitales"
+ },
+ {
+  "id": "mytrakt-sync",
+  "name": "MyTrakt Sync",
+  "description": "Catálogos e sincronização com Trakt e Simkl (configure com sua conta e cole a URL gerada).",
+  "transportUrl": "",
+  "homepage": "https://mytrakt.elfhosted.com/",
+  "categories": [
+   "tracking"
+  ],
+  "popularity": 518,
+  "p2p": false,
+  "configurationRequired": true,
+  "selfHosted": false,
+  "notes": "",
+  "source": "https://mytrakt.com/"
+ },
+ {
+  "id": "aiolists",
+  "name": "AIOLists",
+  "description": "Listas do MDBList e do Trakt como catálogos.",
+  "transportUrl": "",
+  "homepage": "https://github.com/SebastianMorel/AIOLists",
+  "categories": [
+   "metadata",
+   "tracking"
+  ],
+  "popularity": 519,
+  "p2p": false,
+  "configurationRequired": true,
+  "selfHosted": true,
+  "notes": "",
+  "source": "https://github.com/SebastianMorel/AIOLists"
+ },
+ {
+  "id": "syncribullet-x",
+  "name": "Syncribullet",
+  "description": "Sincroniza o que você assiste com Simkl, AniList, Kitsu, MDBList e TVTime.",
+  "transportUrl": "",
+  "homepage": "https://github.com/aliyss/syncribullet",
+  "categories": [
+   "tracking"
+  ],
+  "popularity": 520,
+  "p2p": false,
+  "configurationRequired": true,
+  "selfHosted": true,
+  "notes": "",
+  "source": "https://github.com/aliyss/syncribullet"
+ },
+ {
+  "id": "anisync",
+  "name": "AniSync",
+  "description": "Anime com rastreamento em MyAnimeList, AniList e Simkl.",
+  "transportUrl": "",
+  "homepage": "https://github.com/atharvkharbade/anisync-addon",
+  "categories": [
+   "anime",
+   "tracking"
+  ],
+  "popularity": 521,
+  "p2p": false,
+  "configurationRequired": true,
+  "selfHosted": true,
+  "notes": "",
+  "source": "https://github.com/atharvkharbade/anisync-addon"
+ },
+ {
+  "id": "usenetstreamer",
+  "name": "UsenetStreamer",
+  "description": "Streams direto da Usenet (Prowlarr/NZBHydra, Newznab, Easynews, NZBDav). Precisa da sua instância e do seu provedor Usenet.",
+  "transportUrl": "",
+  "homepage": "https://github.com/Sanket9225/UsenetStreamer",
+  "categories": [
+   "usenet"
+  ],
+  "popularity": 522,
+  "p2p": false,
+  "configurationRequired": true,
+  "selfHosted": true,
+  "notes": "",
+  "source": "https://github.com/Sanket9225/UsenetStreamer"
+ },
+ {
+  "id": "yastream",
+  "name": "Yastream",
+  "description": "Doramas coreanos, chineses e japoneses (k-drama, c-drama, j-drama) com links diretos.",
+  "transportUrl": "",
+  "homepage": "https://stremio-addons.net/addons/yastream",
+  "categories": [
+   "asian-drama",
+   "http",
+   "movies",
+   "series"
+  ],
+  "popularity": 523,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/yastream"
+ },
+ {
+  "id": "dramayo",
+  "name": "Dramayo",
+  "description": "Busca e streams de doramas asiáticos de uma biblioteca grande, por links diretos.",
+  "transportUrl": "",
+  "homepage": "https://stremio-addons.net/addons/dramayo",
+  "categories": [
+   "asian-drama",
+   "http",
+   "series"
+  ],
+  "popularity": 524,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/dramayo"
+ },
+ {
+  "id": "asian-club",
+  "name": "Asian Club",
+  "description": "Catálogos de filmes e séries asiáticas.",
+  "transportUrl": "",
+  "homepage": "https://stremio-addons.net/addons/asian-club",
+  "categories": [
+   "asian-drama",
+   "movies",
+   "series"
+  ],
+  "popularity": 525,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/asian-club"
+ },
+ {
+  "id": "k-drama-crush",
+  "name": "K-Drama Crush",
+  "description": "Catálogo de k-dramas populares.",
+  "transportUrl": "",
+  "homepage": "https://stremio-addons.net/addons/k-dramas-binged",
+  "categories": [
+   "asian-drama",
+   "series"
+  ],
+  "popularity": 526,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/k-dramas-binged"
+ },
+ {
+  "id": "absolute-cinema",
+  "name": "Absolute Cinema",
+  "description": "Catálogos variados, incluindo doramas coreanos, japoneses, chineses, tailandeses e filipinos.",
+  "transportUrl": "",
+  "homepage": "https://stremio-addons.net/addons/absolute-cinema",
+  "categories": [
+   "asian-drama",
+   "movies",
+   "series"
+  ],
+  "popularity": 527,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/absolute-cinema"
+ },
+ {
+  "id": "bollywood-streams",
+  "name": "Bollywood Streams",
+  "description": "Filmes em hindi, punjabi e sul-indianos dublados, via torrents públicos.",
+  "transportUrl": "",
+  "homepage": "https://stremio-addons.net/addons/bollywood-streams",
+  "categories": [
+   "bollywood",
+   "movies",
+   "torrent"
+  ],
+  "popularity": 528,
+  "p2p": true,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/bollywood-streams"
+ },
+ {
+  "id": "heartio",
+  "name": "Heartio",
+  "description": "Rádios ao vivo (fontes do iHeartRadio) no Stremio. Não oficial.",
+  "transportUrl": "",
+  "homepage": "https://stremio-addons.net/addons/heartio",
+  "categories": [
+   "music",
+   "radios"
+  ],
+  "popularity": 529,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/heartio"
+ },
+ {
+  "id": "music-iptv",
+  "name": "Music IPTV",
+  "description": "Mais de 700 canais de música ao vivo.",
+  "transportUrl": "",
+  "homepage": "https://stremio-addons.net/addons/music-iptv",
+  "categories": [
+   "music",
+   "tv"
+  ],
+  "popularity": 530,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://stremio-addons.net/addons/music-iptv"
+ },
+ {
+  "id": "streamasia",
+  "name": "StreamAsia",
+  "description": "Filmes e doramas asiáticos (fonte Dramacool), com legendas.",
+  "transportUrl": "",
+  "homepage": "https://guides.viren070.me/stremio/addons/streamasia",
+  "categories": [
+   "asian-drama",
+   "http",
+   "movies",
+   "series"
+  ],
+  "popularity": 531,
+  "p2p": false,
+  "configurationRequired": false,
+  "selfHosted": false,
+  "notes": "A URL do manifest não foi conferida: abra o Site, copie a URL de instalação e cole em Super Admin → Adicionar para todos.",
+  "source": "https://guides.viren070.me/stremio/addons/streamasia"
+ }
+]

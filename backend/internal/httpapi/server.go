@@ -94,10 +94,23 @@ func (s *Server) routes() {
 	m.Handle("PUT /api/addons/order", s.authed(s.handleReorderAddons))
 	m.Handle("POST /api/addons/refresh", s.authed(s.handleRefreshAllAddons))
 	m.Handle("POST /api/addons/reset", s.authed(s.handleResetAddons))
+	m.Handle("GET /api/addons/system", s.authed(s.handlePublicSystemAddons))
 	m.Handle("GET /api/addons/{key}", s.authed(s.handleGetAddon))
 	m.Handle("PATCH /api/addons/{key}", s.authed(s.handlePatchAddon))
 	m.Handle("DELETE /api/addons/{key}", s.authed(s.handleDeleteAddon))
 	m.Handle("POST /api/addons/{key}/refresh", s.authed(s.handleRefreshAddon))
+
+	// Super admin: system add-ons and their health
+	m.Handle("GET /api/superadmin/addons", s.superadmin(s.handleSystemAddons))
+	m.Handle("POST /api/superadmin/addons", s.superadmin(s.handleAddSystemAddon))
+	m.Handle("PUT /api/superadmin/addons/order", s.superadmin(s.handleReorderSystemAddons))
+	m.Handle("POST /api/superadmin/addons/check", s.superadmin(s.handleCheckAllSystemAddons))
+	m.Handle("GET /api/superadmin/addons/{key}", s.superadmin(s.handleGetSystemAddon))
+	m.Handle("PATCH /api/superadmin/addons/{key}", s.superadmin(s.handlePatchSystemAddon))
+	m.Handle("DELETE /api/superadmin/addons/{key}", s.superadmin(s.handleDeleteSystemAddon))
+	m.Handle("POST /api/superadmin/addons/{key}/check", s.superadmin(s.handleCheckSystemAddon))
+	m.Handle("GET /api/superadmin/catalog/check", s.superadmin(s.handleCatalogStatus))
+	m.Handle("POST /api/superadmin/catalog/check", s.superadmin(s.handleCatalogCheck))
 
 	// Registry
 	m.Handle("GET /api/registry", s.authed(s.handleRegistry))
@@ -345,7 +358,7 @@ func (s *Server) authed(h http.HandlerFunc) http.Handler {
 			writeError(w, r, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
 			return
 		}
-		p := &auth.Principal{UserID: claims.Subject, Role: claims.Role, Email: claims.Email}
+		p := &auth.Principal{UserID: claims.Subject, Role: claims.Role, Email: claims.Email, SuperAdmin: claims.SuperAdmin}
 		if !s.apiLimit.allow(p.UserID) {
 			w.Header().Set("Retry-After", "60")
 			writeError(w, r, http.StatusTooManyRequests, "rate_limited", "too many requests")
@@ -360,6 +373,24 @@ func (s *Server) admin(h http.HandlerFunc) http.Handler {
 	return s.authed(func(w http.ResponseWriter, r *http.Request) {
 		if !auth.FromContext(r.Context()).IsAdmin() {
 			writeError(w, r, http.StatusForbidden, "forbidden", "administrator role required")
+			return
+		}
+		h(w, r)
+	})
+}
+
+// superadmin requires the super admin defined in the stack. The flag is
+// re-checked in the database so a demoted account loses access at once.
+func (s *Server) superadmin(h http.HandlerFunc) http.Handler {
+	return s.authed(func(w http.ResponseWriter, r *http.Request) {
+		p := auth.FromContext(r.Context())
+		if !p.IsSuperAdmin() {
+			writeError(w, r, http.StatusForbidden, "forbidden", "super admin required")
+			return
+		}
+		u, err := s.Store.GetUserByID(r.Context(), p.UserID)
+		if err != nil || !u.SuperAdmin || u.Disabled {
+			writeError(w, r, http.StatusForbidden, "forbidden", "super admin required")
 			return
 		}
 		h(w, r)

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { del, enc, errorMessage, get, patch, post, put } from "../api";
 import { Empty, ErrorBox, Spinner, Toast, useLoad } from "../components/ui";
-import type { InstalledAddon, Manifest, RegistryItem } from "../types";
+import type { InstalledAddon, Manifest, PublicSystemAddon, RegistryCategory, RegistryItem } from "../types";
 
 interface InspectResult {
   transportUrl: string;
@@ -12,18 +12,6 @@ interface InspectResult {
   error?: string;
 }
 
-const CATEGORIES: [string, string][] = [
-  ["", "Todas"],
-  ["official", "Oficiais"],
-  ["streams", "Streams"],
-  ["debrid", "Debrid"],
-  ["torrent", "Torrent (P2P)"],
-  ["catalogs", "Catálogos"],
-  ["subtitles", "Legendas"],
-  ["anime", "Anime"],
-  ["brasil", "Brasil"],
-  ["tv", "TV"],
-];
 
 export default function Addons() {
   const [tab, setTab] = useState<"installed" | "registry">("installed");
@@ -42,6 +30,29 @@ export default function Addons() {
       {tab === "installed" ? <Installed onToast={setToast} /> : <Registry onToast={setToast} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </div>
+  );
+}
+
+function SystemSection() {
+  const sys = useLoad(() => get<{ addons: PublicSystemAddon[] }>("/api/addons/system"), []);
+  const list = sys.data?.addons ?? [];
+  if (sys.error) return <ErrorBox error={sys.error} onRetry={sys.reload} />;
+  if (!sys.data || list.length === 0) return null;
+  return (
+    <section>
+      <h2>Ativos para todos ({list.length})</h2>
+      <p className="muted small">Configurados pelo administrador do servidor e sempre ativos na sua conta. Os seus add-ons pessoais (abaixo) somam-se a estes.</p>
+      <div className="system-list">
+        {list.map((a) => (
+          <span key={a.key} className="system-pill" title={(a.description ?? "") + "\n" + a.types.join(", ") + " · " + a.resources.join(", ")}>
+            {a.logo ? <img src={a.logo} alt="" /> : <span className="dot-logo">{a.name.slice(0, 1)}</span>}
+            {a.name}
+            <span className={"state" + (a.online ? "" : " off")} title={a.online ? "no ar" : "fora do ar"} />
+          </span>
+        ))}
+      </div>
+      <h2>Meus add-ons</h2>
+    </section>
   );
 }
 
@@ -88,6 +99,7 @@ function Installed({ onToast }: { onToast: (m: string) => void }) {
 
   return (
     <>
+      <SystemSection />
       <form className="card install-form" onSubmit={doInspect}>
         <label>
           Instalar pela URL do manifest (https://…/manifest.json ou stremio://…)
@@ -140,7 +152,9 @@ function Installed({ onToast }: { onToast: (m: string) => void }) {
         <button
           className="btn"
           disabled={busy}
-          onClick={() => confirm("Remover todos os add-ons e reinstalar os padrões?") && act(() => post("/api/addons/reset"), "Add-ons padrão reinstalados")}
+          onClick={() =>
+            confirm("Remover todos os seus add-ons pessoais? Os add-ons ativos para todos continuam funcionando.") && act(() => post("/api/addons/reset"), "Add-ons pessoais restaurados")
+          }
         >
           Restaurar padrões
         </button>
@@ -148,7 +162,7 @@ function Installed({ onToast }: { onToast: (m: string) => void }) {
 
       {list.loading && <Spinner />}
       {list.error && <ErrorBox error={list.error} onRetry={list.reload} />}
-      {list.data && addons.length === 0 && <Empty>Nenhum add-on instalado.</Empty>}
+      {list.data && addons.length === 0 && <Empty>Nenhum add-on pessoal. Instale pelo Registro ou pela URL do manifest.</Empty>}
       <div className="addon-list">
         {addons.map((a, i) => (
           <div key={a.key} className={"addon-card" + (a.enabled ? "" : " disabled")}>
@@ -204,6 +218,7 @@ function Registry({ onToast }: { onToast: (m: string) => void }) {
     () => get<{ total: number; addons: RegistryItem[] }>(`/api/registry?q=${enc(q)}&category=${enc(category)}&source=${enc(source)}&limit=300`),
     [q, category, source],
   );
+  const cats = useLoad(() => get<{ categories: RegistryCategory[] }>("/api/registry/categories"), []);
   const [busy, setBusy] = useState<string | null>(null);
 
   async function install(item: RegistryItem) {
@@ -225,9 +240,10 @@ function Registry({ onToast }: { onToast: (m: string) => void }) {
       <div className="filters">
         <input placeholder="Filtrar por nome…" value={q} onChange={(e) => setQ(e.target.value)} />
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
-          {CATEGORIES.map(([v, l]) => (
-            <option key={v} value={v}>
-              {l}
+          <option value="">Todas as categorias</option>
+          {(cats.data?.categories ?? []).map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label} ({c.count})
             </option>
           ))}
         </select>
@@ -251,7 +267,8 @@ function Registry({ onToast }: { onToast: (m: string) => void }) {
               <div>
                 <b>{a.name}</b> {a.official && <span className="tag good">oficial</span>} {a.p2p && <span className="tag warn">P2P</span>}{" "}
                 {a.selfHosted && <span className="tag">auto-hospedado</span>} {a.configurationRequired && <span className="tag">requer configuração</span>}
-                {a.source !== "curated" && <span className="tag">comunidade</span>}
+                {a.source !== "curated" && <span className="tag">comunidade</span>} {a.system && <span className="tag good">ativo para todos</span>}{" "}
+                {a.online === true && <span className="tag good">no ar</span>} {a.online === false && <span className="tag bad">fora do ar</span>}
               </div>
               <div className="muted small">{a.description}</div>
               <div className="muted small">
@@ -272,6 +289,10 @@ function Registry({ onToast }: { onToast: (m: string) => void }) {
               )}
               {a.installed ? (
                 <span className="tag good">instalado</span>
+              ) : a.system ? null : a.configurationRequired ? (
+                <span className="muted small" title="Abra Configurar, gere a URL com as suas opções e instale pela URL do manifest na aba Instalados">
+                  configure antes
+                </span>
               ) : (
                 <button className="btn small primary" disabled={!a.transportUrl || busy !== null} onClick={() => install(a)}>
                   {busy === (a.id || a.transportUrl) ? "Instalando…" : "Instalar"}

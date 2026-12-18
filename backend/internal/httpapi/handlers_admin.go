@@ -78,6 +78,10 @@ func (s *Server) handleAdminPatchUser(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if u.SuperAdmin {
+		writeError(w, r, http.StatusConflict, "managed_by_stack", "o super admin é definido na stack e não pode ser alterado aqui")
+		return
+	}
 	losesAdmin := u.Role == store.RoleAdmin && !u.Disabled &&
 		((in.Role != nil && *in.Role != store.RoleAdmin) || (in.Disabled != nil && *in.Disabled))
 	if losesAdmin {
@@ -123,6 +127,10 @@ func (s *Server) handleAdminDeleteUser(w http.ResponseWriter, r *http.Request) {
 	u, err := s.Store.GetUserByID(ctx, id)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if u.SuperAdmin {
+		writeError(w, r, http.StatusConflict, "managed_by_stack", "o super admin é definido na stack e não pode ser apagado")
 		return
 	}
 	if u.Role == store.RoleAdmin && !u.Disabled {

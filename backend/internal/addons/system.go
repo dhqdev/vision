@@ -1,0 +1,693 @@
+package addons
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/dhqdev/vision/backend/internal/store"
+	"github.com/dhqdev/vision/backend/internal/stremio"
+)
+
+// System add-ons are managed by the super admin and active for every user,
+// ahead of each user's personal add-ons. Their health (manifest HTTP status,
+// latency and a sample stream request) is checked periodically.
+
+// Health states.
+const (
+	HealthOnline   = "online"   // manifest 200 and valid; stream test OK or not applicable
+	HealthDegraded = "degraded" // manifest OK but the sample stream request failed
+	HealthOffline  = "offline"  // manifest not 200 / invalid / unreachable
+	HealthUnknown  = "unknown"  // never checked
+)
+
+// stateSeeded marks that the default system list was installed once, so add-ons
+// the super admin removes do not come back on the next boot.
+const stateSeeded = "system_addons_seeded"
+
+// Sample titles for the stream test (popular, present in every index).
+var (
+	sampleMovie  = stremio.ResourcePath{Resource: "stream", Type: "movie", ID: "tt0111161"}      // Um Sonho de Liberdade
+	sampleSeries = stremio.ResourcePath{Resource: "stream", Type: "series", ID: "tt0903747:1:1"} // Breaking Bad S01E01
+)
+
+// ErrManifestUnavailable is returned when an add-on's manifest cannot be
+// fetched while adding or re-configuring it.
+var ErrManifestUnavailable = errors.New("could not fetch the add-on manifest")
+
+// Health is the latest health check of a system add-on.
+type Health struct {
+	State           string     `json:"state"`
+	CheckedAt       *time.Time `json:"checkedAt,omitempty"`
+	Status          int        `json:"status"`
+	LatencyMs       int64      `json:"latencyMs"`
+	Error           string     `json:"error,omitempty"`
+	StreamTested    bool       `json:"streamTested"`
+	StreamStatus    int        `json:"streamStatus"`
+	StreamCount     int        `json:"streamCount"`
+	StreamLatencyMs int64      `json:"streamLatencyMs"`
+	LastOKAt        *time.Time `json:"lastOkAt,omitempty"`
+	ChecksTotal     int        `json:"checksTotal"`
+	ChecksOK        int        `json:"checksOk"`
+	Uptime          float64    `json:"uptime"` // percent of successful checks; -1 when never checked
+}
+
+// SystemAddon is the super admin's view of a system add-on.
+type SystemAddon struct {
+	Key          string            `json:"key"`
+	TransportURL string            `json:"transportUrl"`
+	ConfigureURL string            `json:"configureUrl,omitempty"`
+	RegistryID   string            `json:"registryId,omitempty"`
+	Note         string            `json:"note"`
+	Name         string            `json:"name"`
+	Version      string            `json:"version,omitempty"`
+	Description  string            `json:"description,omitempty"`
+	Logo         string            `json:"logo,omitempty"`
+	Types        []string          `json:"types"`
+	Resources    []string          `json:"resources"`
+	Manifest     *stremio.Manifest `json:"manifest,omitempty"`
+	Protected    bool              `json:"protected"`
+	Enabled      bool              `json:"enabled"`
+	Position     int               `json:"position"`
+	AddedAt      time.Time         `json:"addedAt"`
+	UpdatedAt    time.Time         `json:"updatedAt"`
+	Health       Health            `json:"health"`
+}
+
+// PublicSystemAddon is what regular users see: no transport URL (it may carry
+// debrid keys) and no error details.
+type PublicSystemAddon struct {
+	Key         string   `json:"key"`
+	Name        string   `json:"name"`
+	Version     string   `json:"version,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Logo        string   `json:"logo,omitempty"`
+	Types       []string `json:"types"`
+	Resources   []string `json:"resources"`
+	Online      bool     `json:"online"`
+}
+
+// SystemPatch changes a system add-on; nil fields are kept.
+type SystemPatch struct {
+	Enabled      *bool   `json:"enabled"`
+	Note         *string `json:"note"`
+	TransportURL *string `json:"transportUrl"`
+}
+
+func healthOf(a store.SystemAddon) Health {
+	h := Health{
+		CheckedAt: a.CheckAt, Status: a.CheckStatus, LatencyMs: a.CheckLatencyMs, Error: a.CheckError,
+		StreamTested: a.StreamCount >= 0 || a.StreamStatus != 0, StreamStatus: a.StreamStatus, StreamCount: a.StreamCount,
+		StreamLatencyMs: a.StreamLatencyMs, LastOKAt: a.LastOKAt, ChecksTotal: a.ChecksTotal, ChecksOK: a.ChecksOK, Uptime: -1,
+	}
+	if a.ChecksTotal > 0 {
+		h.Uptime = float64(a.ChecksOK) * 100 / float64(a.ChecksTotal)
+	}
+	switch {
+	case a.CheckAt == nil:
+		h.State = HealthUnknown
+	case a.CheckStatus != 200 || a.CheckError != "":
+		h.State = HealthOffline
+	case h.StreamTested && a.StreamStatus != 200:
+		h.State = HealthDegraded
+	default:
+		h.State = HealthOnline
+	}
+	return h
+}
+
+func parseStoredManifest(raw string) *stremio.Manifest {
+	if raw == "" {
+		return nil
+	}
+	var m stremio.Manifest
+	if json.Unmarshal([]byte(raw), &m) != nil {
+		return nil
+	}
+	return &m
+}
+
+func toSystemAddon(a store.SystemAddon) SystemAddon {
+	out := SystemAddon{
+		Key: a.Key, TransportURL: a.TransportURL, RegistryID: a.RegistryID, Note: a.Note,
+		Enabled: a.Enabled, Position: a.Position, AddedAt: a.AddedAt, UpdatedAt: a.UpdatedAt,
+		Types: []string{}, Resources: []string{}, Health: healthOf(a),
+	}
+	e, curated := CuratedByID(a.RegistryID)
+	if curated {
+		out.Name, out.Description, out.Protected = e.Name, e.Description, e.Protected
+		out.Types, out.Resources = e.Types, e.Resources
+	}
+	if m := parseStoredManifest(a.Manifest); m != nil {
+		out.Manifest = m
+		out.Name, out.Version, out.Description, out.Logo = m.Name, m.Version, m.Description, m.Logo
+		out.Types, out.Resources = m.Types, m.ResourceNames()
+		if m.BehaviorHints.Configurable || m.BehaviorHints.ConfigurationRequired {
+			out.ConfigureURL = stremio.ConfigureURL(a.TransportURL)
+		}
+	} else if curated && e.Configurable {
+		out.ConfigureURL = stremio.ConfigureURL(a.TransportURL)
+	}
+	if out.Name == "" {
+		out.Name = stremio.RedactURL(a.TransportURL)
+	}
+	if out.Types == nil {
+		out.Types = []string{}
+	}
+	if out.Resources == nil {
+		out.Resources = []string{}
+	}
+	return out
+}
+
+// ListSystem returns every system add-on with its health, in order.
+func (s *Service) ListSystem(ctx context.Context) ([]SystemAddon, error) {
+	rows, err := s.store.ListSystemAddons(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SystemAddon, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, toSystemAddon(r))
+	}
+	return out, nil
+}
+
+// GetSystem returns one system add-on.
+func (s *Service) GetSystem(ctx context.Context, key string) (*SystemAddon, error) {
+	a, err := s.store.GetSystemAddon(ctx, key)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := toSystemAddon(*a)
+	return &out, nil
+}
+
+// PublicSystem lists the enabled system add-ons for regular users.
+func (s *Service) PublicSystem(ctx context.Context) ([]PublicSystemAddon, error) {
+	all, err := s.ListSystem(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []PublicSystemAddon{}
+	for _, a := range all {
+		if !a.Enabled || a.Manifest == nil {
+			continue
+		}
+		out = append(out, PublicSystemAddon{
+			Key: a.Key, Name: a.Name, Version: a.Version, Description: a.Description, Logo: a.Logo,
+			Types: a.Types, Resources: a.Resources,
+			Online: a.Health.State == HealthOnline || a.Health.State == HealthDegraded || a.Health.State == HealthUnknown,
+		})
+	}
+	return out, nil
+}
+
+// systemInstalled returns the enabled system add-ons that have a valid
+// manifest, converted to the collection format used by the aggregator.
+func (s *Service) systemInstalled(ctx context.Context) ([]Installed, error) {
+	rows, err := s.store.ListSystemAddons(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []Installed{}
+	for _, r := range rows {
+		if !r.Enabled {
+			continue
+		}
+		m := parseStoredManifest(r.Manifest)
+		if m == nil {
+			continue
+		}
+		e, _ := CuratedByID(r.RegistryID)
+		out = append(out, Installed{
+			Key: r.Key, TransportURL: r.TransportURL, Manifest: m, RegistryID: r.RegistryID,
+			Official: e.Official, Protected: true, Enabled: true, Position: r.Position, System: true,
+			InstalledAt: r.AddedAt, UpdatedAt: r.UpdatedAt,
+		})
+	}
+	return out, nil
+}
+
+// resolveSource turns a registry id or URL into a normalized transport URL.
+func resolveSource(rawURL, registryID string) (string, string, error) {
+	if registryID != "" {
+		e, ok := CuratedByID(registryID)
+		if !ok {
+			return "", "", fmt.Errorf("%w: %q", ErrUnknownRegistry, registryID)
+		}
+		if e.TransportURL == "" {
+			return "", "", fmt.Errorf("%s: %w", e.Name, ErrNoPublicInstance)
+		}
+		rawURL = e.TransportURL
+	}
+	u, err := stremio.NormalizeTransportURL(rawURL)
+	if err != nil {
+		return "", "", err
+	}
+	if registryID == "" {
+		if e, ok := CuratedByURL(u); ok {
+			registryID = e.ID
+		}
+	}
+	return u, registryID, nil
+}
+
+// fetchManifestRaw fetches and validates a manifest, returning it compacted.
+func (s *Service) fetchManifestRaw(ctx context.Context, u string) (string, error) {
+	m, raw, _, err := s.client.FetchManifest(ctx, u)
+	if err != nil {
+		return "", err
+	}
+	compact, err := json.Marshal(json.RawMessage(raw))
+	if err != nil {
+		compact, _ = json.Marshal(m)
+	}
+	return string(compact), nil
+}
+
+// AddSystem adds an add-on (by URL or registry id) to the system list and
+// checks its health. With requireManifest the add-on is only added when its
+// manifest can be fetched now.
+func (s *Service) AddSystem(ctx context.Context, rawURL, registryID, note string, requireManifest bool) (*SystemAddon, error) {
+	u, regID, err := resolveSource(rawURL, registryID)
+	if err != nil {
+		return nil, err
+	}
+	manifest, ferr := s.fetchManifestRaw(ctx, u)
+	if ferr != nil && requireManifest {
+		return nil, fmt.Errorf("%w: %w", ErrManifestUnavailable, ferr)
+	}
+	a := &store.SystemAddon{Key: KeyFor(u), TransportURL: u, Manifest: manifest, RegistryID: regID, Note: note, Enabled: true}
+	if err := s.store.InsertSystemAddon(ctx, a); err != nil {
+		return nil, err
+	}
+	s.log.Info("system add-on added", "url", stremio.RedactURL(u), "manifest", ferr == nil)
+	return s.CheckSystem(ctx, a.Key)
+}
+
+// UpdateSystem enables/disables, annotates or re-configures (new URL) a system add-on.
+func (s *Service) UpdateSystem(ctx context.Context, key string, p SystemPatch) (*SystemAddon, error) {
+	cur, err := s.store.GetSystemAddon(ctx, key)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if p.TransportURL != nil && strings.TrimSpace(*p.TransportURL) != "" {
+		u, regID, err := resolveSource(*p.TransportURL, "")
+		if err != nil {
+			return nil, err
+		}
+		if regID == "" {
+			regID = cur.RegistryID // a configured URL of the same add-on keeps its registry id
+		}
+		if u != cur.TransportURL {
+			manifest, err := s.fetchManifestRaw(ctx, u)
+			if err != nil {
+				return nil, fmt.Errorf("%w: %w", ErrManifestUnavailable, err)
+			}
+			newKey := KeyFor(u)
+			if err := s.store.UpdateSystemAddonURL(ctx, key, newKey, u, manifest, regID); err != nil {
+				return nil, err
+			}
+			s.log.Info("system add-on re-configured", "url", stremio.RedactURL(u))
+			key = newKey
+			cur, err = s.store.GetSystemAddon(ctx, key)
+			if err != nil {
+				return nil, err
+			}
+		}
+	}
+	enabled, note := cur.Enabled, cur.Note
+	if p.Enabled != nil {
+		if !*p.Enabled && isProtectedSystem(*cur) {
+			return nil, ErrProtected
+		}
+		enabled = *p.Enabled
+	}
+	if p.Note != nil {
+		note = strings.TrimSpace(*p.Note)
+	}
+	if err := s.store.UpdateSystemAddon(ctx, key, enabled, note); err != nil {
+		return nil, err
+	}
+	if p.TransportURL != nil {
+		return s.CheckSystem(ctx, key)
+	}
+	return s.GetSystem(ctx, key)
+}
+
+func isProtectedSystem(a store.SystemAddon) bool {
+	e, ok := CuratedByID(a.RegistryID)
+	return ok && e.Protected
+}
+
+// RemoveSystem deletes a system add-on (Cinemeta is protected).
+func (s *Service) RemoveSystem(ctx context.Context, key string) error {
+	cur, err := s.store.GetSystemAddon(ctx, key)
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if isProtectedSystem(*cur) {
+		return ErrProtected
+	}
+	return s.store.DeleteSystemAddon(ctx, key)
+}
+
+// ReorderSystem sets the order of the system add-ons (the first one with
+// "meta" answers details pages, so Cinemeta usually stays on top).
+func (s *Service) ReorderSystem(ctx context.Context, keys []string) ([]SystemAddon, error) {
+	if err := s.store.ReorderSystemAddons(ctx, keys); err != nil {
+		return nil, err
+	}
+	return s.ListSystem(ctx)
+}
+
+// CheckSystem runs a health check now and returns the updated add-on.
+func (s *Service) CheckSystem(ctx context.Context, key string) (*SystemAddon, error) {
+	a, err := s.store.GetSystemAddon(ctx, key)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	res := s.runCheck(ctx, a.TransportURL)
+	if err := s.store.RecordSystemAddonCheck(ctx, key, res); err != nil {
+		return nil, err
+	}
+	return s.GetSystem(ctx, key)
+}
+
+// CheckAllSystem checks every system add-on in parallel.
+func (s *Service) CheckAllSystem(ctx context.Context) ([]SystemAddon, error) {
+	s.checkMu.Lock()
+	defer s.checkMu.Unlock()
+	rows, err := s.store.ListSystemAddons(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 6)
+	for _, r := range rows {
+		wg.Add(1)
+		go func(r store.SystemAddon) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			res := s.runCheck(ctx, r.TransportURL)
+			if err := s.store.RecordSystemAddonCheck(ctx, r.Key, res); err != nil && !errors.Is(err, store.ErrNotFound) {
+				s.log.Warn("record add-on check", "err", err)
+			}
+		}(r)
+	}
+	wg.Wait()
+	return s.ListSystem(ctx)
+}
+
+// runCheck fetches the manifest (HTTP status + latency) and, for stream
+// add-ons, a sample stream response.
+func (s *Service) runCheck(ctx context.Context, transportURL string) store.SystemAddonCheck {
+	c := store.SystemAddonCheck{At: time.Now(), StreamCount: -1}
+	p := s.client.Probe(ctx, transportURL)
+	c.Status, c.LatencyMs, c.Error = p.Status, p.LatencyMs, p.Error
+	if p.Status != 200 || p.Error != "" {
+		if c.Error == "" {
+			c.Error = fmt.Sprintf("HTTP %d", p.Status)
+		}
+		return c
+	}
+	m, lint := stremio.LintManifest(p.Body)
+	if !lint.Valid {
+		c.Error = "manifest inválido: " + strings.Join(lint.Errors, "; ")
+		return c
+	}
+	c.OK = true
+	if compact, err := json.Marshal(json.RawMessage(p.Body)); err == nil {
+		c.Manifest = string(compact)
+	}
+
+	sample := sampleMovie
+	if !m.IsResourceSupported(sample) {
+		sample = sampleSeries
+		if !m.IsResourceSupported(sample) {
+			return c // not a stream add-on for IMDb titles: nothing more to test
+		}
+	}
+	u, err := stremio.BuildURL(transportURL, sample)
+	if err != nil {
+		return c
+	}
+	sp := s.client.Probe(ctx, u)
+	c.StreamStatus, c.StreamLatencyMs = sp.Status, sp.LatencyMs
+	if sp.Status == 200 {
+		var body struct {
+			Streams []json.RawMessage `json:"streams"`
+		}
+		if json.Unmarshal(sp.Body, &body) == nil {
+			c.StreamCount = len(body.Streams)
+		} else {
+			c.StreamStatus = 0
+		}
+	}
+	return c
+}
+
+// SeedSystem installs the default system add-ons once (first boot). entries
+// are registry ids or manifest URLs. Add-ons that are offline at that moment
+// are still added; their manifest is fetched by the next health check.
+func (s *Service) SeedSystem(ctx context.Context, entries []string) {
+	if _, err := s.store.GetState(ctx, stateSeeded); err == nil {
+		return
+	}
+	added := 0
+	for _, e := range entries {
+		e = strings.TrimSpace(e)
+		if e == "" {
+			continue
+		}
+		var rawURL, regID string
+		if strings.Contains(e, "://") {
+			rawURL = e
+		} else {
+			regID = e
+		}
+		u, id, err := resolveSource(rawURL, regID)
+		if err != nil {
+			s.log.Warn("default system add-on skipped", "entry", stremio.RedactURL(e), "err", err)
+			continue
+		}
+		manifest, ferr := s.fetchManifestRaw(ctx, u)
+		a := &store.SystemAddon{Key: KeyFor(u), TransportURL: u, Manifest: manifest, RegistryID: id, Enabled: true}
+		if err := s.store.InsertSystemAddon(ctx, a); err != nil && !errors.Is(err, store.ErrConflict) {
+			s.log.Warn("default system add-on", "url", stremio.RedactURL(u), "err", err)
+			continue
+		}
+		if ferr != nil {
+			s.log.Warn("default system add-on added without manifest (will retry)", "url", stremio.RedactURL(u), "err", ferr)
+		}
+		added++
+	}
+	if err := s.store.SetState(ctx, stateSeeded, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		s.log.Warn("mark system add-ons seeded", "err", err)
+	}
+	s.log.Info("default system add-ons installed", "count", added)
+}
+
+// RunHealthChecks checks every system add-on now and then every interval,
+// until ctx is cancelled.
+func (s *Service) RunHealthChecks(ctx context.Context, interval time.Duration) {
+	if interval <= 0 {
+		return
+	}
+	t := time.NewTimer(5 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if list, err := s.CheckAllSystem(ctx); err == nil {
+				down := 0
+				for _, a := range list {
+					if a.Enabled && a.Health.State == HealthOffline {
+						down++
+					}
+				}
+				s.log.Info("add-on health check", "total", len(list), "offline", down)
+			}
+			t.Reset(interval)
+		}
+	}
+}
+
+// RegistryHealth is the status of one catalog add-on's public instance.
+type RegistryHealth struct {
+	ID                    string   `json:"id"`
+	Name                  string   `json:"name"`
+	TransportURL          string   `json:"transportUrl,omitempty"`
+	Homepage              string   `json:"homepage,omitempty"`
+	Categories            []string `json:"categories"`
+	Source                string   `json:"source"` // curated | stremio-addons
+	Status                int      `json:"status"`
+	LatencyMs             int64    `json:"latencyMs"`
+	Error                 string   `json:"error,omitempty"`
+	Version               string   `json:"version,omitempty"`
+	Types                 []string `json:"types"`
+	Resources             []string `json:"resources"`
+	Online                bool     `json:"online"`
+	InSystem              bool     `json:"inSystem"`
+	Configurable          bool     `json:"configurable"`
+	ConfigurationRequired bool     `json:"configurationRequired"`
+	SelfHosted            bool     `json:"selfHosted"`
+}
+
+// RegistryCheck is a pass over the whole catalog (curated + community list).
+type RegistryCheck struct {
+	Running    bool              `json:"running"`
+	StartedAt  *time.Time        `json:"startedAt,omitempty"`
+	CheckedAt  *time.Time        `json:"checkedAt,omitempty"`
+	Done       int               `json:"done"`
+	Total      int               `json:"total"`
+	Online     int               `json:"online"`
+	ByCategory map[string][2]int `json:"byCategory"` // category → [online, total]
+	Items      []RegistryHealth  `json:"items"`
+}
+
+// StartRegistryCheck probes, in the background, the manifest of every catalog
+// add-on (the "who is up" view of the super admin panel). It returns false if
+// a check is already running. Progress and results come from RegistryStatus.
+func (s *Service) StartRegistryCheck() bool {
+	s.regMu.Lock()
+	if s.regCheck != nil && s.regCheck.Running {
+		s.regMu.Unlock()
+		return false
+	}
+	entries := AllEntries()
+	now := time.Now().UTC()
+	items := make([]RegistryHealth, len(entries))
+	for i, e := range entries {
+		src := "curated"
+		if i >= len(Curated) {
+			src = "stremio-addons"
+		}
+		items[i] = RegistryHealth{
+			ID: e.ID, Name: e.Name, TransportURL: e.TransportURL, Homepage: e.Homepage, Categories: e.Categories, Source: src,
+			Types: e.Types, Resources: e.Resources, Configurable: e.Configurable,
+			ConfigurationRequired: e.ConfigurationRequired, SelfHosted: e.SelfHosted,
+		}
+	}
+	s.regCheck = &RegistryCheck{Running: true, StartedAt: &now, Total: len(items), Items: items, ByCategory: map[string][2]int{}}
+	s.regMu.Unlock()
+
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		inSystem := map[string]bool{}
+		if rows, err := s.store.ListSystemAddons(ctx); err == nil {
+			for _, r := range rows {
+				inSystem[r.TransportURL] = true
+			}
+		}
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, 16)
+		for i := range items {
+			wg.Add(1)
+			go func(i int) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				h := s.probeEntry(ctx, items[i])
+				h.InSystem = inSystem[h.TransportURL]
+				s.regMu.Lock()
+				s.regCheck.Items[i] = h
+				s.regCheck.Done++
+				s.regMu.Unlock()
+			}(i)
+		}
+		wg.Wait()
+		s.regMu.Lock()
+		defer s.regMu.Unlock()
+		end := time.Now().UTC()
+		rc := s.regCheck
+		rc.Running, rc.CheckedAt, rc.Online = false, &end, 0
+		for _, it := range rc.Items {
+			if it.Online {
+				rc.Online++
+			}
+			for _, c := range it.Categories {
+				v := rc.ByCategory[c]
+				v[1]++
+				if it.Online {
+					v[0]++
+				}
+				rc.ByCategory[c] = v
+			}
+		}
+		s.log.Info("catalog check finished", "online", rc.Online, "total", rc.Total)
+	}()
+	return true
+}
+
+func (s *Service) probeEntry(ctx context.Context, h RegistryHealth) RegistryHealth {
+	if h.TransportURL == "" {
+		return h // nothing to probe: self-hosted, or the manifest URL is on the add-on's page
+	}
+	p := s.client.Probe(ctx, h.TransportURL)
+	h.Status, h.LatencyMs, h.Error = p.Status, p.LatencyMs, p.Error
+	if p.Status == 200 && p.Error == "" {
+		if m, lint := stremio.LintManifest(p.Body); lint.Valid {
+			h.Online, h.Version = true, m.Version
+			h.Types, h.Resources = m.Types, m.ResourceNames()
+			h.ConfigurationRequired = h.ConfigurationRequired || m.BehaviorHints.ConfigurationRequired
+			h.Configurable = h.Configurable || m.BehaviorHints.Configurable
+		} else {
+			h.Error = "manifest inválido"
+		}
+	}
+	return h
+}
+
+// RegistryStatus returns a copy of the latest catalog check (nil if never run).
+func (s *Service) RegistryStatus() *RegistryCheck {
+	s.regMu.Lock()
+	defer s.regMu.Unlock()
+	if s.regCheck == nil {
+		return nil
+	}
+	cp := *s.regCheck
+	cp.Items = append([]RegistryHealth(nil), s.regCheck.Items...)
+	cp.ByCategory = make(map[string][2]int, len(s.regCheck.ByCategory))
+	for k, v := range s.regCheck.ByCategory {
+		cp.ByCategory[k] = v
+	}
+	return &cp
+}
+
+// OnlineInLastCheck reports, for the users' catalog, whether an entry answered
+// in the latest catalog check (unknown when never checked).
+func (s *Service) OnlineInLastCheck(transportURL string) (online, known bool) {
+	s.regMu.Lock()
+	defer s.regMu.Unlock()
+	if s.regCheck == nil || s.regCheck.CheckedAt == nil {
+		return false, false
+	}
+	for _, it := range s.regCheck.Items {
+		if it.TransportURL == transportURL {
+			return it.Online, true
+		}
+	}
+	return false, false
+}

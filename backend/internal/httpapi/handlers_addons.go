@@ -181,21 +181,41 @@ func (s *Server) handleRegistry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"total": total, "offset": offset, "limit": limit, "addons": items, "lastSync": s.Addons.LastSync()})
 }
 
-var categoryLabels = []map[string]string{
-	{"id": addons.CatOfficial, "label": "Oficiais"},
-	{"id": addons.CatStreams, "label": "Streams"},
-	{"id": addons.CatDebrid, "label": "Debrid"},
-	{"id": addons.CatTorrent, "label": "Torrent (P2P)"},
-	{"id": addons.CatCatalogs, "label": "Catálogos"},
-	{"id": addons.CatMetadata, "label": "Metadados"},
-	{"id": addons.CatSubtitles, "label": "Legendas"},
-	{"id": addons.CatAnime, "label": "Anime"},
-	{"id": addons.CatBrazil, "label": "Brasil / PT-BR"},
-	{"id": addons.CatTV, "label": "TV e canais"},
+var categoryLabels = []struct{ ID, Label string }{
+	{addons.CatOfficial, "Oficiais"},
+	{addons.CatBrazil, "Brasil / PT-BR"},
+	{addons.CatMovies, "Filmes"},
+	{addons.CatSeries, "Séries"},
+	{addons.CatAnime, "Anime"},
+	{addons.CatAsianDrama, "Doramas (asiáticos)"},
+	{addons.CatBollywood, "Bollywood"},
+	{addons.CatTV, "TV ao vivo"},
+	{addons.CatRadios, "Rádios"},
+	{addons.CatMusic, "Música"},
+	{addons.CatStreams, "Streams"},
+	{addons.CatHTTP, "Streams HTTP"},
+	{addons.CatTorrent, "Torrent (P2P)"},
+	{addons.CatDebrid, "Debrid"},
+	{addons.CatUsenet, "Usenet"},
+	{addons.CatCatalogs, "Catálogos"},
+	{addons.CatMetadata, "Metadados"},
+	{addons.CatSubtitles, "Legendas"},
+	{addons.CatTracking, "Rastreamento (Trakt, Simkl...)"},
+	{addons.CatMisc, "Outros"},
 }
 
 func (s *Server) handleRegistryCategories(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"categories": categoryLabels})
+	counts := map[string]int{}
+	for _, e := range addons.AllEntries() {
+		for _, c := range e.Categories {
+			counts[c]++
+		}
+	}
+	out := make([]map[string]any, 0, len(categoryLabels))
+	for _, c := range categoryLabels {
+		out = append(out, map[string]any{"id": c.ID, "label": c.Label, "count": counts[c.ID]})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"categories": out})
 }
 
 func (s *Server) handleRegistrySyncStatus(w http.ResponseWriter, r *http.Request) {

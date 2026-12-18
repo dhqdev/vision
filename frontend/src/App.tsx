@@ -12,6 +12,7 @@ import Login from "./pages/Login";
 import Player from "./pages/Player";
 import Search from "./pages/Search";
 import SettingsPage from "./pages/SettingsPage";
+import SuperAdmin from "./pages/SuperAdmin";
 import { navigate, useRoute, withQuery } from "./router";
 import type { User } from "./types";
 
@@ -71,6 +72,9 @@ export default function App() {
     case "admin":
       page = user.role === "admin" ? <Admin /> : <p className="page">Acesso restrito a administradores.</p>;
       break;
+    case "superadmin":
+      page = user.superAdmin ? <SuperAdmin /> : <p className="page">Acesso restrito ao super admin.</p>;
+      break;
     case "console":
       page = <Console />;
       break;
@@ -98,6 +102,11 @@ export default function App() {
           {user.role === "admin" && (
             <a href="#/admin" className={section === "/admin" ? "active" : ""}>
               Admin
+            </a>
+          )}
+          {user.superAdmin && (
+            <a href="#/superadmin" className={section === "/superadmin" ? "active" : ""}>
+              Super Admin
             </a>
           )}
         </nav>

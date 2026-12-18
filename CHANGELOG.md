@@ -1,0 +1,65 @@
+# Changelog
+
+Todas as mudanças relevantes do Vision ficam registradas aqui.
+O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o
+projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
+
+Ao rodar o workflow **Bump version**, a seção `Unreleased` vira a seção da nova
+versão automaticamente — escreva as novidades nela durante o desenvolvimento.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-18
+
+Primeira versão.
+
+### Backend (Go, binário estático, amd64/arm64/armv7)
+
+- Cliente completo do protocolo de add-ons do Stremio (v3): manifest, `catalog`,
+  `meta`, `stream`, `subtitles` e `addon_catalog`, com `idPrefixes`, extras
+  (`search`, `genre`, `skip`), codificação compatível com `encodeURIComponent`,
+  `stremio://` → `https://` e lint do manifest.
+- Agregação igual ao stremio-core: `meta` do primeiro add-on que responder (na
+  ordem da coleção do usuário), `streams` e `subtitles` agregados de todos.
+- Contas de usuário: JWT de acesso + refresh token rotativo com detecção de
+  reuso, primeiro usuário vira admin, troca de senha revoga sessões.
+- Coleção de add-ons por usuário: instalar por URL ou pelo catálogo curado,
+  inspecionar antes de instalar, reordenar, ativar/desativar, atualizar,
+  restaurar padrão.
+- Catálogo curado com 29 add-ons populares (oficiais, catálogos, metadados,
+  streams, legendas, anime, debrid, torrent e conteúdo brasileiro) e
+  sincronização com as coleções da comunidade usadas pelo próprio Stremio.
+- Descoberta: tipos, catálogos, board da home, busca em todos os add-ons com
+  histórico, detalhes com item da biblioteca.
+- Streams ordenados por qualidade/seeders/tamanho/add-on, filtro de P2P,
+  qualidade preferida e legendas embutidas; legendas ordenadas pelos idiomas
+  preferidos.
+- Biblioteca com progresso (regra de assistido em 70% e créditos em 90%),
+  “continuar assistindo”, marcar episódios como assistidos e configurações do
+  player por usuário.
+- Motor BitTorrent próprio (substitui o `server.js` fechado do Stremio):
+  streaming com Range, escolha automática do arquivo do episódio, cache com
+  limite, encerramento por inatividade, hash do OpenSubtitles.
+- Proxy de mídia com URLs assinadas (HMAC), conversão SRT/ASS → WebVTT com
+  ajuste de tempo, transcodificação via ffmpeg (áudio sempre, vídeo opcional).
+- Segurança: proteção contra SSRF, rate limit por IP e por usuário, limites de
+  corpo, cabeçalhos de segurança, URLs de add-ons com chaves mascaradas nos logs.
+- Painel admin: estatísticas, usuários (papel, bloqueio, remoção) e limpeza de
+  cache.
+- OpenAPI 3 + Swagger UI em `/api/docs`.
+
+### Frontend (React + Vite)
+
+- Interface simples em pt-BR para testar todas as rotas: home, descobrir,
+  busca, detalhes com temporadas/episódios, player (direto, HLS, transcode,
+  YouTube, legendas, retomar, próximo episódio), biblioteca, add-ons, catálogo
+  de add-ons, configurações, admin e console de API.
+
+### Infra
+
+- Imagens Docker multi-arch (`linux/amd64`, `linux/arm64`) no GHCR.
+- CI no GitHub Actions com testes, cross-compile e smoke test arm64 via QEMU.
+- Release automatizado com binários, imagens versionadas e notas geradas.
+
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/dhqdev/vision/releases/tag/v0.1.0

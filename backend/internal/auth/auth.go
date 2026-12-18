@@ -1,0 +1,268 @@
+// Package auth implements password hashing, JWT access tokens and rotating
+// refresh tokens.
+package auth
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/dhqdev/vision/backend/internal/store"
+)
+
+// Errors.
+var (
+	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrInvalidToken       = errors.New("invalid or expired token")
+	ErrAccountDisabled    = errors.New("account disabled")
+	ErrWeakPassword       = errors.New("password must have at least 8 characters")
+)
+
+// Claims are carried by access tokens.
+type Claims struct {
+	Role  string `json:"role"`
+	Email string `json:"email"`
+	jwt.RegisteredClaims
+}
+
+// Service issues and validates credentials.
+type Service struct {
+	store      *store.Store
+	secret     []byte
+	accessTTL  time.Duration
+	refreshTTL time.Duration
+	issuer     string
+}
+
+// NewService creates the auth service.
+func NewService(s *store.Store, secret []byte, accessTTL, refreshTTL time.Duration) *Service {
+	return &Service{store: s, secret: secret, accessTTL: accessTTL, refreshTTL: refreshTTL, issuer: "vision"}
+}
+
+// TokenPair is returned on login, register and refresh.
+type TokenPair struct {
+	AccessToken      string      `json:"accessToken"`
+	TokenType        string      `json:"tokenType"`
+	ExpiresIn        int64       `json:"expiresIn"`
+	RefreshToken     string      `json:"refreshToken"`
+	RefreshExpiresIn int64       `json:"refreshExpiresIn"`
+	User             *store.User `json:"user"`
+}
+
+// HashPassword hashes a password with bcrypt.
+func HashPassword(pw string) (string, error) {
+	if utf8.RuneCountInString(pw) < 8 {
+		return "", ErrWeakPassword
+	}
+	if len(pw) > 72 {
+		return "", errors.New("password must have at most 72 bytes")
+	}
+	h, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
+	return string(h), err
+}
+
+// CheckPassword compares a password with its hash in constant time.
+func CheckPassword(hash, pw string) bool {
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(pw)) == nil
+}
+
+// NewID returns a random 128-bit identifier (UUIDv4 format).
+func NewID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	h := hex.EncodeToString(b)
+	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
+}
+
+// NormalizeEmail trims and lowercases an email and performs a light validation.
+func NormalizeEmail(email string) (string, error) {
+	e := strings.ToLower(strings.TrimSpace(email))
+	at := strings.LastIndex(e, "@")
+	if at < 1 || at == len(e)-1 || !strings.Contains(e[at:], ".") || len(e) > 254 || strings.ContainsAny(e, " \t\r\n") {
+		return "", errors.New("invalid email address")
+	}
+	return e, nil
+}
+
+// Login validates credentials and issues tokens.
+func (s *Service) Login(ctx context.Context, email, password, userAgent string) (*TokenPair, error) {
+	email, err := NormalizeEmail(email)
+	if err != nil {
+		return nil, ErrInvalidCredentials
+	}
+	u, err := s.store.GetUserByEmail(ctx, email)
+	if errors.Is(err, store.ErrNotFound) {
+		// Spend the same time as a real check to avoid user enumeration by timing.
+		CheckPassword(dummyHash(), password)
+		return nil, ErrInvalidCredentials
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !CheckPassword(u.PasswordHash, password) {
+		return nil, ErrInvalidCredentials
+	}
+	if u.Disabled {
+		return nil, ErrAccountDisabled
+	}
+	_ = s.store.TouchLogin(ctx, u.ID)
+	return s.Issue(ctx, u, userAgent)
+}
+
+// Issue creates a new access + refresh token pair for u.
+func (s *Service) Issue(ctx context.Context, u *store.User, userAgent string) (*TokenPair, error) {
+	access, err := s.signAccess(u)
+	if err != nil {
+		return nil, err
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, err
+	}
+	refresh := base64.RawURLEncoding.EncodeToString(raw)
+	now := time.Now()
+	if len(userAgent) > 255 {
+		userAgent = userAgent[:255]
+	}
+	if err := s.store.CreateRefreshToken(ctx, &store.RefreshToken{
+		ID: NewID(), UserID: u.ID, TokenHash: hashToken(refresh), UserAgent: userAgent,
+		CreatedAt: now, ExpiresAt: now.Add(s.refreshTTL),
+	}); err != nil {
+		return nil, err
+	}
+	return &TokenPair{
+		AccessToken: access, TokenType: "Bearer", ExpiresIn: int64(s.accessTTL.Seconds()),
+		RefreshToken: refresh, RefreshExpiresIn: int64(s.refreshTTL.Seconds()), User: u,
+	}, nil
+}
+
+// Refresh rotates a refresh token: the old one is revoked and a new pair issued.
+// Reusing a revoked token revokes every session of the user (theft detection).
+func (s *Service) Refresh(ctx context.Context, refreshToken, userAgent string) (*TokenPair, error) {
+	t, err := s.store.GetRefreshTokenByHash(ctx, hashToken(refreshToken))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, ErrInvalidToken
+	}
+	if err != nil {
+		return nil, err
+	}
+	if t.RevokedAt != nil {
+		_ = s.store.RevokeUserTokens(ctx, t.UserID)
+		return nil, ErrInvalidToken
+	}
+	if time.Now().After(t.ExpiresAt) {
+		return nil, ErrInvalidToken
+	}
+	u, err := s.store.GetUserByID(ctx, t.UserID)
+	if err != nil {
+		return nil, ErrInvalidToken
+	}
+	if u.Disabled {
+		return nil, ErrAccountDisabled
+	}
+	if err := s.store.RevokeRefreshToken(ctx, t.ID); err != nil {
+		return nil, err
+	}
+	return s.Issue(ctx, u, userAgent)
+}
+
+// Logout revokes a refresh token (unknown tokens are ignored).
+func (s *Service) Logout(ctx context.Context, refreshToken string) error {
+	t, err := s.store.GetRefreshTokenByHash(ctx, hashToken(refreshToken))
+	if err != nil {
+		return nil
+	}
+	return s.store.RevokeRefreshToken(ctx, t.ID)
+}
+
+func (s *Service) signAccess(u *store.User) (string, error) {
+	now := time.Now()
+	claims := Claims{
+		Role:  u.Role,
+		Email: u.Email,
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   u.ID,
+			Issuer:    s.issuer,
+			IssuedAt:  jwt.NewNumericDate(now),
+			NotBefore: jwt.NewNumericDate(now.Add(-30 * time.Second)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(s.accessTTL)),
+			ID:        NewID(),
+		},
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.secret)
+}
+
+// ParseAccess validates an access token and returns its claims.
+func (s *Service) ParseAccess(token string) (*Claims, error) {
+	claims := &Claims{}
+	t, err := jwt.ParseWithClaims(token, claims, func(t *jwt.Token) (any, error) {
+		if t.Method != jwt.SigningMethodHS256 {
+			return nil, fmt.Errorf("unexpected signing method %v", t.Header["alg"])
+		}
+		return s.secret, nil
+	}, jwt.WithIssuer(s.issuer), jwt.WithLeeway(30*time.Second))
+	if err != nil || !t.Valid || claims.Subject == "" {
+		return nil, ErrInvalidToken
+	}
+	return claims, nil
+}
+
+var (
+	dummyOnce sync.Once
+	dummy     string
+)
+
+// dummyHash is compared against when the user does not exist, so that response
+// time does not reveal whether an email is registered.
+func dummyHash() string {
+	dummyOnce.Do(func() {
+		h, _ := bcrypt.GenerateFromPassword([]byte("vision-timing-equalizer"), bcrypt.DefaultCost)
+		dummy = string(h)
+	})
+	return dummy
+}
+
+func hashToken(t string) string {
+	sum := sha256.Sum256([]byte(t))
+	return hex.EncodeToString(sum[:])
+}
+
+// Context helpers ------------------------------------------------------------
+
+type ctxKey struct{}
+
+// Principal is the authenticated user attached to a request context.
+type Principal struct {
+	UserID string
+	Role   string
+	Email  string
+}
+
+// IsAdmin reports whether the principal is an administrator.
+func (p *Principal) IsAdmin() bool { return p != nil && p.Role == store.RoleAdmin }
+
+// WithPrincipal stores the principal in ctx.
+func WithPrincipal(ctx context.Context, p *Principal) context.Context {
+	return context.WithValue(ctx, ctxKey{}, p)
+}
+
+// FromContext returns the principal (nil when anonymous).
+func FromContext(ctx context.Context) *Principal {
+	p, _ := ctx.Value(ctxKey{}).(*Principal)
+	return p
+}

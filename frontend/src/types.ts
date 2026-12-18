@@ -1,0 +1,276 @@
+// Types mirroring the Vision API responses.
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: "admin" | "user";
+  disabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt?: string;
+}
+
+export interface TokenPair {
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  refreshToken: string;
+  refreshExpiresIn: number;
+  user: User;
+}
+
+export interface ExtraProp {
+  name: string;
+  isRequired?: boolean;
+  options?: string[];
+  optionsLimit?: number;
+}
+
+export interface Catalog {
+  type: string;
+  id: string;
+  name?: string;
+  extra?: ExtraProp[];
+}
+
+export interface Manifest {
+  id: string;
+  version: string;
+  name: string;
+  description?: string;
+  logo?: string;
+  background?: string;
+  types: string[];
+  catalogs: Catalog[];
+  resources: (string | { name: string; types?: string[]; idPrefixes?: string[] })[];
+  idPrefixes?: string[];
+  behaviorHints?: { adult?: boolean; p2p?: boolean; configurable?: boolean; configurationRequired?: boolean };
+}
+
+export interface InstalledAddon {
+  key: string;
+  transportUrl: string;
+  manifest: Manifest;
+  registryId?: string;
+  official: boolean;
+  protected: boolean;
+  enabled: boolean;
+  position: number;
+  configureUrl?: string;
+  installedAt: string;
+  updatedAt: string;
+}
+
+export interface RegistryItem {
+  id: string;
+  name: string;
+  description: string;
+  transportUrl: string;
+  homepage?: string;
+  categories: string[];
+  types: string[];
+  resources: string[];
+  languages?: string[];
+  popularity: number;
+  official: boolean;
+  protected: boolean;
+  default: boolean;
+  p2p: boolean;
+  configurable: boolean;
+  configurationRequired: boolean;
+  selfHosted: boolean;
+  notes?: string;
+  source: string;
+  installed: boolean;
+  installCount: number;
+  key?: string;
+  logo?: string;
+}
+
+export interface AddonRef {
+  key: string;
+  id: string;
+  name: string;
+  logo?: string;
+}
+
+export interface MetaPreview {
+  id: string;
+  type: string;
+  name: string;
+  poster?: string;
+  posterShape?: string;
+  background?: string;
+  logo?: string;
+  description?: string;
+  releaseInfo?: string;
+  imdbRating?: string;
+  genres?: string[];
+  runtime?: string;
+}
+
+export interface Video {
+  id: string;
+  title?: string;
+  name?: string;
+  released?: string;
+  thumbnail?: string;
+  season?: number;
+  episode?: number;
+  overview?: string;
+}
+
+export interface Meta extends MetaPreview {
+  director?: string[];
+  cast?: string[];
+  videos?: Video[];
+  trailers?: { source: string; type?: string }[];
+  links?: { name: string; category: string; url: string }[];
+  behaviorHints?: { defaultVideoId?: string };
+}
+
+export interface CatalogRow {
+  addon: AddonRef;
+  type: string;
+  id: string;
+  name: string;
+  items: MetaPreview[];
+  hasMore: boolean;
+  error?: string;
+  durationMs: number;
+}
+
+export interface CatalogInfo {
+  addon: AddonRef;
+  type: string;
+  id: string;
+  name: string;
+  extra: ExtraProp[];
+  genres?: string[];
+  supportsSearch: boolean;
+  supportsSkip: boolean;
+  supportsGenre: boolean;
+  boardEligible: boolean;
+}
+
+export interface Stream {
+  url?: string;
+  ytId?: string;
+  infoHash?: string;
+  fileIdx?: number;
+  externalUrl?: string;
+  name?: string;
+  title?: string;
+  description?: string;
+  behaviorHints?: { notWebReady?: boolean; bingeGroup?: string; filename?: string; videoSize?: number; videoHash?: string };
+}
+
+export interface Playback {
+  kind: "http" | "hls" | "torrent" | "youtube" | "external" | "unsupported";
+  url?: string;
+  directUrl?: string;
+  proxyUrl?: string;
+  transcodeUrl?: string;
+  probeUrl?: string;
+  externalUrl?: string;
+  embedUrl?: string;
+  infoHash?: string;
+  fileIdx?: number;
+  trackers?: string[];
+  webReady: boolean;
+  reason?: string;
+}
+
+export interface StreamInfo {
+  quality?: string;
+  resolution?: number;
+  hdr?: string[];
+  codec?: string;
+  audio?: string[];
+  size?: number;
+  seeders?: number;
+  cached?: boolean;
+  debrid?: string;
+  languages?: string[];
+  provider?: string;
+  filename?: string;
+}
+
+export interface SubtitleItem {
+  id?: string;
+  url: string;
+  vttUrl: string;
+  lang: string;
+  label?: string;
+  addon?: AddonRef;
+}
+
+export interface StreamItem {
+  addon: AddonRef;
+  stream: Stream;
+  playback: Playback;
+  info: StreamInfo;
+  p2p: boolean;
+  subtitles?: SubtitleItem[];
+}
+
+export interface StreamsResponse {
+  type: string;
+  id: string;
+  sort: string;
+  hideP2P: boolean;
+  addons: { addon: AddonRef; count: number; error?: string; durationMs: number }[];
+  total: number;
+  count: number;
+  streams: StreamItem[];
+  noAddon: boolean;
+}
+
+export interface LibraryState {
+  lastWatched?: string;
+  timeWatched: number;
+  timeOffset: number;
+  overallTimeWatched: number;
+  timesWatched: number;
+  flaggedWatched: number;
+  duration: number;
+  videoId?: string;
+  watchedVideos: string[];
+}
+
+export interface LibraryItem {
+  id: string;
+  type: string;
+  name: string;
+  poster?: string;
+  posterShape: string;
+  removed: boolean;
+  temp: boolean;
+  ctime: string;
+  mtime: string;
+  state: LibraryState;
+}
+
+export interface Settings {
+  interfaceLanguage: string;
+  subtitleLanguages: string[];
+  audioLanguage: string;
+  preferredQuality: string;
+  streamSort: "addon" | "quality" | "seeders" | "size";
+  hideP2P: boolean;
+  autoplayNextEpisode: boolean;
+  preferTranscode: boolean;
+  subtitleSize: number;
+  subtitleOffsetMs: number;
+  showAdult: boolean;
+}
+
+export interface ServerInfo {
+  name: string;
+  version: { version: string; commit: string; buildDate: string; goVersion: string; os: string; arch: string };
+  registrationOpen: boolean;
+  setupRequired: boolean;
+  defaultAddons: string[];
+  features: { torrent: boolean; torrentPort: number; transcode: boolean; transcodeVideo: boolean; ffmpeg: string };
+}

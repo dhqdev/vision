@@ -1,0 +1,399 @@
+// Package httpapi exposes the REST API.
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"log/slog"
+	"net"
+	"net/http"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/dhqdev/vision/backend/internal/addons"
+	"github.com/dhqdev/vision/backend/internal/aggregator"
+	"github.com/dhqdev/vision/backend/internal/auth"
+	"github.com/dhqdev/vision/backend/internal/config"
+	"github.com/dhqdev/vision/backend/internal/library"
+	"github.com/dhqdev/vision/backend/internal/store"
+	"github.com/dhqdev/vision/backend/internal/streaming"
+	"github.com/dhqdev/vision/backend/internal/stremio"
+)
+
+// Deps are the services used by the handlers.
+type Deps struct {
+	Config     *config.Config
+	Store      *store.Store
+	Auth       *auth.Service
+	Addons     *addons.Service
+	Agg        *aggregator.Aggregator
+	Library    *library.Service
+	Client     *stremio.Client
+	Signer     *streaming.Signer
+	Torrents   *streaming.TorrentEngine // nil when disabled
+	Proxy      *streaming.Proxy
+	Subtitles  *streaming.SubtitleConverter
+	Transcoder *streaming.Transcoder // nil when ffmpeg is unavailable
+	Log        *slog.Logger
+	StartedAt  time.Time
+}
+
+// Server holds the router.
+type Server struct {
+	Deps
+	mux       *http.ServeMux
+	authLimit *rateLimiter
+	apiLimit  *rateLimiter
+}
+
+// New builds the HTTP handler with every route and middleware.
+func New(d Deps) http.Handler {
+	s := &Server{
+		Deps:      d,
+		mux:       http.NewServeMux(),
+		authLimit: newRateLimiter(d.Config.AuthRatePerMinute),
+		apiLimit:  newRateLimiter(d.Config.APIRatePerMinute),
+	}
+	s.routes()
+	var h http.Handler = s.mux
+	h = s.limitBody(h)
+	h = s.cors(h)
+	h = securityHeaders(h)
+	h = s.logRequests(h)
+	h = s.recoverer(h)
+	h = requestID(h)
+	return h
+}
+
+func (s *Server) routes() {
+	m := s.mux
+	// System
+	m.HandleFunc("GET /healthz", s.handleHealth)
+	m.HandleFunc("GET /readyz", s.handleReady)
+	m.HandleFunc("GET /api/version", s.handleVersion)
+	m.HandleFunc("GET /api/info", s.handleInfo)
+	m.HandleFunc("GET /api/docs", s.handleDocs)
+	m.HandleFunc("GET /api/openapi.yaml", s.handleOpenAPI)
+
+	// Auth & account
+	m.Handle("POST /api/auth/register", s.limited(s.authLimit, http.HandlerFunc(s.handleRegister)))
+	m.Handle("POST /api/auth/login", s.limited(s.authLimit, http.HandlerFunc(s.handleLogin)))
+	m.Handle("POST /api/auth/refresh", s.limited(s.authLimit, http.HandlerFunc(s.handleRefresh)))
+	m.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	m.Handle("GET /api/me", s.authed(s.handleMe))
+	m.Handle("PATCH /api/me", s.authed(s.handleUpdateMe))
+	m.Handle("PUT /api/me/password", s.authed(s.handleChangePassword))
+	m.Handle("DELETE /api/me", s.authed(s.handleDeleteMe))
+
+	// Add-ons
+	m.Handle("GET /api/addons", s.authed(s.handleListAddons))
+	m.Handle("POST /api/addons", s.authed(s.handleInstallAddon))
+	m.Handle("POST /api/addons/inspect", s.authed(s.handleInspectAddon))
+	m.Handle("PUT /api/addons/order", s.authed(s.handleReorderAddons))
+	m.Handle("POST /api/addons/refresh", s.authed(s.handleRefreshAllAddons))
+	m.Handle("POST /api/addons/reset", s.authed(s.handleResetAddons))
+	m.Handle("GET /api/addons/{key}", s.authed(s.handleGetAddon))
+	m.Handle("PATCH /api/addons/{key}", s.authed(s.handlePatchAddon))
+	m.Handle("DELETE /api/addons/{key}", s.authed(s.handleDeleteAddon))
+	m.Handle("POST /api/addons/{key}/refresh", s.authed(s.handleRefreshAddon))
+
+	// Registry
+	m.Handle("GET /api/registry", s.authed(s.handleRegistry))
+	m.Handle("GET /api/registry/categories", s.authed(s.handleRegistryCategories))
+	m.Handle("GET /api/registry/sync", s.admin(s.handleRegistrySyncStatus))
+	m.Handle("POST /api/registry/sync", s.admin(s.handleRegistrySync))
+
+	// Discovery (aggregated over the user's add-ons)
+	m.Handle("GET /api/types", s.authed(s.handleTypes))
+	m.Handle("GET /api/catalogs", s.authed(s.handleCatalogs))
+	m.Handle("GET /api/board", s.authed(s.handleBoard))
+	m.Handle("GET /api/catalog/{addon}/{type}/{id}", s.authed(s.handleCatalog))
+	m.Handle("GET /api/search", s.authed(s.handleSearch))
+	m.Handle("GET /api/search/history", s.authed(s.handleSearchHistory))
+	m.Handle("DELETE /api/search/history", s.authed(s.handleClearSearchHistory))
+	m.Handle("GET /api/meta/{type}/{id}", s.authed(s.handleMeta))
+	m.Handle("GET /api/streams/{type}/{id}", s.authed(s.handleStreams))
+	m.Handle("GET /api/subtitles/{type}/{id}", s.authed(s.handleSubtitles))
+
+	// Library & progress
+	m.Handle("GET /api/library", s.authed(s.handleLibrary))
+	m.Handle("GET /api/library/continue-watching", s.authed(s.handleContinueWatching))
+	m.Handle("GET /api/library/{type}/{id}", s.authed(s.handleGetLibraryItem))
+	m.Handle("PUT /api/library/{type}/{id}", s.authed(s.handleAddLibraryItem))
+	m.Handle("DELETE /api/library/{type}/{id}", s.authed(s.handleRemoveLibraryItem))
+	m.Handle("POST /api/library/{type}/{id}/progress", s.authed(s.handleProgress))
+	m.Handle("POST /api/library/{type}/{id}/watched", s.authed(s.handleWatched))
+	m.Handle("POST /api/library/{type}/{id}/dismiss", s.authed(s.handleDismiss))
+
+	// Settings
+	m.Handle("GET /api/settings", s.authed(s.handleGetSettings))
+	m.Handle("PATCH /api/settings", s.authed(s.handlePatchSettings))
+	m.Handle("DELETE /api/settings", s.authed(s.handleResetSettings))
+
+	// Streaming server: JSON endpoints (Bearer token)
+	m.Handle("POST /api/stream/resolve", s.authed(s.handleResolveStream))
+	m.Handle("GET /api/stream/torrents", s.authed(s.handleListTorrents))
+	m.Handle("POST /api/stream/torrents/{infoHash}/inspect", s.authed(s.handleInspectTorrent))
+	m.Handle("GET /api/stream/torrents/{infoHash}", s.authed(s.handleTorrentStats))
+	m.Handle("DELETE /api/stream/torrents/{infoHash}", s.admin(s.handleRemoveTorrent))
+	m.Handle("GET /api/stream/torrents/{infoHash}/{fileIdx}/opensubhash", s.authed(s.handleOpenSubHash))
+
+	// Streaming server: media endpoints (signed URLs, usable by <video>/VLC/ffmpeg)
+	m.Handle("GET /api/stream/torrent/{infoHash}/{fileIdx}", s.signed(s.handleTorrentStream))
+	m.Handle("HEAD /api/stream/torrent/{infoHash}/{fileIdx}", s.signed(s.handleTorrentStream))
+	m.Handle("GET /api/stream/proxy", s.signed(s.Proxy.ServeHTTP))
+	m.Handle("HEAD /api/stream/proxy", s.signed(s.Proxy.ServeHTTP))
+	m.Handle("GET /api/stream/subtitles.vtt", s.signed(s.Subtitles.ServeHTTP))
+	m.Handle("GET /api/stream/transcode", s.signed(s.handleTranscode))
+	m.Handle("GET /api/stream/probe", s.signed(s.handleProbe))
+
+	// Admin
+	m.Handle("GET /api/admin/stats", s.admin(s.handleAdminStats))
+	m.Handle("GET /api/admin/users", s.admin(s.handleAdminUsers))
+	m.Handle("PATCH /api/admin/users/{id}", s.admin(s.handleAdminPatchUser))
+	m.Handle("DELETE /api/admin/users/{id}", s.admin(s.handleAdminDeleteUser))
+	m.Handle("POST /api/admin/cache/purge", s.admin(s.handleAdminPurgeCache))
+
+	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, r, http.StatusNotFound, "not_found", "route not found")
+	})
+	if s.Config.WebDir != "" {
+		m.Handle("GET /", spaHandler(s.Config.WebDir))
+		return
+	}
+	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/" {
+			writeJSON(w, http.StatusOK, map[string]any{"name": "Vision API", "docs": "/api/docs", "openapi": "/api/openapi.yaml"})
+			return
+		}
+		writeError(w, r, http.StatusNotFound, "not_found", "route not found")
+	})
+}
+
+// Middleware -----------------------------------------------------------------
+
+type ctxKeyRequestID struct{}
+
+func requestID(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := r.Header.Get("X-Request-Id")
+		if id == "" || len(id) > 64 {
+			b := make([]byte, 8)
+			_, _ = rand.Read(b)
+			id = hex.EncodeToString(b)
+		}
+		w.Header().Set("X-Request-Id", id)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKeyRequestID{}, id)))
+	})
+}
+
+func reqID(r *http.Request) string {
+	id, _ := r.Context().Value(ctxKeyRequestID{}).(string)
+	return id
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+	bytes  int64
+}
+
+func (s *statusRecorder) WriteHeader(code int) {
+	if s.status == 0 {
+		s.status = code
+	}
+	s.ResponseWriter.WriteHeader(code)
+}
+
+func (s *statusRecorder) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	n, err := s.ResponseWriter.Write(b)
+	s.bytes += int64(n)
+	return n, err
+}
+
+// Flush keeps streaming responses working through the recorder.
+func (s *statusRecorder) Flush() {
+	if f, ok := s.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap lets http.ResponseController reach the real writer.
+func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
+
+func (s *Server) logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r)
+		if r.URL.Path == "/healthz" {
+			return
+		}
+		level := slog.LevelInfo
+		if rec.status >= 500 {
+			level = slog.LevelError
+		} else if strings.HasPrefix(r.URL.Path, "/api/stream/") {
+			level = slog.LevelDebug // media requests are very chatty (range requests)
+		}
+		s.Log.Log(r.Context(), level, "http",
+			"method", r.Method, "path", r.URL.Path, "status", rec.status, "bytes", rec.bytes,
+			"duration", time.Since(start).Round(time.Millisecond).String(), "ip", s.clientIP(r), "requestId", reqID(r))
+	})
+}
+
+func (s *Server) recoverer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if v := recover(); v != nil {
+				if v == http.ErrAbortHandler {
+					panic(v)
+				}
+				s.Log.Error("panic", "err", v, "stack", string(debug.Stack()), "requestId", reqID(r))
+				writeError(w, r, http.StatusInternalServerError, "internal", "internal server error")
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		if !strings.HasPrefix(r.URL.Path, "/api/stream/") && r.URL.Path != "/api/docs" {
+			h.Set("X-Frame-Options", "DENY")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) cors(next http.Handler) http.Handler {
+	allowAll := len(s.Config.CORSOrigins) == 0 || (len(s.Config.CORSOrigins) == 1 && s.Config.CORSOrigins[0] == "*")
+	allowed := map[string]bool{}
+	for _, o := range s.Config.CORSOrigins {
+		allowed[strings.TrimRight(o, "/")] = true
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := r.Header.Get("Origin")
+		if origin != "" && (allowAll || allowed[origin]) {
+			if allowAll {
+				w.Header().Set("Access-Control-Allow-Origin", "*")
+			} else {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+				w.Header().Add("Vary", "Origin")
+			}
+			w.Header().Set("Access-Control-Expose-Headers", "Content-Length, Content-Range, Accept-Ranges, X-Request-Id, X-Vision-Duration, X-Vision-File-Name, X-Vision-File-Index")
+		}
+		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range, X-Request-Id")
+			w.Header().Set("Access-Control-Max-Age", "600")
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, s.Config.MaxRequestBodySize)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// clientIP returns the address used for rate limiting and logs. Behind a
+// trusted reverse proxy, X-Real-IP (set by the proxy) wins; otherwise the
+// last X-Forwarded-For hop is used, since earlier entries are client supplied.
+func (s *Server) clientIP(r *http.Request) string {
+	if s.Config.TrustProxy {
+		if xr := strings.TrimSpace(r.Header.Get("X-Real-Ip")); net.ParseIP(xr) != nil {
+			return xr
+		}
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			parts := strings.Split(xff, ",")
+			if ip := strings.TrimSpace(parts[len(parts)-1]); net.ParseIP(ip) != nil {
+				return ip
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// authed requires a valid Bearer access token.
+func (s *Server) authed(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, ok := bearer(r)
+		if !ok {
+			writeError(w, r, http.StatusUnauthorized, "unauthorized", "missing bearer token")
+			return
+		}
+		claims, err := s.Auth.ParseAccess(tok)
+		if err != nil {
+			writeError(w, r, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+			return
+		}
+		p := &auth.Principal{UserID: claims.Subject, Role: claims.Role, Email: claims.Email}
+		if !s.apiLimit.allow(p.UserID) {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, r, http.StatusTooManyRequests, "rate_limited", "too many requests")
+			return
+		}
+		h(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
+	})
+}
+
+// admin requires an administrator.
+func (s *Server) admin(h http.HandlerFunc) http.Handler {
+	return s.authed(func(w http.ResponseWriter, r *http.Request) {
+		if !auth.FromContext(r.Context()).IsAdmin() {
+			writeError(w, r, http.StatusForbidden, "forbidden", "administrator role required")
+			return
+		}
+		h(w, r)
+	})
+}
+
+// signed requires a valid HMAC signature in the query (media endpoints).
+func (s *Server) signed(h http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Signer.Verify(r.URL.Path, r.URL.Query()); err != nil {
+			writeError(w, r, http.StatusForbidden, "bad_signature", err.Error())
+			return
+		}
+		h(w, r)
+	})
+}
+
+func (s *Server) limited(l *rateLimiter, h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !l.allow(s.clientIP(r)) {
+			w.Header().Set("Retry-After", "60")
+			writeError(w, r, http.StatusTooManyRequests, "rate_limited", "too many attempts, try again in a minute")
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
+func bearer(r *http.Request) (string, bool) {
+	h := r.Header.Get("Authorization")
+	if len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:]), true
+	}
+	return "", false
+}
+
+func principal(r *http.Request) *auth.Principal { return auth.FromContext(r.Context()) }

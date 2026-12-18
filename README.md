@@ -1,0 +1,311 @@
+# Vision
+
+[![CI](https://github.com/dhqdev/vision/actions/workflows/ci.yml/badge.svg)](https://github.com/dhqdev/vision/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dhqdev/vision?include_prereleases)](https://github.com/dhqdev/vision/releases)
+
+Central de mídia self-hosted no estilo do Stremio, que usa **os mesmos add-ons do
+ecossistema Stremio** (os listados em [stremio-addons.net](https://stremio-addons.net)
+e qualquer outro que siga o protocolo). Funciona em **amd64 e arm64** (Raspberry Pi,
+VPS ARM como Oracle Ampere e AWS Graviton) e também em armv7.
+
+- **Backend** em Go — binário estático único, sem dependências além de `ffmpeg`
+  (opcional): contas, coleção de add-ons por usuário, agregação, biblioteca,
+  progresso, motor BitTorrent, proxy de mídia, legendas e transcodificação.
+- **Frontend** em React + Vite — interface simples em pt-BR para testar todas as
+  rotas (inclui player e um console de API).
+- **Docker multi-arch**, **GitHub Actions** (CI, release, bump de versão) e
+  **versionamento semântico**.
+
+> **Aviso legal:** o Vision não hospeda nem indexa conteúdo. Ele só conversa com
+> add-ons que você escolhe instalar. Add-ons de torrent/P2P e de debrid ficam no
+> catálogo, mas **não** vêm instalados: os padrões são apenas os oficiais do
+> Stremio (Cinemeta, OpenSubtitles, WatchHub, YouTube, Public Domain Movies) e o
+> Anime Kitsu. Use apenas conteúdo que você tem o direito de acessar; ao usar P2P
+> seu IP fica visível para outros peers.
+
+---
+
+## Sumário
+
+- [Início rápido (Docker)](#início-rápido-docker)
+- [Rodar sem Docker (binário)](#rodar-sem-docker-binário)
+- [Como funciona (estudo do Stremio)](#como-funciona-estudo-do-stremio)
+- [Add-ons incluídos](#add-ons-incluídos)
+- [Configuração](#configuração)
+- [API](#api)
+- [Desenvolvimento](#desenvolvimento)
+- [Versionamento e releases](#versionamento-e-releases)
+- [Estrutura do repositório](#estrutura-do-repositório)
+
+---
+
+## Início rápido (Docker)
+
+```bash
+git clone https://github.com/dhqdev/vision.git && cd vision
+docker compose up -d
+```
+
+Abra `http://localhost:8080`. **A primeira conta criada vira administradora.**
+Depois disso você pode fechar o cadastro com `VISION_ALLOW_REGISTRATION=false`.
+
+As imagens `ghcr.io/dhqdev/vision-api` e `ghcr.io/dhqdev/vision-web` são
+publicadas para `linux/amd64` e `linux/arm64`. O Docker baixa a variante certa
+sozinho, então o mesmo comando funciona num Raspberry Pi 4/5 (64 bits), numa
+VPS ARM ou num servidor x86.
+
+| Tag | O que é |
+|---|---|
+| `latest` | última release estável |
+| `0.1.0`, `0.1` | versão fixa / última patch da minor |
+| `edge` | último commit da `main` |
+| `sha-<commit>` | um commit específico |
+
+```bash
+VISION_TAG=0.1.0 docker compose up -d   # fixar uma versão
+docker compose up -d --build            # compilar a partir do código
+```
+
+**Dicas para arm64 / Raspberry Pi**
+
+- Use um sistema de 64 bits (Raspberry Pi OS 64-bit, Ubuntu Server arm64).
+- Libere a porta **42069 TCP/UDP** no roteador/firewall para o BitTorrent ter
+  boa velocidade.
+- O cache de torrents fica no volume `/data` (limite padrão de 10 GB,
+  `VISION_TORRENT_MAX_CACHE`). Num cartão SD, prefira um SSD USB.
+- Por padrão a transcodificação converte **só o áudio** (AC3/DTS/EAC3 → AAC) e
+  copia o vídeo, o que é leve até num Pi. Para converter vídeo HEVC → H.264
+  (`VISION_TRANSCODE_VIDEO=true`) é preciso uma CPU forte.
+
+**Compilar as imagens com espelhos de registry** (útil se o Docker Hub limitar
+downloads):
+
+```bash
+docker build --build-arg GO_IMAGE=mirror.gcr.io/library/golang:1.26-alpine \
+  --build-arg RUNTIME_IMAGE=mirror.gcr.io/library/alpine:3.22 -t vision-api backend
+docker build --build-arg NODE_IMAGE=mirror.gcr.io/library/node:22-alpine \
+  --build-arg NGINX_IMAGE=mirror.gcr.io/library/nginx:stable-alpine -t vision-web frontend
+```
+
+## Rodar sem Docker (binário)
+
+Cada [release](https://github.com/dhqdev/vision/releases) traz binários para
+`linux_amd64`, `linux_arm64`, `linux_armv7`, `darwin_arm64`, `darwin_amd64` e
+`windows_amd64`, já com a interface web na pasta `web/`:
+
+```bash
+tar -xzf vision_0.1.0_linux_arm64.tar.gz && cd vision_0.1.0_linux_arm64
+VISION_WEB_DIR=./web ./vision
+```
+
+Abra `http://localhost:8080`. Instale `ffmpeg` (`sudo apt install ffmpeg`) se
+quiser transcodificação; sem ele o resto funciona normalmente.
+
+Outros comandos:
+
+```bash
+./vision --version      # versão, commit, data, arquitetura
+./vision healthcheck    # usado pelo HEALTHCHECK do Docker
+```
+
+Exemplo de serviço systemd em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md#9-rodando-com-systemd).
+
+## Como funciona (estudo do Stremio)
+
+O Stremio é dividido em: **stremio-core** (Rust, regras de negócio),
+**stremio-web/shell** (interface), **server.js** (servidor de streaming,
+código fechado) e o **protocolo de add-ons** (aberto, documentado em
+`stremio-addon-sdk`). O Vision reimplementa o que é aberto e substitui o que é
+fechado:
+
+| Peça do Stremio | No Vision |
+|---|---|
+| Protocolo de add-ons v3 (`manifest.json`, `/{resource}/{type}/{id}/{extra}.json`) | `internal/stremio` — cliente completo, mesma codificação de URL (`encodeURIComponent`), `stremio://` → `https://`, lint do manifest |
+| stremio-core: coleção de add-ons, ordem, add-ons protegidos | `internal/addons` + SQLite por usuário |
+| stremio-core: `meta` do primeiro add-on que responde, `streams`/`subtitles` de todos | `internal/aggregator` |
+| stremio-core: biblioteca, `timeOffset`, assistido em 70%, créditos em 90%, “continuar assistindo” | `internal/library` |
+| stremio-core: catálogos paginados (`skip` de 100), `search`, `genre`, extras obrigatórios | `internal/httpapi/handlers_discover.go` |
+| `server.js` (fechado): torrent → HTTP, escolha do arquivo, legendas, transcode, hash OpenSubtitles | `internal/streaming` (anacrolix/torrent + ffmpeg) |
+| api.strem.io (contas, sync) | `internal/auth` (JWT + refresh rotativo) |
+| Coleções da comunidade (`addonscollection.json`, `addon_catalog`) | sincronizadas no catálogo de add-ons |
+
+Fluxo de um play:
+
+```
+Frontend ─► /api/meta/movie/tt123      ─► Cinemeta (primeiro add-on com meta)
+         ─► /api/streams/movie/tt123   ─► todos os add-ons com "stream" (em paralelo)
+         ◄─ lista ordenada + "playback" pronto (URL assinada)
+         ─► /api/stream/torrent/{hash}/{idx}?sig=…   (torrent → HTTP com Range)
+            /api/stream/proxy?url=…&sig=…            (HTTP com headers do add-on)
+            /api/stream/transcode?…&t=…              (ffmpeg → MP4 fragmentado)
+         ─► /api/subtitles/movie/tt123 ─► legendas → /api/stream/subtitles.vtt
+         ─► POST /api/library/movie/tt123/progress  (a cada 10 s)
+```
+
+Detalhes em [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md).
+
+## Add-ons incluídos
+
+O catálogo curado (`GET /api/registry`) tem 29 add-ons populares; a lista da
+comunidade é sincronizada a cada 12 h e entra no mesmo catálogo. Qualquer
+add-on pode ser instalado pela URL do `manifest.json`.
+
+| Categoria | Add-ons |
+|---|---|
+| Oficiais (padrão) | Cinemeta *(protegido)*, OpenSubtitles v3, WatchHub, YouTube, Public Domain Movies |
+| Anime | Anime Kitsu *(padrão)*, Anime Catalogs |
+| Catálogos / metadados | The Movie Database (TMDB), Streaming Catalogs, Torrent Catalogs, TMDB Collections, Marvel Universe, Star Wars Universe, DC Universe |
+| Streams (P2P/debrid, opcionais) | Torrentio, AIOStreams *(self-hosted)*, Comet, MediaFusion, Jackettio, TorBox, Peerflix, Orion, Debridio, TorrentsDB |
+| Brasil | Brazuca Torrents |
+| Legendas | SubSource, SubDL, OpenSubtitles V3 Pro, SubHero |
+
+Para mudar os add-ons instalados em novas contas:
+`VISION_DEFAULT_ADDONS=cinemeta,opensubtitles-v3,tmdb`.
+
+Add-ons com configuração (Torrentio, Comet, debrid…) são instalados pela URL
+gerada na página `/configure` do próprio add-on. A URL pode conter chaves de
+debrid: o Vision guarda a URL só para o seu usuário e a mascara nos logs.
+
+## Configuração
+
+Tudo por variável de ambiente; nada é obrigatório.
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `VISION_ADDR` | `:8080` | endereço HTTP |
+| `VISION_PUBLIC_URL` | — | URL pública (usada em links absolutos) |
+| `VISION_DATA_DIR` | `./data` (`/data` no Docker) | banco SQLite, segredo, cache de torrent |
+| `VISION_WEB_DIR` | — | serve a interface web (pasta `dist`/`web`) no mesmo binário |
+| `VISION_JWT_SECRET` | gerado em `data/secret.key` | segredo dos tokens (≥ 32 caracteres) |
+| `VISION_ADMIN_EMAIL` / `VISION_ADMIN_PASSWORD` | — | cria um admin na inicialização |
+| `VISION_ALLOW_REGISTRATION` | `true` | permite novos cadastros |
+| `VISION_ACCESS_TOKEN_TTL` / `VISION_REFRESH_TOKEN_TTL` | `1h` / `720h` | validade dos tokens |
+| `VISION_STREAM_TOKEN_TTL` | `6h` | validade das URLs de mídia assinadas |
+| `VISION_CORS_ORIGINS` | `*` | origens permitidas (separadas por vírgula) |
+| `VISION_TRUST_PROXY` | `true` | lê o IP real de `X-Real-IP`/`X-Forwarded-For` |
+| `VISION_AUTH_RATE_PER_MINUTE` / `VISION_API_RATE_PER_MINUTE` | `20` / `600` | rate limit por IP (auth) e por usuário |
+| `VISION_DEFAULT_ADDONS` | oficiais + anime-kitsu | IDs do catálogo instalados em novas contas |
+| `VISION_ADDON_TIMEOUT` | `15s` | timeout por chamada a add-on |
+| `VISION_REGISTRY_SOURCES` | coleções do Stremio | listas da comunidade |
+| `VISION_REGISTRY_SYNC_INTERVAL` | `12h` | `0` desativa a sincronização |
+| `VISION_CACHE_MAX_ENTRIES` | `5000` | cache de respostas dos add-ons |
+| `VISION_ALLOW_PRIVATE_NETWORKS` | `true` | permite add-ons/streams na rede local |
+| `VISION_ALLOW_LOOPBACK` | `false` | permite `127.0.0.1` (só para desenvolvimento) |
+| `VISION_TORRENT_ENABLED` | `true` | motor BitTorrent |
+| `VISION_TORRENT_PORT` | `42069` | porta TCP/UDP dos peers |
+| `VISION_TORRENT_MAX_CACHE` | `10GB` | limite de disco do cache |
+| `VISION_TORRENT_IDLE_TIMEOUT` | `5m` | fecha torrents parados |
+| `VISION_TORRENT_META_TIMEOUT` | `60s` | espera pelos metadados de um magnet |
+| `VISION_TORRENT_MAX_CONNS` | `55` | conexões por torrent |
+| `VISION_TORRENT_KEEP_FILES` / `VISION_TORRENT_NO_UPLOAD` | `false` | manter arquivos / não semear |
+| `VISION_TRANSCODE_ENABLED` | `auto` | `auto` liga se achar o ffmpeg |
+| `VISION_TRANSCODE_VIDEO` | `false` | também converte vídeo para H.264 |
+| `VISION_FFMPEG_PATH` / `VISION_FFPROBE_PATH` | `ffmpeg` / `ffprobe` | binários |
+| `VISION_LOG_LEVEL` / `VISION_LOG_FORMAT` | `info` / `text` | `debug`… / `json` |
+| `VISION_MAX_BODY_BYTES` | `1048576` | tamanho máximo do corpo das requisições |
+
+Imagem `vision-web` (nginx): `VISION_API_UPSTREAM` (padrão `http://api:8080`).
+
+## API
+
+Documentação interativa em **`/api/docs`** (Swagger UI) e especificação em
+`/api/openapi.yaml`. A interface tem também um **Console** para chamar qualquer
+rota com o token da sessão.
+
+| Grupo | Rotas principais |
+|---|---|
+| Sistema | `GET /healthz`, `/readyz`, `/api/version`, `/api/info` |
+| Auth | `POST /api/auth/register`, `/login`, `/refresh`, `/logout`; `GET/PATCH/DELETE /api/me`; `PUT /api/me/password` |
+| Add-ons | `GET/POST /api/addons`, `POST /api/addons/inspect`, `PUT /api/addons/order`, `POST /api/addons/refresh`, `/reset`, `GET/PATCH/DELETE /api/addons/{key}` |
+| Catálogo de add-ons | `GET /api/registry?q=&category=&type=&resource=`, `/api/registry/categories`, `GET/POST /api/registry/sync` |
+| Descobrir | `GET /api/types`, `/api/catalogs`, `/api/board`, `/api/catalog/{addon}/{type}/{id}?genre=&skip=`, `/api/search?q=`, `/api/search/history` |
+| Detalhes | `GET /api/meta/{type}/{id}`, `/api/streams/{type}/{id}?sort=quality&hideP2P=true`, `/api/subtitles/{type}/{id}` |
+| Biblioteca | `GET /api/library`, `/api/library/continue-watching`, `PUT/DELETE /api/library/{type}/{id}`, `POST …/progress`, `…/watched`, `…/dismiss`; `GET/PATCH/DELETE /api/settings` |
+| Streaming | `POST /api/stream/resolve`, `GET /api/stream/torrent/{hash}/{idx}`, `/api/stream/proxy`, `/api/stream/transcode`, `/api/stream/probe`, `/api/stream/subtitles.vtt`, `/api/stream/torrents…` |
+| Admin | `GET /api/admin/stats`, `/api/admin/users`, `PATCH/DELETE /api/admin/users/{id}`, `POST /api/admin/cache/purge` |
+
+Exemplo rápido:
+
+```bash
+TOKEN=$(curl -s localhost:8080/api/auth/register -H 'content-type: application/json' \
+  -d '{"email":"eu@exemplo.com","password":"senha-bem-forte"}' | jq -r .accessToken)
+curl -s localhost:8080/api/search?q=matrix -H "authorization: Bearer $TOKEN" | jq '.merged[0]'
+curl -s localhost:8080/api/streams/movie/tt0133093 -H "authorization: Bearer $TOKEN" | jq '.streams[0]'
+```
+
+Erros seguem sempre o formato
+`{"error":{"code":"...","message":"..."},"requestId":"..."}`.
+
+## Desenvolvimento
+
+Requisitos: Go 1.26+, Node 22+, `ffmpeg` (opcional).
+
+```bash
+cd backend && go run ./cmd/vision          # API em :8080
+```
+
+```bash
+cd frontend && npm install && npm run dev  # interface em :5173 (proxy para :8080)
+```
+
+```bash
+cd backend && go vet ./... && go test -race ./...
+```
+
+```bash
+cd frontend && npm run typecheck && npm run build
+```
+
+Para o frontend apontar para outra API: `VISION_API_PROXY=http://host:8080 npm run dev`
+(desenvolvimento) ou `VITE_API_URL=https://api.exemplo.com npm run build`.
+
+## Versionamento e releases
+
+- A versão fica no arquivo [`VERSION`](VERSION) (SemVer) e é injetada no binário
+  (`--version`, `/api/version`), nas imagens (labels OCI) e no rodapé da interface.
+- **CI** (`.github/workflows/ci.yml`), a cada push/PR: `gofmt`, `go vet`, testes
+  com `-race`, cross-compile (linux amd64/arm64/armv7, macOS, Windows), build do
+  frontend, imagens multi-arch e um **smoke test arm64 via QEMU** (sobe o
+  container arm64, confere `/healthz`, `/api/version` e o healthcheck). Na `main`
+  publica as tags `edge` e `sha-<commit>` no GHCR.
+- **Nova versão**: em *Actions → Bump version → Run workflow*, escolha
+  `patch`/`minor`/`major` (e opcionalmente um sufixo como `rc.1`). O workflow
+  atualiza `VERSION`, `frontend/package.json`, a versão do OpenAPI e move a seção
+  `Unreleased` do [`CHANGELOG.md`](CHANGELOG.md), faz o commit
+  `chore(release): vX.Y.Z`, cria a tag e dispara o release.
+- **Release** (`.github/workflows/release.yml`, também roda ao fazer push de uma
+  tag `vX.Y.Z`): valida que a tag bate com `VERSION`, roda os testes, gera os
+  binários com a interface embutida + `checksums.txt`, publica as imagens
+  `X.Y.Z`, `X.Y` e `latest` e cria a GitHub Release com as notas do CHANGELOG.
+
+> As imagens do GHCR começam privadas: depois da primeira publicação, deixe os
+> pacotes `vision-api` e `vision-web` públicos em *GitHub → Packages → Package
+> settings* se quiser baixar sem `docker login`.
+
+## Estrutura do repositório
+
+```
+backend/
+  cmd/vision/            main: config, serviços, jobs, HTTP
+  internal/stremio/      protocolo de add-ons (tipos, URLs, cliente, lint)
+  internal/addons/       coleção por usuário + catálogo curado e sincronização
+  internal/aggregator/   catálogos, busca, meta, streams, legendas em paralelo
+  internal/library/      biblioteca, progresso, configurações do usuário
+  internal/streaming/    torrent, proxy, legendas, transcode, URLs assinadas
+  internal/auth/         senhas, JWT, refresh tokens
+  internal/store/        SQLite (migrações, usuários, add-ons, biblioteca)
+  internal/netguard/     proteção contra SSRF
+  internal/cache/        cache LRU com TTL
+  internal/httpapi/      rotas, middlewares, OpenAPI
+frontend/
+  src/pages/             telas (home, detalhes, player, add-ons, console…)
+  nginx/                 template do nginx da imagem web
+.github/workflows/       ci.yml, release.yml, bump.yml
+docs/ARQUITETURA.md      detalhes de arquitetura e decisões
+```
+
+## Licença
+
+Código próprio, escrito do zero a partir do protocolo público de add-ons — nenhum
+código do stremio-web (GPL-2.0) foi copiado. Defina a licença do projeto
+adicionando um arquivo `LICENSE`.

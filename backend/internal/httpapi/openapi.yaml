@@ -1,0 +1,788 @@
+openapi: 3.0.3
+info:
+  title: Vision API
+  version: "0.1.0"
+  description: |
+    API do **Vision**, um cliente compatível com o protocolo de add-ons do Stremio (v3).
+
+    * Contas com JWT (access token curto + refresh token rotativo).
+    * Coleção de add-ons por usuário (instalar por URL ou pelo registro curado/comunitário).
+    * Agregação: catálogos (board), busca, metadados, streams e legendas de todos os add-ons instalados.
+    * Biblioteca e progresso ("continuar assistindo") com as mesmas regras do stremio-core.
+    * Servidor de streaming próprio: torrent → HTTP com Range, proxy HTTP/HLS com cabeçalhos,
+      legendas SRT/ASS → WebVTT e transcodificação com ffmpeg.
+
+    **Autenticação:** use `POST /api/auth/login` (ou `register`) e clique em *Authorize* com o `accessToken`.
+
+    **URLs de mídia** (`/api/stream/torrent`, `/proxy`, `/subtitles.vtt`, `/transcode`, `/probe`) não usam o
+    cabeçalho Authorization — `<video>`, VLC e ffmpeg não conseguem enviá-lo. Elas são assinadas (HMAC) e
+    expiram: obtenha-as nas respostas de `/api/streams`, `/api/subtitles` ou `/api/stream/resolve`.
+
+    Erros seguem o formato `{"error": {"code": "...", "message": "..."}, "requestId": "..."}`.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: Sistema
+  - name: Autenticação
+  - name: Add-ons
+  - name: Registro
+  - name: Descoberta
+  - name: Biblioteca
+  - name: Configurações
+  - name: Streaming
+  - name: Admin
+
+paths:
+  /healthz:
+    get:
+      tags: [Sistema]
+      summary: Liveness
+      security: []
+      responses:
+        "200": { description: OK }
+  /readyz:
+    get:
+      tags: [Sistema]
+      summary: Readiness (verifica o banco de dados)
+      security: []
+      responses:
+        "200": { description: Pronto }
+        "503": { description: Indisponível }
+  /api/version:
+    get:
+      tags: [Sistema]
+      summary: Versão, commit e arquitetura do binário
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Version" }
+  /api/info:
+    get:
+      tags: [Sistema]
+      summary: Recursos habilitados no servidor (torrent, ffmpeg, cadastro aberto...)
+      security: []
+      responses:
+        "200": { description: OK }
+
+  /api/auth/register:
+    post:
+      tags: [Autenticação]
+      summary: Cria uma conta (a primeira conta vira administradora) e instala os add-ons padrão
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        "201":
+          description: Conta criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/auth/login:
+    post:
+      tags: [Autenticação]
+      summary: Login com e-mail e senha
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        "200":
+          description: Tokens
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "401": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /api/auth/refresh:
+    post:
+      tags: [Autenticação]
+      summary: Troca o refresh token por um novo par (rotação; reutilizar um token revogado encerra todas as sessões)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshInput" }
+      responses:
+        "200":
+          description: Novo par
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "401": { $ref: "#/components/responses/Error" }
+  /api/auth/logout:
+    post:
+      tags: [Autenticação]
+      summary: Revoga um refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshInput" }
+      responses:
+        "204": { description: OK }
+  /api/me:
+    get:
+      tags: [Autenticação]
+      summary: Usuário atual
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+    patch:
+      tags: [Autenticação]
+      summary: Altera nome e/ou e-mail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                email: { type: string }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Autenticação]
+      summary: Exclui a própria conta (confirmação com senha)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                password: { type: string }
+      responses:
+        "204": { description: OK }
+  /api/me/password:
+    put:
+      tags: [Autenticação]
+      summary: Troca a senha (encerra as outras sessões)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string }
+      responses:
+        "200": { description: Novo par de tokens }
+
+  /api/addons:
+    get:
+      tags: [Add-ons]
+      summary: Add-ons instalados, na ordem da coleção (a ordem define a prioridade de meta/streams)
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Add-ons]
+      summary: Instala por URL do manifest (http(s):// ou stremio://) ou por id do registro
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddonInput" }
+            examples:
+              url: { value: { transportUrl: "https://v3-cinemeta.strem.io/manifest.json" } }
+              registry: { value: { registryId: "torrentio" } }
+      responses:
+        "201": { description: Instalado }
+        "400": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /api/addons/inspect:
+    post:
+      tags: [Add-ons]
+      summary: Baixa e valida um manifest sem instalar (relatório do linter)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddonInput" }
+      responses:
+        "200": { description: Manifest e lint }
+  /api/addons/order:
+    put:
+      tags: [Add-ons]
+      summary: Reordena a coleção
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                keys: { type: array, items: { type: string } }
+      responses:
+        "200": { description: OK }
+  /api/addons/refresh:
+    post:
+      tags: [Add-ons]
+      summary: Atualiza os manifests de todos os add-ons
+      responses:
+        "200": { description: Resultado por add-on }
+  /api/addons/reset:
+    post:
+      tags: [Add-ons]
+      summary: Remove todos os add-ons e reinstala os padrões
+      responses:
+        "200": { description: OK }
+  /api/addons/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Add-ons]
+      summary: Detalhes de um add-on (manifest completo)
+      responses:
+        "200": { description: OK }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [Add-ons]
+      summary: Habilita/desabilita
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+      responses:
+        "200": { description: OK }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Add-ons]
+      summary: Desinstala (o Cinemeta é protegido)
+      responses:
+        "204": { description: OK }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/addons/{key}/refresh:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Add-ons]
+      summary: Baixa o manifest novamente
+      responses:
+        "200": { description: OK }
+
+  /api/registry:
+    get:
+      tags: [Registro]
+      summary: Add-ons curados + coleção comunitária do Stremio, ordenados por popularidade
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string, enum: [official, streams, debrid, torrent, catalogs, metadata, subtitles, anime, brasil, tv] } }
+        - { name: type, in: query, schema: { type: string, example: movie } }
+        - { name: resource, in: query, schema: { type: string, example: stream } }
+        - { name: source, in: query, schema: { type: string, enum: [curated, community] } }
+        - { name: limit, in: query, schema: { type: integer, default: 200 } }
+        - { name: offset, in: query, schema: { type: integer, default: 0 } }
+      responses:
+        "200": { description: OK }
+  /api/registry/categories:
+    get:
+      tags: [Registro]
+      summary: Categorias do registro
+      responses:
+        "200": { description: OK }
+  /api/registry/sync:
+    get:
+      tags: [Registro]
+      summary: Estado da sincronização comunitária (admin)
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Registro]
+      summary: Sincroniza agora as coleções comunitárias (admin)
+      responses:
+        "200": { description: Resultado por fonte }
+
+  /api/types:
+    get:
+      tags: [Descoberta]
+      summary: Tipos de conteúdo oferecidos pelos catálogos instalados
+      responses:
+        "200": { description: OK }
+  /api/catalogs:
+    get:
+      tags: [Descoberta]
+      summary: Todos os catálogos (com extras suportados, gêneros, busca, paginação)
+      parameters:
+        - { name: type, in: query, schema: { type: string } }
+      responses:
+        "200": { description: OK }
+  /api/board:
+    get:
+      tags: [Descoberta]
+      summary: Primeira página de cada catálogo que não exige extras (tela inicial)
+      parameters:
+        - { name: type, in: query, schema: { type: string } }
+        - { name: limit, in: query, description: itens por linha, schema: { type: integer, default: 20 } }
+      responses:
+        "200": { description: Linhas do board }
+  /api/catalog/{addon}/{type}/{id}:
+    get:
+      tags: [Descoberta]
+      summary: Uma página de um catálogo (Descobrir)
+      parameters:
+        - { name: addon, in: path, required: true, description: chave do add-on, schema: { type: string } }
+        - { name: type, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: genre, in: query, schema: { type: string } }
+        - { name: skip, in: query, schema: { type: integer } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        "200": { description: OK }
+  /api/search:
+    get:
+      tags: [Descoberta]
+      summary: Busca em todos os catálogos com suporte a "search"
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 50 } }
+      responses:
+        "200": { description: Linhas por catálogo + lista mesclada }
+  /api/search/history:
+    get:
+      tags: [Descoberta]
+      summary: Buscas recentes
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Descoberta]
+      summary: Limpa o histórico de buscas
+      responses:
+        "204": { description: OK }
+  /api/meta/{type}/{id}:
+    get:
+      tags: [Descoberta]
+      summary: Metadados (primeiro add-on da coleção que responder) + estado na biblioteca
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string, example: movie } }
+        - { name: id, in: path, required: true, schema: { type: string, example: tt0111161 } }
+      responses:
+        "200": { description: OK }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/streams/{type}/{id}:
+    get:
+      tags: [Descoberta]
+      summary: Streams de todos os add-ons, com URLs de reprodução assinadas e informações extraídas
+      description: Para séries use o id do vídeo, ex. `tt0944947:1:1`.
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string, example: movie } }
+        - { name: id, in: path, required: true, schema: { type: string, example: tt0111161 } }
+        - { name: sort, in: query, schema: { type: string, enum: [addon, quality, seeders, size] } }
+        - { name: quality, in: query, schema: { type: string, enum: [4K, 1080p, 720p, 480p] } }
+        - { name: hideP2P, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: OK }
+  /api/subtitles/{type}/{id}:
+    get:
+      tags: [Descoberta]
+      summary: Legendas de todos os add-ons (com vttUrl assinada), idiomas preferidos primeiro
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: videoHash, in: query, schema: { type: string } }
+        - { name: videoSize, in: query, schema: { type: integer } }
+        - { name: filename, in: query, schema: { type: string } }
+        - { name: lang, in: query, description: "lista separada por vírgula, ex. pt-BR,en", schema: { type: string } }
+      responses:
+        "200": { description: OK }
+
+  /api/library:
+    get:
+      tags: [Biblioteca]
+      summary: Itens da biblioteca
+      parameters:
+        - { name: type, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [lastwatched, name, added, timeswatched] } }
+        - { name: includeRemoved, in: query, schema: { type: boolean } }
+        - { name: includeTemp, in: query, schema: { type: boolean } }
+        - { name: limit, in: query, schema: { type: integer } }
+        - { name: offset, in: query, schema: { type: integer } }
+      responses:
+        "200": { description: OK }
+  /api/library/continue-watching:
+    get:
+      tags: [Biblioteca]
+      summary: Continuar assistindo
+      responses:
+        "200": { description: OK }
+  /api/library/{type}/{id}:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Biblioteca]
+      summary: Um item
+      responses:
+        "200": { description: OK }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Biblioteca]
+      summary: Adiciona à biblioteca
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MetaInput" }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Biblioteca]
+      summary: Remove (mantém histórico) ou apaga de vez com ?purge=true
+      parameters:
+        - { name: purge, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: Item marcado como removido }
+        "204": { description: Apagado }
+  /api/library/{type}/{id}/progress:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Biblioteca]
+      summary: Progresso do player (tempos em milissegundos). 70% = assistido; 90% = terminou
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProgressInput" }
+      responses:
+        "200": { description: OK }
+  /api/library/{type}/{id}/watched:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Biblioteca]
+      summary: Marca o item (ou episódios) como assistido/não assistido
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MetaInput"
+                - type: object
+                  properties:
+                    videoIds: { type: array, items: { type: string } }
+                    watched: { type: boolean, default: true }
+      responses:
+        "200": { description: OK }
+  /api/library/{type}/{id}/dismiss:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Biblioteca]
+      summary: Tira o item de "continuar assistindo"
+      responses:
+        "200": { description: OK }
+
+  /api/settings:
+    get:
+      tags: [Configurações]
+      summary: Preferências do usuário
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Settings" }
+    patch:
+      tags: [Configurações]
+      summary: Altera preferências (merge)
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Settings" }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Configurações]
+      summary: Restaura os padrões
+      responses:
+        "200": { description: OK }
+
+  /api/stream/resolve:
+    post:
+      tags: [Streaming]
+      summary: Gera URLs assinadas para qualquer stream (objeto Stremio, URL, magnet ou info hash)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                url: { type: string, example: "magnet:?xt=urn:btih:..." }
+                stream: { type: object }
+                videoId: { type: string, example: "tt0944947:1:1" }
+      responses:
+        "200": { description: OK }
+  /api/stream/torrents:
+    get:
+      tags: [Streaming]
+      summary: Torrents ativos no motor
+      responses:
+        "200": { description: OK }
+  /api/stream/torrents/{infoHash}:
+    parameters:
+      - { name: infoHash, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Streaming]
+      summary: Estatísticas de um torrent (peers, velocidade, arquivos)
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Streaming]
+      summary: Remove o torrent e seus dados (admin)
+      responses:
+        "204": { description: OK }
+  /api/stream/torrents/{infoHash}/inspect:
+    parameters:
+      - { name: infoHash, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Streaming]
+      summary: Busca os metadados do torrent e lista os arquivos com URLs assinadas
+      responses:
+        "200": { description: OK }
+        "504": { $ref: "#/components/responses/Error" }
+  /api/stream/torrents/{infoHash}/{fileIdx}/opensubhash:
+    parameters:
+      - { name: infoHash, in: path, required: true, schema: { type: string } }
+      - { name: fileIdx, in: path, required: true, schema: { type: integer } }
+    get:
+      tags: [Streaming]
+      summary: Hash OpenSubtitles do arquivo (para legendas sincronizadas)
+      responses:
+        "200": { description: OK }
+  /api/stream/torrent/{infoHash}/{fileIdx}:
+    get:
+      tags: [Streaming]
+      summary: "Mídia: arquivo do torrent via HTTP com Range (URL assinada)"
+      security: []
+      parameters:
+        - { name: infoHash, in: path, required: true, schema: { type: string } }
+        - { name: fileIdx, in: path, required: true, description: "-1 escolhe o maior vídeo (ou o episódio s/e)", schema: { type: integer } }
+        - { name: tr, in: query, schema: { type: array, items: { type: string } } }
+        - { name: s, in: query, schema: { type: integer } }
+        - { name: e, in: query, schema: { type: integer } }
+        - $ref: "#/components/parameters/exp"
+        - $ref: "#/components/parameters/sig"
+      responses:
+        "200": { description: Arquivo }
+        "206": { description: Parte do arquivo }
+        "403": { $ref: "#/components/responses/Error" }
+  /api/stream/proxy:
+    get:
+      tags: [Streaming]
+      summary: "Mídia: proxy HTTP/HLS com cabeçalhos do add-on (URL assinada)"
+      security: []
+      parameters:
+        - { name: u, in: query, required: true, schema: { type: string } }
+        - { name: h, in: query, description: "cabeçalho de requisição Nome:valor", schema: { type: array, items: { type: string } } }
+        - { name: r, in: query, description: "cabeçalho de resposta Nome:valor", schema: { type: array, items: { type: string } } }
+        - $ref: "#/components/parameters/exp"
+        - $ref: "#/components/parameters/sig"
+      responses:
+        "200": { description: Conteúdo }
+  /api/stream/subtitles.vtt:
+    get:
+      tags: [Streaming]
+      summary: "Mídia: converte SRT/ASS/VTT (qualquer codificação, gzip) para WebVTT (URL assinada)"
+      security: []
+      parameters:
+        - { name: from, in: query, required: true, schema: { type: string } }
+        - { name: offset, in: query, description: deslocamento em ms, schema: { type: integer } }
+        - $ref: "#/components/parameters/exp"
+        - $ref: "#/components/parameters/sig"
+      responses:
+        "200": { description: text/vtt }
+  /api/stream/transcode:
+    get:
+      tags: [Streaming]
+      summary: "Mídia: MP4 fragmentado via ffmpeg (URL assinada)"
+      security: []
+      parameters:
+        - { name: src, in: query, required: true, schema: { type: string } }
+        - { name: t, in: query, description: início em segundos, schema: { type: number } }
+        - { name: audio, in: query, description: índice da faixa de áudio, schema: { type: integer } }
+        - $ref: "#/components/parameters/exp"
+        - $ref: "#/components/parameters/sig"
+      responses:
+        "200": { description: video/mp4 }
+  /api/stream/probe:
+    get:
+      tags: [Streaming]
+      summary: "Mídia: ffprobe (codecs, faixas, duração) (URL assinada)"
+      security: []
+      parameters:
+        - { name: src, in: query, required: true, schema: { type: string } }
+        - $ref: "#/components/parameters/exp"
+        - $ref: "#/components/parameters/sig"
+      responses:
+        "200": { description: OK }
+
+  /api/admin/stats:
+    get:
+      tags: [Admin]
+      summary: Estatísticas do servidor
+      responses:
+        "200": { description: OK }
+  /api/admin/users:
+    get:
+      tags: [Admin]
+      summary: Usuários
+      responses:
+        "200": { description: OK }
+  /api/admin/users/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Admin]
+      summary: Altera papel ou bloqueia
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { type: string, enum: [admin, user] }
+                disabled: { type: boolean }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Admin]
+      summary: Exclui um usuário
+      responses:
+        "204": { description: OK }
+  /api/admin/cache/purge:
+    post:
+      tags: [Admin]
+      summary: Limpa o cache de respostas dos add-ons
+      responses:
+        "200": { description: OK }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    exp:
+      name: exp
+      in: query
+      required: true
+      description: expiração (unix)
+      schema: { type: integer }
+    sig:
+      name: sig
+      in: query
+      required: true
+      description: assinatura HMAC
+      schema: { type: string }
+  responses:
+    Error:
+      description: Erro
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+        requestId: { type: string }
+    Version:
+      type: object
+      properties:
+        version: { type: string }
+        commit: { type: string }
+        buildDate: { type: string }
+        goVersion: { type: string }
+        os: { type: string }
+        arch: { type: string }
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, example: "voce@exemplo.com" }
+        password: { type: string, example: "uma-senha-forte" }
+        name: { type: string }
+    RefreshInput:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    TokenPair:
+      type: object
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        expiresIn: { type: integer }
+        refreshToken: { type: string }
+        refreshExpiresIn: { type: integer }
+        user: { $ref: "#/components/schemas/User" }
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        email: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [admin, user] }
+        disabled: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        lastLoginAt: { type: string, format: date-time }
+    AddonInput:
+      type: object
+      properties:
+        transportUrl: { type: string }
+        registryId: { type: string }
+    MetaInput:
+      type: object
+      properties:
+        name: { type: string }
+        poster: { type: string }
+        posterShape: { type: string, enum: [poster, square, landscape] }
+    ProgressInput:
+      allOf:
+        - $ref: "#/components/schemas/MetaInput"
+        - type: object
+          properties:
+            videoId: { type: string }
+            timeOffset: { type: integer, description: ms }
+            duration: { type: integer, description: ms }
+            stream: { type: object }
+    Settings:
+      type: object
+      properties:
+        interfaceLanguage: { type: string, example: pt-BR }
+        subtitleLanguages: { type: array, items: { type: string } }
+        audioLanguage: { type: string }
+        preferredQuality: { type: string, enum: [4K, 1080p, 720p, 480p, any] }
+        streamSort: { type: string, enum: [addon, quality, seeders, size] }
+        hideP2P: { type: boolean }
+        autoplayNextEpisode: { type: boolean }
+        preferTranscode: { type: boolean }
+        subtitleSize: { type: integer }
+        subtitleOffsetMs: { type: integer }
+        showAdult: { type: boolean }

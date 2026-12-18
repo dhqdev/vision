@@ -1,0 +1,270 @@
+// Command vision runs the Vision server: a Stremio-compatible add-on client,
+// aggregator and streaming server with a REST API.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/dhqdev/vision/backend/internal/addons"
+	"github.com/dhqdev/vision/backend/internal/aggregator"
+	"github.com/dhqdev/vision/backend/internal/auth"
+	"github.com/dhqdev/vision/backend/internal/cache"
+	"github.com/dhqdev/vision/backend/internal/config"
+	"github.com/dhqdev/vision/backend/internal/httpapi"
+	"github.com/dhqdev/vision/backend/internal/library"
+	"github.com/dhqdev/vision/backend/internal/netguard"
+	"github.com/dhqdev/vision/backend/internal/store"
+	"github.com/dhqdev/vision/backend/internal/streaming"
+	"github.com/dhqdev/vision/backend/internal/stremio"
+	"github.com/dhqdev/vision/backend/internal/version"
+)
+
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
+	showVersion := flag.Bool("version", false, "print the version and exit")
+	flag.Parse()
+	if *showVersion {
+		v := version.Get()
+		fmt.Printf("vision %s (commit %s, built %s, %s %s/%s)\n", v.Version, v.Commit, v.BuildDate, v.GoVersion, v.OS, v.Arch)
+		return
+	}
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "vision:", err)
+		os.Exit(1)
+	}
+}
+
+// healthcheck is used by the container HEALTHCHECK (no curl/wget needed).
+func healthcheck() int {
+	addr := os.Getenv("VISION_ADDR")
+	port := "8080"
+	if _, p, err := net.SplitHostPort(addr); err == nil && p != "" {
+		port = p
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port + "/healthz")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "unhealthy:", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "unhealthy: status", resp.StatusCode)
+		return 1
+	}
+	return 0
+}
+
+func newLogger(level, format string) *slog.Logger {
+	var lv slog.Level
+	switch level {
+	case "debug":
+		lv = slog.LevelDebug
+	case "warn", "warning":
+		lv = slog.LevelWarn
+	case "error":
+		lv = slog.LevelError
+	default:
+		lv = slog.LevelInfo
+	}
+	opts := &slog.HandlerOptions{Level: lv}
+	if format == "json" {
+		return slog.New(slog.NewJSONHandler(os.Stdout, opts))
+	}
+	return slog.New(slog.NewTextHandler(os.Stdout, opts))
+}
+
+func run() error {
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	log := newLogger(cfg.LogLevel, cfg.LogFormat)
+	slog.SetDefault(log)
+	v := version.Get()
+	log.Info("starting Vision", "version", v.Version, "commit", v.Commit, "arch", v.Arch, "addr", cfg.Addr, "dataDir", cfg.DataDir)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	st, err := store.Open(cfg.DBPath)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer st.Close()
+
+	policy := netguard.Policy{AllowPrivate: cfg.AllowPrivateNetworks, AllowLoopback: cfg.AllowLoopback}
+	addonHTTP := netguard.NewClient(policy, cfg.AddonTimeout+5*time.Second)
+	mediaHTTP := netguard.NewClient(policy, 0) // long-lived media streams: contexts bound them
+	subsHTTP := netguard.NewClient(policy, 30*time.Second)
+
+	client := stremio.NewClient(addonHTTP, cache.New[[]byte](cfg.CacheMaxEntries), cfg.AddonTimeout)
+	addonSvc := addons.NewService(st, client, cfg.DefaultAddons, cfg.RegistrySources, log.With("component", "addons"))
+	authSvc := auth.NewService(st, cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
+	signer := streaming.NewSigner(cfg.JWTSecret, cfg.StreamTokenTTL)
+
+	var torrents *streaming.TorrentEngine
+	if cfg.TorrentEnabled {
+		torrents = startTorrents(cfg, log)
+		if torrents != nil {
+			defer torrents.Close()
+		}
+	} else {
+		log.Info("torrent streaming disabled")
+	}
+
+	var transcoder *streaming.Transcoder
+	if cfg.TranscodeEnabled {
+		transcoder = streaming.NewTranscoder(cfg.FFmpegPath, cfg.FFprobePath, cfg.InternalURL, cfg.TranscodeVideo, 2, log.With("component", "transcode"))
+		if transcoder == nil {
+			log.Warn("ffmpeg/ffprobe not found: transcoding disabled")
+		} else {
+			log.Info("transcoding enabled", "ffmpeg", transcoder.Version(), "videoTranscode", cfg.TranscodeVideo)
+		}
+	}
+
+	bootstrapAdmin(ctx, cfg, st, addonSvc, log)
+
+	handler := httpapi.New(httpapi.Deps{
+		Config: cfg, Store: st, Auth: authSvc, Addons: addonSvc,
+		Agg:     aggregator.New(client, cfg.AddonTimeout, log.With("component", "aggregator")),
+		Library: library.New(st), Client: client, Signer: signer, Torrents: torrents,
+		Proxy:      streaming.NewProxy(mediaHTTP, signer),
+		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
+		Transcoder: transcoder, Log: log, StartedAt: time.Now(),
+	})
+
+	go backgroundJobs(ctx, cfg, st, addonSvc, log)
+
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		// No WriteTimeout: media responses can last for hours.
+	}
+	errc := make(chan error, 1)
+	go func() {
+		log.Info("HTTP server listening", "addr", cfg.Addr, "docs", "/api/docs")
+		errc <- srv.ListenAndServe()
+	}()
+
+	select {
+	case err := <-errc:
+		if !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+	case <-ctx.Done():
+		log.Info("shutting down")
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Warn("forced shutdown", "err", err)
+		_ = srv.Close()
+	}
+	return nil
+}
+
+func startTorrents(cfg *config.Config, log *slog.Logger) *streaming.TorrentEngine {
+	tcfg := streaming.TorrentConfig{
+		DataDir: cfg.TorrentDir, ListenPort: cfg.TorrentPort, NoUpload: cfg.TorrentNoUpload, MaxConns: cfg.TorrentMaxConns,
+		IdleTimeout: cfg.TorrentIdleTimeout, MetaTimeout: cfg.TorrentMetaTimeout, MaxCache: cfg.TorrentMaxCache, KeepFiles: cfg.TorrentKeepFiles,
+	}
+	tlog := log.With("component", "torrent")
+	e, err := streaming.NewTorrentEngine(tcfg, tlog)
+	if err != nil && cfg.TorrentPort != 0 {
+		log.Warn("torrent port unavailable, using a random port", "port", cfg.TorrentPort, "err", err)
+		tcfg.ListenPort = 0
+		e, err = streaming.NewTorrentEngine(tcfg, tlog)
+	}
+	if err != nil {
+		log.Error("torrent engine failed to start: torrent streaming disabled", "err", err)
+		return nil
+	}
+	log.Info("torrent engine started", "port", e.ListenPort(), "dir", cfg.TorrentDir, "maxCache", cfg.TorrentMaxCache)
+	return e
+}
+
+// bootstrapAdmin creates the administrator from VISION_ADMIN_EMAIL/PASSWORD.
+func bootstrapAdmin(ctx context.Context, cfg *config.Config, st *store.Store, addonSvc *addons.Service, log *slog.Logger) {
+	if cfg.AdminEmail == "" || cfg.AdminPassword == "" {
+		return
+	}
+	email, err := auth.NormalizeEmail(cfg.AdminEmail)
+	if err != nil {
+		log.Error("invalid VISION_ADMIN_EMAIL", "err", err)
+		return
+	}
+	if _, err := st.GetUserByEmail(ctx, email); err == nil {
+		return // already exists: the password is not overwritten
+	}
+	hash, err := auth.HashPassword(cfg.AdminPassword)
+	if err != nil {
+		log.Error("invalid VISION_ADMIN_PASSWORD", "err", err)
+		return
+	}
+	name, _, _ := strings.Cut(email, "@")
+	u := &store.User{ID: auth.NewID(), Email: email, Name: name, PasswordHash: hash, Role: store.RoleAdmin}
+	if err := st.CreateUser(ctx, u); err != nil {
+		log.Error("create admin", "err", err)
+		return
+	}
+	log.Info("administrator created", "email", email)
+	go func() {
+		ictx, cancel := context.WithTimeout(context.Background(), cfg.AddonTimeout+10*time.Second)
+		defer cancel()
+		addonSvc.InstallDefaults(ictx, u.ID)
+	}()
+}
+
+// backgroundJobs syncs the community registry and cleans expired tokens.
+func backgroundJobs(ctx context.Context, cfg *config.Config, st *store.Store, addonSvc *addons.Service, log *slog.Logger) {
+	cleanup := time.NewTicker(time.Hour)
+	defer cleanup.Stop()
+	var syncC <-chan time.Time
+	if cfg.RegistrySyncInterval > 0 && len(cfg.RegistrySources) > 0 {
+		t := time.NewTicker(cfg.RegistrySyncInterval)
+		defer t.Stop()
+		syncC = t.C
+		// First sync shortly after start, so startup is not slowed down.
+		go func() {
+			select {
+			case <-time.After(10 * time.Second):
+				sctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+				defer cancel()
+				addonSvc.SyncCommunity(sctx)
+			case <-ctx.Done():
+			}
+		}()
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-cleanup.C:
+			if n, err := st.DeleteExpiredTokens(ctx); err != nil {
+				log.Warn("token cleanup failed", "err", err)
+			} else if n > 0 {
+				log.Debug("expired refresh tokens deleted", "count", n)
+			}
+		case <-syncC:
+			sctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			addonSvc.SyncCommunity(sctx)
+			cancel()
+		}
+	}
+}

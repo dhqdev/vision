@@ -1,0 +1,43 @@
+# Vision — docker compose up -d   →   http://localhost:8080
+# Images are multi-arch (amd64 + arm64): the same file works on a Raspberry Pi,
+# an ARM VPS (Oracle Ampere, AWS Graviton) or a regular x86 server.
+#
+#   VISION_TAG=0.1.0 docker compose up -d     # pin a release
+#   docker compose up -d --build              # build from source instead
+
+services:
+  api:
+    image: ghcr.io/dhqdev/vision-api:${VISION_TAG:-latest}
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      # VISION_JWT_SECRET: troque-por-um-segredo-com-32-caracteres-ou-mais
+      # VISION_ADMIN_EMAIL: admin@exemplo.com
+      # VISION_ADMIN_PASSWORD: uma-senha-forte
+      VISION_ALLOW_REGISTRATION: "true"
+      VISION_PUBLIC_URL: ${VISION_PUBLIC_URL:-}
+      VISION_TORRENT_ENABLED: "true"
+      VISION_TORRENT_PORT: "42069"
+      VISION_TORRENT_MAX_CACHE: 10GB
+      VISION_TRANSCODE_VIDEO: "false" # "true" re-encodes HEVC/MKV to H.264 (needs a strong CPU)
+    volumes:
+      - vision-data:/data
+    ports:
+      - "42069:42069/tcp" # BitTorrent: open it on the router for better speeds
+      - "42069:42069/udp"
+
+  web:
+    image: ghcr.io/dhqdev/vision-web:${VISION_TAG:-latest}
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      VISION_API_UPSTREAM: http://api:8080
+    ports:
+      - "${VISION_HTTP_PORT:-8080}:80"
+
+volumes:
+  vision-data:

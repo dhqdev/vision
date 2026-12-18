@@ -1,0 +1,272 @@
+// Package config loads the server configuration from environment variables.
+//
+// Every option has a sane default so `vision` can start with zero configuration;
+// see README.md for the full table.
+package config
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config holds every runtime option of the server.
+type Config struct {
+	Addr        string // HTTP listen address, e.g. ":8080"
+	PublicURL   string // externally reachable base URL (optional, used for absolute links)
+	InternalURL string // base URL ffmpeg uses to reach this server (loopback)
+	DataDir     string
+	DBPath      string
+	WebDir      string // optional: serve the built frontend (SPA) from this directory
+
+	LogLevel  string
+	LogFormat string
+
+	JWTSecret          []byte
+	AccessTokenTTL     time.Duration
+	RefreshTokenTTL    time.Duration
+	AllowRegistration  bool
+	AdminEmail         string
+	AdminPassword      string
+	CORSOrigins        []string
+	TrustProxy         bool
+	StreamTokenTTL     time.Duration
+	AuthRatePerMinute  int
+	APIRatePerMinute   int
+	MaxRequestBodySize int64
+
+	AddonTimeout         time.Duration
+	AllowPrivateNetworks bool
+	AllowLoopback        bool
+	DefaultAddons        []string
+	RegistrySources      []string
+	RegistrySyncInterval time.Duration
+	CacheMaxEntries      int
+
+	TorrentEnabled     bool
+	TorrentPort        int
+	TorrentDir         string
+	TorrentIdleTimeout time.Duration
+	TorrentMaxCache    int64
+	TorrentKeepFiles   bool
+	TorrentNoUpload    bool
+	TorrentMaxConns    int
+	TorrentMetaTimeout time.Duration
+
+	FFmpegPath       string
+	FFprobePath      string
+	TranscodeEnabled bool
+	TranscodeVideo   bool
+}
+
+// DefaultAddonIDs are the registry entries installed for every new user.
+// They are Stremio's official add-ons plus the Anime Kitsu catalog: all of them
+// provide catalogs, metadata, subtitles or legal streams only.
+var DefaultAddonIDs = []string{
+	"cinemeta",
+	"opensubtitles-v3",
+	"watchhub",
+	"youtube",
+	"public-domain-movies",
+	"anime-kitsu",
+}
+
+// DefaultRegistrySources are the community add-on collections Stremio itself uses.
+var DefaultRegistrySources = []string{
+	"https://v3-cinemeta.strem.io/addon_catalog/all/community.json",
+	"https://api.strem.io/addonscollection.json",
+}
+
+// Load reads the configuration from the environment.
+func Load() (*Config, error) {
+	c := &Config{
+		Addr:      env("VISION_ADDR", ":8080"),
+		PublicURL: strings.TrimRight(env("VISION_PUBLIC_URL", ""), "/"),
+		DataDir:   env("VISION_DATA_DIR", "./data"),
+		WebDir:    env("VISION_WEB_DIR", ""),
+		LogLevel:  strings.ToLower(env("VISION_LOG_LEVEL", "info")),
+		LogFormat: strings.ToLower(env("VISION_LOG_FORMAT", "text")),
+
+		AllowRegistration:  envBool("VISION_ALLOW_REGISTRATION", true),
+		AdminEmail:         strings.TrimSpace(env("VISION_ADMIN_EMAIL", "")),
+		AdminPassword:      env("VISION_ADMIN_PASSWORD", ""),
+		CORSOrigins:        envList("VISION_CORS_ORIGINS", []string{"*"}),
+		TrustProxy:         envBool("VISION_TRUST_PROXY", true),
+		AuthRatePerMinute:  envInt("VISION_AUTH_RATE_PER_MINUTE", 20),
+		APIRatePerMinute:   envInt("VISION_API_RATE_PER_MINUTE", 600),
+		MaxRequestBodySize: envInt64("VISION_MAX_BODY_BYTES", 1<<20),
+
+		AllowPrivateNetworks: envBool("VISION_ALLOW_PRIVATE_NETWORKS", true),
+		AllowLoopback:        envBool("VISION_ALLOW_LOOPBACK", false),
+		DefaultAddons:        envList("VISION_DEFAULT_ADDONS", DefaultAddonIDs),
+		RegistrySources:      envList("VISION_REGISTRY_SOURCES", DefaultRegistrySources),
+		CacheMaxEntries:      envInt("VISION_CACHE_MAX_ENTRIES", 5000),
+
+		TorrentEnabled:   envBool("VISION_TORRENT_ENABLED", true),
+		TorrentPort:      envInt("VISION_TORRENT_PORT", 42069),
+		TorrentKeepFiles: envBool("VISION_TORRENT_KEEP_FILES", false),
+		TorrentNoUpload:  envBool("VISION_TORRENT_NO_UPLOAD", false),
+		TorrentMaxConns:  envInt("VISION_TORRENT_MAX_CONNS", 55),
+
+		FFmpegPath:     env("VISION_FFMPEG_PATH", "ffmpeg"),
+		FFprobePath:    env("VISION_FFPROBE_PATH", "ffprobe"),
+		TranscodeVideo: envBool("VISION_TRANSCODE_VIDEO", false),
+	}
+
+	var err error
+	durations := []struct {
+		dst  *time.Duration
+		key  string
+		def  string
+		zero bool // whether 0 is allowed (disables the feature)
+	}{
+		{&c.AccessTokenTTL, "VISION_ACCESS_TOKEN_TTL", "1h", false},
+		{&c.RefreshTokenTTL, "VISION_REFRESH_TOKEN_TTL", "720h", false},
+		{&c.StreamTokenTTL, "VISION_STREAM_TOKEN_TTL", "6h", false},
+		{&c.AddonTimeout, "VISION_ADDON_TIMEOUT", "15s", false},
+		{&c.RegistrySyncInterval, "VISION_REGISTRY_SYNC_INTERVAL", "12h", true},
+		{&c.TorrentIdleTimeout, "VISION_TORRENT_IDLE_TIMEOUT", "5m", false},
+		{&c.TorrentMetaTimeout, "VISION_TORRENT_META_TIMEOUT", "60s", false},
+	}
+	for _, d := range durations {
+		v, perr := time.ParseDuration(env(d.key, d.def))
+		if perr != nil || v < 0 || (v == 0 && !d.zero) {
+			return nil, fmt.Errorf("invalid duration for %s", d.key)
+		}
+		*d.dst = v
+	}
+
+	if c.TorrentMaxCache, err = ParseSize(env("VISION_TORRENT_MAX_CACHE", "10GB")); err != nil {
+		return nil, fmt.Errorf("invalid VISION_TORRENT_MAX_CACHE: %w", err)
+	}
+
+	if err := os.MkdirAll(c.DataDir, 0o755); err != nil {
+		return nil, fmt.Errorf("create data dir: %w", err)
+	}
+	c.DBPath = env("VISION_DB_PATH", filepath.Join(c.DataDir, "vision.db"))
+	c.TorrentDir = env("VISION_TORRENT_DIR", filepath.Join(c.DataDir, "torrents"))
+
+	secret := env("VISION_JWT_SECRET", "")
+	if secret == "" {
+		if secret, err = loadOrCreateSecret(filepath.Join(c.DataDir, "secret.key")); err != nil {
+			return nil, err
+		}
+	}
+	if len(secret) < 32 {
+		return nil, errors.New("VISION_JWT_SECRET must have at least 32 characters")
+	}
+	c.JWTSecret = []byte(secret)
+
+	port := "8080"
+	if _, p, splitErr := net.SplitHostPort(c.Addr); splitErr == nil && p != "" {
+		port = p
+	}
+	c.InternalURL = strings.TrimRight(env("VISION_INTERNAL_URL", "http://127.0.0.1:"+port), "/")
+
+	switch strings.ToLower(env("VISION_TRANSCODE_ENABLED", "auto")) {
+	case "false", "0", "no", "off":
+		c.TranscodeEnabled = false
+	default:
+		c.TranscodeEnabled = true // "auto": enabled when ffmpeg is found at startup
+	}
+	return c, nil
+}
+
+// loadOrCreateSecret persists a random secret so tokens survive restarts.
+func loadOrCreateSecret(path string) (string, error) {
+	if b, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(b))) >= 32 {
+		return strings.TrimSpace(string(b)), nil
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	s := hex.EncodeToString(buf)
+	if err := os.WriteFile(path, []byte(s+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("write secret: %w", err)
+	}
+	return s, nil
+}
+
+// ParseSize parses human sizes such as "512MB", "10GB", "1.5GiB" or a raw byte count.
+func ParseSize(s string) (int64, error) {
+	s = strings.TrimSpace(strings.ToUpper(s))
+	if s == "" || s == "0" {
+		return 0, nil
+	}
+	units := []struct {
+		suffix string
+		mult   float64
+	}{
+		{"TIB", 1 << 40}, {"GIB", 1 << 30}, {"MIB", 1 << 20}, {"KIB", 1 << 10},
+		{"TB", 1e12}, {"GB", 1e9}, {"MB", 1e6}, {"KB", 1e3},
+		{"T", 1 << 40}, {"G", 1 << 30}, {"M", 1 << 20}, {"K", 1 << 10}, {"B", 1},
+	}
+	for _, u := range units {
+		if strings.HasSuffix(s, u.suffix) {
+			n, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(s, u.suffix)), 64)
+			if err != nil || n < 0 {
+				return 0, fmt.Errorf("bad size %q", s)
+			}
+			return int64(n * u.mult), nil
+		}
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("bad size %q", s)
+	}
+	return n, nil
+}
+
+func env(key, def string) string {
+	if v, ok := os.LookupEnv(key); ok && strings.TrimSpace(v) != "" {
+		return v
+	}
+	return def
+}
+
+func envBool(key string, def bool) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	switch v {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	}
+	return def
+}
+
+func envInt(key string, def int) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key))); err == nil {
+		return n
+	}
+	return def
+}
+
+func envInt64(key string, def int64) int64 {
+	if n, err := strconv.ParseInt(strings.TrimSpace(os.Getenv(key)), 10, 64); err == nil {
+		return n
+	}
+	return def
+}
+
+func envList(key string, def []string) []string {
+	v, ok := os.LookupEnv(key)
+	if !ok {
+		return append([]string(nil), def...)
+	}
+	var out []string
+	for _, p := range strings.Split(v, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}

@@ -1,0 +1,24 @@
+# Go
+backend/data/
+backend/vision
+backend/*.test
+*.db
+*.db-shm
+*.db-wal
+
+# Node
+frontend/node_modules/
+frontend/dist/
+
+# Release artifacts
+dist/
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# Local env
+.env
+.env.*
+!.env.example

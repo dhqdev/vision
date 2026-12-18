@@ -1,25 +1,40 @@
 name: Release
 
-# Publishes a version: tests, binaries (linux amd64/arm64/armv7, macOS,
-# Windows) with the web UI bundled, multi-arch images on GHCR and a GitHub
-# Release with generated notes.
+# Publica uma versão nova. Roda sozinho a cada push na main (chamado pelo CI
+# depois dos testes) e também pode ser disparado à mão em Actions → Release.
 #
-# Triggered by pushing a tag vX.Y.Z, or called by the "Bump version" workflow
-# (tags pushed with GITHUB_TOKEN do not trigger other workflows).
+#  1. calcula a próxima versão (.github/scripts/release.py): feat → minor,
+#     "!"/BREAKING CHANGE → major, resto → patch
+#  2. atualiza VERSION, package.json, OpenAPI e CHANGELOG, faz o commit
+#     "chore(release): vX.Y.Z" na main e cria a tag vX.Y.Z
+#  3. publica as imagens multi-arch (amd64 + arm64) no GHCR com as tags
+#     X.Y.Z, X.Y e latest
+#  4. gera os binários (com a interface web) e a GitHub Release
 
 on:
-  push:
-    tags: ["v*.*.*"]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Existing tag to (re)publish, e.g. v0.2.0
-        required: true
   workflow_call:
     inputs:
-      tag:
-        required: true
+      bump:
         type: string
+        default: auto
+      prerelease:
+        type: string
+        default: ""
+      skip_tests:
+        description: O chamador já rodou os testes
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Tipo de incremento (auto = pelas mensagens de commit)
+        type: choice
+        options: [auto, patch, minor, major]
+        default: auto
+      prerelease:
+        description: Sufixo de pré-release opcional (ex. rc.1); vazio = versão final
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -27,44 +42,13 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
-  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  prepare:
-    runs-on: ubuntu-latest
-    outputs:
-      commit: ${{ steps.v.outputs.commit }}
-      tag: ${{ steps.v.outputs.tag }}
-      version: ${{ steps.v.outputs.version }}
-      prerelease: ${{ steps.v.outputs.prerelease }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
-      - name: Validate tag against VERSION
-        id: v
-        run: |
-          tag="$TAG"
-          version="${tag#v}"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::tag $tag is not semver (vX.Y.Z)"; exit 1
-          fi
-          file="$(tr -d '[:space:]' < VERSION)"
-          if [ "$file" != "$version" ]; then
-            echo "::error::VERSION file ($file) does not match tag ($tag)"; exit 1
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          [[ "$version" == *-* ]] && echo "prerelease=true" >> "$GITHUB_OUTPUT" || echo "prerelease=false" >> "$GITHUB_OUTPUT"
-
   test:
-    needs: prepare
+    if: ${{ !inputs.skip_tests }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
@@ -72,13 +56,160 @@ jobs:
       - run: go vet ./... && go test -race -count=1 ./...
         working-directory: backend
 
-  binaries:
-    needs: [prepare, test]
+  version:
+    needs: test
+    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    # uma release por vez: evita duas versões iguais ou commits concorrentes
+    concurrency:
+      group: vision-version
+      cancel-in-progress: false
+    outputs:
+      skip: ${{ steps.next.outputs.skip }}
+      tag: ${{ steps.next.outputs.tag }}
+      version: ${{ steps.next.outputs.version }}
+      prerelease: ${{ steps.next.outputs.prerelease }}
+      commit: ${{ steps.push.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+      - name: Calcular versão e atualizar arquivos
+        id: next
+        env:
+          BUMP: ${{ inputs.bump || 'auto' }}
+          PRE: ${{ inputs.prerelease }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: python3 .github/scripts/release.py --bump "$BUMP" --pre "$PRE"
+      - name: Commit, tag e push
+        id: push
+        if: steps.next.outputs.skip != 'true'
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git add VERSION CHANGELOG.md frontend/package.json frontend/package-lock.json backend/internal/httpapi/openapi.yaml
+            git commit -m "chore(release): $TAG [skip ci]"
+          fi
+          git tag -a "$TAG" -m "Vision $TAG"
+          for attempt in 1 2 3 4; do
+            if git push origin "HEAD:refs/heads/$BRANCH"; then
+              git push origin "refs/tags/$TAG"
+              echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "main mudou durante a release; reaplicando (tentativa $attempt)"
+            sleep $((attempt * 3))
+            git fetch origin "$BRANCH"
+            git rebase "origin/$BRANCH"
+            git tag -f -a "$TAG" -m "Vision $TAG"
+          done
+          echo "::error::não foi possível enviar o commit de release"; exit 1
+      - name: Resumo
+        env:
+          SKIP: ${{ steps.next.outputs.skip }}
+          TAG: ${{ steps.next.outputs.tag }}
+          REASON: ${{ steps.next.outputs.reason }}
+        run: |
+          if [ "$SKIP" = true ]; then
+            echo "Nada para publicar: $REASON" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Publicando **$TAG** ($REASON)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  images:
+    needs: version
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ needs.version.outputs.tag }}
+      - name: Nomes das imagens
+        id: names
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "api=${REGISTRY}/${owner}/vision-api" >> "$GITHUB_OUTPUT"
+          echo "web=${REGISTRY}/${owner}/vision-web" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tags da API
+        id: meta-api
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.names.outputs.api }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.version.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.tag }},enable=${{ needs.version.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ needs.version.outputs.prerelease == 'false' }}
+      - name: Tags do web
+        id: meta-web
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ steps.names.outputs.web }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.version.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.tag }},enable=${{ needs.version.outputs.prerelease == 'false' }}
+            type=raw,value=latest,enable=${{ needs.version.outputs.prerelease == 'false' }}
+      - name: Publicar vision-api
+        uses: docker/build-push-action@v7
+        with:
+          context: backend
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-api.outputs.tags }}
+          labels: ${{ steps.meta-api.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+            COMMIT=${{ needs.version.outputs.commit }}
+            BUILD_DATE=${{ steps.names.outputs.date }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - name: Publicar vision-web
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-web.outputs.tags }}
+          labels: ${{ steps.meta-web.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+      - name: Resumo
+        env:
+          API_TAGS: ${{ steps.meta-api.outputs.tags }}
+          WEB_TAGS: ${{ steps.meta-web.outputs.tags }}
+        run: |
+          {
+            echo "### Imagens publicadas (linux/amd64, linux/arm64)"
+            echo '```'
+            echo "$API_TAGS"
+            echo "$WEB_TAGS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  binaries:
+    needs: version
+    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.skip != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.tag }}
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
@@ -88,15 +219,15 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Build web UI
+      - name: Build da interface web
         working-directory: frontend
         env:
-          VITE_APP_VERSION: ${{ needs.prepare.outputs.version }}
+          VITE_APP_VERSION: ${{ needs.version.outputs.version }}
         run: npm ci && npm run build
-      - name: Build and package
+      - name: Compilar e empacotar
         env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-          COMMIT: ${{ needs.prepare.outputs.commit }}
+          VERSION: ${{ needs.version.outputs.version }}
+          COMMIT: ${{ needs.version.outputs.commit }}
         run: |
           mkdir -p dist
           date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -123,105 +254,42 @@ jobs:
           name: release-dist
           path: dist/
 
-  images:
-    needs: [prepare, test]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
-      - name: Image names
-        id: names
-        run: |
-          owner="${GITHUB_REPOSITORY_OWNER,,}"
-          echo "api=${REGISTRY}/${owner}/vision-api" >> "$GITHUB_OUTPUT"
-          echo "web=${REGISTRY}/${owner}/vision-web" >> "$GITHUB_OUTPUT"
-          echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v4
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: API tags
-        id: meta-api
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ steps.names.outputs.api }}
-          flavor: latest=false
-          tags: |
-            type=semver,pattern={{version}},value=${{ needs.prepare.outputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.prepare.outputs.tag }},enable=${{ needs.prepare.outputs.prerelease == 'false' }}
-            type=raw,value=latest,enable=${{ needs.prepare.outputs.prerelease == 'false' }}
-      - name: Web tags
-        id: meta-web
-        uses: docker/metadata-action@v6
-        with:
-          images: ${{ steps.names.outputs.web }}
-          flavor: latest=false
-          tags: |
-            type=semver,pattern={{version}},value=${{ needs.prepare.outputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.prepare.outputs.tag }},enable=${{ needs.prepare.outputs.prerelease == 'false' }}
-            type=raw,value=latest,enable=${{ needs.prepare.outputs.prerelease == 'false' }}
-      - uses: docker/build-push-action@v7
-        with:
-          context: backend
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta-api.outputs.tags }}
-          labels: ${{ steps.meta-api.outputs.labels }}
-          build-args: |
-            VERSION=${{ needs.prepare.outputs.version }}
-            COMMIT=${{ needs.prepare.outputs.commit }}
-            BUILD_DATE=${{ steps.names.outputs.date }}
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,scope=api,mode=max
-      - uses: docker/build-push-action@v7
-        with:
-          context: frontend
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta-web.outputs.tags }}
-          labels: ${{ steps.meta-web.outputs.labels }}
-          build-args: |
-            VERSION=${{ needs.prepare.outputs.version }}
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,scope=web,mode=max
-
   github-release:
-    needs: [prepare, binaries, images]
+    needs: [version, binaries, images]
+    if: ${{ !cancelled() && needs.binaries.result == 'success' && needs.images.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ needs.version.outputs.tag }}
       - uses: actions/download-artifact@v8
         with:
           name: release-dist
           path: dist
-      - name: Release notes from CHANGELOG
+      - name: Notas a partir do CHANGELOG
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          version="${{ needs.prepare.outputs.version }}"
-          awk -v v="$version" '
-            $0 ~ "^## \\[" v "\\]" {found=1; next}
+          awk -v v="$VERSION" '
+            index($0, "## [" v "]") == 1 {found=1; next}
             found && /^## \[/ {exit}
+            found && /^\[[^]]+\]: / {exit}
             found {print}
           ' CHANGELOG.md > notes.md
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
           {
             echo
             echo "### Docker (amd64 + arm64)"
-            echo '```bash'
-            echo "VISION_TAG=$version docker compose up -d"
-            echo '```'
-            echo "Imagens: \`ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vision-api:$version\` e \`ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vision-web:$version\`"
+            echo
+            echo "- \`ghcr.io/$owner/vision-api:$VERSION\`"
+            echo "- \`ghcr.io/$owner/vision-web:$VERSION\`"
           } >> notes.md
           cat notes.md
       - uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ needs.prepare.outputs.tag }}
-          name: Vision ${{ needs.prepare.outputs.tag }}
+          tag_name: ${{ needs.version.outputs.tag }}
+          name: Vision ${{ needs.version.outputs.tag }}
           body_path: notes.md
           generate_release_notes: true
-          prerelease: ${{ needs.prepare.outputs.prerelease == 'true' }}
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           files: dist/*

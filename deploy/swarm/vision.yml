@@ -1,0 +1,117 @@
+# Stack do Vision (Docker Swarm + Traefik) — https://vision.tekvosoft.com
+#
+# Usa a mesma rede externa (network_public), o entrypoint websecure e o
+# certresolver letsencryptresolver das outras stacks do servidor.
+#
+# BANCO DE DADOS: o Vision usa SQLite embutido. O arquivo vision.db é criado
+# sozinho no volume "vision_data" na primeira inicialização, já com as tabelas
+# (migrações automáticas). Não precisa de Postgres nem Redis. O mesmo volume
+# guarda a chave dos tokens (secret.key) e o cache de torrents.
+#
+# ANTES DO DEPLOY:
+#   1. DNS: registro A  vision.tekvosoft.com  →  IP do servidor (sem proxy laranja
+#      do Cloudflare na primeira emissão do certificado, se usar Cloudflare).
+#   2. Preencha VISION_ADMIN_EMAIL e VISION_ADMIN_PASSWORD (mínimo 8 caracteres).
+#      O admin é criado no primeiro boot; depois a senha se troca pela interface.
+#   3. (Opcional, recomendado) libere 42069 TCP e UDP no firewall da VPS para o
+#      BitTorrent ter boa velocidade.
+#
+# DEPLOY:   docker stack deploy -c vision.yml vision      (ou cole no Portainer)
+# ATUALIZAR: cada push na main publica uma versão nova com a tag "latest";
+#            rode o mesmo "docker stack deploy" (ou "Update the stack" com
+#            "Re-pull image" no Portainer). Para fixar uma versão, troque
+#            "latest" por um número, ex. ghcr.io/dhqdev/vision-api:0.1.0
+version: "3.7"
+
+services:
+  api:
+    image: ghcr.io/dhqdev/vision-api:latest
+    environment:
+      # --- Endereço público ---
+      - VISION_PUBLIC_URL=https://vision.tekvosoft.com
+      - VISION_CORS_ORIGINS=https://vision.tekvosoft.com
+      - VISION_TRUST_PROXY=true
+      # --- Administrador (criado no primeiro boot) ---
+      - VISION_ADMIN_EMAIL=
+      - VISION_ADMIN_PASSWORD=
+      # false = só o admin entra; mude para true para outras pessoas criarem conta
+      - VISION_ALLOW_REGISTRATION=false
+      # --- Streaming ---
+      - VISION_TORRENT_ENABLED=true
+      - VISION_TORRENT_PORT=42069
+      - VISION_TORRENT_MAX_CACHE=10GB
+      # true converte vídeo HEVC/MKV para H.264 no servidor (pesado para a CPU)
+      - VISION_TRANSCODE_VIDEO=false
+      # --- Gerais ---
+      - VISION_LOG_FORMAT=json
+      - TZ=America/Sao_Paulo
+    volumes:
+      - vision_data:/data
+    ports:
+      # BitTorrent direto no host (fora do Traefik)
+      - target: 42069
+        published: 42069
+        protocol: tcp
+        mode: host
+      - target: 42069
+        published: 42069
+        protocol: udp
+        mode: host
+    networks:
+      network_public:
+        aliases:
+          - vision-api
+    deploy:
+      mode: replicated
+      replicas: 1 # SQLite + torrent: sempre 1 réplica
+      placement:
+        constraints:
+          - node.role == manager # o volume vision_data fica neste nó
+      update_config:
+        order: stop-first
+        failure_action: rollback
+      restart_policy:
+        condition: any
+        delay: 5s
+      labels:
+        # --- Traefik: /api e /healthz vão direto para a API ---
+        - "traefik.enable=true"
+        - "traefik.docker.network=network_public"
+        - "traefik.http.routers.vision-api.rule=Host(`vision.tekvosoft.com`) && (PathPrefix(`/api`) || Path(`/healthz`))"
+        - "traefik.http.routers.vision-api.priority=100"
+        - "traefik.http.routers.vision-api.entrypoints=websecure"
+        - "traefik.http.routers.vision-api.service=vision-api"
+        - "traefik.http.routers.vision-api.tls.certresolver=letsencryptresolver"
+        - "traefik.http.services.vision-api.loadbalancer.server.port=8080"
+
+  web:
+    image: ghcr.io/dhqdev/vision-web:latest
+    environment:
+      - VISION_API_UPSTREAM=http://vision-api:8080
+    networks:
+      - network_public
+    deploy:
+      mode: replicated
+      replicas: 1
+      update_config:
+        order: start-first
+        failure_action: rollback
+      labels:
+        # --- Traefik: o resto do domínio é a interface web ---
+        - "traefik.enable=true"
+        - "traefik.docker.network=network_public"
+        - "traefik.http.routers.vision-web.rule=Host(`vision.tekvosoft.com`)"
+        - "traefik.http.routers.vision-web.priority=10"
+        - "traefik.http.routers.vision-web.entrypoints=websecure"
+        - "traefik.http.routers.vision-web.service=vision-web"
+        - "traefik.http.routers.vision-web.tls.certresolver=letsencryptresolver"
+        - "traefik.http.services.vision-web.loadbalancer.server.port=80"
+
+volumes:
+  vision_data:
+    name: vision_data
+
+networks:
+  network_public:
+    external: true
+    name: network_public

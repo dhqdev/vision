@@ -4,8 +4,9 @@ Todas as mudanças relevantes do Vision ficam registradas aqui.
 O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e o
 projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-Ao rodar o workflow **Bump version**, a seção `Unreleased` vira a seção da nova
-versão automaticamente — escreva as novidades nela durante o desenvolvimento.
+Cada push na `main` gera uma versão nova: o workflow **Release** cria a seção
+automaticamente com os commits desde a última tag (e com o que estiver escrito
+em `Unreleased`).
 
 ## [Unreleased]
 
@@ -59,7 +60,10 @@ Primeira versão.
 
 - Imagens Docker multi-arch (`linux/amd64`, `linux/arm64`) no GHCR.
 - CI no GitHub Actions com testes, cross-compile e smoke test arm64 via QEMU.
-- Release automatizado com binários, imagens versionadas e notas geradas.
+- Release automático a cada push na `main`: versão calculada pelos commits,
+  tag `vX.Y.Z`, imagens `X.Y.Z`/`X.Y`/`latest`, binários e GitHub Release.
+- Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
+  `vision.tekvosoft.com`.
 
 [Unreleased]: https://github.com/dhqdev/vision/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/dhqdev/vision/releases/tag/v0.1.0

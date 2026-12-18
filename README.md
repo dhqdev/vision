@@ -13,7 +13,7 @@ VPS ARM como Oracle Ampere e AWS Graviton) e também em armv7.
   progresso, motor BitTorrent, proxy de mídia, legendas e transcodificação.
 - **Frontend** em React + Vite — interface simples em pt-BR para testar todas as
   rotas (inclui player e um console de API).
-- **Docker multi-arch**, **GitHub Actions** (CI, release, bump de versão) e
+- **Docker multi-arch**, **GitHub Actions** (CI e release automático a cada push) e
   **versionamento semântico**.
 
 > **Aviso legal:** o Vision não hospeda nem indexa conteúdo. Ele só conversa com
@@ -56,10 +56,8 @@ VPS ARM ou num servidor x86.
 
 | Tag | O que é |
 |---|---|
-| `latest` | última release estável |
+| `latest` | última versão (cada push na `main` gera uma) |
 | `0.1.0`, `0.1` | versão fixa / última patch da minor |
-| `edge` | último commit da `main` |
-| `sha-<commit>` | um commit específico |
 
 ```bash
 VISION_TAG=0.1.0 docker compose up -d   # fixar uma versão
@@ -261,26 +259,48 @@ Para o frontend apontar para outra API: `VISION_API_PROXY=http://host:8080 npm r
 
 ## Versionamento e releases
 
-- A versão fica no arquivo [`VERSION`](VERSION) (SemVer) e é injetada no binário
-  (`--version`, `/api/version`), nas imagens (labels OCI) e no rodapé da interface.
-- **CI** (`.github/workflows/ci.yml`), a cada push/PR: `gofmt`, `go vet`, testes
-  com `-race`, cross-compile (linux amd64/arm64/armv7, macOS, Windows), build do
-  frontend, imagens multi-arch e um **smoke test arm64 via QEMU** (sobe o
-  container arm64, confere `/healthz`, `/api/version` e o healthcheck). Na `main`
-  publica as tags `edge` e `sha-<commit>` no GHCR.
-- **Nova versão**: em *Actions → Bump version → Run workflow*, escolha
-  `patch`/`minor`/`major` (e opcionalmente um sufixo como `rc.1`). O workflow
-  atualiza `VERSION`, `frontend/package.json`, a versão do OpenAPI e move a seção
-  `Unreleased` do [`CHANGELOG.md`](CHANGELOG.md), faz o commit
-  `chore(release): vX.Y.Z`, cria a tag e dispara o release.
-- **Release** (`.github/workflows/release.yml`, também roda ao fazer push de uma
-  tag `vX.Y.Z`): valida que a tag bate com `VERSION`, roda os testes, gera os
-  binários com a interface embutida + `checksums.txt`, publica as imagens
-  `X.Y.Z`, `X.Y` e `latest` e cria a GitHub Release com as notas do CHANGELOG.
+**Cada push na `main` gera uma versão nova automaticamente.**
 
-> As imagens do GHCR começam privadas: depois da primeira publicação, deixe os
-> pacotes `vision-api` e `vision-web` públicos em *GitHub → Packages → Package
-> settings* se quiser baixar sem `docker login`.
+1. O **CI** (`.github/workflows/ci.yml`) roda `gofmt`, `go vet`, testes com
+   `-race`, cross-compile (linux amd64/arm64/armv7, macOS, Windows), build do
+   frontend, build das imagens `linux/amd64` + `linux/arm64` e um **smoke test do
+   container arm64 via QEMU**.
+2. Se tudo passar, o **Release** (`.github/workflows/release.yml`) calcula a
+   próxima versão pelas mensagens de commit desde a última tag
+   ([Conventional Commits](https://www.conventionalcommits.org/pt-br/)):
+
+   | Commit | Versão |
+   |---|---|
+   | `fix: ...`, `docs: ...`, qualquer outro | patch (`0.1.0` → `0.1.1`) |
+   | `feat: ...` | minor (`0.1.1` → `0.2.0`) |
+   | `feat!: ...` ou `BREAKING CHANGE:` no corpo | major (`0.2.0` → `1.0.0`) |
+
+3. Atualiza `VERSION`, `frontend/package.json`, a versão do OpenAPI e o
+   [`CHANGELOG.md`](CHANGELOG.md) (com a lista de commits), faz o commit
+   `chore(release): vX.Y.Z` na `main` e cria a **tag `vX.Y.Z`**.
+4. Publica as imagens no GHCR com as tags `X.Y.Z`, `X.Y` e `latest`, gera os
+   binários com a interface embutida + `checksums.txt` e cria a **GitHub Release**.
+
+Como o próprio workflow faz um commit na `main`, rode `git pull --rebase` antes
+do próximo push. Para enviar algo sem gerar versão, coloque `[skip ci]` na
+mensagem do commit. Para forçar minor/major ou um pré-release (`rc.1`), use
+*Actions → Release → Run workflow*. Para pular para uma versão específica,
+edite o arquivo `VERSION` (ex. `1.0.0`) e faça push: ela é publicada como está.
+
+## Deploy em Docker Swarm + Traefik
+
+A stack pronta para `vision.tekvosoft.com` está em
+[`deploy/swarm/vision.yml`](deploy/swarm/vision.yml) (rede `network_public`,
+entrypoint `websecure`, certresolver `letsencryptresolver`). Preencha
+`VISION_ADMIN_EMAIL`/`VISION_ADMIN_PASSWORD` e faça o deploy:
+
+```bash
+docker stack deploy -c deploy/swarm/vision.yml vision
+```
+
+O banco é SQLite embutido: é criado sozinho no volume `vision_data` na primeira
+inicialização (não precisa de Postgres/Redis). O Traefik manda `/api` e
+`/healthz` direto para a API e o resto para a interface web.
 
 ## Estrutura do repositório
 
@@ -300,7 +320,9 @@ backend/
 frontend/
   src/pages/             telas (home, detalhes, player, add-ons, console…)
   nginx/                 template do nginx da imagem web
-.github/workflows/       ci.yml, release.yml, bump.yml
+.github/workflows/       ci.yml, release.yml
+deploy/swarm/vision.yml  stack Swarm + Traefik
+.github/scripts/         cálculo da próxima versão
 docs/ARQUITETURA.md      detalhes de arquitetura e decisões
 ```
 

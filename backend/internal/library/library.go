@@ -283,16 +283,16 @@ type Settings struct {
 func DefaultSettings() Settings {
 	return Settings{
 		InterfaceLanguage: "pt-BR", SubtitleLanguages: []string{"pt-BR", "en"}, AudioLanguage: "pt-BR",
-		PreferredQuality: "1080p", StreamSort: "addon", AutoplayNextEpisode: true, SubtitleSize: 100,
+		PreferredQuality: "1080p", StreamSort: "auto", AutoplayNextEpisode: true, SubtitleSize: 100,
 	}
 }
 
 // Validate normalizes settings.
 func (st *Settings) Validate() error {
 	switch st.StreamSort {
-	case "addon", "quality", "seeders", "size":
+	case "auto", "addon", "quality", "seeders", "size":
 	default:
-		return errors.New("streamSort must be addon, quality, seeders or size")
+		return errors.New("streamSort must be auto, addon, quality, seeders or size")
 	}
 	switch st.PreferredQuality {
 	case "", "4K", "1080p", "720p", "480p", "any":

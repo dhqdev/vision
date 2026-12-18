@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { del, enc, errorMessage, get, patch, post, put } from "../api";
 import { Empty, ErrorBox, Spinner, Toast, useLoad } from "../components/ui";
-import type { AddonHealth, RegistryCategory, RegistryCheck, RegistryHealth, SystemAddon, SystemSummary } from "../types";
+import type { AddonHealth, RegistryCategory, RegistryCheck, RegistryHealth, RoutingEntry, RoutingView, SystemAddon, SystemSummary } from "../types";
 
 // Super admin panel: the add-ons active for every user, their health
 // (HTTP status of the manifest, latency, sample stream request, uptime) and a
@@ -19,6 +19,7 @@ export default function SuperAdmin() {
         Os <b>add-ons do sistema</b> ficam ativos para todos os usuários, antes dos add-ons pessoais de cada um. A saúde de cada um é verificada automaticamente
         (manifest com HTTP 200, tempo de resposta e um pedido de streams de teste).
       </p>
+      <Routing onToast={setToast} version={systemVersion} onMeasured={() => setSystemVersion((v) => v + 1)} />
       <SystemAddons onToast={setToast} version={systemVersion} />
       <CatalogCheck onToast={setToast} labels={labels} onSystemChange={() => setSystemVersion((v) => v + 1)} />
       <Toast message={toast} onDone={() => setToast(null)} />
@@ -422,6 +423,173 @@ function CatalogCheck({ onToast, labels, onSystemChange }: { onToast: (m: string
             </table>
           </div>
         </>
+      )}
+    </section>
+  );
+}
+
+function pct(v: number): string {
+  return `${Math.round(v * 100)}%`;
+}
+
+function ScoreBar({ score }: { score: number }) {
+  if (score < 0) return <span className="muted small">aguardando medição</span>;
+  const cls = score >= 65 ? "good" : score >= 45 ? "warn" : "bad";
+  return (
+    <span className="score">
+      <span className={"score-bar " + cls}>
+        <span style={{ width: `${Math.min(100, score)}%` }} />
+      </span>
+      <b>{score.toFixed(0)}</b>
+    </span>
+  );
+}
+
+function time(iso?: string): string {
+  if (!iso || iso.startsWith("0001")) return "—";
+  return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
+
+function EntryStatus({ e }: { e: RoutingEntry }) {
+  if (e.score < 0) return <span className="tag">sem dados</span>;
+  if (e.circuitOpen) return <span className="tag bad">fora do ar · tenta de novo às {time(e.openUntil)}</span>;
+  if (e.leader) return <span className="tag good">★ em uso</span>;
+  return <span className="tag">reserva</span>;
+}
+
+// Routing shows which system add-on is the best for each kind of content
+// right now. The choice is automatic: users never pick an add-on.
+function Routing({ onToast, version, onMeasured }: { onToast: (m: string) => void; version: number; onMeasured: () => void }) {
+  const view = useLoad(() => get<RoutingView>("/api/superadmin/routing"), [version]);
+  const [busy, setBusy] = useState(false);
+  const { reload } = view;
+
+  useEffect(() => {
+    const t = setInterval(reload, 15_000);
+    return () => clearInterval(t);
+  }, [reload]);
+
+  async function measure() {
+    setBusy(true);
+    try {
+      await post("/api/superadmin/addons/check");
+      onToast("Medição concluída");
+      onMeasured();
+    } catch (e) {
+      onToast(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reset() {
+    if (!confirm("Zerar todas as medições? O ranking recomeça do zero (a próxima verificação já mede de novo).")) return;
+    try {
+      await post("/api/superadmin/routing/reset");
+      reload();
+    } catch (e) {
+      onToast(errorMessage(e));
+    }
+  }
+
+  const v = view.data;
+  return (
+    <section className="card">
+      <div className="row-head">
+        <h2>Melhor add-on agora (automático)</h2>
+        <div>
+          <button className="btn primary" disabled={busy} onClick={measure}>
+            {busy ? "Medindo…" : "Medir agora"}
+          </button>{" "}
+          <button className="btn ghost" onClick={reset}>
+            Zerar medições
+          </button>
+        </div>
+      </div>
+      <p className="muted small">
+        O usuário não escolhe add-on: cada busca vai primeiro para o melhor de cada tipo e a fonte é escolhida sozinha. A nota (0–100) vem de medições reais:
+        respostas OK 40 · velocidade 25 · quantidade de fontes 20 · qualidade 15 · e, quando os usuários assistem, se a fonte tocou de verdade conta 25%. O
+        líder troca sozinho quando outro passa {v?.settings.hysteresis ?? 5} pontos à frente, ou na hora se cair (após {v?.settings.failThreshold ?? 3} falhas
+        seguidas ele fica de reserva e é testado de novo depois). A busca responde em até {((v?.settings.softTimeoutMs ?? 0) / 1000).toFixed(0)} s com o que
+        já encontrou; os add-ons lentos terminam em segundo plano.
+      </p>
+      {view.loading && !v && <Spinner />}
+      {view.error && <ErrorBox error={view.error} onRetry={reload} />}
+      {v && v.kinds.length === 0 && <Empty>Nenhuma medição ainda: clique em “Medir agora”.</Empty>}
+      {v && v.kinds.length > 0 && (
+        <div className="routing-kinds">
+          {v.kinds.map((k) => (
+            <div key={k.kind} className="routing-kind">
+              <div className="routing-head">
+                <h3>{k.label}</h3>
+                {k.best ? (
+                  <span className="tag good">
+                    ★ {k.best.addon.name} · nota {k.best.score.toFixed(0)}
+                  </span>
+                ) : (
+                  <span className="tag">sem líder ainda</span>
+                )}
+              </div>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Add-on</th>
+                      <th>Nota</th>
+                      <th>Resposta</th>
+                      <th>Respostas OK</th>
+                      <th>Fontes</th>
+                      <th>Qualidade</th>
+                      <th>Tocou</th>
+                      <th>Medições</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {k.ranking.map((e, i) => (
+                      <tr key={e.addon.key} className={e.circuitOpen ? "disabled" : ""}>
+                        <td>{i + 1}</td>
+                        <td>
+                          <b>{e.addon.name}</b>
+                        </td>
+                        <td>
+                          <ScoreBar score={e.score} />
+                        </td>
+                        <td className="nowrap">{e.ok > 0 ? `${Math.round(e.latencyMs)} ms` : "—"}</td>
+                        <td>{e.samples > 0 ? pct(e.reliability) : "—"}</td>
+                        <td>{e.ok > 0 ? e.results.toFixed(1) : "—"}</td>
+                        <td>{e.ok > 0 && e.quality > 0 ? pct(e.quality) : "—"}</td>
+                        <td>{e.playbackSamples > 0 ? `${pct(e.playback)} (${e.playbackSamples})` : "—"}</td>
+                        <td className="nowrap small">
+                          {e.samples} · {e.lastSource === "playback" ? "reprodução" : e.lastSource === "check" ? "verificação" : e.lastSource === "request" ? "busca" : "—"}{" "}
+                          {time(e.lastAt)}
+                        </td>
+                        <td>
+                          <EntryStatus e={e} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {v && v.changes.length > 0 && (
+        <details className="changes">
+          <summary>Trocas automáticas recentes ({v.changes.length})</summary>
+          <ul>
+            {v.changes.slice(0, 30).map((c, i) => (
+              <li key={i}>
+                <span className="muted">{new Date(c.at).toLocaleString("pt-BR")}</span> · <b>{v.kinds.find((k) => k.kind === c.kind)?.label ?? c.kind}</b>:{" "}
+                {c.from ? `${c.from.name} (${c.fromScore.toFixed(0)}) → ` : ""}
+                <b>{c.to.name}</b> ({c.toScore.toFixed(0)}) · {c.reason}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

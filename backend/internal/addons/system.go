@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/stremio"
 )
@@ -320,6 +322,9 @@ func (s *Service) UpdateSystem(ctx context.Context, key string, p SystemPatch) (
 				return nil, err
 			}
 			s.log.Info("system add-on re-configured", "url", stremio.RedactURL(u))
+			if s.router != nil {
+				s.router.Forget(key) // new configuration: measured from scratch
+			}
 			key = newKey
 			cur, err = s.store.GetSystemAddon(ctx, key)
 			if err != nil {
@@ -363,7 +368,13 @@ func (s *Service) RemoveSystem(ctx context.Context, key string) error {
 	if isProtectedSystem(*cur) {
 		return ErrProtected
 	}
-	return s.store.DeleteSystemAddon(ctx, key)
+	if err := s.store.DeleteSystemAddon(ctx, key); err != nil {
+		return err
+	}
+	if s.router != nil {
+		s.router.Forget(key)
+	}
+	return nil
 }
 
 // ReorderSystem sets the order of the system add-ons (the first one with
@@ -384,7 +395,7 @@ func (s *Service) CheckSystem(ctx context.Context, key string) (*SystemAddon, er
 	if err != nil {
 		return nil, err
 	}
-	res := s.runCheck(ctx, a.TransportURL)
+	res := s.runCheck(ctx, *a)
 	if err := s.store.RecordSystemAddonCheck(ctx, key, res); err != nil {
 		return nil, err
 	}
@@ -407,7 +418,7 @@ func (s *Service) CheckAllSystem(ctx context.Context) ([]SystemAddon, error) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			res := s.runCheck(ctx, r.TransportURL)
+			res := s.runCheck(ctx, r)
 			if err := s.store.RecordSystemAddonCheck(ctx, r.Key, res); err != nil && !errors.Is(err, store.ErrNotFound) {
 				s.log.Warn("record add-on check", "err", err)
 			}
@@ -418,8 +429,10 @@ func (s *Service) CheckAllSystem(ctx context.Context) ([]SystemAddon, error) {
 }
 
 // runCheck fetches the manifest (HTTP status + latency) and, for stream
-// add-ons, a sample stream response.
-func (s *Service) runCheck(ctx context.Context, transportURL string) store.SystemAddonCheck {
+// add-ons, a sample stream response for every kind of content they offer
+// (feeding the automatic ranking).
+func (s *Service) runCheck(ctx context.Context, a store.SystemAddon) store.SystemAddonCheck {
+	transportURL := a.TransportURL
 	c := store.SystemAddonCheck{At: time.Now(), StreamCount: -1}
 	p := s.client.Probe(ctx, transportURL)
 	c.Status, c.LatencyMs, c.Error = p.Status, p.LatencyMs, p.Error
@@ -427,42 +440,169 @@ func (s *Service) runCheck(ctx context.Context, transportURL string) store.Syste
 		if c.Error == "" {
 			c.Error = fmt.Sprintf("HTTP %d", p.Status)
 		}
+		s.observeDown(a, nil, p)
 		return c
 	}
 	m, lint := stremio.LintManifest(p.Body)
 	if !lint.Valid {
 		c.Error = "manifest inválido: " + strings.Join(lint.Errors, "; ")
+		s.observeDown(a, m, p)
 		return c
 	}
 	c.OK = true
 	if compact, err := json.Marshal(json.RawMessage(p.Body)); err == nil {
 		c.Manifest = string(compact)
 	}
-
-	sample := sampleMovie
-	if !m.IsResourceSupported(sample) {
-		sample = sampleSeries
-		if !m.IsResourceSupported(sample) {
-			return c // not a stream add-on for IMDb titles: nothing more to test
-		}
+	ref := routing.Ref{Key: a.Key, Name: m.Name, Logo: m.Logo}
+	samples := s.streamSamples(ctx, transportURL, m)
+	type probe struct {
+		sp      stremio.ProbeResult
+		count   int
+		quality float64
 	}
-	u, err := stremio.BuildURL(transportURL, sample)
-	if err != nil {
-		return c
+	probes := make([]probe, len(samples))
+	var wg sync.WaitGroup
+	for i, sample := range samples { // every kind in parallel
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sp, count, quality := s.probeStreams(ctx, transportURL, sample)
+			probes[i] = probe{sp, count, quality}
+		}()
 	}
-	sp := s.client.Probe(ctx, u)
-	c.StreamStatus, c.StreamLatencyMs = sp.Status, sp.LatencyMs
-	if sp.Status == 200 {
-		var body struct {
-			Streams []json.RawMessage `json:"streams"`
+	wg.Wait()
+	first := true
+	for i, sample := range samples {
+		sp, count, quality := probes[i].sp, probes[i].count, probes[i].quality
+		if first { // the main stream test shown in the panel
+			c.StreamStatus, c.StreamLatencyMs = sp.Status, sp.LatencyMs
+			if sp.Status == 200 && count >= 0 {
+				c.StreamCount = count
+			} else if sp.Status == 200 {
+				c.StreamStatus = 0
+			}
+			first = false
 		}
-		if json.Unmarshal(sp.Body, &body) == nil {
-			c.StreamCount = len(body.Streams)
-		} else {
-			c.StreamStatus = 0
-		}
+		s.router.Observe(ref, sample.Type, routing.Outcome{
+			Source: routing.SourceCheck, Duration: time.Duration(sp.LatencyMs) * time.Millisecond,
+			Err: sp.Status != 200 || count < 0, Count: max(count, 0), Quality: quality,
+		})
 	}
 	return c
+}
+
+// observeDown records an unreachable add-on in every kind it is ranked for.
+func (s *Service) observeDown(a store.SystemAddon, m *stremio.Manifest, p stremio.ProbeResult) {
+	if s.router == nil {
+		return
+	}
+	if m == nil {
+		m = parseStoredManifest(a.Manifest)
+	}
+	if m == nil {
+		return
+	}
+	ref := routing.Ref{Key: a.Key, Name: m.Name, Logo: m.Logo}
+	for _, t := range m.Types {
+		if m.IsResourceSupported(stremio.ResourcePath{Resource: stremio.ResourceStream, Type: t, ID: "tt0111161"}) || hasStreamResource(m, t) {
+			s.router.Observe(ref, t, routing.Outcome{Source: routing.SourceCheck, Duration: time.Duration(p.LatencyMs) * time.Millisecond, Err: true})
+		}
+	}
+}
+
+func hasStreamResource(m *stremio.Manifest, typ string) bool {
+	for _, r := range m.ResourceNames() {
+		if r == stremio.ResourceStream {
+			return slices.Contains(m.Types, typ)
+		}
+	}
+	return false
+}
+
+// streamSamples picks, for each kind the add-on streams, a title to test:
+// well-known IMDb titles for movies and series, otherwise the first item of
+// the add-on's own catalog of that kind (live TV, radio, music...).
+func (s *Service) streamSamples(ctx context.Context, transportURL string, m *stremio.Manifest) []stremio.ResourcePath {
+	var out []stremio.ResourcePath
+	seen := map[string]bool{}
+	for _, t := range m.Types {
+		if seen[t] || len(out) >= 5 {
+			continue
+		}
+		seen[t] = true
+		switch t {
+		case "movie":
+			if m.IsResourceSupported(sampleMovie) {
+				out = append(out, sampleMovie)
+				continue
+			}
+		case "series":
+			if m.IsResourceSupported(sampleSeries) {
+				out = append(out, sampleSeries)
+				continue
+			}
+		}
+		if t == "series" || t == "anime" || t == "channel" || !hasStreamResource(m, t) {
+			continue // need an episode/video id: not testable from a catalog item alone
+		}
+		if id := s.firstCatalogItem(ctx, transportURL, m, t); id != "" {
+			sp := stremio.ResourcePath{Resource: stremio.ResourceStream, Type: t, ID: id}
+			if m.IsResourceSupported(sp) {
+				out = append(out, sp)
+			}
+		}
+	}
+	return out
+}
+
+func (s *Service) firstCatalogItem(ctx context.Context, transportURL string, m *stremio.Manifest, typ string) string {
+	for _, cat := range m.Catalogs {
+		if cat.Type != typ {
+			continue
+		}
+		required := false
+		for _, e := range cat.Extra {
+			required = required || e.IsRequired
+		}
+		if required {
+			continue
+		}
+		var r stremio.CatalogResponse
+		cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		err := s.client.Get(cctx, transportURL, stremio.ResourcePath{Resource: stremio.ResourceCatalog, Type: typ, ID: cat.ID}, &r)
+		cancel()
+		if err != nil {
+			continue
+		}
+		for _, mp := range r.Metas {
+			if mp.ID != "" {
+				return mp.ID
+			}
+		}
+	}
+	return ""
+}
+
+// probeStreams requests a sample stream list: count is -1 when the answer is
+// not a valid stream list.
+func (s *Service) probeStreams(ctx context.Context, transportURL string, sample stremio.ResourcePath) (stremio.ProbeResult, int, float64) {
+	u, err := stremio.BuildURL(transportURL, sample)
+	if err != nil {
+		return stremio.ProbeResult{Error: err.Error()}, -1, -1
+	}
+	sp := s.client.Probe(ctx, u)
+	if sp.Status != 200 {
+		return sp, -1, -1
+	}
+	var body stremio.StreamsResponse
+	if json.Unmarshal(sp.Body, &body) != nil {
+		return sp, -1, -1
+	}
+	q := -1.0
+	for _, st := range body.Streams {
+		q = max(q, routing.QualityOf(st.Name, st.Title, st.Description))
+	}
+	return sp, len(body.Streams), q
 }
 
 // SeedSystem installs the default system add-ons once (first boot). entries

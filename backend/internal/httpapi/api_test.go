@@ -21,6 +21,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/config"
 	"github.com/dhqdev/vision/backend/internal/library"
 	"github.com/dhqdev/vision/backend/internal/netguard"
+	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
@@ -107,6 +108,8 @@ type testAPI struct {
 	store  *store.Store
 	auth   *auth.Service
 	addons *addons.Service
+	router *routing.Tracker
+	agg    *aggregator.Aggregator
 }
 
 func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAPI {
@@ -128,16 +131,20 @@ func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAP
 	signer := streaming.NewSigner(cfg.JWTSecret, cfg.StreamTokenTTL)
 	authSvc := auth.NewService(st, cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
 	addonSvc := addons.NewService(st, client, cfg.DefaultAddons, nil, log)
+	router := routing.New()
+	addonSvc.SetRouter(router)
+	agg := aggregator.New(client, cfg.AddonTimeout, log)
+	agg.Router = router
 	h := New(Deps{
-		Config: cfg, Store: st, Auth: authSvc,
-		Addons: addonSvc, Agg: aggregator.New(client, cfg.AddonTimeout, log),
+		Config: cfg, Store: st, Auth: authSvc, Router: router,
+		Addons: addonSvc, Agg: agg,
 		Library: library.New(st), Client: client, Signer: signer,
 		Proxy: streaming.NewProxy(netguard.NewClient(policy, 0), signer), Subtitles: streaming.NewSubtitleConverter(netguard.NewClient(policy, 10*time.Second)),
 		Log: log, StartedAt: time.Now(),
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &testAPI{t: t, srv: srv, store: st, auth: authSvc, addons: addonSvc}
+	return &testAPI{t: t, srv: srv, store: st, auth: authSvc, addons: addonSvc, router: router, agg: agg}
 }
 
 // do sends a request and decodes the JSON answer into out (if not nil).
@@ -525,5 +532,44 @@ func TestSPAHandler(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/../../etc/passwd", nil))
 	if strings.Contains(rec.Body.String(), "root:") {
 		t.Fatal("path traversal")
+	}
+}
+
+// TestWebDirServer builds the full server with the web interface embedded
+// (VISION_WEB_DIR): routing must not conflict and /api must stay JSON.
+func TestWebDirServer(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<html>vision web</html>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	cfg := &config.Config{JWTSecret: []byte("test-secret-test-secret-test-secret!"), AccessTokenTTL: time.Hour, RefreshTokenTTL: time.Hour,
+		CORSOrigins: []string{"*"}, AuthRatePerMinute: 100, APIRatePerMinute: 100, MaxRequestBodySize: 1 << 20, WebDir: dir}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	client := stremio.NewClient(netguard.NewClient(netguard.Policy{}, time.Second), cache.New[[]byte](10), time.Second)
+	h := New(Deps{Config: cfg, Store: st, Auth: auth.NewService(st, cfg.JWTSecret, time.Hour, time.Hour),
+		Addons: addons.NewService(st, client, nil, nil, log), Agg: aggregator.New(client, time.Second, log), Library: library.New(st),
+		Client: client, Signer: streaming.NewSigner(cfg.JWTSecret, time.Hour), Log: log, StartedAt: time.Now()})
+	for _, c := range []struct {
+		method, path string
+		code         int
+		body         string
+	}{
+		{"GET", "/", 200, "vision web"},
+		{"GET", "/library/x", 200, "vision web"},
+		{"HEAD", "/", 200, ""},
+		{"POST", "/", 405, "method_not_allowed"},
+		{"GET", "/api/nope", 404, "not_found"},
+		{"GET", "/api/version", 200, "version"},
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(c.method, c.path, nil))
+		if rec.Code != c.code || !strings.Contains(rec.Body.String(), c.body) {
+			t.Errorf("%s %s: %d %q", c.method, c.path, rec.Code, rec.Body.String())
+		}
 	}
 }

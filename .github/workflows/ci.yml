@@ -39,6 +39,12 @@ jobs:
         run: go vet ./...
       - name: Tests (race detector)
         run: go test -race -count=1 ./...
+      - name: API docs (OpenAPI valid, docs/API.md up to date)
+        run: |
+          python3 -m pip install --quiet pyyaml 2>/dev/null || true
+          python3 -c "import yaml; yaml.safe_load(open('internal/httpapi/openapi.yaml'))"
+          python3 ../scripts/docs/gen_api_md.py
+          git diff --exit-code -- ../docs/API.md || (echo "::error::docs/API.md está desatualizado: rode python3 scripts/docs/gen_api_md.py" && exit 1)
       - name: Cross-compile
         run: |
           VERSION="$(cat ../VERSION)-dev+${GITHUB_SHA::7}"

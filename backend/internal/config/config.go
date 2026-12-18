@@ -50,6 +50,7 @@ type Config struct {
 	DefaultAddons        []string // personal add-ons installed for new accounts
 	SystemAddons         []string // system add-ons installed on first boot (registry ids or URLs)
 	AddonCheckInterval   time.Duration
+	StreamSoftTimeout    time.Duration // answer with the streams found so far after this (0 waits for every add-on)
 	RegistrySources      []string
 	RegistrySyncInterval time.Duration
 	CacheMaxEntries      int
@@ -151,6 +152,7 @@ func Load() (*Config, error) {
 		{&c.AddonTimeout, "VISION_ADDON_TIMEOUT", "15s", false},
 		{&c.RegistrySyncInterval, "VISION_REGISTRY_SYNC_INTERVAL", "12h", true},
 		{&c.AddonCheckInterval, "VISION_ADDON_CHECK_INTERVAL", "10m", true},
+		{&c.StreamSoftTimeout, "VISION_STREAM_SOFT_TIMEOUT", "4s", true},
 		{&c.TorrentIdleTimeout, "VISION_TORRENT_IDLE_TIMEOUT", "5m", false},
 		{&c.TorrentMetaTimeout, "VISION_TORRENT_META_TIMEOUT", "60s", false},
 	}

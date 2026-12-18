@@ -1,44 +1,129 @@
 import { useState, type FormEvent } from "react";
 import { API_BASE, rawRequest, type RawResponse } from "../api";
 
-// Ready-made requests to explore the API quickly.
-const PRESETS: { group: string; method: string; path: string; body?: unknown; auth?: boolean }[] = [
-  { group: "Sistema", method: "GET", path: "/healthz", auth: false },
-  { group: "Sistema", method: "GET", path: "/api/version", auth: false },
-  { group: "Sistema", method: "GET", path: "/api/info", auth: false },
-  { group: "Conta", method: "GET", path: "/api/me" },
-  { group: "Add-ons", method: "GET", path: "/api/addons" },
-  { group: "Add-ons", method: "POST", path: "/api/addons/inspect", body: { transportUrl: "https://v3-cinemeta.strem.io/manifest.json" } },
-  { group: "Add-ons", method: "POST", path: "/api/addons", body: { registryId: "cinemeta" } },
-  { group: "Add-ons", method: "POST", path: "/api/addons/refresh" },
-  { group: "Registro", method: "GET", path: "/api/registry?category=streams" },
-  { group: "Registro", method: "GET", path: "/api/registry/categories" },
-  { group: "Descoberta", method: "GET", path: "/api/types" },
-  { group: "Descoberta", method: "GET", path: "/api/catalogs" },
-  { group: "Descoberta", method: "GET", path: "/api/board?type=movie&limit=5" },
-  { group: "Descoberta", method: "GET", path: "/api/search?q=matrix" },
-  { group: "Descoberta", method: "GET", path: "/api/meta/movie/tt0111161" },
-  { group: "Descoberta", method: "GET", path: "/api/meta/series/tt0944947" },
-  { group: "Descoberta", method: "GET", path: "/api/streams/movie/tt0111161?sort=quality" },
-  { group: "Descoberta", method: "GET", path: "/api/streams/series/tt0944947:1:1" },
-  { group: "Descoberta", method: "GET", path: "/api/subtitles/movie/tt0111161" },
-  { group: "Biblioteca", method: "GET", path: "/api/library" },
-  { group: "Biblioteca", method: "GET", path: "/api/library/continue-watching" },
-  { group: "Biblioteca", method: "PUT", path: "/api/library/movie/tt0111161", body: { name: "Um Sonho de Liberdade" } },
+// Ready-made requests, one group per API topic (the same topics as
+// /api/docs and docs/API.md).
+interface Preset {
+  method: string;
+  path: string;
+  desc: string;
+  body?: unknown;
+  auth?: boolean;
+}
+
+const TOPICS: { name: string; access?: string; desc: string; presets: Preset[] }[] = [
   {
-    group: "Biblioteca",
-    method: "POST",
-    path: "/api/library/movie/tt0111161/progress",
-    body: { name: "Um Sonho de Liberdade", timeOffset: 600000, duration: 8520000 },
+    name: "Sistema",
+    desc: "Saúde do servidor, versão e recursos.",
+    presets: [
+      { method: "GET", path: "/healthz", desc: "Servidor no ar", auth: false },
+      { method: "GET", path: "/readyz", desc: "Banco de dados pronto", auth: false },
+      { method: "GET", path: "/api/version", desc: "Versão e arquitetura", auth: false },
+      { method: "GET", path: "/api/info", desc: "Recursos habilitados", auth: false },
+    ],
   },
-  { group: "Configurações", method: "GET", path: "/api/settings" },
-  { group: "Configurações", method: "PATCH", path: "/api/settings", body: { streamSort: "quality", subtitleLanguages: ["pt-BR", "en"] } },
-  { group: "Streaming", method: "POST", path: "/api/stream/resolve", body: { url: "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel" } },
-  { group: "Streaming", method: "GET", path: "/api/stream/torrents" },
-  { group: "Streaming", method: "POST", path: "/api/stream/torrents/08ada5a7a6183aae1e09d831df6748d566095a10/inspect" },
-  { group: "Admin", method: "GET", path: "/api/admin/stats" },
-  { group: "Admin", method: "GET", path: "/api/admin/users" },
-  { group: "Admin", method: "GET", path: "/api/registry/sync" },
+  {
+    name: "Autenticação",
+    desc: "Login, tokens e a sua conta.",
+    presets: [
+      { method: "POST", path: "/api/auth/login", desc: "Entrar (devolve os tokens)", body: { email: "voce@exemplo.com", password: "sua-senha" }, auth: false },
+      { method: "POST", path: "/api/auth/refresh", desc: "Renovar o token de acesso", body: { refreshToken: "cole-o-refresh-token" }, auth: false },
+      { method: "GET", path: "/api/me", desc: "Minha conta" },
+      { method: "PATCH", path: "/api/me", desc: "Mudar meu nome", body: { name: "Meu nome" } },
+    ],
+  },
+  {
+    name: "Add-ons",
+    desc: "Add-ons pessoais e os ativos para todos.",
+    presets: [
+      { method: "GET", path: "/api/addons/system", desc: "Add-ons ativos para todos (sistema)" },
+      { method: "GET", path: "/api/addons", desc: "Meus add-ons pessoais" },
+      { method: "POST", path: "/api/addons/inspect", desc: "Verificar um manifest antes de instalar", body: { transportUrl: "https://v3-cinemeta.strem.io/manifest.json" } },
+      { method: "POST", path: "/api/addons", desc: "Instalar pelo catálogo", body: { registryId: "opensubtitles-v3" } },
+      { method: "POST", path: "/api/addons/refresh", desc: "Atualizar os manifests" },
+    ],
+  },
+  {
+    name: "Registro",
+    desc: "Catálogo de add-ons por categoria.",
+    presets: [
+      { method: "GET", path: "/api/registry/categories", desc: "Categorias e quantidades" },
+      { method: "GET", path: "/api/registry?category=tv", desc: "Add-ons de TV ao vivo" },
+      { method: "GET", path: "/api/registry?category=asian-drama", desc: "Add-ons de doramas" },
+      { method: "GET", path: "/api/registry?q=torrentio", desc: "Buscar no catálogo" },
+    ],
+  },
+  {
+    name: "Descoberta",
+    desc: "Catálogos, busca, detalhes, streams e legendas.",
+    presets: [
+      { method: "GET", path: "/api/types", desc: "Tipos de conteúdo disponíveis" },
+      { method: "GET", path: "/api/catalogs", desc: "Todos os catálogos" },
+      { method: "GET", path: "/api/board?type=movie&limit=5", desc: "Página inicial (filmes)" },
+      { method: "GET", path: "/api/search?q=matrix", desc: "Buscar títulos" },
+      { method: "GET", path: "/api/meta/movie/tt0111161", desc: "Detalhes de um filme" },
+      { method: "GET", path: "/api/meta/series/tt0944947", desc: "Detalhes de uma série" },
+      { method: "GET", path: "/api/streams/movie/tt0111161", desc: "Fontes de um filme + a melhor escolhida (recommended)" },
+      { method: "GET", path: "/api/streams/series/tt0944947:1:1", desc: "Fontes de um episódio" },
+      { method: "GET", path: "/api/subtitles/movie/tt0111161", desc: "Legendas" },
+    ],
+  },
+  {
+    name: "Biblioteca",
+    desc: "Biblioteca, progresso e continuar assistindo.",
+    presets: [
+      { method: "GET", path: "/api/library", desc: "Minha biblioteca" },
+      { method: "GET", path: "/api/library/continue-watching", desc: "Continuar assistindo" },
+      { method: "PUT", path: "/api/library/movie/tt0111161", desc: "Adicionar à biblioteca", body: { name: "Um Sonho de Liberdade" } },
+      {
+        method: "POST",
+        path: "/api/library/movie/tt0111161/progress",
+        desc: "Salvar progresso",
+        body: { name: "Um Sonho de Liberdade", timeOffset: 600000, duration: 8520000 },
+      },
+    ],
+  },
+  {
+    name: "Configurações",
+    desc: "Preferências do usuário.",
+    presets: [
+      { method: "GET", path: "/api/settings", desc: "Minhas preferências" },
+      { method: "PATCH", path: "/api/settings", desc: "Mudar preferências", body: { streamSort: "auto", preferredQuality: "1080p", subtitleLanguages: ["pt-BR", "en"] } },
+    ],
+  },
+  {
+    name: "Streaming",
+    desc: "Torrent, proxy, legendas e transcodificação.",
+    presets: [
+      { method: "POST", path: "/api/stream/resolve", desc: "Gerar links de reprodução", body: { url: "magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel" } },
+      { method: "GET", path: "/api/stream/torrents", desc: "Torrents ativos" },
+      { method: "POST", path: "/api/stream/torrents/08ada5a7a6183aae1e09d831df6748d566095a10/inspect", desc: "Arquivos de um torrent" },
+    ],
+  },
+  {
+    name: "Admin",
+    access: "admin",
+    desc: "Estatísticas, usuários e cache.",
+    presets: [
+      { method: "GET", path: "/api/admin/stats", desc: "Estatísticas do servidor" },
+      { method: "GET", path: "/api/admin/users", desc: "Usuários" },
+      { method: "GET", path: "/api/registry/sync", desc: "Sincronização das coleções" },
+      { method: "POST", path: "/api/admin/cache/purge", desc: "Limpar o cache dos add-ons" },
+    ],
+  },
+  {
+    name: "Super Admin",
+    access: "super admin",
+    desc: "Add-ons para todos, status e o melhor add-on automático.",
+    presets: [
+      { method: "GET", path: "/api/superadmin/routing", desc: "Melhor add-on agora, por tipo" },
+      { method: "GET", path: "/api/superadmin/addons", desc: "Add-ons do sistema e status" },
+      { method: "POST", path: "/api/superadmin/addons/check", desc: "Verificar todos agora" },
+      { method: "POST", path: "/api/superadmin/addons", desc: "Ativar um add-on para todos", body: { registryId: "opensubtitles-v3", note: "legendas" } },
+      { method: "POST", path: "/api/superadmin/catalog/check", desc: "Verificar o catálogo inteiro" },
+      { method: "GET", path: "/api/superadmin/catalog/check", desc: "Resultado da verificação do catálogo" },
+    ],
+  },
 ];
 
 export default function Console() {
@@ -64,13 +149,11 @@ export default function Console() {
     }
   }
 
-  const groups = Array.from(new Set(PRESETS.map((p) => p.group)));
-
   return (
     <div className="page console">
       <h1>Console da API</h1>
       <p className="muted">
-        Teste qualquer rota com o seu token atual. Documentação completa (OpenAPI/Swagger):{" "}
+        Teste qualquer rota com o seu token atual. As rotas estão separadas por tópico, iguais à documentação completa (OpenAPI/Swagger):{" "}
         <a href={API_BASE + "/api/docs"} target="_blank" rel="noreferrer">
           /api/docs
         </a>{" "}
@@ -81,13 +164,17 @@ export default function Console() {
       </p>
       <div className="console-layout">
         <aside className="presets">
-          {groups.map((g) => (
-            <div key={g}>
-              <div className="preset-group">{g}</div>
-              {PRESETS.filter((p) => p.group === g).map((p) => (
+          {TOPICS.map((t, i) => (
+            <details key={t.name} className="preset-topic" open={i < 5}>
+              <summary className="preset-group">
+                {t.name} {t.access && <span className="tag">{t.access}</span>}
+                <div className="muted small">{t.desc}</div>
+              </summary>
+              {t.presets.map((p) => (
                 <button
                   key={p.method + p.path}
                   className="preset"
+                  title={p.desc}
                   onClick={() => {
                     setMethod(p.method);
                     setPath(p.path);
@@ -96,9 +183,10 @@ export default function Console() {
                   }}
                 >
                   <span className={"method " + p.method.toLowerCase()}>{p.method}</span> {p.path}
+                  <div className="muted small">{p.desc}</div>
                 </button>
               ))}
-            </div>
+            </details>
           ))}
         </aside>
         <div className="console-main">

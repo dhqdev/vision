@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/stremio"
 )
@@ -59,7 +60,12 @@ type Service struct {
 	checkMu  sync.Mutex // one system health pass at a time
 	regMu    sync.Mutex
 	regCheck *RegistryCheck
+
+	router *routing.Tracker // ranking fed by the health checks (optional)
 }
+
+// SetRouter makes health checks feed the automatic add-on ranking.
+func (s *Service) SetRouter(r *routing.Tracker) { s.router = r }
 
 // NewService creates the service.
 func NewService(s *store.Store, c *stremio.Client, defaults, sources []string, log *slog.Logger) *Service {

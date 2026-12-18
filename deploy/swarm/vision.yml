@@ -45,6 +45,10 @@ services:
       # FenixFlix, FrostStream...) são instalados sozinhos no primeiro boot e
       # valem para todos. Status verificado automaticamente (0 desliga):
       - VISION_ADDON_CHECK_INTERVAL=10m
+      # O sistema escolhe sozinho o add-on mais rápido e melhor para cada tipo
+      # (filme, série, TV ao vivo, rádio...). Espera máxima pelos streams antes
+      # de responder; a resposta sai 1,5 s depois das primeiras fontes:
+      - VISION_STREAM_SOFT_TIMEOUT=4s
       # --- Streaming ---
       - VISION_TORRENT_ENABLED=true
       - VISION_TORRENT_PORT=42069

@@ -31,6 +31,7 @@ VPS ARM como Oracle Ampere e AWS Graviton) e também em armv7.
 - [Rodar sem Docker (binário)](#rodar-sem-docker-binário)
 - [Como funciona (estudo do Stremio)](#como-funciona-estudo-do-stremio)
 - [Add-ons incluídos](#add-ons-incluídos)
+- [Escolha automática do melhor add-on](#escolha-automática-do-melhor-add-on)
 - [Configuração](#configuração)
 - [API](#api)
 - [Desenvolvimento](#desenvolvimento)
@@ -179,6 +180,41 @@ O botão **Verificar catálogo inteiro** testa todos os add-ons do catálogo a
 partir do servidor e mostra quantos estão no ar por categoria, com o botão
 *Ativar para todos* em cada um.
 
+### Escolha automática do melhor add-on
+
+O usuário final não escolhe add-on: abre o filme, a série, o canal ou a rádio
+e clica em **▶ Assistir agora**. O servidor decide sozinho.
+
+1. **Nota por tipo de conteúdo.** Cada add-on do sistema recebe uma nota de 0
+   a 100 separada para filmes, séries, anime, TV ao vivo, rádio, música...
+   A nota soma confiabilidade (40), velocidade (25), quantidade de fontes (20)
+   e qualidade (15). Quando o player avisa se o vídeo tocou ou não, isso
+   também entra na nota (25%).
+2. **De onde vêm as medições.** Cada busca de streams feita pelos usuários
+   conta. A verificação automática (`VISION_ADDON_CHECK_INTERVAL`) testa
+   também cada tipo: um filme e um episódio conhecidos, e, para TV ao vivo,
+   rádio e música, o primeiro item do próprio catálogo do add-on.
+3. **Troca automática.** O líder de cada tipo só muda quando outro passa à
+   frente com folga (5 pontos). Isso evita ficar trocando por ruído. Se o líder
+   cair, a troca é imediata. Toda troca fica no histórico com o motivo.
+4. **Disjuntor.** Depois de 3 erros seguidos, o add-on fica de fora por 1 min
+   (o tempo dobra a cada nova queda, até 30 min) e depois é testado de novo
+   sozinho.
+5. **Resposta rápida.** As fontes chegam na ordem do ranking. A resposta sai
+   1,5 s depois das primeiras fontes (ou em `VISION_STREAM_SOFT_TIMEOUT`, no
+   máximo), sem esperar o add-on mais lento. Quem se atrasou termina em
+   segundo plano, entra no cache e na nota.
+6. **Plano B no player.** A resposta traz a fonte `recommended` e até 8
+   `alternatives`. Se a fonte não abrir ou travar, o player passa sozinho para
+   a próxima e avisa o servidor (`POST /api/streams/report`).
+
+No painel Super Admin, o bloco **Melhor add-on agora (automático)** mostra o
+líder de cada tipo e o ranking completo (nota, tempo de resposta, % de
+respostas OK, fontes, qualidade, % que tocou, medições). Tem também os botões
+*Medir agora* e *Zerar medições* e o histórico de trocas. As medições ficam
+salvas no banco e sobrevivem a reinícios. Add-ons pessoais não entram no
+ranking.
+
 ### Catálogo (`GET /api/registry`)
 
 34 add-ons curados + 127 da lista da comunidade do
@@ -224,6 +260,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_ADDON_CHECK_INTERVAL` | `10m` | verificação automática dos add-ons do sistema (`0` desliga) |
 | `VISION_DEFAULT_ADDONS` | — | add-ons pessoais instalados em novas contas |
 | `VISION_ADDON_TIMEOUT` | `15s` | timeout por chamada a add-on |
+| `VISION_STREAM_SOFT_TIMEOUT` | `4s` | espera máxima pelos streams antes de responder (sai 1,5 s após as primeiras fontes; `0` espera todos) |
 | `VISION_REGISTRY_SOURCES` | coleções do Stremio | listas da comunidade |
 | `VISION_REGISTRY_SYNC_INTERVAL` | `12h` | `0` desativa a sincronização |
 | `VISION_CACHE_MAX_ENTRIES` | `5000` | cache de respostas dos add-ons |
@@ -246,9 +283,17 @@ Imagem `vision-web` (nginx): `VISION_API_UPSTREAM` (padrão `http://api:8080`).
 
 ## API
 
+Todas as rotas, separadas em tópicos (Sistema, Autenticação, Add-ons,
+Registro, Descoberta, Biblioteca, Configurações, Streaming, Admin e Super
+Admin), com o nível de acesso, parâmetros e exemplos, estão em
+**[docs/API.md](docs/API.md)**. Esse arquivo é gerado do OpenAPI
+(`python3 scripts/docs/gen_api_md.py`) e o CI falha se ficar desatualizado ou
+se alguma rota do servidor não estiver documentada.
+
 Documentação interativa em **`/api/docs`** (Swagger UI) e especificação em
-`/api/openapi.yaml`. A interface tem também um **Console** para chamar qualquer
-rota com o token da sessão.
+`/api/openapi.yaml`. A interface tem também uma aba **API** (console) com as
+chamadas prontas, agrupadas pelos mesmos tópicos, para testar com o token da
+sessão.
 
 | Grupo | Rotas principais |
 |---|---|
@@ -257,10 +302,11 @@ rota com o token da sessão.
 | Add-ons | `GET/POST /api/addons`, `POST /api/addons/inspect`, `PUT /api/addons/order`, `POST /api/addons/refresh`, `/reset`, `GET/PATCH/DELETE /api/addons/{key}` |
 | Catálogo de add-ons | `GET /api/registry?q=&category=&type=&resource=`, `/api/registry/categories`, `GET/POST /api/registry/sync` |
 | Descobrir | `GET /api/types`, `/api/catalogs`, `/api/board`, `/api/catalog/{addon}/{type}/{id}?genre=&skip=`, `/api/search?q=`, `/api/search/history` |
-| Detalhes | `GET /api/meta/{type}/{id}`, `/api/streams/{type}/{id}?sort=quality&hideP2P=true`, `/api/subtitles/{type}/{id}` |
+| Detalhes | `GET /api/meta/{type}/{id}`, `/api/streams/{type}/{id}?sort=auto&hideP2P=true` (traz `recommended` e `alternatives`), `POST /api/streams/report`, `/api/subtitles/{type}/{id}` |
 | Biblioteca | `GET /api/library`, `/api/library/continue-watching`, `PUT/DELETE /api/library/{type}/{id}`, `POST …/progress`, `…/watched`, `…/dismiss`; `GET/PATCH/DELETE /api/settings` |
 | Streaming | `POST /api/stream/resolve`, `GET /api/stream/torrent/{hash}/{idx}`, `/api/stream/proxy`, `/api/stream/transcode`, `/api/stream/probe`, `/api/stream/subtitles.vtt`, `/api/stream/torrents…` |
 | Admin | `GET /api/admin/stats`, `/api/admin/users`, `PATCH/DELETE /api/admin/users/{id}`, `POST /api/admin/cache/purge` |
+| Super Admin | `GET/POST /api/superadmin/addons`, `PUT …/order`, `POST …/check`, `GET/PATCH/DELETE /api/superadmin/addons/{key}`, `POST …/{key}/check`, `GET /api/superadmin/routing`, `POST /api/superadmin/routing/reset`, `GET/POST /api/superadmin/catalog/check` |
 
 Exemplo rápido:
 
@@ -268,7 +314,7 @@ Exemplo rápido:
 TOKEN=$(curl -s localhost:8080/api/auth/register -H 'content-type: application/json' \
   -d '{"email":"eu@exemplo.com","password":"senha-bem-forte"}' | jq -r .accessToken)
 curl -s localhost:8080/api/search?q=matrix -H "authorization: Bearer $TOKEN" | jq '.merged[0]'
-curl -s localhost:8080/api/streams/movie/tt0133093 -H "authorization: Bearer $TOKEN" | jq '.streams[0]'
+curl -s localhost:8080/api/streams/movie/tt0133093 -H "authorization: Bearer $TOKEN" | jq '.recommended'
 ```
 
 Erros seguem sempre o formato
@@ -350,6 +396,7 @@ backend/
   internal/stremio/      protocolo de add-ons (tipos, URLs, cliente, lint)
   internal/addons/       coleção por usuário, add-ons do sistema, saúde, catálogo
   internal/aggregator/   catálogos, busca, meta, streams, legendas em paralelo
+  internal/routing/      nota por tipo, líder automático, disjuntor, histórico
   internal/library/      biblioteca, progresso, configurações do usuário
   internal/streaming/    torrent, proxy, legendas, transcode, URLs assinadas
   internal/auth/         senhas, JWT, refresh tokens
@@ -364,6 +411,8 @@ frontend/
 deploy/swarm/vision.yml  stack Swarm + Traefik
 .github/scripts/         cálculo da próxima versão
 docs/ARQUITETURA.md      detalhes de arquitetura e decisões
+docs/API.md              todas as rotas por tópico (gerado do OpenAPI)
+scripts/docs/            gerador do docs/API.md
 ```
 
 ## Licença

@@ -25,18 +25,26 @@ security:
   - bearerAuth: []
 tags:
   - name: Sistema
+    description: "Saúde do servidor, versão, recursos habilitados e esta documentação."
   - name: Autenticação
+    description: "Cadastro, login, renovação de tokens e a conta do usuário."
   - name: Add-ons
+    description: "Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos."
   - name: Registro
+    description: "Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas."
   - name: Descoberta
+    description: "Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons."
   - name: Biblioteca
+    description: "Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos."
   - name: Configurações
+    description: "Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes."
   - name: Streaming
+    description: "Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos."
   - name: Admin
+    description: "Administração: estatísticas, usuários e cache."
   - name: Super Admin
     description: |
-      Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD).
-      Add-ons do sistema ficam ativos para todos os usuários, antes dos add-ons pessoais.
+      Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD).
 
 paths:
   /healthz:
@@ -72,6 +80,20 @@ paths:
       security: []
       responses:
         "200": { description: OK }
+  /api/docs:
+    get:
+      tags: [Sistema]
+      summary: Esta documentação (Swagger UI)
+      security: []
+      responses:
+        "200": { description: HTML }
+  /api/openapi.yaml:
+    get:
+      tags: [Sistema]
+      summary: Especificação OpenAPI 3 desta API
+      security: []
+      responses:
+        "200": { description: YAML }
 
   /api/auth/register:
     post:
@@ -392,16 +414,43 @@ paths:
   /api/streams/{type}/{id}:
     get:
       tags: [Descoberta]
-      summary: Streams de todos os add-ons, com URLs de reprodução assinadas e informações extraídas
-      description: Para séries use o id do vídeo, ex. `tt0944947:1:1`.
+      summary: Streams de todos os add-ons, com a melhor fonte já escolhida automaticamente
+      description: |
+        Para séries use o id do vídeo, ex. `tt0944947:1:1`.
+
+        **Escolha automática**: os add-ons são consultados na ordem do ranking do tipo de
+        conteúdo (o melhor primeiro); os que estão fora do ar são pulados (`skipped`); depois de
+        `VISION_STREAM_SOFT_TIMEOUT` a resposta sai com o que já foi encontrado e os lentos
+        terminam em segundo plano (`pending`). Cada stream tem `score` (0–100: ranking do add-on
+        45%, qualidade perto da preferida 35%, facilidade de tocar 20%) e `playable`.
+        `recommended` é a melhor fonte que toca no navegador e `alternatives` os índices das
+        próximas, para o player trocar sozinho se uma falhar. `routing.best` é o add-on líder do tipo.
       parameters:
         - { name: type, in: path, required: true, schema: { type: string, example: movie } }
         - { name: id, in: path, required: true, schema: { type: string, example: tt0111161 } }
-        - { name: sort, in: query, schema: { type: string, enum: [addon, quality, seeders, size] } }
+        - { name: sort, in: query, schema: { type: string, enum: [auto, addon, quality, seeders, size], default: auto } }
         - { name: quality, in: query, schema: { type: string, enum: [4K, 1080p, 720p, 480p] } }
         - { name: hideP2P, in: query, schema: { type: boolean } }
       responses:
         "200": { description: OK }
+  /api/streams/report:
+    post:
+      tags: [Descoberta]
+      summary: O player informa se a fonte tocou (alimenta o ranking automático)
+      description: Só add-ons do sistema entram no ranking; relatos sobre outros add-ons são aceitos e ignorados.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [addonKey, type, ok]
+              properties:
+                addonKey: { type: string }
+                type: { type: string, example: movie }
+                ok: { type: boolean }
+      responses:
+        "204": { description: Registrado }
+        "400": { $ref: "#/components/responses/Error" }
   /api/subtitles/{type}/{id}:
     get:
       tags: [Descoberta]
@@ -598,6 +647,17 @@ paths:
         "200": { description: Arquivo }
         "206": { description: Parte do arquivo }
         "403": { $ref: "#/components/responses/Error" }
+    head:
+      tags: [Streaming]
+      summary: "Mídia: tamanho e tipo do arquivo do torrent, sem o conteúdo"
+      security: []
+      parameters:
+        - { name: infoHash, in: path, required: true, schema: { type: string } }
+        - { name: fileIdx, in: path, required: true, schema: { type: integer } }
+        - $ref: "#/components/parameters/exp"
+        - $ref: "#/components/parameters/sig"
+      responses:
+        "200": { description: Cabeçalhos }
   /api/stream/proxy:
     get:
       tags: [Streaming]
@@ -611,6 +671,16 @@ paths:
         - $ref: "#/components/parameters/sig"
       responses:
         "200": { description: Conteúdo }
+    head:
+      tags: [Streaming]
+      summary: "Mídia: cabeçalhos da mídia via proxy, sem o conteúdo"
+      security: []
+      parameters:
+        - { name: u, in: query, required: true, schema: { type: string } }
+        - $ref: "#/components/parameters/exp"
+        - $ref: "#/components/parameters/sig"
+      responses:
+        "200": { description: Cabeçalhos }
   /api/stream/subtitles.vtt:
     get:
       tags: [Streaming]
@@ -768,6 +838,23 @@ paths:
       summary: Verifica um add-on agora
       responses:
         "200": { description: SystemAddon }
+  /api/superadmin/routing:
+    get:
+      tags: [Super Admin]
+      summary: Melhor add-on agora, por tipo de conteúdo (ranking automático)
+      description: |
+        Para cada tipo (filme, série, anime, TV ao vivo, rádio, música...): o líder atual,
+        o ranking com as medições (nota 0–100, latência, respostas OK, fontes, qualidade,
+        reprodução, disjuntor) e as trocas automáticas recentes. A nota vem das buscas reais,
+        das verificações periódicas e dos relatos do player.
+      responses:
+        "200": { description: "{ kinds: [{ kind, label, best, ranking }], changes, settings }" }
+  /api/superadmin/routing/reset:
+    post:
+      tags: [Super Admin]
+      summary: Zera as medições (o ranking recomeça)
+      responses:
+        "204": { description: OK }
   /api/superadmin/catalog/check:
     get:
       tags: [Super Admin]

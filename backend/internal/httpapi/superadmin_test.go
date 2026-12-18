@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/dhqdev/vision/backend/internal/addons"
+	"github.com/dhqdev/vision/backend/internal/aggregator"
+	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 )
 
@@ -39,6 +42,43 @@ func flakyAddon(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+type streamsResp struct {
+	Addons []struct {
+		Addon   aggregator.AddonRef `json:"addon"`
+		Count   int                 `json:"count"`
+		Score   float64             `json:"score"`
+		Rank    int                 `json:"rank"`
+		Best    bool                `json:"best"`
+		Skipped bool                `json:"skipped"`
+		Pending bool                `json:"pending"`
+		Error   string              `json:"error"`
+	} `json:"addons"`
+	Streams      []StreamItem `json:"streams"`
+	Recommended  *StreamItem  `json:"recommended"`
+	Alternatives []int        `json:"alternatives"`
+	Routing      struct {
+		Kind string       `json:"kind"`
+		Best *routing.Ref `json:"best"`
+	} `json:"routing"`
+}
+
+func (r streamsResp) count(title string) int {
+	n := 0
+	for _, s := range r.Streams {
+		if strings.Contains(s.Stream.Title, title) {
+			n++
+		}
+	}
+	return n
+}
+
+func getStreams(t *testing.T, api *testAPI, tok, path string) streamsResp {
+	t.Helper()
+	var r streamsResp
+	api.do("GET", path, tok, nil, 200, &r)
+	return r
 }
 
 type systemListResp struct {
@@ -118,9 +158,9 @@ func TestSuperAdminSystemAddons(t *testing.T) {
 		t.Fatalf("personal collection = %+v", mine.Addons)
 	}
 	api.do("DELETE", "/api/addons/"+okAddon.Key, adm, nil, 404, nil) // not the user's to remove
-	_, streams, _ := api.get("/api/streams/movie/tt0111161", adm, 200)
-	if bytes.Count(streams, []byte("Movie.720p")) != 1 {
-		t.Fatalf("streams from the system add-on: %s", streams)
+	sr := getStreams(t, api, adm, "/api/streams/movie/tt0111161")
+	if sr.count("Movie.720p") != 1 || sr.Recommended == nil || sr.Recommended.Addon.Key != okAddon.Key || !sr.Recommended.Playable {
+		t.Fatalf("streams from the system add-on: %+v", sr)
 	}
 	var cats struct {
 		Catalogs []json.RawMessage `json:"catalogs"`
@@ -132,9 +172,8 @@ func TestSuperAdminSystemAddons(t *testing.T) {
 
 	// A personal copy of a system add-on is not queried twice.
 	api.do("POST", "/api/addons", adm, map[string]string{"transportUrl": good.URL}, 201, nil)
-	_, streams, _ = api.get("/api/streams/movie/tt0111161", adm, 200)
-	if bytes.Count(streams, []byte("Movie.720p")) != 1 {
-		t.Fatalf("system add-on queried twice: %s", streams)
+	if sr = getStreams(t, api, adm, "/api/streams/movie/tt0111161"); sr.count("Movie.720p") != 1 {
+		t.Fatalf("system add-on queried twice: %+v", sr)
 	}
 
 	// Checks, summary and order.

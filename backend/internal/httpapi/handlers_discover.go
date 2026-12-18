@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"sort"
@@ -11,6 +12,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/addons"
 	"github.com/dhqdev/vision/backend/internal/aggregator"
 	"github.com/dhqdev/vision/backend/internal/library"
+	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
@@ -180,6 +182,8 @@ type StreamItem struct {
 	Playback  streaming.Playback  `json:"playback"`
 	Info      streaming.Info      `json:"info"`
 	P2P       bool                `json:"p2p"`
+	Playable  bool                `json:"playable"` // can start in the web player
+	Score     float64             `json:"score"`    // automatic choice: add-on ranking + quality + how easily it plays
 	Subtitles []SubtitleItem      `json:"subtitles,omitempty"`
 	order     int
 }
@@ -234,18 +238,31 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		Count      int                 `json:"count"`
 		Error      string              `json:"error,omitempty"`
 		DurationMs int64               `json:"durationMs"`
+		System     bool                `json:"system"`
+		Score      float64             `json:"score"`
+		Rank       int                 `json:"rank"`
+		Best       bool                `json:"best"`
+		Skipped    bool                `json:"skipped,omitempty"`
+		Pending    bool                `json:"pending,omitempty"`
 	}
+	kind := routing.Kind(typ)
+	leader := s.Router.Leader(kind)
+	pref := preferredResolution(settings.PreferredQuality)
 	summaries := make([]addonSummary, 0, len(results))
 	items := []StreamItem{}
 	total, order := 0, 0
 	for _, res := range results {
-		summaries = append(summaries, addonSummary{Addon: res.Addon, Count: len(res.Streams), Error: res.Error, DurationMs: res.DurationMs})
+		summaries = append(summaries, addonSummary{
+			Addon: res.Addon, Count: len(res.Streams), Error: res.Error, DurationMs: res.DurationMs, System: res.System,
+			Score: res.Score, Rank: res.Rank, Best: leader != "" && res.Addon.Key == leader, Skipped: res.Skipped, Pending: res.Pending,
+		})
 		for _, st := range res.Streams {
 			total++
 			order++
 			pb := s.Signer.Describe(st, opts)
 			info := streaming.ParseInfo(st)
-			it := StreamItem{Addon: res.Addon, Stream: st, Playback: pb, Info: info, P2P: pb.Kind == streaming.KindTorrent, order: order}
+			it := StreamItem{Addon: res.Addon, Stream: st, Playback: pb, Info: info, P2P: pb.Kind == streaming.KindTorrent, Playable: playable(pb), order: order}
+			it.Score = autoScore(it, res.Score, pref)
 			if hideP2P && it.P2P {
 				continue
 			}
@@ -262,11 +279,103 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sortStreams(items, sortBy, settings.PreferredQuality)
+	// The automatic choice: the best-scored stream that plays in the browser.
+	var recommended *StreamItem
+	alternatives := []int{}
+	best := -1
+	for i := range items {
+		if !items[i].Playable {
+			continue
+		}
+		if best < 0 || items[i].Score > items[best].Score {
+			best = i
+		}
+	}
+	if best >= 0 {
+		recommended = &items[best]
+		ranked := make([]int, 0, len(items))
+		for i := range items {
+			if i != best && items[i].Playable {
+				ranked = append(ranked, i)
+			}
+		}
+		sort.SliceStable(ranked, func(a, b int) bool { return items[ranked[a]].Score > items[ranked[b]].Score })
+		alternatives = ranked[:min(len(ranked), 8)]
+	}
+	var leaderRef *routing.Ref
+	for _, res := range results {
+		if res.Addon.Key == leader {
+			leaderRef = &routing.Ref{Key: res.Addon.Key, Name: res.Addon.Name, Logo: res.Addon.Logo}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"type": typ, "id": id, "sort": sortBy, "hideP2P": hideP2P,
 		"addons": summaries, "total": total, "count": len(items), "streams": items,
+		"recommended": recommended, "recommendedIndex": best, "alternatives": alternatives,
+		"routing": map[string]any{"kind": kind, "best": leaderRef},
 		"noAddon": errors.Is(err, aggregator.ErrNoAddon),
 	})
+}
+
+// playable tells whether the web player can start the stream.
+func playable(pb streaming.Playback) bool {
+	switch pb.Kind {
+	case streaming.KindHTTP, streaming.KindHLS:
+		return pb.URL != ""
+	case streaming.KindTorrent:
+		return pb.URL != ""
+	}
+	return false
+}
+
+func qualityValue(res int) float64 {
+	switch qualityRank(res) {
+	case 2160:
+		return 1
+	case 1080:
+		return 0.9
+	case 720:
+		return 0.7
+	case 480:
+		return 0.4
+	}
+	return 0.5 // unknown (live channels rarely say)
+}
+
+// autoScore rates a stream for the automatic choice (0..100): 45% the
+// add-on's ranking for this kind, 35% how close the quality is to the
+// user's preference, 20% how easily it plays (direct/HLS or cached debrid
+// first, then torrents by seeders).
+func autoScore(it StreamItem, addonScore float64, pref int) float64 {
+	r := qualityRank(it.Info.Resolution)
+	q := qualityValue(it.Info.Resolution)
+	if r > 0 && pref > 0 {
+		if r <= pref {
+			q = qualityValue(r) / qualityValue(pref)
+		} else {
+			q = 0.85 // above the preference: good, but heavier
+		}
+	}
+	var play float64
+	switch it.Playback.Kind {
+	case streaming.KindHTTP, streaming.KindHLS:
+		play = 0.75
+		if it.Playback.WebReady {
+			play = 1
+		}
+	case streaming.KindTorrent:
+		if it.Playback.URL != "" {
+			play = 0.45 + 0.4*math.Min(float64(it.Info.Seeders), 50)/50
+		}
+	case streaming.KindYouTube:
+		play = 0.5
+	case streaming.KindExternal:
+		play = 0.1
+	}
+	if it.Info.Cached {
+		play = 1
+	}
+	return math.Round((0.45*addonScore+35*q+20*play)*10) / 10
 }
 
 func qualityRank(res int) int {
@@ -297,8 +406,8 @@ func preferredResolution(q string) int {
 	return 0 // any
 }
 
-// sortStreams orders streams. "addon" keeps the collection order (Stremio's
-// behaviour); "quality" puts the preferred resolution first, then lower ones,
+// sortStreams orders streams. "auto" (default) uses the automatic score;
+// "addon" keeps the add-on ranking order; "quality" puts the preferred resolution first, then lower ones,
 // then higher ones; cached debrid links and seeders break ties.
 func sortStreams(items []StreamItem, by, preferred string) {
 	pref := preferredResolution(preferred)
@@ -311,6 +420,13 @@ func sortStreams(items []StreamItem, by, preferred string) {
 	}
 	less := func(a, b StreamItem) bool {
 		switch by {
+		case "auto", "":
+			if a.Playable != b.Playable {
+				return a.Playable
+			}
+			if a.Score != b.Score {
+				return a.Score > b.Score
+			}
 		case "quality":
 			if ka, kb := qualityKey(a), qualityKey(b); ka != kb {
 				return ka > kb
@@ -369,4 +485,31 @@ func (s *Server) handleSubtitles(w http.ResponseWriter, r *http.Request) {
 // metaInputFromPath fills type/id from the URL.
 func metaInputFromPath(r *http.Request, m *library.MetaInput) {
 	m.Type, m.ID = r.PathValue("type"), r.PathValue("id")
+}
+
+// handleStreamReport lets the player tell whether a stream really played: it
+// is the strongest signal for the automatic ranking (only system add-ons are
+// ranked; reports about personal add-ons are accepted and ignored).
+func (s *Server) handleStreamReport(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		AddonKey string `json:"addonKey"`
+		Type     string `json:"type"`
+		OK       bool   `json:"ok"`
+	}
+	if err := readJSON(r, &in); err != nil || in.AddonKey == "" || in.Type == "" {
+		badRequest(w, r, "addonKey and type are required")
+		return
+	}
+	list, ok := s.enabledAddons(w, r)
+	if !ok {
+		return
+	}
+	for _, a := range list {
+		if a.Key == in.AddonKey && a.System {
+			s.Router.Observe(routing.Ref{Key: a.Key, Name: a.Manifest.Name, Logo: a.Manifest.Logo}, in.Type,
+				routing.Outcome{Source: routing.SourcePlayback, Played: in.OK})
+			break
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

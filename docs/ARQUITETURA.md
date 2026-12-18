@@ -41,6 +41,8 @@ e por que algumas decisões foram tomadas.
   curado com 29 add-ons e sincronização das coleções da comunidade.
 - **`internal/aggregator`**: chama os add-ons em paralelo com timeout por
   add-on e devolve resultados por add-on (sucesso, erro, tempo).
+- **`internal/routing`**: nota de cada add-on do sistema por tipo de conteúdo,
+  líder com histerese, disjuntor e histórico de trocas (escolha automática).
 - **`internal/library`**: regras de biblioteca e progresso do stremio-core.
 - **`internal/streaming`**: motor BitTorrent, proxy de mídia, legendas,
   transcode e assinatura de URLs.
@@ -59,8 +61,38 @@ e por que algumas decisões foram tomadas.
    com `meta` ganha (normalmente o Cinemeta, que é protegido e fica no topo).
 4. **Streams e legendas**: todos os add-ons compatíveis respondem em paralelo;
    o resultado é agregado. A API indica de qual add-on veio cada item.
+   Diferente do Stremio, o Vision escolhe a fonte pelo usuário (veja a seção
+   3.1).
 5. **Busca**: catálogos com extra `search` de todos os add-ons; os resultados
    são devolvidos por linha (`rows`) e mesclados sem duplicatas (`merged`).
+
+### 3.1 Escolha automática da fonte (`internal/routing`)
+
+- **Medições**: cada chamada de streams de um add-on do sistema (por usuários
+  ou pela verificação periódica) registra o tempo, se deu erro, quantas
+  fontes vieram e a melhor qualidade (4K, 1080p, 720p, SD). O player informa
+  se a fonte tocou (`POST /api/streams/report`).
+- **Nota (0–100) por tipo**: confiabilidade 40, velocidade 25
+  (`1/(1+latência/2s)`), fontes 20 (escala log), qualidade 15. Os relatos do
+  player pesam 25% quando existem. Com poucas medições, a nota é puxada para
+  40 (prior), para um único acerto não virar líder.
+- **Líder**: troca quando outro add-on supera o líder por 5 pontos (depois de
+  3 medições do líder), ou na hora se o líder estiver com o disjuntor aberto.
+  As trocas ficam no histórico (100 últimas) com o motivo.
+- **Disjuntor**: 3 erros seguidos abrem o circuito por 1 min, dobrando até
+  30 min. Depois desse tempo, uma chamada de teste decide se o circuito
+  fecha. Com o circuito aberto, o add-on não é chamado, a menos que todos
+  estejam abertos.
+- **Resposta**: os add-ons são chamados na ordem do ranking, sem depender da
+  conexão do cliente. A resposta sai 1,5 s depois das primeiras fontes ou no
+  `VISION_STREAM_SOFT_TIMEOUT`. Os atrasados terminam em segundo plano e
+  alimentam o cache e a nota.
+- **Fonte recomendada**: `0,45·nota do add-on + 35·proximidade da qualidade
+  preferida + 20·tocável no navegador`. A resposta traz `recommended` e
+  `alternatives`; o player troca sozinho de fonte se a atual falhar ou travar
+  (30 s, ou 90 s para torrent).
+- **Persistência**: o estado vai para a tabela `app_state`
+  (`routing_stats`) a cada 2 min e no desligamento.
 
 ## 4. Biblioteca e progresso
 

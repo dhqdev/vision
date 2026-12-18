@@ -17,6 +17,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/auth"
 	"github.com/dhqdev/vision/backend/internal/config"
 	"github.com/dhqdev/vision/backend/internal/library"
+	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
@@ -29,6 +30,7 @@ type Deps struct {
 	Auth       *auth.Service
 	Addons     *addons.Service
 	Agg        *aggregator.Aggregator
+	Router     *routing.Tracker // automatic ranking of the system add-ons (may be nil)
 	Library    *library.Service
 	Client     *stremio.Client
 	Signer     *streaming.Signer
@@ -109,6 +111,8 @@ func (s *Server) routes() {
 	m.Handle("PATCH /api/superadmin/addons/{key}", s.superadmin(s.handlePatchSystemAddon))
 	m.Handle("DELETE /api/superadmin/addons/{key}", s.superadmin(s.handleDeleteSystemAddon))
 	m.Handle("POST /api/superadmin/addons/{key}/check", s.superadmin(s.handleCheckSystemAddon))
+	m.Handle("GET /api/superadmin/routing", s.superadmin(s.handleRouting))
+	m.Handle("POST /api/superadmin/routing/reset", s.superadmin(s.handleRoutingReset))
 	m.Handle("GET /api/superadmin/catalog/check", s.superadmin(s.handleCatalogStatus))
 	m.Handle("POST /api/superadmin/catalog/check", s.superadmin(s.handleCatalogCheck))
 
@@ -128,6 +132,7 @@ func (s *Server) routes() {
 	m.Handle("DELETE /api/search/history", s.authed(s.handleClearSearchHistory))
 	m.Handle("GET /api/meta/{type}/{id}", s.authed(s.handleMeta))
 	m.Handle("GET /api/streams/{type}/{id}", s.authed(s.handleStreams))
+	m.Handle("POST /api/streams/report", s.authed(s.handleStreamReport))
 	m.Handle("GET /api/subtitles/{type}/{id}", s.authed(s.handleSubtitles))
 
 	// Library & progress
@@ -173,7 +178,17 @@ func (s *Server) routes() {
 		writeError(w, r, http.StatusNotFound, "not_found", "route not found")
 	})
 	if s.Config.WebDir != "" {
-		m.Handle("GET /", spaHandler(s.Config.WebDir))
+		// "/" (any method) and not "GET /": the latter conflicts with the
+		// "/api/" catch-all above in Go's ServeMux.
+		spa := spaHandler(s.Config.WebDir)
+		m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				w.Header().Set("Allow", "GET, HEAD")
+				writeError(w, r, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+				return
+			}
+			spa.ServeHTTP(w, r)
+		})
 		return
 	}
 	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

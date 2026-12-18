@@ -24,6 +24,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/httpapi"
 	"github.com/dhqdev/vision/backend/internal/library"
 	"github.com/dhqdev/vision/backend/internal/netguard"
+	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
@@ -140,14 +141,35 @@ func run() error {
 	if err := bootstrapSuperAdmin(ctx, cfg, authSvc, log); err != nil {
 		return err
 	}
+	// Automatic ranking of the system add-ons per kind of content.
+	router := routing.New()
+	if raw, err := st.GetState(ctx, routingState); err == nil {
+		if err := router.Restore([]byte(raw)); err != nil {
+			log.Warn("routing stats not restored", "err", err)
+		}
+	}
+	addonSvc.SetRouter(router)
+	agg := aggregator.New(client, cfg.AddonTimeout, log.With("component", "aggregator"))
+	agg.Router, agg.SoftTimeout = router, cfg.StreamSoftTimeout
+	routingCtx, stopRouting := context.WithCancel(ctx)
+	routingDone := make(chan struct{})
+	go func() {
+		defer close(routingDone)
+		saveRouting(routingCtx, st, router, log)
+	}()
+	defer func() { // save the ranking one last time on the way out
+		stopRouting()
+		<-routingDone
+	}()
+
 	go func() {
 		addonSvc.SeedSystem(ctx, cfg.SystemAddons)
 		addonSvc.RunHealthChecks(ctx, cfg.AddonCheckInterval)
 	}()
 
 	handler := httpapi.New(httpapi.Deps{
-		Config: cfg, Store: st, Auth: authSvc, Addons: addonSvc,
-		Agg:     aggregator.New(client, cfg.AddonTimeout, log.With("component", "aggregator")),
+		Config: cfg, Store: st, Auth: authSvc, Addons: addonSvc, Router: router,
+		Agg:     agg,
 		Library: library.New(st), Client: client, Signer: signer, Torrents: torrents,
 		Proxy:      streaming.NewProxy(mediaHTTP, signer),
 		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
@@ -184,6 +206,30 @@ func run() error {
 		_ = srv.Close()
 	}
 	return nil
+}
+
+const routingState = "routing_stats"
+
+// saveRouting persists the add-on ranking every 2 minutes and on shutdown.
+func saveRouting(ctx context.Context, st *store.Store, r *routing.Tracker, log *slog.Logger) {
+	save := func(c context.Context) {
+		if err := st.SetState(c, routingState, string(r.Snapshot())); err != nil {
+			log.Warn("save routing stats", "err", err)
+		}
+	}
+	t := time.NewTicker(2 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-t.C:
+			save(ctx)
+		case <-ctx.Done():
+			c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			save(c)
+			cancel()
+			return
+		}
+	}
 }
 
 func startTorrents(cfg *config.Config, log *slog.Logger) *streaming.TorrentEngine {

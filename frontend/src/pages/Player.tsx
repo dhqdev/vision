@@ -3,7 +3,7 @@ import { absoluteUrl, enc, get, mediaUrl, post } from "../api";
 import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
 import { href, withQuery } from "../router";
 import type { LibraryItem, Settings, StreamsResponse, SubtitleItem } from "../types";
-import { startPlayback, type PlayState } from "./Detail";
+import { alternativesFor, startPlayback, type PlayState } from "./Detail";
 
 function isApiUrl(u: string): boolean {
   if (!u) return false;
@@ -60,6 +60,56 @@ function PlayerView({ state }: { state: PlayState }) {
   const [ended, setEnded] = useState(false);
   const resumeApplied = useRef(false);
   const lastReport = useRef(0);
+  const started = useRef(false); // playback really started
+  const failed = useRef(false); // already switched away from this stream
+
+  // Tells the server whether this add-on's stream played: it feeds the
+  // automatic ranking of the add-ons.
+  const reportPlayback = useCallback(
+    (ok: boolean) => {
+      if (state.item.addon.key) void post("/api/streams/report", { addonKey: state.item.addon.key, type: state.type, ok }).catch(() => undefined);
+    },
+    [state.item.addon.key, state.type],
+  );
+
+  // The stream failed: report it and move to the next best one by itself.
+  const fallback = useCallback(
+    (why: string) => {
+      if (failed.current || started.current) return;
+      failed.current = true;
+      reportPlayback(false);
+      const alts = state.alternatives ?? [];
+      if (alts.length === 0) {
+        setMessage(`${why} Nenhuma outra fonte disponível agora: tente mais tarde ou copie o link para o VLC.`);
+        return;
+      }
+      setMessage(`${why} Trocando automaticamente para a próxima melhor fonte (${alts[0].addon.name})…`);
+      setTimeout(() => {
+        startPlayback({ ...state, item: alts[0], alternatives: alts.slice(1) });
+        window.location.reload();
+      }, 1200);
+    },
+    [state, reportPlayback],
+  );
+
+  function onStarted() {
+    if (started.current) return;
+    const v = videoRef.current;
+    if (v && v.currentTime > 2) {
+      started.current = true;
+      reportPlayback(true);
+    }
+  }
+
+  // A stream that never starts counts as a failure (torrents get longer to find peers).
+  useEffect(() => {
+    if (pb.kind === "youtube") return;
+    const limit = pb.kind === "torrent" ? 90_000 : 30_000;
+    const t = setTimeout(() => {
+      if (!started.current && !(videoRef.current && videoRef.current.currentTime > 0)) fallback("A fonte não começou a tocar.");
+    }, limit);
+    return () => clearTimeout(t);
+  }, [pb.kind, fallback]);
 
   // Choose the initial mode once settings are known.
   useEffect(() => {
@@ -97,7 +147,7 @@ function PlayerView({ state }: { state: PlayState }) {
         hls.loadSource(src);
         hls.attachMedia(video);
         hls.on(Hls.Events.ERROR, (_e, data) => {
-          if (data.fatal) setMessage(`Erro HLS: ${data.details}`);
+          if (data.fatal) fallback(`Erro no canal/stream (${data.details}).`);
         });
         destroy = () => hls.destroy();
       });
@@ -112,7 +162,7 @@ function PlayerView({ state }: { state: PlayState }) {
       video.removeAttribute("src");
       video.load();
     };
-  }, [src, pb.kind, mode]);
+  }, [src, pb.kind, mode, fallback]);
 
   // Duration for transcoded streams comes from ffprobe (the MP4 is fragmented).
   useEffect(() => {
@@ -186,7 +236,7 @@ function PlayerView({ state }: { state: PlayState }) {
       setTranscodeStart(position());
       setMode("transcode");
     } else {
-      setMessage("Falha ao reproduzir. Tente outra fonte ou copie o link para o VLC.");
+      fallback("Falha ao reproduzir esta fonte.");
     }
   }
 
@@ -203,15 +253,19 @@ function PlayerView({ state }: { state: PlayState }) {
       const r = await get<StreamsResponse>(`/api/streams/${enc(state.type)}/${enc(state.next.videoId)}`);
       const binge = state.item.stream.behaviorHints?.bingeGroup;
       const playable = r.streams.filter((s) => ["http", "hls"].includes(s.playback.kind) || (s.playback.kind === "torrent" && s.playback.url));
-      const pick =
-        (binge && playable.find((s) => s.stream.behaviorHints?.bingeGroup === binge)) ||
-        playable.find((s) => s.addon.key === state.item.addon.key) ||
-        playable[0];
+      const pick = (binge && playable.find((s) => s.stream.behaviorHints?.bingeGroup === binge)) || r.recommended || playable[0];
       if (!pick) {
         window.location.hash = withQuery(href("detail", state.type, state.id), { video: state.next.videoId });
         return;
       }
-      startPlayback({ ...state, videoId: state.next.videoId, episodeLabel: state.next.label, item: pick, next: undefined });
+      startPlayback({
+        ...state,
+        videoId: state.next.videoId,
+        episodeLabel: state.next.label,
+        item: pick,
+        alternatives: alternativesFor(r, pick),
+        next: undefined,
+      });
       window.location.reload();
     } catch {
       window.location.hash = withQuery(href("detail", state.type, state.id), { video: state.next.videoId });
@@ -258,7 +312,10 @@ function PlayerView({ state }: { state: PlayState }) {
           crossOrigin={isApiUrl(src) ? "anonymous" : undefined}
           style={{ ["--cue-size" as string]: `${subtitleSize}%` }}
           onLoadedMetadata={onLoadedMetadata}
-          onTimeUpdate={() => void report()}
+          onTimeUpdate={() => {
+            onStarted();
+            void report();
+          }}
           onPause={() => void report(true)}
           onError={onError}
           onEnded={onEnded}

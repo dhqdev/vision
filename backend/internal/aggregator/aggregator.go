@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/dhqdev/vision/backend/internal/addons"
+	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/stremio"
 )
 
@@ -26,6 +27,13 @@ type Aggregator struct {
 	timeout     time.Duration
 	concurrency int
 	log         *slog.Logger
+
+	// Router ranks the system add-ons per kind of content (nil: collection order).
+	Router *routing.Tracker
+	// SoftTimeout: once it has passed and some add-on already returned
+	// streams, answer without waiting for the slower ones (they finish in the
+	// background, feeding the ranking and the cache). 0 waits for all.
+	SoftTimeout time.Duration
 }
 
 // New creates an aggregator.
@@ -344,11 +352,41 @@ type AddonStreams struct {
 	Streams    []stremio.Stream `json:"streams"`
 	Error      string           `json:"error,omitempty"`
 	DurationMs int64            `json:"durationMs"`
+	System     bool             `json:"system"`
+	Score      float64          `json:"score"`             // routing score of the add-on for this kind
+	Rank       int              `json:"rank"`              // 1 = best add-on for this kind right now
+	Skipped    bool             `json:"skipped,omitempty"` // circuit open: add-on failing, not queried
+	Pending    bool             `json:"pending,omitempty"` // slower than the others: still answering in the background
 }
 
-// Streams requests every add-on providing streams for the video.
+// StreamGrace is how long, after the first add-on returned streams, the
+// others still get to join the answer (never beyond SoftTimeout).
+const StreamGrace = 1500 * time.Millisecond
+
+// observe feeds the ranking with the outcome of a stream request.
+func observe(r *routing.Tracker, a addons.Installed, kind, source string, d time.Duration, err error, streams []stremio.Stream) {
+	if r == nil || !a.System {
+		return // only system add-ons are ranked (personal add-ons stay private)
+	}
+	o := routing.Outcome{Source: source, Duration: d, Err: err != nil && !errors.Is(err, context.Canceled), Count: len(streams), Quality: -1}
+	if err != nil && errors.Is(err, context.Canceled) {
+		return // the user went away: says nothing about the add-on
+	}
+	for _, st := range streams {
+		if q := routing.QualityOf(st.Name, st.Title, st.Description); q > o.Quality {
+			o.Quality = q
+		}
+	}
+	r.Observe(routing.Ref{Key: a.Key, Name: a.Manifest.Name, Logo: a.Manifest.Logo}, kind, o)
+}
+
+// Streams requests every add-on providing streams for the video, best ranked
+// add-ons first. Add-ons whose circuit is open (failing repeatedly) are
+// skipped while others remain. The answer comes as soon as everyone answered,
+// or SoftTimeout passed with streams already found.
 func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, videoID string) ([]AddonStreams, error) {
 	p := stremio.ResourcePath{Resource: stremio.ResourceStream, Type: typ, ID: videoID}
+	kind := routing.Kind(typ)
 	var cands []addons.Installed
 	for _, a := range list {
 		if a.Manifest.IsResourceSupported(p) {
@@ -358,18 +396,44 @@ func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, 
 	if len(cands) == 0 {
 		return []AddonStreams{}, ErrNoAddon
 	}
-	out := make([]AddonStreams, len(cands))
-	var wg sync.WaitGroup
+	keys := make([]string, len(cands))
 	for i, a := range cands {
-		wg.Add(1)
-		go func(i int, a addons.Installed) {
-			defer wg.Done()
-			start := time.Now()
-			cctx, cancel := context.WithTimeout(ctx, g.timeout)
+		keys[i] = a.Key
+	}
+	order, open := g.Router.Order(kind, keys)
+	allOpen := true
+	for _, o := range open {
+		allOpen = allOpen && o
+	}
+
+	out := make([]AddonStreams, len(cands))
+	type done struct {
+		i  int
+		as AddonStreams
+	}
+	ch := make(chan done, len(cands))
+	start := time.Now()
+	running := 0
+	for rank, i := range order {
+		a := cands[i]
+		score, _ := g.Router.Score(kind, a.Key)
+		out[rank] = AddonStreams{Addon: refOf(a), Streams: []stremio.Stream{}, System: a.System, Score: score, Rank: rank + 1}
+		if open[i] && !allOpen {
+			out[rank].Skipped = true
+			out[rank].Error = "fora do ar (falhou várias vezes seguidas): ignorado por enquanto"
+			continue
+		}
+		running++
+		go func(rank int, a addons.Installed) {
+			// Detached from the request: a slow add-on finishes in the
+			// background so the ranking and the cache learn from it.
+			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
 			defer cancel()
+			t0 := time.Now()
 			var r stremio.StreamsResponse
 			err := g.client.Get(cctx, a.TransportURL, p, &r)
-			as := AddonStreams{Addon: refOf(a), Streams: []stremio.Stream{}, DurationMs: time.Since(start).Milliseconds()}
+			d := time.Since(t0)
+			as := AddonStreams{Streams: []stremio.Stream{}, DurationMs: d.Milliseconds()}
 			if err != nil {
 				as.Error = errText(err)
 			} else {
@@ -379,11 +443,65 @@ func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, 
 					}
 				}
 			}
-			out[i] = as
-		}(i, a)
+			observe(g.Router, a, kind, routing.SourceRequest, d, err, as.Streams)
+			ch <- done{rank, as}
+		}(rank, a)
 	}
-	wg.Wait()
+
+	// Deadline: SoftTimeout from the start, shortened to StreamGrace after the
+	// first streams arrive (slower add-ons get a short chance to join).
+	var soft <-chan time.Time
+	var timer *time.Timer
+	softAt := start.Add(g.SoftTimeout)
+	if g.SoftTimeout > 0 {
+		timer = time.NewTimer(g.SoftTimeout)
+		defer timer.Stop()
+		soft = timer.C
+	}
+	received, found, softPassed := 0, false, false
+	finished := make([]bool, len(out))
+loop:
+	for received < running {
+		if softPassed && found {
+			break
+		}
+		select {
+		case d := <-ch:
+			received++
+			finished[d.i] = true
+			o := &out[d.i]
+			o.Streams, o.Error, o.DurationMs = d.as.Streams, d.as.Error, d.as.DurationMs
+			if !found && len(o.Streams) > 0 && timer != nil && !softPassed {
+				if graceAt := time.Now().Add(StreamGrace); graceAt.Before(softAt) {
+					timer.Reset(time.Until(graceAt))
+				}
+			}
+			found = found || len(o.Streams) > 0
+		case <-soft:
+			softPassed, soft = true, nil
+		case <-ctx.Done():
+			break loop
+		}
+	}
+	for i := range out {
+		if !finished[i] && !out[i].Skipped {
+			out[i].Pending = true
+			out[i].DurationMs = time.Since(start).Milliseconds()
+			out[i].Error = "mais lento que os outros: ainda respondendo"
+		}
+	}
 	return out, nil
+}
+
+// ProbeStreams requests streams from one add-on outside a user request
+// (health checks), feeding the ranking with source.
+func (g *Aggregator) ProbeStreams(ctx context.Context, a addons.Installed, typ, videoID, source string) (int, error) {
+	p := stremio.ResourcePath{Resource: stremio.ResourceStream, Type: typ, ID: videoID}
+	t0 := time.Now()
+	var r stremio.StreamsResponse
+	err := g.client.Get(ctx, a.TransportURL, p, &r)
+	observe(g.Router, a, routing.Kind(typ), source, time.Since(t0), err, r.Streams)
+	return len(r.Streams), err
 }
 
 // AddonSubtitle is a subtitle with its origin.

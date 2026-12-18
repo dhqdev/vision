@@ -13,6 +13,8 @@ export interface PlayState {
   poster?: string;
   posterShape?: string;
   item: StreamItem;
+  /** Next best streams: the player switches to them by itself if one fails. */
+  alternatives?: StreamItem[];
   next?: { videoId: string; label: string };
 }
 
@@ -154,7 +156,7 @@ export default function Detail({ route }: { route: Route }) {
           type={type}
           videoId={videoId}
           title={currentVideo ? episodeLabel(currentVideo) : m.name}
-          onPlay={(item) =>
+          onPlay={(item, alternatives) =>
             startPlayback({
               type,
               id,
@@ -164,6 +166,7 @@ export default function Detail({ route }: { route: Route }) {
               poster: m.poster,
               posterShape: m.posterShape,
               item,
+              alternatives,
               next: isSeries ? nextOf(videoId) : undefined,
             })
           }
@@ -177,72 +180,127 @@ export default function Detail({ route }: { route: Route }) {
   );
 }
 
-function Streams({ type, videoId, title, onPlay, onToast }: { type: string; videoId: string; title: string; onPlay: (s: StreamItem) => void; onToast: (m: string) => void }) {
+/** The next best playable streams after `chosen`, for automatic fallback. */
+export function alternativesFor(r: StreamsResponse, chosen: StreamItem): StreamItem[] {
+  const ranked = (r.alternatives ?? []).map((i) => r.streams[i]).filter(Boolean);
+  const rest = r.recommended ? [r.recommended, ...ranked] : ranked;
+  return rest.filter((s) => s !== chosen && !(s.playback.url === chosen.playback.url && s.addon.key === chosen.addon.key)).slice(0, 8);
+}
+
+function Streams({
+  type,
+  videoId,
+  title,
+  onPlay,
+  onToast,
+}: {
+  type: string;
+  videoId: string;
+  title: string;
+  onPlay: (s: StreamItem, alternatives: StreamItem[]) => void;
+  onToast: (m: string) => void;
+}) {
   const [sort, setSort] = useState("");
   const [quality, setQuality] = useState("");
   const [hideP2P, setHideP2P] = useState<string>("");
+  const [showAll, setShowAll] = useState(false);
   const streams = useLoad(
     () => get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, { sort, quality, hideP2P })),
     [type, videoId, sort, quality, hideP2P],
   );
+  const data = streams.data;
+  const rec = data?.recommended ?? null;
+  const play = (s: StreamItem) => data && onPlay(s, alternativesFor(data, s));
 
   return (
     <section className="streams">
       <div className="row-head">
-        <h2>Fontes · {title}</h2>
-        <div className="filters inline">
-          <select value={sort} onChange={(e) => setSort(e.target.value)}>
-            <option value="">Ordem: padrão</option>
-            <option value="addon">Ordem dos add-ons</option>
-            <option value="quality">Qualidade</option>
-            <option value="seeders">Seeders</option>
-            <option value="size">Tamanho</option>
-          </select>
-          <select value={quality} onChange={(e) => setQuality(e.target.value)}>
-            <option value="">Todas as qualidades</option>
-            <option>4K</option>
-            <option>1080p</option>
-            <option>720p</option>
-            <option>480p</option>
-          </select>
-          <select value={hideP2P} onChange={(e) => setHideP2P(e.target.value)}>
-            <option value="">P2P: padrão</option>
-            <option value="true">Ocultar P2P</option>
-            <option value="false">Mostrar P2P</option>
-          </select>
-        </div>
+        <h2>Assistir · {title}</h2>
       </div>
-      {streams.loading && <Spinner label="Consultando add-ons de streams…" />}
+      {streams.loading && <Spinner label="Procurando a melhor fonte nos add-ons…" />}
       {streams.error && <ErrorBox error={streams.error} onRetry={streams.reload} />}
-      {streams.data && (
+      {data && (
         <>
-          <div className="addon-summary">
-            {streams.data.addons.map((a) => (
-              <span key={a.addon.key} className={"tag" + (a.error ? " bad" : "")} title={a.error ?? `${a.durationMs} ms`}>
-                {a.addon.name}: {a.error ? a.error : a.count}
-              </span>
-            ))}
-          </div>
-          {streams.data.noAddon && <Empty>Nenhum add-on de streams instalado para este conteúdo. Veja o registro em <a href="#/addons">Add-ons</a>.</Empty>}
-          {!streams.data.noAddon && streams.data.streams.length === 0 && <Empty>Nenhuma fonte encontrada.</Empty>}
-          <div className="stream-list">
-            {streams.data.streams.map((s, i) => (
-              <StreamCard key={i} item={s} onPlay={() => onPlay(s)} onToast={onToast} />
-            ))}
-          </div>
+          {rec && (
+            <div className="card best-source">
+              <button className="btn primary big" onClick={() => play(rec)}>
+                ▶ Assistir agora
+              </button>
+              <div>
+                <div>
+                  <b>Melhor fonte agora</b> {rec.info.quality && <span className="tag good">{rec.info.quality}</span>} {rec.info.cached && <span className="tag good">⚡ cache</span>}
+                  {rec.p2p && <span className="tag warn">P2P</span>}
+                </div>
+                <div className="muted small">
+                  Escolhida automaticamente entre {data.addons.length} add-on(s) pela velocidade, quantidade e qualidade das fontes · via {rec.addon.name}. Se ela falhar, o player troca sozinho para a próxima.
+                </div>
+              </div>
+            </div>
+          )}
+          {data.noAddon && <Empty>Nenhum add-on de streams disponível para este conteúdo.</Empty>}
+          {!data.noAddon && data.streams.length === 0 && <Empty>Nenhuma fonte encontrada agora. Tente de novo em instantes.</Empty>}
+          {!data.noAddon && data.streams.length > 0 && !rec && <p className="muted">Nenhuma fonte toca direto no navegador; escolha abaixo (VLC, link externo…).</p>}
+          {data.streams.length > 0 && (
+            <button className="btn ghost" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? "Ocultar outras fontes" : `Escolher outra fonte (${data.streams.length})`}
+            </button>
+          )}
+          {showAll && (
+            <>
+              <div className="filters inline">
+                <select value={sort} onChange={(e) => setSort(e.target.value)}>
+                  <option value="">Ordem: automática (recomendada)</option>
+                  <option value="addon">Ranking dos add-ons</option>
+                  <option value="quality">Qualidade</option>
+                  <option value="seeders">Seeders</option>
+                  <option value="size">Tamanho</option>
+                </select>
+                <select value={quality} onChange={(e) => setQuality(e.target.value)}>
+                  <option value="">Todas as qualidades</option>
+                  <option>4K</option>
+                  <option>1080p</option>
+                  <option>720p</option>
+                  <option>480p</option>
+                </select>
+                <select value={hideP2P} onChange={(e) => setHideP2P(e.target.value)}>
+                  <option value="">P2P: padrão</option>
+                  <option value="true">Ocultar P2P</option>
+                  <option value="false">Mostrar P2P</option>
+                </select>
+              </div>
+              <div className="addon-summary">
+                {data.addons.map((a) => (
+                  <span
+                    key={a.addon.key}
+                    className={"tag" + (a.best ? " good" : a.error && !a.pending ? " bad" : a.pending ? " warn" : "")}
+                    title={a.error ?? `${a.durationMs} ms`}
+                  >
+                    {a.best && "★ "}
+                    {a.addon.name}: {a.skipped ? "fora do ar" : a.pending ? "lento, ainda respondendo" : a.error ? "erro" : `${a.count} · ${a.durationMs} ms`}
+                  </span>
+                ))}
+              </div>
+              <div className="stream-list">
+                {data.streams.map((s, i) => (
+                  <StreamCard key={i} item={s} best={s === rec || i === data.recommendedIndex} onPlay={() => play(s)} onToast={onToast} />
+                ))}
+              </div>
+            </>
+          )}
         </>
       )}
     </section>
   );
 }
 
-function StreamCard({ item, onPlay, onToast }: { item: StreamItem; onPlay: () => void; onToast: (m: string) => void }) {
+function StreamCard({ item, best, onPlay, onToast }: { item: StreamItem; best?: boolean; onPlay: () => void; onToast: (m: string) => void }) {
   const { stream, playback: pb, info } = item;
   const lines = [stream.title ?? stream.description ?? ""].join("\n").split("\n").filter(Boolean);
   const playable = pb.kind === "http" || pb.kind === "hls" || (pb.kind === "torrent" && !!pb.url);
   return (
-    <div className="stream-card">
+    <div className={"stream-card" + (best ? " best" : "")}>
       <div className="stream-name">
+        {best && <span className="tag good">recomendada</span>}
         <b>{(stream.name ?? item.addon.name).split("\n").join(" ")}</b>
         <span className="muted small">{item.addon.name}</span>
       </div>

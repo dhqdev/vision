@@ -156,7 +156,7 @@ func TestSettings(t *testing.T) {
 		t.Fatal("invalid patch must not be stored")
 	}
 	st, _ = s.ResetSettings(ctx, uid)
-	if st.StreamSort != "addon" {
+	if st.StreamSort != "auto" {
 		t.Fatal("reset failed")
 	}
 	_ = time.Now

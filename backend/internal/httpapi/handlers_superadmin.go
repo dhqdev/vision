@@ -2,10 +2,12 @@ package httpapi
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/dhqdev/vision/backend/internal/addons"
+	"github.com/dhqdev/vision/backend/internal/routing"
 )
 
 // Super admin panel: the system add-ons (active for every user), their health
@@ -170,4 +172,102 @@ func (s *Server) handlePublicSystemAddons(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"addons": list})
+}
+
+// Automatic routing ------------------------------------------------------------
+
+var kindLabels = map[string]string{
+	"movie": "Filmes", "series": "Séries", "anime": "Anime", "tv": "TV ao vivo", "channel": "Canais",
+	"radio": "Rádio", "music": "Música", "podcast": "Podcasts", "events": "Eventos", "other": "Outros",
+}
+
+func kindLabel(k string) string {
+	if l, ok := kindLabels[k]; ok {
+		return l
+	}
+	return k
+}
+
+type routingKind struct {
+	Kind    string          `json:"kind"`
+	Label   string          `json:"label"`
+	Best    *routing.Entry  `json:"best"`
+	Ranking []routing.Entry `json:"ranking"`
+}
+
+// handleRouting shows, per kind of content, which system add-on is the best
+// right now, the full ranking with its measurements and the latest switches.
+func (s *Server) handleRouting(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Addons.ListSystem(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	system := map[string]addons.SystemAddon{}
+	offers := map[string][]addons.SystemAddon{} // kind → enabled system add-ons with streams for it
+	for _, a := range list {
+		system[a.Key] = a
+		if !a.Enabled || a.Manifest == nil || !slices.Contains(a.Resources, "stream") {
+			continue
+		}
+		for _, t := range a.Types {
+			k := routing.Kind(t)
+			offers[k] = append(offers[k], a)
+		}
+	}
+	keep := func(key string) bool { _, ok := system[key]; return ok }
+	kinds := []string{}
+	seen := map[string]bool{}
+	for _, k := range append(s.Router.Kinds(), sortedKeys(offers)...) {
+		if !seen[k] {
+			seen[k] = true
+			kinds = append(kinds, k)
+		}
+	}
+	out := []routingKind{}
+	for _, k := range kinds {
+		rk := routingKind{Kind: k, Label: kindLabel(k), Ranking: s.Router.Ranking(k, keep)}
+		measured := map[string]bool{}
+		for _, e := range rk.Ranking {
+			measured[e.Addon.Key] = true
+		}
+		for _, a := range offers[k] { // offered but not measured yet
+			if !measured[a.Key] {
+				rk.Ranking = append(rk.Ranking, routing.Entry{Stat: routing.Stat{Addon: routing.Ref{Key: a.Key, Name: a.Name, Logo: a.Logo}, Kind: k, Playback: -1}, Score: -1})
+			}
+		}
+		if len(rk.Ranking) == 0 {
+			continue
+		}
+		for i := range rk.Ranking {
+			if rk.Ranking[i].Leader {
+				e := rk.Ranking[i]
+				rk.Best = &e
+			}
+		}
+		out = append(out, rk)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"kinds":   out,
+		"changes": s.Router.Changes(keep),
+		"settings": map[string]any{
+			"softTimeoutMs": s.Config.StreamSoftTimeout.Milliseconds(), "hysteresis": routing.Hysteresis,
+			"failThreshold": routing.FailThreshold, "checkIntervalSecs": int64(s.Config.AddonCheckInterval / time.Second),
+		},
+	})
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// handleRoutingReset forgets every measurement (the ranking starts over).
+func (s *Server) handleRoutingReset(w http.ResponseWriter, r *http.Request) {
+	s.Router.Reset()
+	w.WriteHeader(http.StatusNoContent)
 }

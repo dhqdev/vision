@@ -217,6 +217,8 @@ export interface StreamItem {
   playback: Playback;
   info: StreamInfo;
   p2p: boolean;
+  playable?: boolean;
+  score?: number;
   subtitles?: SubtitleItem[];
 }
 
@@ -225,10 +227,27 @@ export interface StreamsResponse {
   id: string;
   sort: string;
   hideP2P: boolean;
-  addons: { addon: AddonRef; count: number; error?: string; durationMs: number }[];
+  addons: {
+    addon: AddonRef;
+    count: number;
+    error?: string;
+    durationMs: number;
+    system?: boolean;
+    score?: number;
+    rank?: number;
+    best?: boolean;
+    skipped?: boolean;
+    pending?: boolean;
+  }[];
   total: number;
   count: number;
   streams: StreamItem[];
+  /** The automatic choice: best-scored stream that plays in the browser. */
+  recommended?: StreamItem | null;
+  recommendedIndex?: number;
+  /** Indexes (in streams) of the next best playable streams, for automatic fallback. */
+  alternatives?: number[];
+  routing?: { kind: string; best?: { key: string; name: string; logo?: string } | null };
   noAddon: boolean;
 }
 
@@ -262,7 +281,7 @@ export interface Settings {
   subtitleLanguages: string[];
   audioLanguage: string;
   preferredQuality: string;
-  streamSort: "addon" | "quality" | "seeders" | "size";
+  streamSort: "auto" | "addon" | "quality" | "seeders" | "size";
   hideP2P: boolean;
   autoplayNextEpisode: boolean;
   preferTranscode: boolean;
@@ -377,4 +396,45 @@ export interface RegistryCheck {
   online?: number;
   byCategory?: Record<string, [number, number]>;
   items: RegistryHealth[];
+}
+
+// Automatic routing ---------------------------------------------------------
+
+export interface RoutingEntry {
+  addon: { key: string; name: string; logo?: string };
+  kind: string;
+  samples: number;
+  ok: number;
+  fails: number;
+  latencyMs: number;
+  reliability: number;
+  results: number;
+  quality: number;
+  playback: number;
+  playbackSamples: number;
+  consecutiveFails: number;
+  openUntil: string;
+  lastAt: string;
+  lastOkAt: string;
+  lastSource: string;
+  score: number;
+  speedScore: number;
+  circuitOpen: boolean;
+  leader: boolean;
+}
+
+export interface RoutingChange {
+  at: string;
+  kind: string;
+  from?: { key: string; name: string };
+  to: { key: string; name: string };
+  fromScore: number;
+  toScore: number;
+  reason: string;
+}
+
+export interface RoutingView {
+  kinds: { kind: string; label: string; best: RoutingEntry | null; ranking: RoutingEntry[] }[];
+  changes: RoutingChange[];
+  settings: { softTimeoutMs: number; hysteresis: number; failThreshold: number; checkIntervalSecs: number };
 }

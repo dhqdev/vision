@@ -46,7 +46,8 @@ export default function SettingsPage() {
           <label>
             Ordenação das fontes
             <select value={form.streamSort} onChange={(e) => set("streamSort", e.target.value as Settings["streamSort"])}>
-              <option value="addon">Ordem dos add-ons (como o Stremio)</option>
+              <option value="auto">Automática: melhor fonte (recomendado)</option>
+              <option value="addon">Ranking dos add-ons</option>
               <option value="quality">Qualidade (preferida primeiro)</option>
               <option value="seeders">Seeders</option>
               <option value="size">Tamanho</option>

@@ -48,6 +48,7 @@ type Server struct {
 	mux       *http.ServeMux
 	authLimit *rateLimiter
 	apiLimit  *rateLimiter
+	chat      *chatHub
 }
 
 // New builds the HTTP handler with every route and middleware.
@@ -57,6 +58,7 @@ func New(d Deps) http.Handler {
 		mux:       http.NewServeMux(),
 		authLimit: newRateLimiter(d.Config.AuthRatePerMinute),
 		apiLimit:  newRateLimiter(d.Config.APIRatePerMinute),
+		chat:      newChatHub(),
 	}
 	s.routes()
 	var h http.Handler = s.mux
@@ -173,6 +175,26 @@ func (s *Server) routes() {
 	m.Handle("PATCH /api/admin/users/{id}", s.admin(s.handleAdminPatchUser))
 	m.Handle("DELETE /api/admin/users/{id}", s.admin(s.handleAdminDeleteUser))
 	m.Handle("POST /api/admin/cache/purge", s.admin(s.handleAdminPurgeCache))
+
+	// Chat with the support team (messages)
+	m.Handle("GET /api/chat", s.authed(s.handleChatGet))
+	m.Handle("GET /api/chat/summary", s.authed(s.handleChatSummary))
+	m.Handle("GET /api/chat/events", s.authed(s.handleChatEvents))
+	m.Handle("POST /api/chat/messages", s.authed(s.handleChatSend))
+	m.Handle("DELETE /api/chat/messages/{id}", s.authed(s.handleChatDelete))
+	m.Handle("POST /api/chat/attachments", s.authed(s.handleChatUpload))
+	m.Handle("GET /api/chat/attachments/{id}", s.authed(s.handleChatAttachment))
+	m.Handle("POST /api/chat/read", s.authed(s.handleChatRead))
+	m.Handle("POST /api/chat/typing", s.authed(s.handleChatTyping))
+	m.Handle("GET /api/admin/chat/conversations", s.admin(s.handleAdminChatInbox))
+	m.Handle("GET /api/admin/chat/summary", s.admin(s.handleAdminChatSummary))
+	m.Handle("GET /api/admin/chat/attachments/{id}", s.admin(s.handleAdminChatAttachment))
+	m.Handle("DELETE /api/admin/chat/messages/{id}", s.admin(s.handleAdminChatDelete))
+	m.Handle("GET /api/admin/chat/{userId}", s.admin(s.handleAdminChatGet))
+	m.Handle("POST /api/admin/chat/{userId}/messages", s.admin(s.handleAdminChatSend))
+	m.Handle("POST /api/admin/chat/{userId}/attachments", s.admin(s.handleAdminChatUpload))
+	m.Handle("POST /api/admin/chat/{userId}/read", s.admin(s.handleAdminChatRead))
+	m.Handle("POST /api/admin/chat/{userId}/typing", s.admin(s.handleAdminChatTyping))
 
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusNotFound, "not_found", "route not found")
@@ -320,7 +342,7 @@ func (s *Server) cors(next http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range, X-Request-Id")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range, X-Request-Id, X-File-Name, X-Duration-Ms, X-Width, X-Height")
 			w.Header().Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -332,7 +354,11 @@ func (s *Server) cors(next http.Handler) http.Handler {
 func (s *Server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
-			r.Body = http.MaxBytesReader(w, r.Body, s.Config.MaxRequestBodySize)
+			limit := s.Config.MaxRequestBodySize
+			if isChatUpload(r) && limit < chatMaxAttachment+64<<10 {
+				limit = chatMaxAttachment + 64<<10
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
 		next.ServeHTTP(w, r)
 	})

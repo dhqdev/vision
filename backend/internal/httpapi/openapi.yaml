@@ -42,6 +42,9 @@ tags:
     description: "Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos."
   - name: Admin
     description: "Administração: estatísticas, usuários e cache."
+  - name: Mensagens
+    description: |
+      Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte.
   - name: Super Admin
     description: |
       Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD).
@@ -757,6 +760,183 @@ paths:
       summary: Limpa o cache de respostas dos add-ons
       responses:
         "200": { description: OK }
+  /api/chat:
+    get:
+      tags: [Mensagens]
+      summary: Mensagens da conversa com o suporte
+      description: "Página em ordem de envio. `before`: as anteriores a esse id; `after`: as posteriores (até 200)."
+      parameters:
+        - { name: before, in: query, schema: { type: integer } }
+        - { name: after, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, default: 40, maximum: 100 } }
+      responses:
+        "200": { description: "{ messages: [ChatMessage], hasMore, readByUserUntil, readBySupportUntil, unread, supportOnline }" }
+  /api/chat/summary:
+    get:
+      tags: [Mensagens]
+      summary: Não lidas e se o suporte está online
+      description: "Para administradores, `unread` soma as mensagens não lidas de todas as conversas e `support` é true."
+      responses:
+        "200": { description: "{ unread, supportOnline, support }" }
+  /api/chat/events:
+    get:
+      tags: [Mensagens]
+      summary: Eventos na hora (Server-Sent Events)
+      description: |
+        Cada evento é um JSON em `data:`. Usuário: `hello`, `message` (nova, ou apagada), `read` (o suporte leu até `until`),
+        `typing`, `presence` (`supportOnline`). Administradores recebem também `admin-message`, `admin-read`
+        (`who`: user/support), `admin-typing` e `admin-presence` com o `userId` da conversa.
+      responses:
+        "200": { description: text/event-stream }
+  /api/chat/messages:
+    post:
+      tags: [Mensagens]
+      summary: Envia uma mensagem ao suporte
+      description: "`localId` (gerado pelo app) evita duplicar a mensagem quando o envio é repetido. Limite: 30 por minuto."
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatSend" }
+      responses:
+        "201": { description: "{ message: ChatMessage }" }
+        "200": { description: "Já enviada (mesmo localId): { message }" }
+        "429": { description: Muitas mensagens seguidas }
+  /api/chat/messages/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [Mensagens]
+      summary: Apaga uma mensagem própria (até 24 horas)
+      responses:
+        "200": { description: "{ message: ChatMessage } (deleted: true)" }
+        "409": { description: Mensagem antiga demais }
+  /api/chat/attachments:
+    post:
+      tags: [Mensagens]
+      summary: Envia um arquivo (corpo cru, até 15 MB)
+      description: |
+        O arquivo vai cru no corpo com o `Content-Type` dele. Cabeçalhos opcionais: `X-File-Name` (codificado como URL),
+        `X-Duration-Ms`, `X-Width`, `X-Height`. Depois mande a mensagem com o `attachmentId`. Limite: 60 por dia.
+      requestBody:
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "201": { description: "{ attachment: ChatAttachment }" }
+        "413": { description: Arquivo grande demais }
+  /api/chat/attachments/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: download, in: query, schema: { type: boolean } }
+    get:
+      tags: [Mensagens]
+      summary: Baixa um arquivo da conversa
+      responses:
+        "200": { description: O arquivo }
+        "404": { description: Não encontrado }
+  /api/chat/read:
+    post:
+      tags: [Mensagens]
+      summary: Marca as mensagens do suporte como lidas
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { until: { type: integer, description: "id da última mensagem vista (0 = todas)" } } }
+      responses:
+        "200": { description: "{ ok, until }" }
+  /api/chat/typing:
+    post:
+      tags: [Mensagens]
+      summary: Avisa o suporte que o usuário está digitando
+      responses:
+        "200": { description: OK }
+  /api/admin/chat/conversations:
+    get:
+      tags: [Mensagens]
+      summary: Caixa de entrada do suporte
+      parameters:
+        - { name: q, in: query, description: filtra por nome ou e-mail, schema: { type: string } }
+      responses:
+        "200": { description: "{ conversations: [{ userId, name, email, lastAt, preview, lastFrom, lastId, unread, readByUserUntil, online }], unread }" }
+  /api/admin/chat/summary:
+    get:
+      tags: [Mensagens]
+      summary: Total de mensagens não lidas pelo suporte
+      responses:
+        "200": { description: "{ unread }" }
+  /api/admin/chat/attachments/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: download, in: query, schema: { type: boolean } }
+    get:
+      tags: [Mensagens]
+      summary: Baixa um arquivo de qualquer conversa
+      responses:
+        "200": { description: O arquivo }
+  /api/admin/chat/messages/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [Mensagens]
+      summary: Apaga uma mensagem do suporte
+      responses:
+        "200": { description: "{ message: ChatMessage }" }
+  /api/admin/chat/{userId}:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Mensagens]
+      summary: Conversa com um usuário
+      parameters:
+        - { name: before, in: query, schema: { type: integer } }
+        - { name: after, in: query, schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, default: 40 } }
+      responses:
+        "200": { description: "{ user, messages: [ChatMessage], hasMore, readByUserUntil, readBySupportUntil }" }
+  /api/admin/chat/{userId}/messages:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Mensagens]
+      summary: Responde (ou inicia) a conversa com um usuário
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ChatSend" }
+      responses:
+        "201": { description: "{ message: ChatMessage }" }
+  /api/admin/chat/{userId}/attachments:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Mensagens]
+      summary: Envia um arquivo para a conversa (corpo cru, até 15 MB)
+      requestBody:
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "201": { description: "{ attachment: ChatAttachment }" }
+  /api/admin/chat/{userId}/read:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Mensagens]
+      summary: Marca a conversa como lida pelo suporte
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { until: { type: integer } } }
+      responses:
+        "200": { description: "{ ok, until }" }
+  /api/admin/chat/{userId}/typing:
+    parameters:
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Mensagens]
+      summary: Avisa o usuário que o suporte está digitando
+      responses:
+        "200": { description: OK }
   /api/superadmin/addons:
     get:
       tags: [Super Admin]
@@ -893,6 +1073,33 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    ChatSend:
+      type: object
+      properties:
+        text: { type: string, maxLength: 4000 }
+        attachmentId: { type: integer }
+        localId: { type: string, maxLength: 40 }
+    ChatAttachment:
+      type: object
+      properties:
+        id: { type: integer }
+        mime: { type: string }
+        name: { type: string }
+        size: { type: integer }
+        durationMs: { type: integer }
+        width: { type: integer }
+        height: { type: integer }
+    ChatMessage:
+      type: object
+      properties:
+        id: { type: integer }
+        userId: { type: string }
+        from: { type: string, enum: [user, support, system] }
+        text: { type: string }
+        attachment: { $ref: "#/components/schemas/ChatAttachment" }
+        localId: { type: string }
+        deleted: { type: boolean }
+        createdAt: { type: integer, description: unix ms }
     Error:
       type: object
       properties:

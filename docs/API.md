@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 81 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 99 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -29,6 +29,7 @@ interface tem exemplos prontos de cada tópico.
 | [Configurações](#configurações) | 3 | Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes. |
 | [Streaming](#streaming) | 13 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
 | [Admin](#admin) | 5 | Administração: estatísticas, usuários e cache. |
+| [Mensagens](#mensagens) | 18 | Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte. |
 | [Super Admin](#super-admin) | 12 | Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD). |
 
 ## Sistema
@@ -1076,6 +1077,278 @@ Respostas:
 
 Limpa o cache de respostas dos add-ons  
 Acesso: **admin**
+
+Respostas:
+
+- `200`: OK
+
+## Mensagens
+
+Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte.
+
+| Método | Rota | Acesso | O que faz |
+|---|---|---|---|
+| `GET` | `/api/chat` | usuário logado | Mensagens da conversa com o suporte |
+| `GET` | `/api/chat/summary` | usuário logado | Não lidas e se o suporte está online |
+| `GET` | `/api/chat/events` | usuário logado | Eventos na hora (Server-Sent Events) |
+| `POST` | `/api/chat/messages` | usuário logado | Envia uma mensagem ao suporte |
+| `DELETE` | `/api/chat/messages/{id}` | usuário logado | Apaga uma mensagem própria (até 24 horas) |
+| `POST` | `/api/chat/attachments` | usuário logado | Envia um arquivo (corpo cru, até 15 MB) |
+| `GET` | `/api/chat/attachments/{id}` | usuário logado | Baixa um arquivo da conversa |
+| `POST` | `/api/chat/read` | usuário logado | Marca as mensagens do suporte como lidas |
+| `POST` | `/api/chat/typing` | usuário logado | Avisa o suporte que o usuário está digitando |
+| `GET` | `/api/admin/chat/conversations` | admin | Caixa de entrada do suporte |
+| `GET` | `/api/admin/chat/summary` | admin | Total de mensagens não lidas pelo suporte |
+| `GET` | `/api/admin/chat/attachments/{id}` | admin | Baixa um arquivo de qualquer conversa |
+| `DELETE` | `/api/admin/chat/messages/{id}` | admin | Apaga uma mensagem do suporte |
+| `GET` | `/api/admin/chat/{userId}` | admin | Conversa com um usuário |
+| `POST` | `/api/admin/chat/{userId}/messages` | admin | Responde (ou inicia) a conversa com um usuário |
+| `POST` | `/api/admin/chat/{userId}/attachments` | admin | Envia um arquivo para a conversa (corpo cru, até 15 MB) |
+| `POST` | `/api/admin/chat/{userId}/read` | admin | Marca a conversa como lida pelo suporte |
+| `POST` | `/api/admin/chat/{userId}/typing` | admin | Avisa o usuário que o suporte está digitando |
+
+### `GET /api/chat`
+
+Mensagens da conversa com o suporte  
+Acesso: **usuário logado**
+
+Página em ordem de envio. `before`: as anteriores a esse id; `after`: as posteriores (até 200).
+
+Parâmetros:
+
+- `before` (integer, na query)
+- `after` (integer, na query)
+- `limit` (integer, na query): padrão `40`
+
+Respostas:
+
+- `200`: { messages: [ChatMessage], hasMore, readByUserUntil, readBySupportUntil, unread, supportOnline }
+
+### `GET /api/chat/summary`
+
+Não lidas e se o suporte está online  
+Acesso: **usuário logado**
+
+Para administradores, `unread` soma as mensagens não lidas de todas as conversas e `support` é true.
+
+Respostas:
+
+- `200`: { unread, supportOnline, support }
+
+### `GET /api/chat/events`
+
+Eventos na hora (Server-Sent Events)  
+Acesso: **usuário logado**
+
+Cada evento é um JSON em `data:`. Usuário: `hello`, `message` (nova, ou apagada), `read` (o suporte leu até `until`),
+`typing`, `presence` (`supportOnline`). Administradores recebem também `admin-message`, `admin-read`
+(`who`: user/support), `admin-typing` e `admin-presence` com o `userId` da conversa.
+
+Respostas:
+
+- `200`: text/event-stream
+
+### `POST /api/chat/messages`
+
+Envia uma mensagem ao suporte  
+Acesso: **usuário logado**
+
+`localId` (gerado pelo app) evita duplicar a mensagem quando o envio é repetido. Limite: 30 por minuto.
+
+Corpo (JSON):
+
+- objeto `ChatSend`
+
+Respostas:
+
+- `201`: { message: ChatMessage }
+- `200`: Já enviada (mesmo localId): { message }
+- `429`: Muitas mensagens seguidas
+
+### `DELETE /api/chat/messages/{id}`
+
+Apaga uma mensagem própria (até 24 horas)  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `200`: { message: ChatMessage } (deleted: true)
+- `409`: Mensagem antiga demais
+
+### `POST /api/chat/attachments`
+
+Envia um arquivo (corpo cru, até 15 MB)  
+Acesso: **usuário logado**
+
+O arquivo vai cru no corpo com o `Content-Type` dele. Cabeçalhos opcionais: `X-File-Name` (codificado como URL),
+`X-Duration-Ms`, `X-Width`, `X-Height`. Depois mande a mensagem com o `attachmentId`. Limite: 60 por dia.
+
+Respostas:
+
+- `201`: { attachment: ChatAttachment }
+- `413`: Arquivo grande demais
+
+### `GET /api/chat/attachments/{id}`
+
+Baixa um arquivo da conversa  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+- `download` (boolean, na query)
+
+Respostas:
+
+- `200`: O arquivo
+- `404`: Não encontrado
+
+### `POST /api/chat/read`
+
+Marca as mensagens do suporte como lidas  
+Acesso: **usuário logado**
+
+Corpo (JSON):
+
+- `until` (integer): id da última mensagem vista (0 = todas)
+
+Respostas:
+
+- `200`: { ok, until }
+
+### `POST /api/chat/typing`
+
+Avisa o suporte que o usuário está digitando  
+Acesso: **usuário logado**
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/admin/chat/conversations`
+
+Caixa de entrada do suporte  
+Acesso: **admin**
+
+Parâmetros:
+
+- `q` (string, na query): filtra por nome ou e-mail
+
+Respostas:
+
+- `200`: { conversations: [{ userId, name, email, lastAt, preview, lastFrom, lastId, unread, readByUserUntil, online }], unread }
+
+### `GET /api/admin/chat/summary`
+
+Total de mensagens não lidas pelo suporte  
+Acesso: **admin**
+
+Respostas:
+
+- `200`: { unread }
+
+### `GET /api/admin/chat/attachments/{id}`
+
+Baixa um arquivo de qualquer conversa  
+Acesso: **admin**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+- `download` (boolean, na query)
+
+Respostas:
+
+- `200`: O arquivo
+
+### `DELETE /api/admin/chat/messages/{id}`
+
+Apaga uma mensagem do suporte  
+Acesso: **admin**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `200`: { message: ChatMessage }
+
+### `GET /api/admin/chat/{userId}`
+
+Conversa com um usuário  
+Acesso: **admin**
+
+Parâmetros:
+
+- `userId` (string, na rota, obrigatório)
+- `before` (integer, na query)
+- `after` (integer, na query)
+- `limit` (integer, na query): padrão `40`
+
+Respostas:
+
+- `200`: { user, messages: [ChatMessage], hasMore, readByUserUntil, readBySupportUntil }
+
+### `POST /api/admin/chat/{userId}/messages`
+
+Responde (ou inicia) a conversa com um usuário  
+Acesso: **admin**
+
+Parâmetros:
+
+- `userId` (string, na rota, obrigatório)
+
+Corpo (JSON):
+
+- objeto `ChatSend`
+
+Respostas:
+
+- `201`: { message: ChatMessage }
+
+### `POST /api/admin/chat/{userId}/attachments`
+
+Envia um arquivo para a conversa (corpo cru, até 15 MB)  
+Acesso: **admin**
+
+Parâmetros:
+
+- `userId` (string, na rota, obrigatório)
+
+Respostas:
+
+- `201`: { attachment: ChatAttachment }
+
+### `POST /api/admin/chat/{userId}/read`
+
+Marca a conversa como lida pelo suporte  
+Acesso: **admin**
+
+Parâmetros:
+
+- `userId` (string, na rota, obrigatório)
+
+Corpo (JSON):
+
+- `until` (integer)
+
+Respostas:
+
+- `200`: { ok, until }
+
+### `POST /api/admin/chat/{userId}/typing`
+
+Avisa o usuário que o suporte está digitando  
+Acesso: **admin**
+
+Parâmetros:
+
+- `userId` (string, na rota, obrigatório)
 
 Respostas:
 

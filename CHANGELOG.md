@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
+### Novidades
+
+- add-ons do sistema para todos, painel Super Admin e catálogo por categoria (01dbb9f)
+
 ## [0.1.0] - 2026-12-18
 
 Primeira versão.
@@ -65,5 +71,6 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/dhqdev/vision/releases/tag/v0.2.0
 [0.1.0]: https://github.com/dhqdev/vision/releases/tag/v0.1.0

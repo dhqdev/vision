@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 112 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 149 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -20,18 +20,20 @@ interface tem exemplos prontos de cada tópico.
 
 | Tópico | Rotas | Para quê |
 |---|---|---|
-| [Sistema](#sistema) | 6 | Saúde do servidor, versão, recursos habilitados e esta documentação. |
+| [Sistema](#sistema) | 7 | Saúde do servidor, versão, recursos habilitados e esta documentação. |
 | [Autenticação](#autenticação) | 8 | Cadastro, login, renovação de tokens e a conta do usuário. |
 | [Perfis](#perfis) | 5 | Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo. |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
 | [Descoberta](#descoberta) | 16 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
-| [Biblioteca](#biblioteca) | 8 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
+| [Biblioteca](#biblioteca) | 9 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
 | [Configurações](#configurações) | 3 | Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes. |
-| [Streaming](#streaming) | 16 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
+| [Streaming](#streaming) | 18 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
 | [Admin](#admin) | 5 | Administração: estatísticas, usuários e cache. |
 | [Mensagens](#mensagens) | 18 | Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte. |
 | [Super Admin](#super-admin) | 12 | Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD). |
+| [Painel](#painel) | 27 | Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado). |
+| [Telegram](#telegram) | 6 | Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição. |
 
 ## Sistema
 
@@ -45,6 +47,7 @@ Saúde do servidor, versão, recursos habilitados e esta documentação.
 | `GET` | `/api/info` | público | Recursos habilitados no servidor (torrent, ffmpeg, cadastro aberto...) |
 | `GET` | `/api/docs` | público | Esta documentação (Swagger UI) |
 | `GET` | `/api/openapi.yaml` | público | Especificação OpenAPI 3 desta API |
+| `POST` | `/api/errors` | público | O app relata um erro (com ou sem login) |
 
 ### `GET /healthz`
 
@@ -100,6 +103,23 @@ Acesso: **público**
 Respostas:
 
 - `200`: YAML
+
+### `POST /api/errors`
+
+O app relata um erro (com ou sem login)  
+Acesso: **público**
+
+Corpo (JSON):
+
+- `kind` (string): valores: `app`, `reproducao`
+- `message` (string, obrigatório)
+- `detail` (string)
+- `path` (string)
+- `platform` (string)
+
+Respostas:
+
+- `204`: OK
 
 ## Autenticação
 
@@ -830,6 +850,7 @@ Biblioteca, progresso de reprodução, continuar assistindo e episódios assisti
 | `POST` | `/api/library/{type}/{id}/progress` | usuário logado | Progresso do player (tempos em milissegundos). 70% = assistido; 90% = terminou |
 | `POST` | `/api/library/{type}/{id}/watched` | usuário logado | Marca o item (ou episódios) como assistido/não assistido |
 | `POST` | `/api/library/{type}/{id}/dismiss` | usuário logado | Tira o item de "continuar assistindo" |
+| `POST` | `/api/playback/heartbeat` | usuário logado | Aviso do player enquanto toca (a cada ~30 s); alimenta o painel |
 
 ### `GET /api/library`
 
@@ -953,6 +974,32 @@ Respostas:
 
 - `200`: OK
 
+### `POST /api/playback/heartbeat`
+
+Aviso do player enquanto toca (a cada ~30 s); alimenta o painel  
+Acesso: **usuário logado**
+
+Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático do Telegram ligado, o stream enviado entra na fila depois de alguns minutos assistidos.
+
+Corpo (JSON):
+
+- `sessionId` (string, obrigatório)
+- `type` (string)
+- `id` (string, obrigatório)
+- `videoId` (string)
+- `name` (string)
+- `poster` (string)
+- `source` (string): torrent, http, hls, telegram...
+- `position` (number)
+- `duration` (number)
+- `playing` (boolean)
+- `ended` (boolean)
+- `stream` (object): Stream Stremio em uso (opcional)
+
+Respostas:
+
+- `204`: OK
+
 ## Configurações
 
 Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes.
@@ -1013,6 +1060,8 @@ Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodific
 | `GET` | `/api/stream/subtitles.vtt` | URL assinada | Mídia: converte SRT/ASS/VTT (qualquer codificação, gzip) para WebVTT (URL assinada) |
 | `GET` | `/api/stream/transcode` | URL assinada | Mídia: MP4 fragmentado via ffmpeg (URL assinada) |
 | `GET` | `/api/stream/probe` | URL assinada | Mídia: ffprobe (codecs, faixas, duração) (URL assinada) |
+| `GET` | `/api/stream/telegram/{id}` | URL assinada | Mídia: vídeo do arquivo do Telegram, por trechos (Range; URL assinada) |
+| `HEAD` | `/api/stream/telegram/{id}` | URL assinada | Mídia: tamanho do vídeo do arquivo do Telegram |
 | `GET` | `/api/stream/hls` | URL assinada | Mídia: inicia uma sessão HLS via ffmpeg para Safari/iPhone (URL assinada) |
 | `GET` | `/api/stream/hls/{id}/{file}` | URL assinada | Mídia: playlist e segmentos de uma sessão HLS |
 | `DELETE` | `/api/stream/hls/{id}` | URL assinada | Mídia: encerra uma sessão HLS (o player saiu) |
@@ -1205,6 +1254,39 @@ Acesso: **URL assinada**
 Parâmetros:
 
 - `src` (string, na query, obrigatório)
+- `exp` (integer, na query, obrigatório): expiração (unix)
+- `sig` (string, na query, obrigatório): assinatura HMAC
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/stream/telegram/{id}`
+
+Mídia: vídeo do arquivo do Telegram, por trechos (Range; URL assinada)  
+Acesso: **URL assinada**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+- `exp` (integer, na query, obrigatório): expiração (unix)
+- `sig` (string, na query, obrigatório): assinatura HMAC
+
+Respostas:
+
+- `200`: MP4
+- `206`: Trecho
+- `404`: Não está no arquivo (ou foi apagado do canal; volta para a fila)
+- `503`: Arquivo do Telegram desligado
+
+### `HEAD /api/stream/telegram/{id}`
+
+Mídia: tamanho do vídeo do arquivo do Telegram  
+Acesso: **URL assinada**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
 - `exp` (integer, na query, obrigatório): expiração (unix)
 - `sig` (string, na query, obrigatório): assinatura HMAC
 
@@ -1613,23 +1695,23 @@ Add-ons do sistema (ativos para todos), status de cada um, ranking automático d
 
 | Método | Rota | Acesso | O que faz |
 |---|---|---|---|
-| `GET` | `/api/superadmin/addons` | super admin | Add-ons do sistema com status (HTTP, latência, teste de streams, disponibilidade) |
-| `POST` | `/api/superadmin/addons` | super admin | Ativa um add-on para todos |
-| `PUT` | `/api/superadmin/addons/order` | super admin | Ordem dos add-ons do sistema (o primeiro com meta responde os detalhes) |
-| `POST` | `/api/superadmin/addons/check` | super admin | Verifica todos os add-ons do sistema agora |
-| `GET` | `/api/superadmin/addons/{key}` | super admin | Um add-on do sistema |
-| `PATCH` | `/api/superadmin/addons/{key}` | super admin | Ativa/desativa, anota, troca a URL (add-on reconfigurado) ou fixa a seção do app |
-| `DELETE` | `/api/superadmin/addons/{key}` | super admin | Remove um add-on do sistema |
-| `POST` | `/api/superadmin/addons/{key}/check` | super admin | Verifica um add-on agora |
-| `GET` | `/api/superadmin/routing` | super admin | Melhor add-on agora, por tipo de conteúdo (ranking automático) |
-| `POST` | `/api/superadmin/routing/reset` | super admin | Zera as medições (o ranking recomeça) |
-| `GET` | `/api/superadmin/catalog/check` | super admin | Resultado/progresso da verificação do catálogo inteiro |
-| `POST` | `/api/superadmin/catalog/check` | super admin | Inicia (em segundo plano) a verificação de todos os add-ons do catálogo |
+| `GET` | `/api/superadmin/addons` | público | Add-ons do sistema com status (HTTP, latência, teste de streams, disponibilidade) |
+| `POST` | `/api/superadmin/addons` | público | Ativa um add-on para todos |
+| `PUT` | `/api/superadmin/addons/order` | público | Ordem dos add-ons do sistema (o primeiro com meta responde os detalhes) |
+| `POST` | `/api/superadmin/addons/check` | público | Verifica todos os add-ons do sistema agora |
+| `GET` | `/api/superadmin/addons/{key}` | público | Um add-on do sistema |
+| `PATCH` | `/api/superadmin/addons/{key}` | público | Ativa/desativa, anota, troca a URL (add-on reconfigurado) ou fixa a seção do app |
+| `DELETE` | `/api/superadmin/addons/{key}` | público | Remove um add-on do sistema |
+| `POST` | `/api/superadmin/addons/{key}/check` | público | Verifica um add-on agora |
+| `GET` | `/api/superadmin/routing` | público | Melhor add-on agora, por tipo de conteúdo (ranking automático) |
+| `POST` | `/api/superadmin/routing/reset` | público | Zera as medições (o ranking recomeça) |
+| `GET` | `/api/superadmin/catalog/check` | público | Resultado/progresso da verificação do catálogo inteiro |
+| `POST` | `/api/superadmin/catalog/check` | público | Inicia (em segundo plano) a verificação de todos os add-ons do catálogo |
 
 ### `GET /api/superadmin/addons`
 
 Add-ons do sistema com status (HTTP, latência, teste de streams, disponibilidade)  
-Acesso: **super admin**
+Acesso: **público**
 
 Respostas:
 
@@ -1639,7 +1721,7 @@ Respostas:
 ### `POST /api/superadmin/addons`
 
 Ativa um add-on para todos  
-Acesso: **super admin**
+Acesso: **público**
 
 Informe a URL do manifest ou o id do catálogo. O manifest precisa responder; em seguida o add-on é verificado.
 
@@ -1658,7 +1740,7 @@ Respostas:
 ### `PUT /api/superadmin/addons/order`
 
 Ordem dos add-ons do sistema (o primeiro com meta responde os detalhes)  
-Acesso: **super admin**
+Acesso: **público**
 
 Corpo (JSON):
 
@@ -1671,7 +1753,7 @@ Respostas:
 ### `POST /api/superadmin/addons/check`
 
 Verifica todos os add-ons do sistema agora  
-Acesso: **super admin**
+Acesso: **público**
 
 Respostas:
 
@@ -1680,7 +1762,7 @@ Respostas:
 ### `GET /api/superadmin/addons/{key}`
 
 Um add-on do sistema  
-Acesso: **super admin**
+Acesso: **público**
 
 Parâmetros:
 
@@ -1693,7 +1775,7 @@ Respostas:
 ### `PATCH /api/superadmin/addons/{key}`
 
 Ativa/desativa, anota, troca a URL (add-on reconfigurado) ou fixa a seção do app  
-Acesso: **super admin**
+Acesso: **público**
 
 Parâmetros:
 
@@ -1714,7 +1796,7 @@ Respostas:
 ### `DELETE /api/superadmin/addons/{key}`
 
 Remove um add-on do sistema  
-Acesso: **super admin**
+Acesso: **público**
 
 Parâmetros:
 
@@ -1728,7 +1810,7 @@ Respostas:
 ### `POST /api/superadmin/addons/{key}/check`
 
 Verifica um add-on agora  
-Acesso: **super admin**
+Acesso: **público**
 
 Parâmetros:
 
@@ -1741,7 +1823,7 @@ Respostas:
 ### `GET /api/superadmin/routing`
 
 Melhor add-on agora, por tipo de conteúdo (ranking automático)  
-Acesso: **super admin**
+Acesso: **público**
 
 Para cada tipo (filme, série, anime, TV ao vivo, rádio, música...): o líder atual,
 o ranking com as medições (nota 0–100, latência, respostas OK, fontes, qualidade,
@@ -1755,7 +1837,7 @@ Respostas:
 ### `POST /api/superadmin/routing/reset`
 
 Zera as medições (o ranking recomeça)  
-Acesso: **super admin**
+Acesso: **público**
 
 Respostas:
 
@@ -1764,7 +1846,7 @@ Respostas:
 ### `GET /api/superadmin/catalog/check`
 
 Resultado/progresso da verificação do catálogo inteiro  
-Acesso: **super admin**
+Acesso: **público**
 
 Respostas:
 
@@ -1773,8 +1855,476 @@ Respostas:
 ### `POST /api/superadmin/catalog/check`
 
 Inicia (em segundo plano) a verificação de todos os add-ons do catálogo  
-Acesso: **super admin**
+Acesso: **público**
 
 Respostas:
 
 - `202`: { started, status }
+
+## Painel
+
+Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado).
+
+| Método | Rota | Acesso | O que faz |
+|---|---|---|---|
+| `GET` | `/api/superadmin/2fa` | super admin | Estado da verificação em duas etapas (ligada, conferida neste aparelho, aparelhos lembrados) |
+| `POST` | `/api/superadmin/2fa/setup` | super admin | Gera o segredo e o link otpauth:// do QR code (ainda não liga) |
+| `POST` | `/api/superadmin/2fa/enable` | público | Liga com o primeiro código; devolve o token e os 10 códigos de recuperação |
+| `POST` | `/api/superadmin/2fa/verify` | público | Confere um código (ou de recuperação) e devolve o token para X-Vision-2FA |
+| `POST` | `/api/superadmin/2fa/recovery-codes` | público | Gera novos códigos de recuperação (os antigos deixam de valer) |
+| `POST` | `/api/superadmin/2fa/disable` | público | Desliga a verificação (pede um código) |
+| `DELETE` | `/api/superadmin/2fa/devices` | público | Esquece todos os aparelhos lembrados |
+| `DELETE` | `/api/superadmin/2fa/devices/{id}` | público | Esquece um aparelho lembrado |
+| `GET` | `/api/superadmin/overview` | público | Números do painel: contas, assistindo agora, acessos, erros, títulos mais vistos, add-ons, Telegram |
+| `GET` | `/api/superadmin/charts` | público | Séries por dia (cadastros, logins, falhas, horas, espectadores, erros) e o período anterior |
+| `GET` | `/api/superadmin/monitor` | público | Saúde do servidor: banco, memória, disco, carga, torrents, ffmpeg, cache, quem assiste |
+| `GET` | `/api/superadmin/users` | público | Contas com sessões, horas em 30 dias, perfis e quem assiste agora |
+| `POST` | `/api/superadmin/users` | público | Cria uma conta |
+| `GET` | `/api/superadmin/users/{id}` | público | Ficha da conta: perfis, sessões, logins, reprodução, uso por dia, biblioteca, conversa |
+| `PATCH` | `/api/superadmin/users/{id}` | público | Altera nome, e-mail, papel, senha ou bloqueia |
+| `DELETE` | `/api/superadmin/users/{id}` | público | Apaga a conta e todos os dados |
+| `POST` | `/api/superadmin/users/{id}/impersonate` | público | Entrar como o cliente: devolve um par de tokens da conta (a sessão fica marcada) |
+| `POST` | `/api/superadmin/users/{id}/sessions/revoke` | público | Encerra todas as sessões da conta |
+| `GET` | `/api/superadmin/sessions` | público | Sessões ativas (um aparelho por linha) |
+| `DELETE` | `/api/superadmin/sessions/{id}` | público | Encerra uma sessão |
+| `GET` | `/api/superadmin/logins` | público | Tentativas de login (certas e erradas) e falhas por IP |
+| `GET` | `/api/superadmin/playback` | público | Reproduções recentes (ou só as de agora) |
+| `GET` | `/api/superadmin/errors` | público | Erros do servidor, do app e da reprodução |
+| `DELETE` | `/api/superadmin/errors` | público | Apaga todos os erros |
+| `DELETE` | `/api/superadmin/errors/{id}` | público | Apaga um erro |
+| `GET` | `/api/superadmin/update` | público | Versão atual e a última release do GitHub |
+| `POST` | `/api/superadmin/update` | público | Atualiza pela stack (chama VISION_UPDATE_WEBHOOK) |
+
+### `GET /api/superadmin/2fa`
+
+Estado da verificação em duas etapas (ligada, conferida neste aparelho, aparelhos lembrados)  
+Acesso: **super admin**
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/superadmin/2fa/setup`
+
+Gera o segredo e o link otpauth:// do QR code (ainda não liga)  
+Acesso: **super admin**
+
+Respostas:
+
+- `200`: { secret, uri }
+
+### `POST /api/superadmin/2fa/enable`
+
+Liga com o primeiro código; devolve o token e os 10 códigos de recuperação  
+Acesso: **público**
+
+Corpo (JSON):
+
+- `code` (string)
+- `remember` (boolean): Não pedir de novo neste aparelho
+
+Respostas:
+
+- `200`: Estado com token e recoveryCodes
+- `400`: Código errado ou vencido (2fa_wrong). Não é 401: a sessão continua valendo.
+
+### `POST /api/superadmin/2fa/verify`
+
+Confere um código (ou de recuperação) e devolve o token para X-Vision-2FA  
+Acesso: **público**
+
+Corpo (JSON):
+
+- `code` (string)
+- `remember` (boolean): Não pedir de novo neste aparelho
+
+Respostas:
+
+- `200`: Estado com token
+- `400`: Código errado ou vencido (2fa_wrong). Não é 401: a sessão continua valendo.
+
+### `POST /api/superadmin/2fa/recovery-codes`
+
+Gera novos códigos de recuperação (os antigos deixam de valer)  
+Acesso: **público**
+
+Respostas:
+
+- `200`: { recoveryCodes }
+
+### `POST /api/superadmin/2fa/disable`
+
+Desliga a verificação (pede um código)  
+Acesso: **público**
+
+Corpo (JSON):
+
+- `code` (string)
+
+Respostas:
+
+- `200`: OK
+- `400`: Código errado ou vencido (2fa_wrong)
+
+### `DELETE /api/superadmin/2fa/devices`
+
+Esquece todos os aparelhos lembrados  
+Acesso: **público**
+
+Respostas:
+
+- `200`: OK
+
+### `DELETE /api/superadmin/2fa/devices/{id}`
+
+Esquece um aparelho lembrado  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/superadmin/overview`
+
+Números do painel: contas, assistindo agora, acessos, erros, títulos mais vistos, add-ons, Telegram  
+Acesso: **público**
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/superadmin/charts`
+
+Séries por dia (cadastros, logins, falhas, horas, espectadores, erros) e o período anterior  
+Acesso: **público**
+
+Parâmetros:
+
+- `days` (integer, na query): padrão `30`
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/superadmin/monitor`
+
+Saúde do servidor: banco, memória, disco, carga, torrents, ffmpeg, cache, quem assiste  
+Acesso: **público**
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/superadmin/users`
+
+Contas com sessões, horas em 30 dias, perfis e quem assiste agora  
+Acesso: **público**
+
+Parâmetros:
+
+- `q` (string, na query)
+- `filter` (string, na query): valores: `admins`, `blocked`, `watching`, `inactive`, `new`
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/superadmin/users`
+
+Cria uma conta  
+Acesso: **público**
+
+Corpo (JSON):
+
+- `email` (string)
+- `name` (string)
+- `password` (string)
+- `role` (string): valores: `admin`, `user`
+
+Respostas:
+
+- `201`: Criada
+
+### `GET /api/superadmin/users/{id}`
+
+Ficha da conta: perfis, sessões, logins, reprodução, uso por dia, biblioteca, conversa  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Respostas:
+
+- `200`: OK
+
+### `PATCH /api/superadmin/users/{id}`
+
+Altera nome, e-mail, papel, senha ou bloqueia  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Corpo (JSON):
+
+- `name` (string)
+- `email` (string)
+- `role` (string): valores: `admin`, `user`
+- `password` (string)
+- `disabled` (boolean)
+
+Respostas:
+
+- `200`: OK
+
+### `DELETE /api/superadmin/users/{id}`
+
+Apaga a conta e todos os dados  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Respostas:
+
+- `204`: OK
+
+### `POST /api/superadmin/users/{id}/impersonate`
+
+Entrar como o cliente: devolve um par de tokens da conta (a sessão fica marcada)  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Respostas:
+
+- `200`: TokenPair
+
+### `POST /api/superadmin/users/{id}/sessions/revoke`
+
+Encerra todas as sessões da conta  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Respostas:
+
+- `204`: OK
+
+### `GET /api/superadmin/sessions`
+
+Sessões ativas (um aparelho por linha)  
+Acesso: **público**
+
+Parâmetros:
+
+- `user` (string, na query)
+
+Respostas:
+
+- `200`: OK
+
+### `DELETE /api/superadmin/sessions/{id}`
+
+Encerra uma sessão  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Respostas:
+
+- `204`: OK
+
+### `GET /api/superadmin/logins`
+
+Tentativas de login (certas e erradas) e falhas por IP  
+Acesso: **público**
+
+Parâmetros:
+
+- `user` (string, na query)
+- `failed` (boolean, na query)
+- `q` (string, na query)
+- `days` (integer, na query)
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/superadmin/playback`
+
+Reproduções recentes (ou só as de agora)  
+Acesso: **público**
+
+Parâmetros:
+
+- `user` (string, na query)
+- `now` (boolean, na query)
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/superadmin/errors`
+
+Erros do servidor, do app e da reprodução  
+Acesso: **público**
+
+Parâmetros:
+
+- `kind` (string, na query): valores: `servidor`, `app`, `reproducao`
+
+Respostas:
+
+- `200`: OK
+
+### `DELETE /api/superadmin/errors`
+
+Apaga todos os erros  
+Acesso: **público**
+
+Respostas:
+
+- `204`: OK
+
+### `DELETE /api/superadmin/errors/{id}`
+
+Apaga um erro  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `204`: OK
+
+### `GET /api/superadmin/update`
+
+Versão atual e a última release do GitHub  
+Acesso: **público**
+
+Parâmetros:
+
+- `refresh` (boolean, na query)
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/superadmin/update`
+
+Atualiza pela stack (chama VISION_UPDATE_WEBHOOK)  
+Acesso: **público**
+
+Respostas:
+
+- `202`: Pedido enviado
+
+## Telegram
+
+Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição.
+
+| Método | Rota | Acesso | O que faz |
+|---|---|---|---|
+| `GET` | `/api/superadmin/telegram` | público | Arquivo do Telegram: configuração, ajustes, fila com progresso, arquivados e falhas |
+| `PATCH` | `/api/superadmin/telegram` | público | Ajustes: ligado, limite de velocidade, só sem ninguém assistindo, automático, menu do bot |
+| `POST` | `/api/superadmin/telegram/check` | público | Testa a conexão com o canal |
+| `POST` | `/api/superadmin/telegram/files` | público | Põe um título na fila de envio (com o stream de onde sai) |
+| `POST` | `/api/superadmin/telegram/files/{id}/retry` | público | Envia de novo |
+| `DELETE` | `/api/superadmin/telegram/files/{id}` | público | Tira do arquivo (e apaga a mensagem do canal) |
+
+### `GET /api/superadmin/telegram`
+
+Arquivo do Telegram: configuração, ajustes, fila com progresso, arquivados e falhas  
+Acesso: **público**
+
+Respostas:
+
+- `200`: OK
+
+### `PATCH /api/superadmin/telegram`
+
+Ajustes: ligado, limite de velocidade, só sem ninguém assistindo, automático, menu do bot  
+Acesso: **público**
+
+Corpo (JSON):
+
+- `enabled` (boolean)
+- `limitMbps` (integer)
+- `onlyIdle` (boolean)
+- `auto` (boolean)
+- `autoMinutes` (integer)
+- `bot` (boolean)
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/superadmin/telegram/check`
+
+Testa a conexão com o canal  
+Acesso: **público**
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/superadmin/telegram/files`
+
+Põe um título na fila de envio (com o stream de onde sai)  
+Acesso: **público**
+
+Corpo (JSON):
+
+- `type` (string)
+- `id` (string)
+- `videoId` (string)
+- `title` (string)
+- `category` (string)
+- `poster` (string)
+- `stream` (object)
+
+Respostas:
+
+- `202`: Na fila
+
+### `POST /api/superadmin/telegram/files/{id}/retry`
+
+Envia de novo  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `204`: OK
+
+### `DELETE /api/superadmin/telegram/files/{id}`
+
+Tira do arquivo (e apaga a mensagem do canal)  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `204`: OK

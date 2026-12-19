@@ -117,7 +117,7 @@ function MenuPerfil({ user, aoFechar }: { user: User; aoFechar: () => void }) {
       {administra(user) && <button role="menuitem" onClick={() => ir("/addons")}><IconeAddons /> Meus add-ons</button>}
       {user.role === "admin" && <button role="menuitem" onClick={() => ir("/messages")}><IconeMensagens /> Mensagens dos usuários</button>}
       {user.role === "admin" && <button role="menuitem" onClick={() => ir("/admin")}><IconeEscudo /> Administração</button>}
-      {user.superAdmin && <button role="menuitem" onClick={() => ir("/superadmin")}><IconeEscudo /> Super Admin</button>}
+      {user.superAdmin && <button role="menuitem" onClick={() => { aoFechar(); location.href = "/admin"; }}><IconeEscudo /> Painel do super admin</button>}
       {administra(user) && <button role="menuitem" onClick={() => ir("/console")}><IconeCodigo /> Console da API</button>}
       <hr />
       <button role="menuitem" className="perigo" onClick={() => { aoFechar(); void logout(); }}><IconeSair /> Sair</button>

@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { absoluteUrl, enc, get, mediaUrl, post } from "../api";
+import { relatarErro } from "../lib/erros";
 import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
 import { CuboCarregando } from "../components/Carregando";
 import { ehToque } from "../components/tela";
@@ -178,6 +179,7 @@ function PlayerView({ state }: { state: PlayState }) {
       }
       failed.current = true;
       reportPlayback(false);
+      relatarErro("reproducao", why, `${state.name}${state.episodeLabel ? ` · ${state.episodeLabel}` : ""} · ${state.item.addon?.name ?? "?"} · ${pb.kind}${mode === "transcode" ? " (convertido)" : ""}`);
       const alts = state.alternatives ?? [];
       if (alts.length === 0) {
         setMessage(`${why} Nenhuma outra fonte disponível agora: tente mais tarde ou copie o link para o VLC.`);
@@ -190,7 +192,7 @@ function PlayerView({ state }: { state: PlayState }) {
         window.location.reload();
       }, 1200);
     },
-    [state, reportPlayback, podeViaServidor, viaServidor, mode],
+    [state, reportPlayback, podeViaServidor, viaServidor, mode, pb.kind],
   );
 
   const conferiuFaixas = useRef(false);
@@ -452,6 +454,34 @@ function PlayerView({ state }: { state: PlayState }) {
 
   // Report progress when leaving the page.
   useEffect(() => () => void report(true), [report]);
+
+  // Avisa o servidor a cada 30 s que esta reprodução continua (painel do super admin:
+  // "assistindo agora", tempo assistido e o arquivo automático no Telegram).
+  const sessaoAviso = useMemo(() => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/-/g, ""), []);
+  const avisoRef = useRef({ position, duration });
+  avisoRef.current = { position, duration };
+  useEffect(() => {
+    const fonte = state.item.addon?.key === "vision-telegram" ? "telegram" : pb.kind;
+    const corpo = (extra: Record<string, unknown>) => ({
+      sessionId: sessaoAviso, type: state.type, id: state.id, videoId: state.videoId,
+      name: state.name, poster: state.poster, source: fonte, ...extra,
+    });
+    const avisar = () => {
+      const v = videoRef.current;
+      if (!v || !started.current) return;
+      void post("/api/playback/heartbeat", corpo({
+        position: Math.floor(avisoRef.current.position()), duration: Math.floor(avisoRef.current.duration()),
+        playing: !v.paused && !v.ended, stream: state.item.stream,
+      })).catch(() => undefined);
+    };
+    const primeiro = window.setTimeout(avisar, 5000);
+    const id = window.setInterval(avisar, 30_000);
+    return () => {
+      window.clearTimeout(primeiro);
+      window.clearInterval(id);
+      if (started.current) void post("/api/playback/heartbeat", corpo({ ended: true })).catch(() => undefined);
+    };
+  }, [sessaoAviso, state, pb.kind]);
 
   function onLoadedMetadata() {
     const v = videoRef.current;

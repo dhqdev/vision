@@ -1,0 +1,373 @@
+package telegram
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/dhqdev/vision/backend/internal/store"
+)
+
+// fakeClient keeps the "channel" in memory.
+type fakeClient struct {
+	mu      sync.Mutex
+	msgs    map[int64][]byte
+	next    int64
+	deleted []int64
+	block   chan struct{} // when set, Upload waits on it (or on ctx)
+	last    Video
+}
+
+func newFake() *fakeClient { return &fakeClient{msgs: map[int64][]byte{}, next: 100} }
+
+func (f *fakeClient) Check(context.Context) error { return nil }
+func (f *fakeClient) Close()                      {}
+
+func (f *fakeClient) Upload(ctx context.Context, v Video) (int64, error) {
+	if f.block != nil {
+		select {
+		case <-f.block:
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		}
+	}
+	b, err := io.ReadAll(v.Body)
+	if err != nil {
+		return 0, err
+	}
+	if v.Progress != nil {
+		v.Progress(int64(len(b)))
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.next++
+	f.msgs[f.next] = b
+	v.Body = nil
+	f.last = v
+	return f.next, nil
+}
+
+func (f *fakeClient) Size(_ context.Context, id int64) (int64, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, ok := f.msgs[id]
+	if !ok {
+		return 0, ErrGone
+	}
+	return int64(len(b)), nil
+}
+
+func (f *fakeClient) Read(_ context.Context, id, off, n int64, w io.Writer) error {
+	f.mu.Lock()
+	b, ok := f.msgs[id]
+	f.mu.Unlock()
+	if !ok {
+		return ErrGone
+	}
+	_, err := w.Write(b[off : off+n])
+	return err
+}
+
+func (f *fakeClient) Delete(_ context.Context, id int64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.msgs, id)
+	f.deleted = append(f.deleted, id)
+	return nil
+}
+
+var video = bytes.Repeat([]byte("0123456789"), 1000)
+
+func newService(t *testing.T, fc *fakeClient) (*Service, *store.Store) {
+	t.Helper()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	prepare := func(ctx context.Context, f *store.TelegramFile, dir string) (*Prepared, error) {
+		if strings.Contains(f.Source, "broken") {
+			return nil, errors.New("ffmpeg: no video for token SECRET:TOKEN")
+		}
+		p := filepath.Join(dir, "video.mp4")
+		return &Prepared{Path: p, Width: 1920, Height: 800, Duration: 5400, Thumb: []byte("jpg")}, os.WriteFile(p, video, 0o600)
+	}
+	cfg := Config{BotToken: "SECRET:TOKEN", ChannelID: "-1001234", MaxBytes: 1 << 20, TempDir: t.TempDir(), Configured: true}
+	s := New(cfg, st, fc, prepare, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.pollEvery, s.idleSlack = 20*time.Millisecond, 0
+	s.watchingNow = func(context.Context) bool { return false }
+	s.botAPI = "http://127.0.0.1:1" // no bot in these tests
+	off := false
+	_, _ = s.Update(context.Background(), nil, nil, nil, nil, nil, &off)
+	t.Cleanup(s.Close)
+	return s, st
+}
+
+func waitFor(t *testing.T, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %s", what)
+}
+
+func statusOf(st *store.Store, id int64) string {
+	f, err := st.GetTelegramFile(context.Background(), id)
+	if err != nil {
+		return "?"
+	}
+	return f.Status
+}
+
+func TestArchiveAndPlay(t *testing.T) {
+	fc := newFake()
+	s, st := newService(t, fc)
+	s.Start()
+	ctx := context.Background()
+	f, queued, err := s.Enqueue(ctx, Request{ItemType: "series", ItemID: "tt9", VideoID: "tt9:2:5", Title: "Série", Source: json.RawMessage(`{"infoHash":"abc"}`)})
+	if err != nil || !queued {
+		t.Fatalf("enqueue = %v %v", queued, err)
+	}
+	if f.Season != 2 || f.Episode != 5 || f.Category != "Séries" || f.Title != "Série · T2E5" || f.ContentID != "series:tt9:2:5" {
+		t.Fatalf("row = %+v", f)
+	}
+	waitFor(t, "upload", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
+	if fc.last.Width != 1920 || fc.last.Height != 800 || fc.last.Name != "Série T2E5.mp4" || string(fc.last.Thumb) != "jpg" {
+		t.Fatalf("uploaded = %+v", fc.last)
+	}
+	a, ok := s.Archived(ctx, "series", "tt9:2:5")
+	if !ok || a.MessageID != 101 || a.SizeBytes != int64(len(video)) {
+		t.Fatalf("archived = %+v %v", a, ok)
+	}
+
+	// Playback with Range.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.ServeFile(w, r, f.ID) }))
+	defer srv.Close()
+	req, _ := http.NewRequest("GET", srv.URL, nil)
+	req.Header.Set("Range", "bytes=10-29")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 206 || string(body) != "01234567890123456789" || resp.Header.Get("Content-Range") != "bytes 10-29/10000" {
+		t.Fatalf("range = %d %q %q", resp.StatusCode, body, resp.Header.Get("Content-Range"))
+	}
+	req.Header.Set("Range", "bytes=-5")
+	resp, _ = http.DefaultClient.Do(req)
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 206 || string(body) != "56789" {
+		t.Fatalf("suffix range = %d %q", resp.StatusCode, body)
+	}
+	req.Header.Set("Range", "bytes=20000-")
+	resp, _ = http.DefaultClient.Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != 416 {
+		t.Fatalf("bad range = %d", resp.StatusCode)
+	}
+	resp, _ = http.Get(srv.URL)
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || len(body) != len(video) || resp.Header.Get("Accept-Ranges") != "bytes" {
+		t.Fatalf("full = %d %d", resp.StatusCode, len(body))
+	}
+
+	// Deleted from the channel: it goes back to the queue and is sent again.
+	_ = fc.Delete(ctx, 101)
+	_ = st.SetTelegramFileSize(ctx, f.ID, 0)
+	resp, _ = http.Get(srv.URL)
+	resp.Body.Close()
+	if resp.StatusCode != 404 {
+		t.Fatalf("gone = %d", resp.StatusCode)
+	}
+	waitFor(t, "re-upload", func() bool {
+		x, _ := st.GetTelegramFile(ctx, f.ID)
+		return x.Status == store.TelegramDone && x.MessageID == 102
+	})
+
+	// Turned off: nothing plays from Telegram.
+	off := false
+	_, _ = s.Update(ctx, &off, nil, nil, nil, nil, nil)
+	resp, _ = http.Get(srv.URL)
+	resp.Body.Close()
+	if resp.StatusCode != 503 {
+		t.Fatalf("off = %d", resp.StatusCode)
+	}
+	if _, ok := s.Archived(ctx, "series", "tt9:2:5"); ok {
+		t.Fatal("archived while off")
+	}
+
+	sum, err := s.Summary(ctx)
+	if err != nil || sum.Done != 1 || len(sum.Archived) != 1 || sum.Settings.Enabled {
+		t.Fatalf("summary = %+v %v", sum, err)
+	}
+	if err := s.Remove(ctx, f.ID); err != nil {
+		t.Fatal(err)
+	}
+	if fc.deleted[len(fc.deleted)-1] != 102 {
+		t.Fatalf("deleted = %v", fc.deleted)
+	}
+}
+
+func TestFailureIsRedactedAndRetried(t *testing.T) {
+	fc := newFake()
+	s, st := newService(t, fc)
+	s.Start()
+	ctx := context.Background()
+	f, _, err := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Quebrado", Source: json.RawMessage(`{"url":"broken"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "failure", func() bool { return statusOf(st, f.ID) == store.TelegramFailed })
+	x, _ := st.GetTelegramFile(ctx, f.ID)
+	if strings.Contains(x.Error, "SECRET:TOKEN") || !strings.Contains(x.Error, "<token>") {
+		t.Fatalf("error not redacted: %q", x.Error)
+	}
+	// Failed rows can be queued again with a new source.
+	if _, queued, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Quebrado", Source: json.RawMessage(`{"url":"ok"}`)}); !queued {
+		t.Fatal("not queued again")
+	}
+	waitFor(t, "second try", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
+}
+
+func TestOnlyWhileIdle(t *testing.T) {
+	fc := newFake()
+	fc.block = make(chan struct{})
+	s, st := newService(t, fc)
+	var mu sync.Mutex
+	watching := false
+	s.watchingNow = func(context.Context) bool { mu.Lock(); defer mu.Unlock(); return watching }
+	s.Start()
+	ctx := context.Background()
+	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Filme", Source: json.RawMessage(`{"url":"x"}`)})
+	waitFor(t, "sending", func() bool { return statusOf(st, f.ID) == store.TelegramSending })
+	// Someone starts watching: the upload stops and goes back to the queue.
+	mu.Lock()
+	watching = true
+	mu.Unlock()
+	waitFor(t, "paused", func() bool { return statusOf(st, f.ID) == store.TelegramPending })
+	time.Sleep(80 * time.Millisecond)
+	if statusOf(st, f.ID) != store.TelegramPending {
+		t.Fatal("sent while someone watches")
+	}
+	mu.Lock()
+	watching = false
+	mu.Unlock()
+	close(fc.block)
+	waitFor(t, "sent when idle", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
+}
+
+func TestBotMenu(t *testing.T) {
+	fc := newFake()
+	s, st := newService(t, fc)
+	ctx := context.Background()
+	f, _, _ := st.QueueTelegramFile(ctx, &store.TelegramFile{ContentID: "movie:tt3", ItemType: "movie", ItemID: "tt3", VideoID: "tt3", Title: "Filme 3", Category: "Filmes", Source: "{}"})
+	_ = st.FinishTelegramFile(ctx, f.ID, 55, 10, 1, 1, 1)
+
+	var mu sync.Mutex
+	calls := []string{}
+	bodies := []map[string]any{}
+	sent := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, method)
+		bodies = append(bodies, body)
+		if !strings.HasPrefix(r.URL.Path, "/botSECRET:TOKEN/") {
+			http.Error(w, "bad token", 401)
+			return
+		}
+		if method == "getUpdates" {
+			var res []map[string]any
+			switch sent {
+			case 0:
+				res = []map[string]any{{"update_id": 1, "message": map[string]any{"text": "/start", "chat": map[string]any{"id": 9}}}}
+			case 1:
+				res = []map[string]any{{"update_id": 2, "callback_query": map[string]any{"id": "q1", "data": "catalogo", "message": map[string]any{"chat": map[string]any{"id": 9}}}}}
+			case 2:
+				res = []map[string]any{{"update_id": 3, "callback_query": map[string]any{"id": "q2", "data": "cat:0", "message": map[string]any{"chat": map[string]any{"id": 9}}}}}
+			case 3:
+				res = []map[string]any{{"update_id": 4, "callback_query": map[string]any{"id": "q3", "data": "ver:" + strconv.FormatInt(f.ID, 10), "message": map[string]any{"chat": map[string]any{"id": 9}}}}}
+			}
+			sent++
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": res})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": map[string]any{}})
+	}))
+	defer srv.Close()
+	s.botAPI = srv.URL
+	on := true
+	_, _ = s.Update(ctx, nil, nil, nil, nil, nil, &on)
+	s.Start()
+	waitFor(t, "forward", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range calls {
+			if c == "forwardMessage" {
+				return true
+			}
+		}
+		return false
+	})
+	mu.Lock()
+	defer mu.Unlock()
+	var texts []string
+	for i, c := range calls {
+		switch c {
+		case "sendMessage":
+			texts = append(texts, bodies[i]["text"].(string))
+		case "forwardMessage":
+			if bodies[i]["from_chat_id"] != "-1001234" || bodies[i]["message_id"].(float64) != 55 {
+				t.Fatalf("forward = %v", bodies[i])
+			}
+		}
+	}
+	if len(texts) != 3 || !strings.Contains(texts[1], "Escolha uma categoria") || !strings.Contains(texts[2], "Filmes") {
+		t.Fatalf("menus = %q", texts)
+	}
+}
+
+func TestParseRangeAndChannel(t *testing.T) {
+	for h, want := range map[string][2]int64{"bytes=0-": {0, 99}, "bytes=10-20": {10, 20}, "bytes=-10": {90, 99}, "bytes=50-500": {50, 99}} {
+		a, b, ok := parseRange(h, 100)
+		if !ok || a != want[0] || b != want[1] {
+			t.Errorf("parseRange(%q) = %d %d %v", h, a, b, ok)
+		}
+	}
+	for _, h := range []string{"bytes=100-", "bytes=-0", "bytes=5-1", "items=0-1", "bytes=-"} {
+		if _, _, ok := parseRange(h, 100); ok {
+			t.Errorf("parseRange(%q) accepted", h)
+		}
+	}
+	if n, err := ChannelForMTProto("-1001987654321"); err != nil || n != 1987654321 {
+		t.Fatalf("channel = %d %v", n, err)
+	}
+	if _, err := ChannelForMTProto("canal"); err == nil {
+		t.Fatal("bad channel accepted")
+	}
+	if got := fileName(`Filme/2: "Volta"?`); strings.ContainsAny(got, `/:"?`) || !strings.HasSuffix(got, ".mp4") || !strings.HasPrefix(got, "Filme") {
+		t.Fatalf("fileName = %q", got)
+	}
+}

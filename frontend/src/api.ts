@@ -5,6 +5,7 @@ import type { TokenPair, User } from "./types";
 export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 
 const STORAGE_KEY = "vision.session";
+const CHAVE_VOLTAR = "vision.voltarAdmin";
 
 interface Session {
   accessToken: string;
@@ -39,7 +40,10 @@ function load(): Session | null {
 function save(s: Session | null) {
   session = s;
   if (s) localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-  else localStorage.removeItem(STORAGE_KEY);
+  else {
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(CHAVE_VOLTAR);
+  }
   listeners.forEach((l) => l(s?.user ?? null));
 }
 
@@ -56,6 +60,45 @@ export function setSession(p: TokenPair) {
   save({ accessToken: p.accessToken, refreshToken: p.refreshToken, user: p.user });
 }
 
+/* "Entrar como" do painel: a sessão do super admin fica guardada e volta quando ele sai da conta do usuário. */
+
+export function entrarComoConta(p: TokenPair) {
+  if (session && !localStorage.getItem(CHAVE_VOLTAR)) localStorage.setItem(CHAVE_VOLTAR, JSON.stringify(session));
+  setSession(p);
+}
+
+/** Quem está na conta de outra pessoa pelo painel (o e-mail do super admin), ou null. */
+export function contaDoAdmin(): string | null {
+  try {
+    const raw = localStorage.getItem(CHAVE_VOLTAR);
+    return raw ? ((JSON.parse(raw) as Session).user?.email ?? null) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Sai da conta do usuário e volta para a do super admin. */
+export async function voltarParaAdmin(): Promise<boolean> {
+  const raw = localStorage.getItem(CHAVE_VOLTAR);
+  if (!raw) return false;
+  localStorage.removeItem(CHAVE_VOLTAR);
+  const rt = session?.refreshToken;
+  try {
+    save(JSON.parse(raw) as Session);
+  } catch {
+    save(null);
+    return false;
+  }
+  if (rt) {
+    await fetch(API_BASE + "/api/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken: rt }),
+    }).catch(() => undefined);
+  }
+  return true;
+}
+
 export function updateUser(u: User) {
   if (session) save({ ...session, user: u });
 }
@@ -65,8 +108,16 @@ export function accessToken(): string | null {
 }
 
 export async function logout() {
+  // Na conta de alguém pelo painel: sair devolve a conta do super admin.
+  if (localStorage.getItem(CHAVE_VOLTAR) && (await voltarParaAdmin())) return;
   const rt = session?.refreshToken;
   save(null);
+  // O passe de 12 h sai junto; o aparelho lembrado (d.…) continua lembrado.
+  try {
+    if (lerPasse2fa()?.startsWith("p.")) localStorage.removeItem("vision.2fa");
+  } catch {
+    /* modo privado */
+  }
   if (rt) {
     await fetch(API_BASE + "/api/auth/logout", {
       method: "POST",
@@ -114,6 +165,14 @@ export interface RawResponse {
   durationMs: number;
 }
 
+function lerPasse2fa(): string | null {
+  try {
+    return localStorage.getItem("vision.2fa");
+  } catch {
+    return null;
+  }
+}
+
 /** O perfil escolhido neste aparelho (lib/perfis.ts), enviado em todas as chamadas. */
 let perfilDaChamada: () => string | null = () => null;
 export function definirPerfilDasChamadas(f: () => string | null) {
@@ -129,6 +188,11 @@ export async function rawRequest(method: string, path: string, body?: string, au
     if (auth && session) headers["Authorization"] = "Bearer " + session.accessToken;
     const perfil = auth && session ? perfilDaChamada() : null;
     if (perfil) headers["X-Vision-Profile"] = perfil;
+    // Painel do super admin: o passe da verificação em duas etapas (admin/api.ts).
+    if (auth && session && path.startsWith("/api/superadmin")) {
+      const passe = lerPasse2fa();
+      if (passe) headers["X-Vision-2FA"] = passe;
+    }
     return fetch(API_BASE + path, { method, headers, body: body || undefined });
   };
   let res = await doFetch();

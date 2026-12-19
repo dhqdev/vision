@@ -447,6 +447,12 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sortStreams(items, sortBy, settings.PreferredQuality)
+	// The copy in Vision's Telegram archive comes first (it starts at once).
+	if tg := s.telegramStream(r, typ, id, opts); tg != nil {
+		order++
+		tg.order = order
+		items = append([]StreamItem{*tg}, items...)
+	}
 	// Live channels and radio stations: the same channel in other add-ons, as
 	// fallback sources after the original ones (?name= is the channel name).
 	fallbacks := 0

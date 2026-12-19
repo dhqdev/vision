@@ -100,29 +100,49 @@ func NormalizeEmail(email string) (string, error) {
 	return e, nil
 }
 
-// Login validates credentials and issues tokens.
+// Login validates credentials and issues tokens. Every attempt is recorded
+// (with the caller's IP from WithClient) for the panel's access log.
 func (s *Service) Login(ctx context.Context, email, password, userAgent string) (*TokenPair, error) {
+	ip := clientFrom(ctx).IP
+	record := func(userID, mail, reason string, ok bool) {
+		_ = s.store.RecordLogin(context.WithoutCancel(ctx), &store.LoginEvent{
+			UserID: userID, Email: mail, OK: ok, Reason: reason, IP: ip, UserAgent: userAgent,
+		})
+	}
 	email, err := NormalizeEmail(email)
 	if err != nil {
+		CheckPassword(dummyHash(), password)
+		record("", truncate(strings.TrimSpace(email), 254), "email_invalido", false)
 		return nil, ErrInvalidCredentials
 	}
 	u, err := s.store.GetUserByEmail(ctx, email)
 	if errors.Is(err, store.ErrNotFound) {
 		// Spend the same time as a real check to avoid user enumeration by timing.
 		CheckPassword(dummyHash(), password)
+		record("", email, "conta_inexistente", false)
 		return nil, ErrInvalidCredentials
 	}
 	if err != nil {
 		return nil, err
 	}
 	if !CheckPassword(u.PasswordHash, password) {
+		record(u.ID, email, "senha_errada", false)
 		return nil, ErrInvalidCredentials
 	}
 	if u.Disabled {
+		record(u.ID, email, "conta_bloqueada", false)
 		return nil, ErrAccountDisabled
 	}
 	_ = s.store.TouchLogin(ctx, u.ID)
+	record(u.ID, email, "", true)
 	return s.Issue(ctx, u, userAgent)
+}
+
+func truncate(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
 }
 
 // Issue creates a new access + refresh token pair for u.
@@ -140,9 +160,10 @@ func (s *Service) Issue(ctx context.Context, u *store.User, userAgent string) (*
 	if len(userAgent) > 255 {
 		userAgent = userAgent[:255]
 	}
+	ci := clientFrom(ctx)
 	if err := s.store.CreateRefreshToken(ctx, &store.RefreshToken{
 		ID: NewID(), UserID: u.ID, TokenHash: hashToken(refresh), UserAgent: userAgent,
-		CreatedAt: now, ExpiresAt: now.Add(s.refreshTTL),
+		CreatedAt: now, ExpiresAt: now.Add(s.refreshTTL), IP: ci.IP, Family: ci.Family, ByAdmin: ci.ByAdmin,
 	}); err != nil {
 		return nil, err
 	}
@@ -179,7 +200,9 @@ func (s *Service) Refresh(ctx context.Context, refreshToken, userAgent string) (
 	if err := s.store.RevokeRefreshToken(ctx, t.ID); err != nil {
 		return nil, err
 	}
-	return s.Issue(ctx, u, userAgent)
+	ci := clientFrom(ctx)
+	ci.Family, ci.ByAdmin = t.Family, t.ByAdmin
+	return s.Issue(WithClient(ctx, ci), u, userAgent)
 }
 
 // Logout revokes a refresh token (unknown tokens are ignored).
@@ -245,6 +268,27 @@ func hashToken(t string) string {
 }
 
 // Context helpers ------------------------------------------------------------
+
+// Client describes who is asking for a session (recorded with it).
+type Client struct {
+	IP string
+	// Family continues an existing session (refresh); empty starts a new one.
+	Family string
+	// ByAdmin: the super admin opening a session as the user.
+	ByAdmin string
+}
+
+type clientKey struct{}
+
+// WithClient attaches the caller's details to ctx for Issue.
+func WithClient(ctx context.Context, c Client) context.Context {
+	return context.WithValue(ctx, clientKey{}, c)
+}
+
+func clientFrom(ctx context.Context) Client {
+	c, _ := ctx.Value(clientKey{}).(Client)
+	return c
+}
 
 type ctxKey struct{}
 

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { currentUser, onAuthChange } from "./api";
+import { contaDoAdmin, currentUser, onAuthChange, voltarParaAdmin } from "./api";
 import { RaizChat } from "./chat/RaizChat";
 import { PreviaCartao } from "./components/Cartoes";
 import { CuboCarregando } from "./components/Carregando";
@@ -32,6 +32,18 @@ import { replaceRoute, sobrepoe, useRoute, type Route } from "./router";
 import type { User } from "./types";
 
 const Mensagens = lazy(() => import("./pages/Mensagens"));
+
+/** O super admin entrou nesta conta pelo painel: uma faixa lembra e leva de volta. */
+function FaixaEntrouComo({ user }: { user: User }) {
+  const admin = contaDoAdmin();
+  if (!admin || admin === user.email) return null;
+  return (
+    <div className="vs-faixa-admin" role="status">
+      <span>Você está na conta de <b>{user.name || user.email}</b> pelo painel</span>
+      <button type="button" onClick={() => void voltarParaAdmin().then(() => { location.href = "/admin#usuarios/" + encodeURIComponent(user.id); })}>Voltar ao painel</button>
+    </div>
+  );
+}
 
 /** Aberto como app instalado (PWA): vai direto para o login, sem a página de apresentação. */
 const ehApp = () =>
@@ -157,6 +169,7 @@ export default function App() {
         <Toast message={notice} onDone={() => setNotice(null)} />
         <EscolhaPerfil key={user.id} />
         <IntroAoEntrar />
+        <FaixaEntrouComo user={user} />
       </div>
     </ContextoCasca.Provider>
   );

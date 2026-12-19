@@ -110,6 +110,7 @@ type testAPI struct {
 	addons *addons.Service
 	router *routing.Tracker
 	agg    *aggregator.Aggregator
+	cfg    *config.Config
 }
 
 func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAPI {
@@ -124,6 +125,7 @@ func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAP
 		AllowRegistration: allowRegistration, CORSOrigins: []string{"*"}, StreamTokenTTL: time.Hour,
 		AuthRatePerMinute: 1000, APIRatePerMinute: 10000, MaxRequestBodySize: 1 << 20,
 		AddonTimeout: 5 * time.Second, AllowLoopback: true, AllowPrivateNetworks: true, DefaultAddons: defaults,
+		Admin2FARemembered: 30 * 24 * time.Hour,
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	policy := netguard.Policy{AllowPrivate: true, AllowLoopback: true}
@@ -144,7 +146,7 @@ func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAP
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &testAPI{t: t, srv: srv, store: st, auth: authSvc, addons: addonSvc, router: router, agg: agg}
+	return &testAPI{t: t, srv: srv, store: st, auth: authSvc, addons: addonSvc, router: router, agg: agg, cfg: cfg}
 }
 
 // do sends a request and decodes the JSON answer into out (if not nil).

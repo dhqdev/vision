@@ -116,7 +116,7 @@ export default function Ajustes({ user }: { user: User }) {
             <h2 className="ajc-secao-titulo" id="ajc-secao-adm">Administração</h2>
             <nav className="ajc-grade" aria-label="Administração">
               {admin && <Cartao icone={<IconeEscudo />} titulo="Administração" sobre="Usuários, add-ons do servidor e saúde do sistema" aoAbrir={() => navigate("/admin")} />}
-              {user.superAdmin && <Cartao icone={<IconeEscudo />} titulo="Super Admin" sobre="Ajustes do servidor inteiro" aoAbrir={() => navigate("/superadmin")} />}
+              {user.superAdmin && <Cartao icone={<IconeEscudo />} titulo="Painel do super admin" sobre="Usuários, acessos, Telegram e o servidor inteiro" aoAbrir={() => { location.href = "/admin"; }} />}
               {admin && <Cartao icone={<IconeMensagens />} titulo="Caixa de mensagens" sobre="Todas as conversas com o suporte" aoAbrir={() => navigate("/messages")} />}
             </nav>
           </section>

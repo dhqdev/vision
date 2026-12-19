@@ -71,7 +71,8 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	defaults := s.Addons.InstallDefaults(dctx, u.ID)
 	cancel()
 
-	pair, err := s.Auth.Issue(ctx, u, r.UserAgent())
+	_ = s.Store.RecordLogin(ctx, &store.LoginEvent{UserID: u.ID, Email: u.Email, OK: true, Reason: "cadastro", IP: s.clientIP(r), UserAgent: r.UserAgent()})
+	pair, err := s.Auth.Issue(s.clientCtx(r), u, r.UserAgent())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -88,7 +89,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, r, err.Error())
 		return
 	}
-	pair, err := s.Auth.Login(r.Context(), in.Email, in.Password, r.UserAgent())
+	pair, err := s.Auth.Login(s.clientCtx(r), in.Email, in.Password, r.UserAgent())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -106,7 +107,7 @@ func (s *Server) handleRefresh(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, r, "refreshToken is required")
 		return
 	}
-	pair, err := s.Auth.Refresh(r.Context(), in.RefreshToken, r.UserAgent())
+	pair, err := s.Auth.Refresh(s.clientCtx(r), in.RefreshToken, r.UserAgent())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -211,7 +212,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	// Sign out every other session and hand out a fresh pair.
 	_ = s.Store.RevokeUserTokens(ctx, u.ID)
-	pair, err := s.Auth.Issue(ctx, u, r.UserAgent())
+	pair, err := s.Auth.Issue(s.clientCtx(r), u, r.UserAgent())
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -252,4 +253,9 @@ func (s *Server) handleDeleteMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// clientCtx carries the caller's IP to the sessions the auth service creates.
+func (s *Server) clientCtx(r *http.Request) context.Context {
+	return auth.WithClient(r.Context(), auth.Client{IP: s.clientIP(r)})
 }

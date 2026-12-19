@@ -51,6 +51,12 @@ tags:
   - name: Super Admin
     description: |
       Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD).
+  - name: Painel
+    description: |
+      Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado).
+  - name: Telegram
+    description: |
+      Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição.
 
 paths:
   /healthz:
@@ -732,6 +738,54 @@ paths:
       responses:
         "200": { description: OK }
 
+  /api/playback/heartbeat:
+    post:
+      tags: [Biblioteca]
+      summary: Aviso do player enquanto toca (a cada ~30 s); alimenta o painel
+      description: >-
+        Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e
+        no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático
+        do Telegram ligado, o stream enviado entra na fila depois de alguns minutos assistidos.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId, id]
+              properties:
+                sessionId: { type: string }
+                type: { type: string }
+                id: { type: string }
+                videoId: { type: string }
+                name: { type: string }
+                poster: { type: string }
+                source: { type: string, description: "torrent, http, hls, telegram..." }
+                position: { type: number }
+                duration: { type: number }
+                playing: { type: boolean }
+                ended: { type: boolean }
+                stream: { type: object, description: "Stream Stremio em uso (opcional)" }
+      responses:
+        "204": { description: OK }
+  /api/errors:
+    post:
+      tags: [Sistema]
+      summary: O app relata um erro (com ou sem login)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                kind: { type: string, enum: [app, reproducao] }
+                message: { type: string }
+                detail: { type: string }
+                path: { type: string }
+                platform: { type: string }
+      responses:
+        "204": { description: OK }
   /api/settings:
     get:
       tags: [Configurações]
@@ -894,6 +948,26 @@ paths:
         - { name: src, in: query, required: true, schema: { type: string } }
         - $ref: "#/components/parameters/exp"
         - $ref: "#/components/parameters/sig"
+      responses:
+        "200": { description: OK }
+  /api/stream/telegram/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+      - $ref: "#/components/parameters/exp"
+      - $ref: "#/components/parameters/sig"
+    get:
+      tags: [Streaming]
+      summary: "Mídia: vídeo do arquivo do Telegram, por trechos (Range; URL assinada)"
+      security: []
+      responses:
+        "200": { description: MP4 }
+        "206": { description: Trecho }
+        "404": { description: Não está no arquivo (ou foi apagado do canal; volta para a fila) }
+        "503": { description: Arquivo do Telegram desligado }
+    head:
+      tags: [Streaming]
+      summary: "Mídia: tamanho do vídeo do arquivo do Telegram"
+      security: []
       responses:
         "200": { description: OK }
   /api/stream/hls:
@@ -1269,6 +1343,306 @@ paths:
       summary: Inicia (em segundo plano) a verificação de todos os add-ons do catálogo
       responses:
         "202": { description: "{ started, status }" }
+
+  /api/superadmin/2fa:
+    get:
+      tags: [Painel]
+      summary: "Estado da verificação em duas etapas (ligada, conferida neste aparelho, aparelhos lembrados)"
+      responses:
+        "200": { description: OK }
+  /api/superadmin/2fa/setup:
+    post:
+      tags: [Painel]
+      summary: "Gera o segredo e o link otpauth:// do QR code (ainda não liga)"
+      responses:
+        "200": { description: "{ secret, uri }" }
+  /api/superadmin/2fa/enable:
+    post:
+      tags: [Painel]
+      summary: "Liga com o primeiro código; devolve o token e os 10 códigos de recuperação"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string }
+                remember: { type: boolean, description: "Não pedir de novo neste aparelho" }
+      responses:
+        "200": { description: "Estado com token e recoveryCodes" }
+        "400": { description: "Código errado ou vencido (2fa_wrong). Não é 401: a sessão continua valendo." }
+  /api/superadmin/2fa/verify:
+    post:
+      tags: [Painel]
+      summary: "Confere um código (ou de recuperação) e devolve o token para X-Vision-2FA"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string }
+                remember: { type: boolean, description: "Não pedir de novo neste aparelho" }
+      responses:
+        "200": { description: "Estado com token" }
+        "400": { description: "Código errado ou vencido (2fa_wrong). Não é 401: a sessão continua valendo." }
+  /api/superadmin/2fa/recovery-codes:
+    post:
+      tags: [Painel]
+      summary: "Gera novos códigos de recuperação (os antigos deixam de valer)"
+      responses:
+        "200": { description: "{ recoveryCodes }" }
+  /api/superadmin/2fa/disable:
+    post:
+      tags: [Painel]
+      summary: "Desliga a verificação (pede um código)"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code: { type: string }
+      responses:
+        "200": { description: OK }
+        "400": { description: "Código errado ou vencido (2fa_wrong)" }
+  /api/superadmin/2fa/devices:
+    delete:
+      tags: [Painel]
+      summary: "Esquece todos os aparelhos lembrados"
+      responses:
+        "200": { description: OK }
+  /api/superadmin/2fa/devices/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [Painel]
+      summary: "Esquece um aparelho lembrado"
+      responses:
+        "200": { description: OK }
+  /api/superadmin/overview:
+    get:
+      tags: [Painel]
+      summary: "Números do painel: contas, assistindo agora, acessos, erros, títulos mais vistos, add-ons, Telegram"
+      responses:
+        "200": { description: OK }
+  /api/superadmin/charts:
+    get:
+      tags: [Painel]
+      summary: "Séries por dia (cadastros, logins, falhas, horas, espectadores, erros) e o período anterior"
+      parameters:
+        - { name: days, in: query, schema: { type: integer, default: 30 } }
+      responses:
+        "200": { description: OK }
+  /api/superadmin/monitor:
+    get:
+      tags: [Painel]
+      summary: "Saúde do servidor: banco, memória, disco, carga, torrents, ffmpeg, cache, quem assiste"
+      responses:
+        "200": { description: OK }
+  /api/superadmin/users:
+    get:
+      tags: [Painel]
+      summary: "Contas com sessões, horas em 30 dias, perfis e quem assiste agora"
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: filter, in: query, schema: { type: string, enum: [admins, blocked, watching, inactive, new] } }
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Painel]
+      summary: "Cria uma conta"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: { type: string }
+                name: { type: string }
+                password: { type: string }
+                role: { type: string, enum: [admin, user] }
+      responses:
+        "201": { description: Criada }
+  /api/superadmin/users/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Painel]
+      summary: "Ficha da conta: perfis, sessões, logins, reprodução, uso por dia, biblioteca, conversa"
+      responses:
+        "200": { description: OK }
+    patch:
+      tags: [Painel]
+      summary: "Altera nome, e-mail, papel, senha ou bloqueia"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                email: { type: string }
+                role: { type: string, enum: [admin, user] }
+                password: { type: string }
+                disabled: { type: boolean }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Painel]
+      summary: "Apaga a conta e todos os dados"
+      responses:
+        "204": { description: OK }
+  /api/superadmin/users/{id}/impersonate:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Painel]
+      summary: "Entrar como o cliente: devolve um par de tokens da conta (a sessão fica marcada)"
+      responses:
+        "200": { description: TokenPair }
+  /api/superadmin/users/{id}/sessions/revoke:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Painel]
+      summary: "Encerra todas as sessões da conta"
+      responses:
+        "204": { description: OK }
+  /api/superadmin/sessions:
+    get:
+      tags: [Painel]
+      summary: "Sessões ativas (um aparelho por linha)"
+      parameters:
+        - { name: user, in: query, schema: { type: string } }
+      responses:
+        "200": { description: OK }
+  /api/superadmin/sessions/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Painel]
+      summary: "Encerra uma sessão"
+      responses:
+        "204": { description: OK }
+  /api/superadmin/logins:
+    get:
+      tags: [Painel]
+      summary: "Tentativas de login (certas e erradas) e falhas por IP"
+      parameters:
+        - { name: user, in: query, schema: { type: string } }
+        - { name: failed, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: days, in: query, schema: { type: integer } }
+      responses:
+        "200": { description: OK }
+  /api/superadmin/playback:
+    get:
+      tags: [Painel]
+      summary: "Reproduções recentes (ou só as de agora)"
+      parameters:
+        - { name: user, in: query, schema: { type: string } }
+        - { name: now, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: OK }
+  /api/superadmin/errors:
+    get:
+      tags: [Painel]
+      summary: "Erros do servidor, do app e da reprodução"
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [servidor, app, reproducao] } }
+      responses:
+        "200": { description: OK }
+    delete:
+      tags: [Painel]
+      summary: "Apaga todos os erros"
+      responses:
+        "204": { description: OK }
+  /api/superadmin/errors/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [Painel]
+      summary: "Apaga um erro"
+      responses:
+        "204": { description: OK }
+  /api/superadmin/update:
+    get:
+      tags: [Painel]
+      summary: "Versão atual e a última release do GitHub"
+      parameters:
+        - { name: refresh, in: query, schema: { type: boolean } }
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Painel]
+      summary: "Atualiza pela stack (chama VISION_UPDATE_WEBHOOK)"
+      responses:
+        "202": { description: Pedido enviado }
+  /api/superadmin/telegram:
+    get:
+      tags: [Telegram]
+      summary: "Arquivo do Telegram: configuração, ajustes, fila com progresso, arquivados e falhas"
+      responses:
+        "200": { description: OK }
+    patch:
+      tags: [Telegram]
+      summary: "Ajustes: ligado, limite de velocidade, só sem ninguém assistindo, automático, menu do bot"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                enabled: { type: boolean }
+                limitMbps: { type: integer }
+                onlyIdle: { type: boolean }
+                auto: { type: boolean }
+                autoMinutes: { type: integer }
+                bot: { type: boolean }
+      responses:
+        "200": { description: OK }
+  /api/superadmin/telegram/check:
+    post:
+      tags: [Telegram]
+      summary: "Testa a conexão com o canal"
+      responses:
+        "200": { description: OK }
+  /api/superadmin/telegram/files:
+    post:
+      tags: [Telegram]
+      summary: "Põe um título na fila de envio (com o stream de onde sai)"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                type: { type: string }
+                id: { type: string }
+                videoId: { type: string }
+                title: { type: string }
+                category: { type: string }
+                poster: { type: string }
+                stream: { type: object }
+      responses:
+        "202": { description: "Na fila" }
+  /api/superadmin/telegram/files/{id}/retry:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    post:
+      tags: [Telegram]
+      summary: "Envia de novo"
+      responses:
+        "204": { description: OK }
+  /api/superadmin/telegram/files/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer } }
+    delete:
+      tags: [Telegram]
+      summary: "Tira do arquivo (e apaga a mensagem do canal)"
+      responses:
+        "204": { description: OK }
 
 components:
   securitySchemes:

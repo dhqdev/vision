@@ -176,7 +176,52 @@ das suas chaves MDBList/TMDB: configure e adicione pelo painel).
 ### Painel Super Admin
 
 Login e senha definidos na stack (`VISION_SUPERADMIN_EMAIL` /
-`VISION_SUPERADMIN_PASSWORD`). A aba mostra, para cada add-on do sistema:
+`VISION_SUPERADMIN_PASSWORD`). O painel é um sistema à parte, em
+**`/admin`** (ex.: `https://vision.tekvosoft.com/admin`), com o mesmo visual
+do painel do Ovion:
+
+- **Painel**: tempo assistido, quem está assistindo agora, contas ativas,
+  cadastros e erros, com gráficos (tempo por dia, aparelhos, entradas, de onde
+  vem o vídeo, horários de pico) em 7, 30 ou 90 dias.
+- **Assistindo** (ao vivo) e **Monitoramento** (CPU, memória, disco, banco,
+  add-ons, Telegram).
+- **Mensagens** com os clientes.
+- **Usuários**: busca, filtros, criar conta, suspender, apagar e **entrar como
+  o cliente** (uma faixa no app leva de volta ao painel); ficha com o que
+  assistiu, perfis, aparelhos, acessos e dados.
+- **Acessos**: todos os logins, tentativas recusadas (por IP), aparelhos
+  conectados (derrubar sessão) e **verificação em duas etapas** do painel (app
+  autenticador com QR code, códigos de recuperação, aparelhos lembrados).
+- **Erros** que o app relata (reprodução, tela, servidor).
+- **Telegram**: guardar filmes e séries num canal privado e tocar de lá
+  (abaixo).
+- **Add-ons** (a aba de sempre, descrita a seguir) e **atualizar a versão** a
+  partir do GitHub.
+
+Não há assinaturas, planos nem pagamentos.
+
+#### Telegram
+
+Com as quatro variáveis `VISION_TELEGRAM_*` preenchidas, o super admin toca em
+**Guardar no Telegram** numa fonte (ou o servidor guarda sozinho o que as
+pessoas assistem): o vídeo é baixado, preparado (MP4 que começa rápido) e
+enviado ao canal. Depois aparece como a fonte "Vision · Telegram" e toca direto
+do canal, com avanço e retrocesso. O bot também responde `/catalogo` no canal.
+
+1. Crie um bot no @BotFather (use um bot só do Vision: dois sistemas no mesmo
+   bot brigam pelas mensagens).
+2. Crie um canal privado, coloque o bot como administrador com permissão de
+   publicar e apagar mensagens e pegue o id do canal (`-100…`).
+3. Em https://my.telegram.org → *API development tools*, gere o `api_id` e o
+   `api_hash`.
+4. Preencha a stack e atualize o serviço. Os ajustes (enviar só com ninguém
+   assistindo, guardar sozinho, limite de velocidade) ficam na aba Telegram.
+
+Guarde só o que você tem direito de guardar (conteúdo próprio ou licenciado).
+
+#### Aba Add-ons
+
+A aba mostra, para cada add-on do sistema:
 status HTTP do manifest (200 ou não), tempo de resposta, teste de streams
 (pede os streams de um título conhecido e conta quantos vieram) e
 disponibilidade (% de verificações OK). Dá para ativar/desativar, reordenar,
@@ -289,6 +334,15 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_FFMPEG_PATH` / `VISION_FFPROBE_PATH` | `ffmpeg` / `ffprobe` | binários |
 | `VISION_LOG_LEVEL` / `VISION_LOG_FORMAT` | `info` / `text` | `debug`… / `json` |
 | `VISION_MAX_BODY_BYTES` | `1048576` | tamanho máximo do corpo das requisições |
+| `VISION_ADMIN_2FA_REQUIRED` | `false` | `true` obriga o app autenticador para abrir o painel `/admin` |
+| `VISION_ADMIN_2FA_REMEMBER_DAYS` | `30` | dias que um aparelho marcado fica sem pedir o código (`0`: pede a cada 12 h) |
+| `VISION_PANEL_RETENTION_DAYS` | `180` | dias de histórico de acessos, reproduções e erros |
+| `VISION_UPDATE_REPO` | `dhqdev/vision` | repositório das versões mostradas no painel |
+| `VISION_UPDATE_WEBHOOK` | — | URL chamada pelo botão "Atualizar" (ex.: webhook do serviço no Portainer) |
+| `VISION_TELEGRAM_BOT_TOKEN` | — | token do bot (@BotFather) |
+| `VISION_TELEGRAM_CHANNEL_ID` | — | canal privado onde os vídeos ficam (`-100…`) |
+| `VISION_TELEGRAM_API_ID` / `VISION_TELEGRAM_API_HASH` | — | de my.telegram.org (envio de arquivos grandes) |
+| `VISION_TELEGRAM_MAX_SIZE` | `2000MiB` | maior arquivo enviado ao canal |
 
 Imagem `vision-web` (nginx): `VISION_API_UPSTREAM` (padrão `http://api:8080`).
 

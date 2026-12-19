@@ -195,12 +195,22 @@ type RefreshToken struct {
 	CreatedAt time.Time
 	ExpiresAt time.Time
 	RevokedAt *time.Time
+	IP        string
+	// Family is the id of the first token of the session: rotating keeps it,
+	// so the panel lists one line per device and can end it as a whole.
+	Family string
+	// ByAdmin is the super admin who opened this session "as the user".
+	ByAdmin string
 }
 
 // CreateRefreshToken stores a session.
 func (s *Store) CreateRefreshToken(ctx context.Context, t *RefreshToken) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO refresh_tokens (id, user_id, token_hash, user_agent, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		t.ID, t.UserID, t.TokenHash, t.UserAgent, t.CreatedAt.UnixMilli(), t.ExpiresAt.UnixMilli())
+	if t.Family == "" {
+		t.Family = t.ID
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO refresh_tokens (id, user_id, token_hash, user_agent, created_at, expires_at, ip, last_used_at, family, by_admin)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.UserID, t.TokenHash, t.UserAgent, t.CreatedAt.UnixMilli(), t.ExpiresAt.UnixMilli(), t.IP, t.CreatedAt.UnixMilli(), t.Family, t.ByAdmin)
 	return err
 }
 
@@ -209,8 +219,8 @@ func (s *Store) GetRefreshTokenByHash(ctx context.Context, hash string) (*Refres
 	var t RefreshToken
 	var created, expires int64
 	var revoked sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT id, user_id, token_hash, user_agent, created_at, expires_at, revoked_at FROM refresh_tokens WHERE token_hash = ?`, hash).
-		Scan(&t.ID, &t.UserID, &t.TokenHash, &t.UserAgent, &created, &expires, &revoked)
+	err := s.db.QueryRowContext(ctx, `SELECT id, user_id, token_hash, user_agent, created_at, expires_at, revoked_at, ip, family, by_admin FROM refresh_tokens WHERE token_hash = ?`, hash).
+		Scan(&t.ID, &t.UserID, &t.TokenHash, &t.UserAgent, &created, &expires, &revoked, &t.IP, &t.Family, &t.ByAdmin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

@@ -61,6 +61,18 @@ services:
       - VISION_TORRENT_MAX_CACHE=10GB
       # true converte vídeo HEVC/MKV para H.264 no servidor (pesado para a CPU)
       - VISION_TRANSCODE_VIDEO=false
+      # --- Painel /admin ---
+      # true obriga o app autenticador (2FA) para abrir o painel:
+      - VISION_ADMIN_2FA_REQUIRED=false
+      # Botão "Atualizar" do painel (ex.: webhook do serviço no Portainer):
+      - VISION_UPDATE_WEBHOOK=
+      # --- Telegram (opcional: guardar e tocar vídeos de um canal privado) ---
+      # Bot só do Vision, administrador do canal (publicar e apagar mensagens).
+      - VISION_TELEGRAM_BOT_TOKEN=
+      - VISION_TELEGRAM_CHANNEL_ID=
+      # De https://my.telegram.org (API development tools):
+      - VISION_TELEGRAM_API_ID=
+      - VISION_TELEGRAM_API_HASH=
       # --- Gerais ---
       - VISION_LOG_FORMAT=json
       - TZ=America/Sao_Paulo

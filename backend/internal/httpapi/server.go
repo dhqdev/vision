@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
+	"github.com/dhqdev/vision/backend/internal/telegram"
 	"github.com/dhqdev/vision/backend/internal/tmdb"
 )
 
@@ -40,6 +42,7 @@ type Deps struct {
 	Subtitles  *streaming.SubtitleConverter
 	Transcoder *streaming.Transcoder // nil when ffmpeg is unavailable
 	TMDB       *tmdb.Client          // posters, pt-BR synopsis, cast (nil or no key: disabled)
+	Telegram   *telegram.Service     // archive in a Telegram channel (nil: not configured)
 	Log        *slog.Logger
 	StartedAt  time.Time
 }
@@ -115,18 +118,57 @@ func (s *Server) routes() {
 	m.Handle("POST /api/addons/{key}/refresh", s.authed(s.handleRefreshAddon))
 
 	// Super admin: system add-ons and their health
-	m.Handle("GET /api/superadmin/addons", s.superadmin(s.handleSystemAddons))
-	m.Handle("POST /api/superadmin/addons", s.superadmin(s.handleAddSystemAddon))
-	m.Handle("PUT /api/superadmin/addons/order", s.superadmin(s.handleReorderSystemAddons))
-	m.Handle("POST /api/superadmin/addons/check", s.superadmin(s.handleCheckAllSystemAddons))
-	m.Handle("GET /api/superadmin/addons/{key}", s.superadmin(s.handleGetSystemAddon))
-	m.Handle("PATCH /api/superadmin/addons/{key}", s.superadmin(s.handlePatchSystemAddon))
-	m.Handle("DELETE /api/superadmin/addons/{key}", s.superadmin(s.handleDeleteSystemAddon))
-	m.Handle("POST /api/superadmin/addons/{key}/check", s.superadmin(s.handleCheckSystemAddon))
-	m.Handle("GET /api/superadmin/routing", s.superadmin(s.handleRouting))
-	m.Handle("POST /api/superadmin/routing/reset", s.superadmin(s.handleRoutingReset))
-	m.Handle("GET /api/superadmin/catalog/check", s.superadmin(s.handleCatalogStatus))
-	m.Handle("POST /api/superadmin/catalog/check", s.superadmin(s.handleCatalogCheck))
+	m.Handle("GET /api/superadmin/addons", s.panel(s.handleSystemAddons))
+	m.Handle("POST /api/superadmin/addons", s.panel(s.handleAddSystemAddon))
+	m.Handle("PUT /api/superadmin/addons/order", s.panel(s.handleReorderSystemAddons))
+	m.Handle("POST /api/superadmin/addons/check", s.panel(s.handleCheckAllSystemAddons))
+	m.Handle("GET /api/superadmin/addons/{key}", s.panel(s.handleGetSystemAddon))
+	m.Handle("PATCH /api/superadmin/addons/{key}", s.panel(s.handlePatchSystemAddon))
+	m.Handle("DELETE /api/superadmin/addons/{key}", s.panel(s.handleDeleteSystemAddon))
+	m.Handle("POST /api/superadmin/addons/{key}/check", s.panel(s.handleCheckSystemAddon))
+	m.Handle("GET /api/superadmin/routing", s.panel(s.handleRouting))
+	m.Handle("POST /api/superadmin/routing/reset", s.panel(s.handleRoutingReset))
+	m.Handle("GET /api/superadmin/catalog/check", s.panel(s.handleCatalogStatus))
+	m.Handle("POST /api/superadmin/catalog/check", s.panel(s.handleCatalogCheck))
+
+	// Super admin panel (/admin): two-step verification
+	m.Handle("GET /api/superadmin/2fa", s.superadmin(s.handle2FAState))
+	m.Handle("POST /api/superadmin/2fa/setup", s.superadmin(s.handle2FASetup))
+	m.Handle("POST /api/superadmin/2fa/enable", s.limited(s.authLimit, s.superadmin(s.handle2FAEnable)))
+	m.Handle("POST /api/superadmin/2fa/verify", s.limited(s.authLimit, s.superadmin(s.handle2FAVerify)))
+	m.Handle("POST /api/superadmin/2fa/recovery-codes", s.panel(s.handle2FARecovery))
+	m.Handle("POST /api/superadmin/2fa/disable", s.limited(s.authLimit, s.panel(s.handle2FADisable)))
+	m.Handle("DELETE /api/superadmin/2fa/devices", s.panel(s.handle2FAForgetDevices))
+	m.Handle("DELETE /api/superadmin/2fa/devices/{id}", s.panel(s.handle2FAForgetDevices))
+
+	// Super admin panel: numbers, server health, accounts, access, errors, update
+	m.Handle("GET /api/superadmin/overview", s.panel(s.handlePanelOverview))
+	m.Handle("GET /api/superadmin/charts", s.panel(s.handlePanelCharts))
+	m.Handle("GET /api/superadmin/monitor", s.panel(s.handlePanelMonitor))
+	m.Handle("GET /api/superadmin/users", s.panel(s.handlePanelUsers))
+	m.Handle("POST /api/superadmin/users", s.panel(s.handlePanelCreateUser))
+	m.Handle("GET /api/superadmin/users/{id}", s.panel(s.handlePanelUser))
+	m.Handle("PATCH /api/superadmin/users/{id}", s.panel(s.handlePanelPatchUser))
+	m.Handle("DELETE /api/superadmin/users/{id}", s.panel(s.handleAdminDeleteUser))
+	m.Handle("POST /api/superadmin/users/{id}/impersonate", s.panel(s.handlePanelImpersonate))
+	m.Handle("POST /api/superadmin/users/{id}/sessions/revoke", s.panel(s.handlePanelRevokeUserSessions))
+	m.Handle("GET /api/superadmin/sessions", s.panel(s.handlePanelSessions))
+	m.Handle("DELETE /api/superadmin/sessions/{id}", s.panel(s.handlePanelRevokeSession))
+	m.Handle("GET /api/superadmin/logins", s.panel(s.handlePanelLogins))
+	m.Handle("GET /api/superadmin/playback", s.panel(s.handlePanelPlayback))
+	m.Handle("GET /api/superadmin/errors", s.panel(s.handlePanelErrors))
+	m.Handle("DELETE /api/superadmin/errors", s.panel(s.handlePanelClearErrors))
+	m.Handle("DELETE /api/superadmin/errors/{id}", s.panel(s.handlePanelClearErrors))
+	m.Handle("GET /api/superadmin/update", s.panel(s.handlePanelUpdate))
+	m.Handle("POST /api/superadmin/update", s.panel(s.handlePanelRunUpdate))
+
+	// Super admin panel: Telegram archive
+	m.Handle("GET /api/superadmin/telegram", s.panel(s.handleTelegramSummary))
+	m.Handle("PATCH /api/superadmin/telegram", s.panel(s.handleTelegramSettings))
+	m.Handle("POST /api/superadmin/telegram/check", s.panel(s.handleTelegramCheck))
+	m.Handle("POST /api/superadmin/telegram/files", s.panel(s.handleTelegramArchive))
+	m.Handle("POST /api/superadmin/telegram/files/{id}/retry", s.panel(s.handleTelegramRetry))
+	m.Handle("DELETE /api/superadmin/telegram/files/{id}", s.panel(s.handleTelegramDelete))
 
 	// Registry
 	m.Handle("GET /api/registry", s.authed(s.handleRegistry))
@@ -162,6 +204,10 @@ func (s *Server) routes() {
 	m.Handle("POST /api/library/{type}/{id}/watched", s.authed(s.handleWatched))
 	m.Handle("POST /api/library/{type}/{id}/dismiss", s.authed(s.handleDismiss))
 
+	// Playback and app reports (the panel's numbers)
+	m.Handle("POST /api/playback/heartbeat", s.authed(s.handleHeartbeat))
+	m.Handle("POST /api/errors", s.limited(s.authLimit, http.HandlerFunc(s.handleErrorReport)))
+
 	// Settings
 	m.Handle("GET /api/settings", s.authed(s.handleGetSettings))
 	m.Handle("PATCH /api/settings", s.authed(s.handlePatchSettings))
@@ -183,6 +229,8 @@ func (s *Server) routes() {
 	m.Handle("GET /api/stream/subtitles.vtt", s.signed(s.Subtitles.ServeHTTP))
 	m.Handle("GET /api/stream/transcode", s.signed(s.handleTranscode))
 	m.Handle("GET /api/stream/probe", s.signed(s.handleProbe))
+	m.Handle("GET /api/stream/telegram/{id}", s.signed(s.handleTelegramStream))
+	m.Handle("HEAD /api/stream/telegram/{id}", s.signed(s.handleTelegramStream))
 	m.Handle("GET /api/stream/hls", s.signed(s.handleHLSStart))
 	m.HandleFunc("GET /api/stream/hls/{id}/{file}", s.handleHLSFile)
 	m.HandleFunc("DELETE /api/stream/hls/{id}", s.handleHLSStop)
@@ -322,6 +370,7 @@ func (s *Server) recoverer(next http.Handler) http.Handler {
 					panic(v)
 				}
 				s.Log.Error("panic", "err", v, "stack", string(debug.Stack()), "requestId", reqID(r))
+				s.recordServerError(r, fmt.Errorf("panic: %v", v))
 				writeError(w, r, http.StatusInternalServerError, "internal", "internal server error")
 			}
 		}()
@@ -360,7 +409,7 @@ func (s *Server) cors(next http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range, X-Request-Id, X-Vision-Profile, X-File-Name, X-Duration-Ms, X-Width, X-Height")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range, X-Request-Id, X-Vision-Profile, X-Vision-2FA, X-File-Name, X-Duration-Ms, X-Width, X-Height")
 			w.Header().Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)
 			return

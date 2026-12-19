@@ -1,15 +1,28 @@
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./lib/instalar";
+import { ouvirErrosDoApp } from "./lib/erros";
 import "./styles/base.css";
 import "./styles.css";
 import "./styles/transicao.css";
 import "./styles/telas-vs.css";
 
+ouvirErrosDoApp();
+
+/* O painel do super admin é um sistema à parte, em /admin (carregado só lá). */
+const Admin = lazy(() => import("./admin/Admin"));
+const noPainel = /^\/admin(\/|$)/.test(window.location.pathname);
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    {noPainel ? (
+      <Suspense fallback={<div className="adm-portao" aria-busy="true" />}>
+        <Admin />
+      </Suspense>
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );
 

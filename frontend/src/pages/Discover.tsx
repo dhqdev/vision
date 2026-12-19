@@ -168,7 +168,7 @@ export default function Discover({ route }: { route: Route }) {
           <div className="tela-vazio sem-lista">
             <h2>Nenhum catálogo para navegar</h2>
             <p>Instale add-ons de catálogo para ver filmes e séries aqui.</p>
-            {user?.superAdmin && <button type="button" className="sem-lista-acao" onClick={() => navigate("/superadmin")}>Abrir o Super Admin</button>}
+            {user?.superAdmin && <button type="button" className="sem-lista-acao" onClick={() => { location.href = "/admin#addons"; }}>Abrir o painel do super admin</button>}
           </div>
         )}
         {modoGrade && catalogs.data && !selected && (

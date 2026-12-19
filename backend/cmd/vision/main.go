@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -28,6 +30,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
+	"github.com/dhqdev/vision/backend/internal/telegram"
 	"github.com/dhqdev/vision/backend/internal/tmdb"
 	"github.com/dhqdev/vision/backend/internal/version"
 )
@@ -171,13 +174,16 @@ func run() error {
 	}()
 	go warmCatalogs(ctx, cfg.WarmInterval, addonSvc, agg, log)
 
+	tg := startTelegram(cfg, st, signer, torrents, transcoder, log.With("component", "telegram"))
+	defer tg.Close()
+
 	handler := httpapi.New(httpapi.Deps{
 		Config: cfg, Store: st, Auth: authSvc, Addons: addonSvc, Router: router,
 		Agg:     agg,
 		Library: library.New(st), Client: client, Signer: signer, Torrents: torrents,
 		Proxy:      streaming.NewProxy(mediaHTTP, signer),
 		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
-		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys),
+		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Telegram: tg,
 		Log: log, StartedAt: time.Now(),
 	})
 
@@ -214,6 +220,55 @@ func run() error {
 }
 
 const routingState = "routing_stats"
+
+// startTelegram builds the Telegram archive. Without the four variables it
+// stays off (the panel lists what is missing).
+func startTelegram(cfg *config.Config, st *store.Store, signer *streaming.Signer, torrents *streaming.TorrentEngine, tc *streaming.Transcoder, log *slog.Logger) *telegram.Service {
+	tcfg := telegram.Config{
+		BotToken: cfg.TelegramBotToken, ChannelID: cfg.TelegramChannelID, MaxBytes: cfg.TelegramMaxBytes,
+		TempDir: filepath.Join(cfg.DataDir, "telegram-tmp"), Missing: cfg.TelegramMissing(),
+	}
+	var client telegram.Client
+	if cfg.TelegramConfigured() {
+		mt, err := telegram.NewMTProto(cfg.TelegramAPIID, cfg.TelegramAPIHash, cfg.TelegramBotToken, cfg.TelegramChannelID, st, log)
+		if err != nil {
+			log.Warn("telegram archive disabled", "err", err)
+		} else {
+			client, tcfg.Configured = mt, true
+		}
+	}
+	prepare := func(ctx context.Context, f *store.TelegramFile, dir string) (*telegram.Prepared, error) {
+		if tc == nil {
+			return nil, errors.New("o ffmpeg não está instalado no servidor")
+		}
+		var stream stremio.Stream
+		if err := json.Unmarshal([]byte(f.Source), &stream); err != nil {
+			return nil, fmt.Errorf("fonte inválida: %w", err)
+		}
+		pb := signer.Describe(stream, streaming.DescribeOptions{VideoID: f.VideoID, TorrentEnabled: torrents != nil, TranscodeEnabled: true})
+		src := pb.URL
+		if !strings.HasPrefix(src, "/api/stream/") {
+			src = pb.ProxyURL
+		}
+		if pb.Kind == streaming.KindHLS {
+			return nil, errors.New("transmissões ao vivo (HLS) não são arquivadas")
+		}
+		if !strings.HasPrefix(src, "/api/stream/") || strings.HasPrefix(src, "/api/stream/telegram/") {
+			return nil, fmt.Errorf("esta fonte não pode ser arquivada (%s)", pb.Kind)
+		}
+		a, err := tc.PrepareArchive(ctx, src, dir, cfg.TelegramMaxBytes)
+		if err != nil {
+			return nil, err
+		}
+		return &telegram.Prepared{Path: a.Path, Width: a.Width, Height: a.Height, Duration: a.Duration, Thumb: a.Thumb}, nil
+	}
+	svc := telegram.New(tcfg, st, client, prepare, log)
+	if tcfg.Configured {
+		svc.Start()
+		log.Info("telegram archive enabled", "channel", cfg.TelegramChannelID)
+	}
+	return svc
+}
 
 // warmCatalogs keeps the catalogs of the system add-ons (what every user's
 // home and section screens show) in the cache, so screens open at once.
@@ -355,6 +410,9 @@ func backgroundJobs(ctx context.Context, cfg *config.Config, st *store.Store, ad
 		case <-ctx.Done():
 			return
 		case <-cleanup.C:
+			if err := st.PurgePanelData(ctx, cfg.PanelRetention); err != nil {
+				log.Warn("panel data cleanup failed", "err", err)
+			}
 			if n, err := st.DeleteExpiredTokens(ctx); err != nil {
 				log.Warn("token cleanup failed", "err", err)
 			} else if n > 0 {

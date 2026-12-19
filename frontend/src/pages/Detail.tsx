@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { absoluteUrl, enc, errorMessage, get, post, put, del } from "../api";
+import { absoluteUrl, currentUser, enc, errorMessage, get, post, put, del } from "../api";
 import { Toast, copyText, formatBytes, useLoad } from "../components/ui";
 import { EsqueletoTexto } from "../components/Carregando";
 import { useEhCelular } from "../components/tela";
@@ -183,6 +183,19 @@ export default function Detail({ route }: { route: Route }) {
     const i = videos.findIndex((v) => v.id === vid);
     const n = i >= 0 ? videos[i + 1] : undefined;
     return n && (n.season ?? 0) !== 0 ? { videoId: n.id, label: episodeLabel(n) } : undefined;
+  };
+
+  /** Super admin: põe esta fonte na fila do canal do Telegram (painel › Telegram). */
+  const guardarNoTelegram = async (item: StreamItem) => {
+    if (!m) return;
+    try {
+      const r = await post<{ queued: boolean; file: { status: string } }>("/api/superadmin/telegram/files", {
+        type, id, videoId, title: m.name, poster: m.poster, category: m.genres?.[0] ?? "", stream: item.stream,
+      });
+      setToast(r.queued ? "Na fila do Telegram: acompanhe em /admin › Telegram" : r.file.status === "concluido" ? "Este já está no canal do Telegram" : "Este já está na fila do Telegram");
+    } catch (e) {
+      setToast(errorMessage(e));
+    }
   };
 
   const tocar = (item: StreamItem, alternatives: StreamItem[]) => {
@@ -467,6 +480,7 @@ export default function Detail({ route }: { route: Route }) {
                 }}
                 onPlay={tocar}
                 onToast={setToast}
+                onArchive={currentUser()?.superAdmin ? guardarNoTelegram : undefined}
               />
             ) : (
               isSeries && <p className="vs-fontes-dica">Escolha um episódio para ver as fontes.</p>
@@ -542,6 +556,7 @@ function Streams({
   semFonteDireta,
   onPlay,
   onToast,
+  onArchive,
 }: {
   type: string;
   videoId: string;
@@ -554,6 +569,8 @@ function Streams({
   semFonteDireta: () => void;
   onPlay: (s: StreamItem, alternatives: StreamItem[]) => void;
   onToast: (m: string) => void;
+  /** Super admin: guarda esta fonte no canal do Telegram. */
+  onArchive?: (s: StreamItem) => void;
 }) {
   const [sort, setSort] = useState("");
   const [quality, setQuality] = useState("");
@@ -667,7 +684,7 @@ function Streams({
               </div>
               <div className="vs-fontes-lista">
                 {data.streams.map((s, i) => (
-                  <StreamCard key={i} item={s} best={s === rec || i === data.recommendedIndex} onPlay={() => play(s)} onToast={onToast} />
+                  <StreamCard key={i} item={s} best={s === rec || i === data.recommendedIndex} onPlay={() => play(s)} onToast={onToast} onArchive={onArchive} />
                 ))}
               </div>
             </>
@@ -678,7 +695,7 @@ function Streams({
   );
 }
 
-function StreamCard({ item, best, onPlay, onToast }: { item: StreamItem; best?: boolean; onPlay: () => void; onToast: (m: string) => void }) {
+function StreamCard({ item, best, onPlay, onToast, onArchive }: { item: StreamItem; best?: boolean; onPlay: () => void; onToast: (m: string) => void; onArchive?: (s: StreamItem) => void }) {
   const { stream, playback: pb, info } = item;
   const lines = [stream.title ?? stream.description ?? ""].join("\n").split("\n").filter(Boolean);
   const playable = pb.kind === "http" || pb.kind === "hls" || (pb.kind === "torrent" && !!pb.url);
@@ -715,6 +732,9 @@ function StreamCard({ item, best, onPlay, onToast }: { item: StreamItem; best?: 
         )}
         {pb.url && (
           <button className="vs-fonte-botao" onClick={async () => (await copyText(absoluteUrl(pb.url))) && onToast("Link copiado (VLC/mpv)")}>Copiar link</button>
+        )}
+        {onArchive && (pb.kind === "http" || pb.kind === "torrent") && item.addon.key !== "vision-telegram" && (
+          <button className="vs-fonte-botao" title="Envia esta fonte para o canal do Telegram; depois o título toca de lá" onClick={() => onArchive(item)}>Guardar no Telegram</button>
         )}
       </div>
     </div>

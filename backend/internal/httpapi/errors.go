@@ -60,6 +60,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, 499, "canceled", "request canceled")
 	default:
 		s.Log.Error("request failed", "path", r.URL.Path, "err", err, "requestId", reqID(r))
+		s.recordServerError(r, err)
 		writeError(w, r, http.StatusInternalServerError, "internal", "internal server error")
 	}
 }

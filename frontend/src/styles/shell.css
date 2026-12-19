@@ -61,3 +61,16 @@
 @media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
   .tela-vs > .page { padding-top: calc(14px + env(safe-area-inset-top, 0px)); }
 }
+
+/* Super admin na conta de alguém pelo painel (/admin › Entrar como). */
+.vs-faixa-admin {
+  position: fixed; z-index: 9500; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); padding: 8px 8px 8px 16px; border-radius: 999px;
+  background: rgba(20, 16, 34, 0.92); border: 1px solid rgba(250, 204, 21, 0.45); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px); color: #fde68a; font-size: 0.85rem;
+}
+.vs-faixa-admin span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vs-faixa-admin b { color: #fff; }
+.vs-faixa-admin button { flex: none; height: 32px; padding: 0 14px; border-radius: 999px; background: #facc15; color: #1a1300; font-weight: 700; font-size: 0.82rem; }
+@media (min-width: 900px) { .vs-faixa-admin { bottom: 20px; } }
+.no-player .vs-faixa-admin { display: none; }

@@ -10,6 +10,13 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Painel do super admin agora é um sistema à parte em `/admin`, com o visual do painel do Ovion: números e gráficos (tempo assistido por dia, aparelhos, entradas, de onde vem o vídeo, horários de pico), quem está assistindo agora, monitoramento do servidor, mensagens, usuários, acessos, erros, Telegram e add-ons. Funciona no celular com barra inferior e folha "Mais".
+- Usuários: busca e filtros (assistindo agora, novos, sem entrar, suspensos), criar conta, suspender, apagar e entrar como o cliente; uma faixa no app leva de volta ao painel. Ficha de cada conta com o que assistiu, perfis, aparelhos, acessos e dados.
+- Acessos: todos os logins e tentativas recusadas (com IP e aparelho), aparelhos conectados (derrubar a sessão) e verificação em duas etapas do painel com app autenticador, QR code, códigos de recuperação e aparelhos lembrados (`VISION_ADMIN_2FA_REQUIRED`, `VISION_ADMIN_2FA_REMEMBER_DAYS`).
+- O app relata erros de reprodução e de tela para o painel, e o player avisa o servidor a cada 30 s do que está tocando (tempo assistido, "assistindo agora").
+- Telegram: o super admin guarda um filme ou episódio num canal privado ("Guardar no Telegram" na fonte) ou deixa o servidor guardar sozinho o que as pessoas assistem; o vídeo volta como a fonte "Vision · Telegram", com avanço e retrocesso. Fila com envio só com ninguém assistindo, limite de velocidade, reenviar e remover; o bot responde `/catalogo` no canal (`VISION_TELEGRAM_*`).
+- Atualizar a versão pelo painel: mostra a versão nova do GitHub e chama `VISION_UPDATE_WEBHOOK` (por exemplo o webhook do serviço no Portainer).
+
 ## [0.6.1] - 2026-12-19
 
 - Filmes e séries voltam a tocar no iPhone: o que o Safari não abre direto (MKV, HEVC/x265, áudio AC-3/DTS) agora chega em HLS convertido pelo servidor (`GET /api/stream/hls`), com o HEVC marcado `hvc1` como o iPhone exige. Antes ia num MP4 contínuo sem pedidos por faixa de bytes, que o Safari recusa.

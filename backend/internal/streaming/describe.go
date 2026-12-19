@@ -67,6 +67,8 @@ func (s *Signer) Describe(st stremio.Stream, o DescribeOptions) Playback {
 	switch {
 	case st.InfoHash != "":
 		return s.describeTorrent(strings.ToLower(st.InfoHash), st.FileIdx, st.Sources, st, o)
+	case strings.HasPrefix(st.URL, TelegramPrefix):
+		return s.describeTelegram(strings.TrimPrefix(st.URL, TelegramPrefix), o)
 	case strings.HasPrefix(strings.ToLower(st.URL), "magnet:"):
 		ih, trackers := ParseMagnet(st.URL)
 		if ih == "" {
@@ -85,6 +87,24 @@ func (s *Signer) Describe(st stremio.Stream, o DescribeOptions) Playback {
 		return Playback{Kind: KindUnsupported, Reason: "usenet (nzb) streams are not supported"}
 	}
 	return Playback{Kind: KindUnsupported, Reason: "unknown stream source"}
+}
+
+// TelegramPrefix marks a stream archived in Vision's Telegram channel
+// ("vision-telegram:<id>"): it plays from /api/stream/telegram/<id>.
+const TelegramPrefix = "vision-telegram:"
+
+func (s *Signer) describeTelegram(id string, o DescribeOptions) Playback {
+	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		return Playback{Kind: KindUnsupported, Reason: "invalid archive id"}
+	}
+	u := s.Sign("/api/stream/telegram/"+id, url.Values{})
+	pb := Playback{Kind: KindHTTP, URL: u, ProxyURL: u, DirectURL: u, WebReady: true}
+	if o.TranscodeEnabled {
+		pb.TranscodeURL = s.Sign("/api/stream/transcode", url.Values{"src": {u}})
+		pb.ProbeURL = s.Sign("/api/stream/probe", url.Values{"src": {u}})
+		pb.HLSURL = s.Sign("/api/stream/hls", url.Values{"src": {u}})
+	}
+	return pb
 }
 
 func (s *Signer) describeURL(st stremio.Stream, o DescribeOptions) Playback {

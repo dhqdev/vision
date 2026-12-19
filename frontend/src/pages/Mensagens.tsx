@@ -62,10 +62,15 @@ function tocarAviso(): void {
   } catch { /* sem som */ }
 }
 
-const abrir = (id: string) => navigate(withQuery("/messages", { user: id }));
-const fechar = () => navigate("/messages");
+const abrirNoApp = (id: string) => navigate(withQuery("/messages", { user: id }));
+const fecharNoApp = () => navigate("/messages");
+/* O painel do super admin (/admin) tem rotas próprias: ele troca como abrir e fechar uma conversa. */
+let rotas = { abrir: abrirNoApp, fechar: fecharNoApp };
+const abrir = (id: string) => rotas.abrir(id);
+const fechar = () => rotas.fechar();
 
-export default function Mensagens({ usuario, eu }: { usuario: string | null; eu: User }) {
+export default function Mensagens({ usuario, eu, aoAbrir, aoFechar }: { usuario: string | null; eu: User; aoAbrir?: (id: string) => void; aoFechar?: () => void }) {
+  rotas = { abrir: aoAbrir ?? abrirNoApp, fechar: aoFechar ?? fecharNoApp };
   const [lista, setLista] = useState<ItemCaixa[] | null>(null);
   const [busca, setBusca] = useState("");
   const [nova, setNova] = useState(false);

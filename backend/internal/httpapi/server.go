@@ -24,6 +24,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/stremio"
 	"github.com/dhqdev/vision/backend/internal/telegram"
 	"github.com/dhqdev/vision/backend/internal/tmdb"
+	"github.com/dhqdev/vision/backend/internal/updater"
 )
 
 // Deps are the services used by the handlers.
@@ -43,6 +44,7 @@ type Deps struct {
 	Transcoder *streaming.Transcoder // nil when ffmpeg is unavailable
 	TMDB       *tmdb.Client          // posters, pt-BR synopsis, cast (nil or no key: disabled)
 	Telegram   *telegram.Service     // archive in a Telegram channel (nil: not configured)
+	Updater    *updater.Updater      // new versions from GitHub Packages (nil: off)
 	Log        *slog.Logger
 	StartedAt  time.Time
 }
@@ -161,10 +163,12 @@ func (s *Server) routes() {
 	m.Handle("DELETE /api/superadmin/errors/{id}", s.panel(s.handlePanelClearErrors))
 	m.Handle("GET /api/superadmin/update", s.panel(s.handlePanelUpdate))
 	m.Handle("POST /api/superadmin/update", s.panel(s.handlePanelRunUpdate))
+	m.Handle("PATCH /api/superadmin/update", s.panel(s.handlePanelUpdateSettings))
 
 	// Super admin panel: Telegram archive
 	m.Handle("GET /api/superadmin/telegram", s.panel(s.handleTelegramSummary))
 	m.Handle("PATCH /api/superadmin/telegram", s.panel(s.handleTelegramSettings))
+	m.Handle("PUT /api/superadmin/telegram/credentials", s.panel(s.handleTelegramCredentials))
 	m.Handle("POST /api/superadmin/telegram/check", s.panel(s.handleTelegramCheck))
 	m.Handle("POST /api/superadmin/telegram/files", s.panel(s.handleTelegramArchive))
 	m.Handle("POST /api/superadmin/telegram/files/{id}/retry", s.panel(s.handleTelegramRetry))

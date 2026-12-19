@@ -1569,16 +1569,31 @@ paths:
   /api/superadmin/update:
     get:
       tags: [Painel]
-      summary: "Versão atual e a última release do GitHub"
+      summary: "Versão rodando e a última publicada nos pacotes do GitHub (ghcr.io)"
+      description: |
+        Lê as tags da imagem `VISION_UPDATE_IMAGE` (padrão `ghcr.io/dhqdev/vision-api`) e pega a maior versão X.Y.Z; o texto da novidade vem da release do GitHub com a mesma tag. `mode` diz como aplicar: `atualizador` (o serviço vision-updater da stack está rodando), `webhook` (VISION_UPDATE_WEBHOOK) ou vazio. `auto`: aplica sozinho quando sai versão nova.
       parameters:
-        - { name: refresh, in: query, schema: { type: boolean } }
+        - { name: refresh, in: query, schema: { type: boolean }, description: "Consulta o registro agora (senão usa o resultado de até 2 min atrás)" }
       responses:
-        "200": { description: OK }
+        "200": { description: "{ current, latest, available, dev, error, checkedAt, image, mode, canUpdate, auto, updater: { alive, pending, last } }" }
     post:
       tags: [Painel]
-      summary: "Atualiza pela stack (chama VISION_UPDATE_WEBHOOK)"
+      summary: "Atualiza agora (pede ao vision-updater ou chama o webhook)"
       responses:
         "202": { description: Pedido enviado }
+        "409": { description: "Sem o serviço vision-updater nem webhook (no_updater)" }
+    patch:
+      tags: [Painel]
+      summary: "Liga ou desliga a atualização sozinha"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                auto: { type: boolean }
+      responses:
+        "200": { description: "O mesmo de GET" }
   /api/superadmin/telegram:
     get:
       tags: [Telegram]
@@ -1602,6 +1617,27 @@ paths:
                 bot: { type: boolean }
       responses:
         "200": { description: OK }
+  /api/superadmin/telegram/credentials:
+    put:
+      tags: [Telegram]
+      summary: "Salva o bot, o canal e o api_id/api_hash digitados no painel"
+      description: |
+        Confere com o Telegram antes de salvar (o token é de um bot, o bot vê o canal e é administrador com permissão de publicar e apagar), guarda no banco e reconecta na hora, sem reiniciar o servidor. Campo vazio mantém o valor atual; `clear: true` desconecta. Depois de salvo pelo painel, as variáveis `VISION_TELEGRAM_*` da stack deixam de valer. O token e o api_hash nunca voltam nas respostas (só uma pista em `credentials`).
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                botToken: { type: string }
+                channelId: { type: string, example: "-1001234567890" }
+                apiId: { type: integer }
+                apiHash: { type: string }
+                clear: { type: boolean }
+      responses:
+        "200": { description: "Resumo do Telegram (o mesmo de GET /api/superadmin/telegram)" }
+        "422": { description: "Credencial inválida (telegram_invalid), com a explicação em português" }
+        "502": { description: "O Telegram não respondeu" }
   /api/superadmin/telegram/check:
     post:
       tags: [Telegram]

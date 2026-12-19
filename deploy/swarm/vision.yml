@@ -21,10 +21,11 @@
 #      BitTorrent ter boa velocidade.
 #
 # DEPLOY:   docker stack deploy -c vision.yml vision      (ou cole no Portainer)
-# ATUALIZAR: cada push na main publica uma versão nova com a tag "latest";
-#            rode o mesmo "docker stack deploy" (ou "Update the stack" com
-#            "Re-pull image" no Portainer). Para fixar uma versão, troque
-#            "latest" por um número, ex. ghcr.io/dhqdev/vision-api:0.1.0
+# ATUALIZAR: cada push na main publica uma versão nova nos pacotes do GitHub
+#            (ghcr.io). O serviço "updater" desta stack troca a versão sozinho
+#            (ou pelo botão "Atualizar agora" do painel /admin). Na mão: "Update
+#            the stack" com "Re-pull image" no Portainer. Para fixar uma versão,
+#            troque "latest" por um número (ex. 0.7.0) e use VISION_AUTO_UPDATE=false.
 version: "3.7"
 
 services:
@@ -64,15 +65,11 @@ services:
       # --- Painel /admin ---
       # true obriga o app autenticador (2FA) para abrir o painel:
       - VISION_ADMIN_2FA_REQUIRED=false
-      # Botão "Atualizar" do painel (ex.: webhook do serviço no Portainer):
-      - VISION_UPDATE_WEBHOOK=
-      # --- Telegram (opcional: guardar e tocar vídeos de um canal privado) ---
-      # Bot só do Vision, administrador do canal (publicar e apagar mensagens).
-      - VISION_TELEGRAM_BOT_TOKEN=
-      - VISION_TELEGRAM_CHANNEL_ID=
-      # De https://my.telegram.org (API development tools):
-      - VISION_TELEGRAM_API_ID=
-      - VISION_TELEGRAM_API_HASH=
+      # Atualização: confere os pacotes do GitHub (ghcr.io) e, com versão nova,
+      # pede a troca ao serviço vision-updater (abaixo). false = só pelo botão.
+      - VISION_AUTO_UPDATE=true
+      # O Telegram (bot, canal, api_id e api_hash) é configurado no painel, na
+      # aba Telegram: não precisa de nada aqui.
       # --- Gerais ---
       - VISION_LOG_FORMAT=json
       - TZ=America/Sao_Paulo
@@ -114,6 +111,65 @@ services:
         - "traefik.http.routers.vision-api.service=vision-api"
         - "traefik.http.routers.vision-api.tls.certresolver=letsencryptresolver"
         - "traefik.http.services.vision-api.loadbalancer.server.port=8080"
+
+  # Atualização pelo painel (botão "Atualizar agora" e a atualização sozinha).
+  # O painel deixa um pedido em /data/updater/request e este serviço baixa as
+  # imagens novas do GitHub (ghcr.io) e reinicia o web e a API. Não abre porta:
+  # só lê o pedido no volume. A cada 5 s marca que está vivo, e é assim que o
+  # painel sabe que pode atualizar.
+  updater:
+    image: docker:cli
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - vision_data:/data
+    command:
+      - sh
+      - -c
+      - |
+        D=/data/updater
+        mkdir -p $$D && chmod 777 $$D
+        estado() { echo "$$1 $$(date +%s) $$2" > $$D/state.tmp && mv $$D/state.tmp $$D/state && chmod 666 $$D/state; }
+        servicos() { docker service ls --format '{{.Name}} {{.Image}}' | awk -v p="$$1" '$$2 ~ p {print $$1}'; }
+        echo "$$(date) vision-updater pronto"
+        while true; do
+          date +%s > $$D/alive
+          if [ -f $$D/request ]; then
+            rm -f $$D/request
+            lista="$$(servicos 'dhqdev/vision-web') $$(servicos 'dhqdev/vision-api')"
+            if [ -z "$$(echo $$lista)" ]; then
+              estado erro "não achei os serviços do Vision no Docker"
+            else
+              falhou=""
+              for s in $$lista; do
+                img=$$(docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' "$$s")
+                img=$${img%%@*}
+                echo "$$(date) atualizando $$s para $$img"
+                estado atualizando "baixando $$img"
+                docker pull "$$img" >/dev/null 2>&1 || true
+                docker service update --quiet --with-registry-auth --image "$$img" --force "$$s" >/dev/null || falhou="$$falhou $$s"
+              done
+              if [ -n "$$falhou" ]; then
+                estado erro "o Docker não conseguiu atualizar:$$falhou (veja os logs do vision-updater)"
+              else
+                estado ok "web e API atualizados"
+                docker image prune -f >/dev/null 2>&1 || true
+              fi
+            fi
+          fi
+          sleep 5
+        done
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager # precisa do Docker do manager e do volume vision_data
+      restart_policy:
+        condition: any
+        delay: 10s
+      resources:
+        limits:
+          memory: 64M
 
   web:
     image: ghcr.io/dhqdev/vision-web:latest

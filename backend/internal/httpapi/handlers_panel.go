@@ -5,20 +5,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"runtime"
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/dhqdev/vision/backend/internal/auth"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/telegram"
+	"github.com/dhqdev/vision/backend/internal/updater"
 	"github.com/dhqdev/vision/backend/internal/version"
 )
 
@@ -769,111 +767,60 @@ func (s *Server) handlePanelClearErrors(w http.ResponseWriter, r *http.Request) 
 }
 
 // Update ---------------------------------------------------------------------
-
-type releaseInfo struct {
-	Tag         string    `json:"tag"`
-	Name        string    `json:"name"`
-	Body        string    `json:"body"`
-	URL         string    `json:"url"`
-	PublishedAt time.Time `json:"publishedAt"`
-}
-
-var releaseCache struct {
-	sync.Mutex
-	at   time.Time
-	info *releaseInfo
-	err  string
-}
-
-func (s *Server) latestRelease(ctx context.Context, force bool) (*releaseInfo, string) {
-	releaseCache.Lock()
-	defer releaseCache.Unlock()
-	if !force && time.Since(releaseCache.at) < 30*time.Minute {
-		return releaseCache.info, releaseCache.err
-	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+s.Config.UpdateRepo+"/releases/latest", nil)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "vision-panel")
-	releaseCache.at = time.Now()
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		releaseCache.info, releaseCache.err = nil, "não deu para consultar o GitHub"
-		return nil, releaseCache.err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		releaseCache.info, releaseCache.err = nil, fmt.Sprintf("GitHub respondeu HTTP %d", resp.StatusCode)
-		return nil, releaseCache.err
-	}
-	var raw struct {
-		TagName     string    `json:"tag_name"`
-		Name        string    `json:"name"`
-		Body        string    `json:"body"`
-		HTMLURL     string    `json:"html_url"`
-		PublishedAt time.Time `json:"published_at"`
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&raw); err != nil {
-		releaseCache.info, releaseCache.err = nil, "resposta inesperada do GitHub"
-		return nil, releaseCache.err
-	}
-	releaseCache.info = &releaseInfo{Tag: raw.TagName, Name: raw.Name, Body: cut(raw.Body, 20000), URL: raw.HTMLURL, PublishedAt: raw.PublishedAt}
-	releaseCache.err = ""
-	return releaseCache.info, ""
-}
-
-func normVersion(v string) string { return strings.TrimPrefix(strings.TrimSpace(v), "v") }
+// A versão nova vem dos pacotes do GitHub (as imagens em ghcr.io): ver o
+// pacote updater.
 
 func (s *Server) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
-	cur := version.Get()
-	latest, errMsg := s.latestRelease(r.Context(), queryBool(r, "refresh"))
-	out := map[string]any{"current": cur, "latest": latest, "error": errMsg, "canUpdate": s.Config.UpdateWebhook != "", "repo": s.Config.UpdateRepo}
-	out["available"] = latest != nil && newerVersion(normVersion(latest.Tag), normVersion(cur.Version))
+	out := map[string]any{"current": version.Get(), "repo": s.Config.UpdateRepo}
+	if s.Updater == nil {
+		out["error"] = "atualização desligada neste servidor"
+		writeJSON(w, http.StatusOK, out)
+		return
+	}
+	st := s.Updater.Status(r.Context(), queryBool(r, "refresh"))
+	out["latest"], out["available"], out["dev"], out["error"] = st.Latest, st.Available, st.Dev, st.Error
+	out["checkedAt"], out["image"], out["mode"], out["canUpdate"] = st.CheckedAt, st.Image, st.Mode, st.CanUpdate
+	out["auto"], out["updater"] = st.Auto, st.Updater
 	writeJSON(w, http.StatusOK, out)
 }
 
-// newerVersion compares "1.2.3" style versions.
-func newerVersion(a, b string) bool {
-	pa, pb := strings.Split(a, "."), strings.Split(b, ".")
-	for i := 0; i < max(len(pa), len(pb)); i++ {
-		var x, y int
-		if i < len(pa) {
-			x, _ = strconv.Atoi(strings.SplitN(pa[i], "-", 2)[0])
-		}
-		if i < len(pb) {
-			y, _ = strconv.Atoi(strings.SplitN(pb[i], "-", 2)[0])
-		}
-		if x != y {
-			return x > y
+// handlePanelUpdateSettings turns the automatic update on or off.
+func (s *Server) handlePanelUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Auto *bool `json:"auto"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		badRequest(w, r, err.Error())
+		return
+	}
+	if s.Updater == nil {
+		writeError(w, r, http.StatusConflict, "update_off", "atualização desligada neste servidor")
+		return
+	}
+	if in.Auto != nil {
+		if err := s.Updater.SetAuto(r.Context(), *in.Auto); err != nil {
+			s.fail(w, r, err)
+			return
 		}
 	}
-	return false
+	s.handlePanelUpdate(w, r)
 }
 
-// handlePanelRunUpdate calls the stack webhook (Portainer re-pulls the images).
+// handlePanelRunUpdate asks for the new images: through the vision-updater
+// service of the stack or the webhook.
 func (s *Server) handlePanelRunUpdate(w http.ResponseWriter, r *http.Request) {
-	if s.Config.UpdateWebhook == "" {
-		writeError(w, r, http.StatusConflict, "no_webhook", "defina VISION_UPDATE_WEBHOOK na stack (webhook do Portainer) para atualizar pelo painel")
+	if s.Updater == nil {
+		writeError(w, r, http.StatusConflict, "update_off", "atualização desligada neste servidor")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.Config.UpdateWebhook, nil)
-	if err != nil {
-		writeError(w, r, http.StatusBadRequest, "bad_webhook", "VISION_UPDATE_WEBHOOK inválido")
+	if err := s.Updater.Apply(r.Context()); err != nil {
+		if errors.Is(err, updater.ErrNoWay) {
+			writeError(w, r, http.StatusConflict, "no_updater", "adicione o serviço vision-updater na stack (ou VISION_UPDATE_WEBHOOK) para atualizar pelo painel")
+			return
+		}
+		writeError(w, r, http.StatusBadGateway, "update_failed", err.Error())
 		return
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		writeError(w, r, http.StatusBadGateway, "webhook_failed", "o webhook da stack não respondeu")
-		return
-	}
-	resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		writeError(w, r, http.StatusBadGateway, "webhook_failed", fmt.Sprintf("o webhook da stack respondeu HTTP %d", resp.StatusCode))
-		return
-	}
-	s.Log.Info("update requested from the panel", "by", principal(r).UserID)
-	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true})
+	s.Log.Info("update requested from the panel", "by", principal(r).UserID, "mode", s.Updater.Mode())
+	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "mode": s.Updater.Mode()})
 }

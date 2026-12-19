@@ -1,6 +1,6 @@
 /** Abas do painel: assistindo agora, monitoramento, acessos e segurança, erros, Telegram e atualização. */
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { mediaUrl } from "../api";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { ApiError, errorMessage, mediaUrl } from "../api";
 import {
   adminApi, dataHora, duracao, haQuanto, somar, tamanho,
   type Acesso, type ArquivoTelegram, type Atualizacao, type Contagem, type ErroApp, type Estado2fa, type Monitoramento,
@@ -8,7 +8,7 @@ import {
 } from "./api";
 import { CodigosDeRecuperacao, QrDoAutenticador } from "./DoisFatores";
 import {
-  aparelho, CabecaBloco, Campo, Carregando, confirmar, episodio, Modal, nomeTipo, pedir, Rolagem, tentar, Vazio,
+  aparelho, avisar, CabecaBloco, Campo, Carregando, confirmar, episodio, EVENTO_2FA, Modal, nomeTipo, pedir, Rolagem, tentar, Vazio,
 } from "./pecas";
 import { TabelaAcessos, TabelaReproducoes, TabelaSessoes } from "./Usuarios";
 
@@ -402,15 +402,105 @@ function QuadroTelegram({ d }: { d: PainelTelegram }) {
   );
 }
 
-const NOME_FALTA: Record<string, string> = {
-  VISION_TELEGRAM_BOT_TOKEN: "o token do bot (VISION_TELEGRAM_BOT_TOKEN)",
-  VISION_TELEGRAM_CHANNEL_ID: "o id do canal (VISION_TELEGRAM_CHANNEL_ID)",
-  VISION_TELEGRAM_API_ID: "o api_id do my.telegram.org (VISION_TELEGRAM_API_ID)",
-  VISION_TELEGRAM_API_HASH: "o api_hash do my.telegram.org (VISION_TELEGRAM_API_HASH)",
-};
 const NOME_BOT: Record<string, [string, string]> = {
   ok: ["verde", "Bot respondendo"], erro: ["vermelho", "Bot com erro"], conflito: ["amarelo", "Bot em uso por outro sistema"], desligado: ["cinza", "Bot desligado"],
 };
+
+/** Bot, canal e api_id/api_hash: preenchidos aqui no painel (ficam no banco), sem mexer na stack. */
+function ConexaoDoTelegram({ d, aoSalvar }: { d: PainelTelegram; aoSalvar: (d: PainelTelegram) => void }) {
+  const c = d.credentials;
+  const [aberto, setAberto] = useState(!d.configured);
+  const [token, setToken] = useState("");
+  const [canal, setCanal] = useState(c.channelId ?? "");
+  const [apiId, setApiId] = useState(c.apiId ? String(c.apiId) : "");
+  const [hash, setHash] = useState("");
+  const [ver, setVer] = useState(false);
+  const [erro, setErro] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => {
+    if (!d.configured) setAberto(true);
+  }, [d.configured]);
+  const salvar = async (e: FormEvent) => {
+    e.preventDefault();
+    setErro("");
+    setOcupado(true);
+    try {
+      const r = await adminApi.conectarTelegram({
+        botToken: token.trim() || undefined,
+        channelId: canal.trim() || undefined,
+        apiId: Number(apiId) || undefined,
+        apiHash: hash.trim() || undefined,
+      });
+      aoSalvar(r);
+      setToken("");
+      setHash("");
+      setAberto(false);
+      avisar(r.credentials.channelTitle ? `Conectado ao canal “${r.credentials.channelTitle}”` : "Telegram conectado");
+    } catch (x) {
+      if (x instanceof ApiError && x.status === 403 && (x.code === "2fa" || x.code === "2fa_setup")) window.dispatchEvent(new Event(EVENTO_2FA));
+      const m = errorMessage(x).replace(/ \([a-z0-9_]+\)$/, "");
+      setErro(m.charAt(0).toUpperCase() + m.slice(1));
+    } finally {
+      setOcupado(false);
+    }
+  };
+  const desconectar = async () => {
+    if (!(await confirmar("Desconectar o Telegram?", "O envio para o canal para e os vídeos de lá deixam de tocar no app até conectar de novo. Nada é apagado do canal.", { ok: "Desconectar", perigo: true }))) return;
+    const r = await tentar(() => adminApi.conectarTelegram({ clear: true }), "Telegram desconectado");
+    if (r) {
+      aoSalvar(r);
+      setCanal("");
+      setApiId("");
+    }
+  };
+  const origem = c.source === "stack" ? "vindo da stack (salve aqui para passar a valer pelo painel)" : c.source === "painel" && c.savedAt ? `salvo no painel em ${dataHora(c.savedAt)}` : "";
+  return (
+    <section className="adm-bloco" style={{ marginBottom: 16 }}>
+      <CabecaBloco titulo="Conexão com o Telegram" sub={d.configured
+        ? <>{c.botName ?? c.botTokenHint} no canal {c.channelTitle ? <strong>“{c.channelTitle}”</strong> : c.channelId}{origem && <> · {origem}</>}</>
+        : "Preencha o bot, o canal e o api_id/api_hash. Tudo fica guardado no servidor: nada vai na stack."}>
+        {d.configured && !aberto && <button type="button" className="adm-secundario" onClick={() => setAberto(true)}>Alterar</button>}
+      </CabecaBloco>
+      {aberto && (
+        <form className="adm-form adm-tg-form" onSubmit={salvar} style={{ marginTop: 14 }}>
+          <div className="adm-tg-campos">
+            <Campo rotulo="Token do bot (@BotFather)">
+              <input type={ver ? "text" : "password"} autoComplete="off" spellCheck={false} value={token} onChange={(e) => setToken(e.target.value)}
+                placeholder={c.botTokenHint ? `Guardado: ${c.botTokenHint} (deixe vazio para manter)` : "123456789:AAH..."} />
+            </Campo>
+            <Campo rotulo="ID do canal">
+              <input inputMode="numeric" autoComplete="off" value={canal} onChange={(e) => setCanal(e.target.value)} placeholder="-1001234567890" />
+            </Campo>
+            <Campo rotulo="api_id (my.telegram.org)">
+              <input inputMode="numeric" autoComplete="off" value={apiId} onChange={(e) => setApiId(e.target.value.replace(/\D/g, ""))} placeholder="1234567" />
+            </Campo>
+            <Campo rotulo="api_hash (my.telegram.org)">
+              <input type={ver ? "text" : "password"} autoComplete="off" spellCheck={false} value={hash} onChange={(e) => setHash(e.target.value)}
+                placeholder={c.apiHashSet ? "Guardado (deixe vazio para manter)" : "32 letras e números"} />
+            </Campo>
+          </div>
+          <label className="adm-check"><input type="checkbox" checked={ver} onChange={(e) => setVer(e.target.checked)} /> Mostrar o que estou digitando</label>
+          {erro && <p className="adm-tg-erro" role="alert">{erro}</p>}
+          <div className="adm-acoes">
+            {d.configured && <button type="button" className="adm-secundario" disabled={ocupado} onClick={() => { setAberto(false); setErro(""); }}>Cancelar</button>}
+            {c.source && <button type="button" className="adm-perigo" disabled={ocupado} onClick={() => void desconectar()}>Desconectar</button>}
+            <button type="submit" className="adm-primario" disabled={ocupado}>{ocupado ? "Conferindo com o Telegram…" : "Salvar e conectar"}</button>
+          </div>
+          <details className="adm-tg-ajuda">
+            <summary>Onde pego cada um?</summary>
+            <ol>
+              <li><strong>Token do bot:</strong> no Telegram, fale com o @BotFather, mande /newbot e copie o token. Use um bot só do Vision: dois sistemas no mesmo bot brigam pelas mensagens.</li>
+              <li><strong>Canal:</strong> crie um canal privado, entre em Administradores e adicione o bot com permissão de publicar e apagar mensagens.</li>
+              <li><strong>ID do canal:</strong> encaminhe uma mensagem do canal para o @userinfobot; o número começa com -100.</li>
+              <li><strong>api_id e api_hash:</strong> entre em my.telegram.org com o seu número, abra “API development tools” e crie um app (qualquer nome). Eles deixam enviar vídeos de até 2 GB.</li>
+            </ol>
+            <p className="adm-fraco">Ao salvar, o Vision confere com o Telegram se o bot existe, se enxerga o canal e se é administrador. Se algo faltar, ele explica aqui o que ajustar.</p>
+          </details>
+        </form>
+      )}
+    </section>
+  );
+}
 
 export function TelegramAdmin() {
   const [d, setD] = useState<PainelTelegram | null>(null);
@@ -456,23 +546,12 @@ export function TelegramAdmin() {
       </div>
       {!d || !s ? <Carregando /> : (
         <>
-          {!d.configured && (
-            <section className="adm-bloco adm-como" style={{ marginBottom: 16 }}>
-              <strong>Falta configurar o Telegram na stack</strong>
-              <span>Para ligar, coloque na stack do Vision: {d.missing.map((m) => NOME_FALTA[m] ?? m).join(", ")}.</span>
-              <ol>
-                <li>Crie um bot no @BotFather (use um bot só do Vision: dois sistemas no mesmo bot brigam pelas mensagens).</li>
-                <li>Crie um canal privado e coloque o bot como administrador, com permissão de publicar e apagar.</li>
-                <li>Pegue o api_id e o api_hash em my.telegram.org (eles deixam enviar arquivos de até 2 GB).</li>
-                <li>O id do canal começa com -100 (dá para ver encaminhando uma mensagem do canal para o @userinfobot).</li>
-              </ol>
-            </section>
-          )}
+          <ConexaoDoTelegram d={d} aoSalvar={setD} />
           <section className="adm-bloco" style={{ marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
             <div>
               <h3 style={{ margin: 0 }}>Telegram {!d.configured ? "parado (falta configurar)" : s.enabled ? "ligado" : "desligado"} {d.configured && bot && <span className={`adm-selo ${bot[0]}`}>{bot[1]}</span>}</h3>
               <p className="adm-fraco" style={{ margin: "4px 0 0" }}>{!d.configured
-                ? "Assim que as variáveis acima estiverem na stack, ele começa sozinho com estes ajustes."
+                ? "Assim que a conexão acima for salva, ele começa sozinho com estes ajustes."
                 : s.enabled
                 ? "Os títulos na fila vão para o canal, e os que já estão lá tocam de lá."
                 : "Nada vai para o canal e nada toca de lá: o app usa só as fontes de sempre. O bot também para."}</p>
@@ -649,42 +728,61 @@ export function BarraAtualizacao({ atualizando, info, compacta }: { atualizando:
   );
 }
 
-export function ModalAtualizacao({ info, atualizando, aoAtualizar, aoFechar, aoVerificar }: {
-  info: Atualizacao; atualizando: Atualizando | null; aoAtualizar: () => void; aoFechar: () => void; aoVerificar: () => Promise<void>;
+/** O serviço vision-updater, igual ao de deploy/swarm/vision.yml (copiar e colar na stack). */
+const SERVICO_ATUALIZADOR = "  updater:\n    image: docker:cli\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n      - vision_data:/data\n    command:\n      - sh\n      - -c\n      - |\n        D=/data/updater\n        mkdir -p $$D && chmod 777 $$D\n        estado() { echo \"$$1 $$(date +%s) $$2\" > $$D/state.tmp && mv $$D/state.tmp $$D/state && chmod 666 $$D/state; }\n        servicos() { docker service ls --format '{{.Name}} {{.Image}}' | awk -v p=\"$$1\" '$$2 ~ p {print $$1}'; }\n        echo \"$$(date) vision-updater pronto\"\n        while true; do\n          date +%s > $$D/alive\n          if [ -f $$D/request ]; then\n            rm -f $$D/request\n            lista=\"$$(servicos 'dhqdev/vision-web') $$(servicos 'dhqdev/vision-api')\"\n            if [ -z \"$$(echo $$lista)\" ]; then\n              estado erro \"não achei os serviços do Vision no Docker\"\n            else\n              falhou=\"\"\n              for s in $$lista; do\n                img=$$(docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' \"$$s\")\n                img=$${img%%@*}\n                echo \"$$(date) atualizando $$s para $$img\"\n                estado atualizando \"baixando $$img\"\n                docker pull \"$$img\" >/dev/null 2>&1 || true\n                docker service update --quiet --with-registry-auth --image \"$$img\" --force \"$$s\" >/dev/null || falhou=\"$$falhou $$s\"\n              done\n              if [ -n \"$$falhou\" ]; then\n                estado erro \"o Docker não conseguiu atualizar:$$falhou (veja os logs do vision-updater)\"\n              else\n                estado ok \"web e API atualizados\"\n                docker image prune -f >/dev/null 2>&1 || true\n              fi\n            fi\n          fi\n          sleep 5\n        done\n    deploy:\n      mode: replicated\n      replicas: 1\n      placement:\n        constraints:\n          - node.role == manager # precisa do Docker do manager e do volume vision_data\n      restart_policy:\n        condition: any\n        delay: 10s\n      resources:\n        limits:\n          memory: 64M";
+
+export function ModalAtualizacao({ info, atualizando, aoAtualizar, aoFechar, aoVerificar, aoMudar }: {
+  info: Atualizacao; atualizando: Atualizando | null; aoAtualizar: () => void; aoFechar: () => void; aoVerificar: () => Promise<void>; aoMudar: (a: Atualizacao) => void;
 }) {
   const [conferindo, setConferindo] = useState(false);
+  const [mudando, setMudando] = useState(false);
   const rodando = !!atualizando && !["erro", "demorou"].includes(atualizando.fase);
+  const ultimo = info.updater?.last;
+  const sozinho = async (v: boolean) => {
+    setMudando(true);
+    const r = await tentar(() => adminApi.atualizarSozinho(v), v ? "Atualiza sozinho quando sair versão nova" : "Atualização só pelo botão");
+    if (r) aoMudar(r);
+    setMudando(false);
+  };
   return (
     <Modal titulo="Atualização do Vision" aoFechar={aoFechar}>
       <div className="adm-atualizacao">
         <BarraAtualizacao atualizando={atualizando} info={info} />
-        {info.available && !atualizando && <p>A versão {info.latest?.tag} foi publicada {info.latest?.publishedAt ? `em ${dataHora(info.latest.publishedAt)}` : ""}.</p>}
+        {info.available && !atualizando && <p>A versão {info.latest?.version} foi publicada nos pacotes do GitHub{info.latest?.publishedAt ? ` em ${dataHora(info.latest.publishedAt)}` : ""}.</p>}
+        {info.dev && <p className="adm-fraco">Este servidor roda uma versão de desenvolvimento ({info.current.version}): não há o que comparar.</p>}
         {info.error && <p className="adm-erro-texto">{info.error}</p>}
         <div className="adm-versoes">
-          <div><span>Rodando agora</span><strong>v{info.current.version}{info.current.commit ? ` · ${info.current.commit.slice(0, 7)}` : ""}</strong>
-            <small className="adm-fraco">{info.current.buildDate ? `construída em ${dataHora(info.current.buildDate)}` : "data desconhecida"}</small></div>
-          {info.latest && <div><span>Última publicada</span><strong>{info.latest.tag}</strong><small className="adm-fraco">{info.latest.name || "sem descrição"}</small></div>}
+          <div><span>Rodando agora</span><strong>v{info.current.version}{info.current.commit && info.current.commit !== "none" ? ` · ${info.current.commit.slice(0, 7)}` : ""}</strong>
+            <small className="adm-fraco">{info.current.buildDate && info.current.buildDate !== "unknown" ? `construída em ${dataHora(info.current.buildDate)}` : "data desconhecida"}</small></div>
+          <div><span>Última nos pacotes</span><strong>{info.latest ? `v${info.latest.version}` : "—"}</strong>
+            <small className="adm-fraco">{info.image ?? "ghcr.io"}{info.checkedAt ? ` · conferido ${haQuanto(info.checkedAt)}` : ""}</small></div>
         </div>
         {info.latest?.body && info.available && (
           <details className="adm-novidades"><summary>O que mudou</summary><pre className="adm-erro-detalhe">{info.latest.body}</pre></details>
         )}
+        {info.canUpdate && (
+          <label className="adm-check">
+            <input type="checkbox" checked={!!info.auto} disabled={mudando} onChange={(e) => void sozinho(e.target.checked)} />
+            Atualizar sozinho quando sair versão nova (confere a cada 3 min)
+          </label>
+        )}
+        {info.mode === "atualizador" && (
+          <p className="adm-fraco">Quem troca a versão é o serviço <code>vision-updater</code> da stack.{ultimo && <> {ultimo.phase === "ok" ? "Última troca" : ultimo.phase === "erro" ? "A última tentativa falhou" : "Trocando agora, desde"} {haQuanto(ultimo.at)}{ultimo.message ? `: ${ultimo.message}` : ""}.</>}</p>
+        )}
         {(info.available || atualizando) && (info.canUpdate ? (
           <>
-            {atualizando?.fase === "demorou" && <p className="adm-fraco">Confira no Portainer os logs do serviço do Vision e recarregue a página.</p>}
+            {atualizando?.fase === "demorou" && <p className="adm-fraco">Confira no Portainer os logs do serviço vision-updater e recarregue a página.</p>}
             {rodando
               ? <p className="adm-fraco">Pode fechar esta janela: a barra continua no topo do painel, e ele recarrega sozinho quando o servidor voltar.</p>
-              : <p className="adm-fraco">O Portainer baixa a imagem nova e reinicia o Vision (cerca de 1 minuto). Quem estiver assistindo pode ter uma pausa curta.</p>}
+              : <p className="adm-fraco">O servidor baixa a imagem nova do GitHub e reinicia o Vision (cerca de 1 minuto). Quem estiver assistindo pode ter uma pausa curta.</p>}
             <button className="adm-primario" disabled={rodando} onClick={aoAtualizar}>{rodando ? "Atualizando…" : atualizando ? "Tentar de novo" : "Atualizar agora"}</button>
           </>
         ) : (
           <div className="adm-como">
-            <strong>Falta 1 passo para atualizar com um clique</strong>
-            <span>O painel pede a atualização ao Portainer por um webhook da stack.</span>
-            <ol>
-              <li>No Portainer, abra <i>Stacks › vision</i> e ligue <i>Create a Stack webhook</i> (ou o webhook do serviço).</li>
-              <li>Copie o endereço e coloque na stack em <code>VISION_UPDATE_WEBHOOK</code>.</li>
-              <li>Clique em <i>Update the stack</i> com <i>Re-pull image</i> ligado.</li>
-            </ol>
+            <strong>Falta 1 passo para atualizar pelo painel (e sozinho)</strong>
+            <span>Cole este serviço na stack do Vision no Portainer (dentro de <code>services:</code>, junto do <code>api</code> e do <code>web</code>) e clique em <i>Update the stack</i>. Ele baixa a imagem nova do GitHub e reinicia o Vision quando o painel pedir.</span>
+            <pre className="adm-erro-detalhe adm-codigo-stack">{SERVICO_ATUALIZADOR}</pre>
+            <button type="button" className="adm-secundario pequeno" onClick={() => void navigator.clipboard?.writeText(SERVICO_ATUALIZADOR).then(() => avisar("Serviço copiado"))}>Copiar o serviço</button>
             <small className="adm-fraco">Até lá, atualize pelo Portainer: <i>Update the stack</i> com <i>Re-pull image</i>.</small>
           </div>
         ))}

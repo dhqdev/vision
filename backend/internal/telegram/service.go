@@ -90,6 +90,8 @@ func defaultSettings() Settings {
 type Config struct {
 	BotToken   string
 	ChannelID  string // Bot API format (-100...)
+	APIID      int
+	APIHash    string
 	MaxBytes   int64
 	TempDir    string
 	Configured bool
@@ -98,9 +100,13 @@ type Config struct {
 
 // Service runs the queue, the bot menu and the playback.
 type Service struct {
+	cm      sync.RWMutex // guards cfg, client and source (swapped by Reconfigure)
 	cfg     Config
 	store   *store.Store
 	client  Client
+	factory ClientFactory
+	source  string     // where the credentials came from: "painel", "stack" or ""
+	life    sync.Mutex // serializes Start, Close and Reconfigure
 	prepare Preparer
 	log     *slog.Logger
 	http    *http.Client
@@ -151,7 +157,14 @@ func New(cfg Config, st *store.Store, client Client, prepare Preparer, log *slog
 }
 
 // Configured reports whether every credential is set.
-func (s *Service) Configured() bool { return s != nil && s.cfg.Configured && s.client != nil }
+func (s *Service) Configured() bool {
+	if s == nil {
+		return false
+	}
+	s.cm.RLock()
+	defer s.cm.RUnlock()
+	return s.cfg.Configured && s.client != nil
+}
 
 // Active reports whether archived videos play and new ones are sent.
 func (s *Service) Active() bool {
@@ -216,6 +229,12 @@ func (s *Service) poke() {
 
 // Start runs the queue and the bot menu until Close.
 func (s *Service) Start() {
+	s.life.Lock()
+	defer s.life.Unlock()
+	s.startLocked()
+}
+
+func (s *Service) startLocked() {
 	if !s.Configured() || s.stop != nil {
 		return
 	}
@@ -223,7 +242,7 @@ func (s *Service) Start() {
 	s.stop = cancel
 	s.done = make(chan struct{})
 	_ = s.store.ResetSendingTelegramFiles(ctx)
-	_ = os.RemoveAll(s.cfg.TempDir)
+	_ = os.RemoveAll(s.conf().TempDir)
 	go func() {
 		defer close(s.done)
 		var wg sync.WaitGroup
@@ -236,12 +255,20 @@ func (s *Service) Start() {
 
 // Close stops the workers and disconnects.
 func (s *Service) Close() {
+	s.life.Lock()
+	defer s.life.Unlock()
+	s.stopLocked()
+	if c := s.cl(); c != nil {
+		c.Close()
+	}
+}
+
+// stopLocked stops the queue and the bot menu (s.life held).
+func (s *Service) stopLocked() {
 	if s.stop != nil {
 		s.stop()
 		<-s.done
-	}
-	if s.client != nil {
-		s.client.Close()
+		s.stop, s.done = nil, nil
 	}
 }
 
@@ -341,8 +368,8 @@ func (s *Service) Remove(ctx context.Context, id int64) error {
 		s.cancelCur()
 	}
 	s.mu.Unlock()
-	if f.MessageID > 0 && s.Configured() {
-		if err := s.client.Delete(ctx, f.MessageID); err != nil {
+	if c := s.cl(); f.MessageID > 0 && s.Configured() && c != nil {
+		if err := c.Delete(ctx, f.MessageID); err != nil {
 			s.log.Warn("telegram: não deu para apagar a mensagem do canal", "id", id, "err", s.redact(err))
 		}
 	}
@@ -435,7 +462,7 @@ func (s *Service) process(parent context.Context, f *store.TelegramFile) {
 }
 
 func (s *Service) send(ctx context.Context, f *store.TelegramFile) error {
-	dir := filepath.Join(s.cfg.TempDir, strconv.FormatInt(f.ID, 10))
+	dir := filepath.Join(s.conf().TempDir, strconv.FormatInt(f.ID, 10))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -448,8 +475,8 @@ func (s *Service) send(ctx context.Context, f *store.TelegramFile) error {
 	if err != nil {
 		return err
 	}
-	if st.Size() > s.cfg.MaxBytes {
-		return fmt.Errorf("o vídeo ficou com %d MB; o Telegram aceita até %d MB por bot", st.Size()>>20, s.cfg.MaxBytes>>20)
+	if st.Size() > s.conf().MaxBytes {
+		return fmt.Errorf("o vídeo ficou com %d MB; o Telegram aceita até %d MB por bot", st.Size()>>20, s.conf().MaxBytes>>20)
 	}
 	if p.Width <= 0 || p.Height <= 0 {
 		return errors.New("não deu para ler a largura e a altura do vídeo")
@@ -466,7 +493,7 @@ func (s *Service) send(ctx context.Context, f *store.TelegramFile) error {
 		defer s.mu.Unlock()
 		return int64(s.settings.LimitMbps) * 125_000
 	}, start: time.Now()}
-	msgID, err := s.client.Upload(ctx, Video{
+	msgID, err := s.cl().Upload(ctx, Video{
 		Name: fileName(f.Title), Caption: f.Title, Body: body, Size: st.Size(),
 		Width: p.Width, Height: p.Height, Duration: p.Duration, Thumb: p.Thumb,
 		Progress: func(sent int64) { s.setProgress(f.ID, "enviando", sent, st.Size()) },
@@ -480,7 +507,7 @@ func (s *Service) send(ctx context.Context, f *store.TelegramFile) error {
 	}
 	// Re-sent: the old video stays until the new one is there, then goes.
 	if old > 0 && old != msgID {
-		if err := s.client.Delete(context.WithoutCancel(ctx), old); err != nil {
+		if err := s.cl().Delete(context.WithoutCancel(ctx), old); err != nil {
 			s.log.Warn("telegram: não deu para apagar o vídeo antigo", "message", old, "err", s.redact(err))
 		}
 	}
@@ -578,7 +605,7 @@ func (s *Service) ServeFile(w http.ResponseWriter, r *http.Request, id int64) {
 	}
 	size := f.SizeBytes
 	if size <= 0 {
-		size, err = s.client.Size(r.Context(), f.MessageID)
+		size, err = s.cl().Size(r.Context(), f.MessageID)
 		if err != nil {
 			s.readFailed(w, r, f, err)
 			return
@@ -606,7 +633,7 @@ func (s *Service) ServeFile(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	fw := &firstWrite{w: w, status: status}
-	if err := s.client.Read(r.Context(), f.MessageID, start, length, fw); err != nil {
+	if err := s.cl().Read(r.Context(), f.MessageID, start, length, fw); err != nil {
 		if !fw.started {
 			h.Del("Content-Length")
 			h.Del("Content-Range")
@@ -689,24 +716,25 @@ type Item struct {
 
 // Summary is the panel's Telegram tab.
 type Summary struct {
-	Configured  bool     `json:"configured"`
-	Missing     []string `json:"missing"`
-	Settings    Settings `json:"settings"`
-	Watching    bool     `json:"watching"`
-	Done        int      `json:"done"`
-	Pending     int      `json:"pending"`
-	Sending     int      `json:"sending"`
-	Failed      int      `json:"failed"`
-	BytesStored int64    `json:"bytesStored"`
-	BotStatus   string   `json:"bot,omitempty"`
-	InProgress  []Item   `json:"inProgress"`
-	Archived    []Item   `json:"archived"`
-	FailedList  []Item   `json:"failedList"`
+	Configured  bool            `json:"configured"`
+	Missing     []string        `json:"missing"`
+	Settings    Settings        `json:"settings"`
+	Watching    bool            `json:"watching"`
+	Done        int             `json:"done"`
+	Pending     int             `json:"pending"`
+	Sending     int             `json:"sending"`
+	Failed      int             `json:"failed"`
+	BytesStored int64           `json:"bytesStored"`
+	BotStatus   string          `json:"bot,omitempty"`
+	Credentials CredentialsView `json:"credentials"`
+	InProgress  []Item          `json:"inProgress"`
+	Archived    []Item          `json:"archived"`
+	FailedList  []Item          `json:"failedList"`
 }
 
 // Summary builds the panel's view.
 func (s *Service) Summary(ctx context.Context) (*Summary, error) {
-	out := &Summary{Configured: s.Configured(), Missing: s.cfg.Missing, Settings: s.Settings()}
+	out := &Summary{Configured: s.Configured(), Missing: s.conf().Missing, Settings: s.Settings(), Credentials: s.CredentialsView(ctx)}
 	if out.Missing == nil {
 		out.Missing = []string{}
 	}
@@ -758,7 +786,7 @@ func (s *Service) Check(ctx context.Context) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	if err := s.client.Check(ctx); err != nil {
+	if err := s.cl().Check(ctx); err != nil {
 		return errors.New(s.redact(err))
 	}
 	return nil
@@ -768,7 +796,7 @@ func (s *Service) redact(err error) string {
 	if err == nil {
 		return ""
 	}
-	return Redact(err.Error(), s.cfg.BotToken)
+	return Redact(err.Error(), s.conf().BotToken)
 }
 
 // Redact removes the bot token from a message.

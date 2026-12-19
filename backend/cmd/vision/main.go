@@ -32,6 +32,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/stremio"
 	"github.com/dhqdev/vision/backend/internal/telegram"
 	"github.com/dhqdev/vision/backend/internal/tmdb"
+	"github.com/dhqdev/vision/backend/internal/updater"
 	"github.com/dhqdev/vision/backend/internal/version"
 )
 
@@ -177,13 +178,19 @@ func run() error {
 	tg := startTelegram(cfg, st, signer, torrents, transcoder, log.With("component", "telegram"))
 	defer tg.Close()
 
+	upd := updater.New(updater.Options{
+		Image: cfg.UpdateImage, Dir: cfg.UpdateDir, Webhook: cfg.UpdateWebhook, Current: version.Version,
+		AutoDefault: cfg.UpdateAuto, Repo: cfg.UpdateRepo, State: st, Log: log.With("component", "updater"),
+	})
+	go upd.Run(ctx)
+
 	handler := httpapi.New(httpapi.Deps{
 		Config: cfg, Store: st, Auth: authSvc, Addons: addonSvc, Router: router,
 		Agg:     agg,
 		Library: library.New(st), Client: client, Signer: signer, Torrents: torrents,
 		Proxy:      streaming.NewProxy(mediaHTTP, signer),
 		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
-		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Telegram: tg,
+		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Telegram: tg, Updater: upd,
 		Log: log, StartedAt: time.Now(),
 	})
 
@@ -221,22 +228,11 @@ func run() error {
 
 const routingState = "routing_stats"
 
-// startTelegram builds the Telegram archive. Without the four variables it
-// stays off (the panel lists what is missing).
+// startTelegram builds the Telegram archive. The bot, the channel and the
+// MTProto pair are set in the panel (Telegram tab); the VISION_TELEGRAM_*
+// variables only fill them in until the panel saves its own.
 func startTelegram(cfg *config.Config, st *store.Store, signer *streaming.Signer, torrents *streaming.TorrentEngine, tc *streaming.Transcoder, log *slog.Logger) *telegram.Service {
-	tcfg := telegram.Config{
-		BotToken: cfg.TelegramBotToken, ChannelID: cfg.TelegramChannelID, MaxBytes: cfg.TelegramMaxBytes,
-		TempDir: filepath.Join(cfg.DataDir, "telegram-tmp"), Missing: cfg.TelegramMissing(),
-	}
-	var client telegram.Client
-	if cfg.TelegramConfigured() {
-		mt, err := telegram.NewMTProto(cfg.TelegramAPIID, cfg.TelegramAPIHash, cfg.TelegramBotToken, cfg.TelegramChannelID, st, log)
-		if err != nil {
-			log.Warn("telegram archive disabled", "err", err)
-		} else {
-			client, tcfg.Configured = mt, true
-		}
-	}
+	tcfg := telegram.Config{MaxBytes: cfg.TelegramMaxBytes, TempDir: filepath.Join(cfg.DataDir, "telegram-tmp")}
 	prepare := func(ctx context.Context, f *store.TelegramFile, dir string) (*telegram.Prepared, error) {
 		if tc == nil {
 			return nil, errors.New("o ffmpeg não está instalado no servidor")
@@ -262,10 +258,17 @@ func startTelegram(cfg *config.Config, st *store.Store, signer *streaming.Signer
 		}
 		return &telegram.Prepared{Path: a.Path, Width: a.Width, Height: a.Height, Duration: a.Duration, Thumb: a.Thumb}, nil
 	}
-	svc := telegram.New(tcfg, st, client, prepare, log)
-	if tcfg.Configured {
-		svc.Start()
-		log.Info("telegram archive enabled", "channel", cfg.TelegramChannelID)
+	svc := telegram.New(tcfg, st, nil, prepare, log)
+	svc.SetFactory(func(c telegram.Credentials) (telegram.Client, error) {
+		return telegram.NewMTProto(c.APIID, c.APIHash, c.BotToken, c.ChannelID, st, log)
+	})
+	// Credentials saved in the panel win; the stack variables are only the start.
+	stack := telegram.Credentials{BotToken: cfg.TelegramBotToken, ChannelID: cfg.TelegramChannelID, APIID: cfg.TelegramAPIID, APIHash: cfg.TelegramAPIHash}
+	if err := svc.Boot(context.Background(), stack); err != nil {
+		log.Warn("telegram archive disabled", "err", err)
+	}
+	if svc.Configured() {
+		log.Info("telegram archive enabled", "source", svc.CredentialsView(context.Background()).Source)
 	}
 	return svc
 }

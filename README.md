@@ -202,22 +202,41 @@ Não há assinaturas, planos nem pagamentos.
 
 #### Telegram
 
-Com as quatro variáveis `VISION_TELEGRAM_*` preenchidas, o super admin toca em
-**Guardar no Telegram** numa fonte (ou o servidor guarda sozinho o que as
-pessoas assistem): o vídeo é baixado, preparado (MP4 que começa rápido) e
-enviado ao canal. Depois aparece como a fonte "Vision · Telegram" e toca direto
-do canal, com avanço e retrocesso. O bot também responde `/catalogo` no canal.
+Tudo é configurado no painel, na aba **Telegram** (nada na stack): token do
+bot, id do canal, `api_id` e `api_hash`. Ao salvar, o Vision confere com o
+Telegram se o bot existe, se enxerga o canal e se é administrador com permissão
+de publicar e apagar, e conecta na hora, sem reiniciar. Os segredos ficam no
+servidor; o painel só mostra uma pista (ex. `123456789:••••abcd`).
+
+Depois, o super admin toca em **Guardar no Telegram** numa fonte (ou o servidor
+guarda sozinho o que as pessoas assistem): o vídeo é baixado, preparado (MP4
+que começa rápido) e enviado ao canal. Ele aparece como a fonte "Vision ·
+Telegram" e toca direto do canal, com avanço e retrocesso. O bot também
+responde `/catalogo` no canal.
 
 1. Crie um bot no @BotFather (use um bot só do Vision: dois sistemas no mesmo
    bot brigam pelas mensagens).
-2. Crie um canal privado, coloque o bot como administrador com permissão de
-   publicar e apagar mensagens e pegue o id do canal (`-100…`).
+2. Crie um canal privado e coloque o bot como administrador com permissão de
+   publicar e apagar mensagens. O id do canal (`-100…`) aparece encaminhando
+   uma mensagem do canal para o @userinfobot.
 3. Em https://my.telegram.org → *API development tools*, gere o `api_id` e o
    `api_hash`.
-4. Preencha a stack e atualize o serviço. Os ajustes (enviar só com ninguém
-   assistindo, guardar sozinho, limite de velocidade) ficam na aba Telegram.
+4. Cole os quatro na aba Telegram e clique em **Salvar e conectar**.
+
+As variáveis `VISION_TELEGRAM_*` ainda funcionam como valor inicial, mas,
+depois que o painel salva, valem as do painel.
 
 Guarde só o que você tem direito de guardar (conteúdo próprio ou licenciado).
+
+#### Atualização
+
+O Vision confere os **pacotes do GitHub** (as imagens em
+`ghcr.io/dhqdev/vision-api`): pega a maior versão publicada e compara com a que
+está rodando. Com o serviço `updater` da stack (`deploy/swarm/vision.yml`), o
+botão **Atualizar agora** do painel baixa as imagens novas e reinicia o web e a
+API; com `VISION_AUTO_UPDATE=true` (padrão) ele faz isso sozinho a cada versão
+nova (confere a cada 3 min). O serviço só lê um pedido deixado no volume
+`vision_data`; o script dele fica na stack, fora do alcance do app.
 
 #### Aba Add-ons
 
@@ -337,11 +356,12 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_ADMIN_2FA_REQUIRED` | `false` | `true` obriga o app autenticador para abrir o painel `/admin` |
 | `VISION_ADMIN_2FA_REMEMBER_DAYS` | `30` | dias que um aparelho marcado fica sem pedir o código (`0`: pede a cada 12 h) |
 | `VISION_PANEL_RETENTION_DAYS` | `180` | dias de histórico de acessos, reproduções e erros |
-| `VISION_UPDATE_REPO` | `dhqdev/vision` | repositório das versões mostradas no painel |
-| `VISION_UPDATE_WEBHOOK` | — | URL chamada pelo botão "Atualizar" (ex.: webhook do serviço no Portainer) |
-| `VISION_TELEGRAM_BOT_TOKEN` | — | token do bot (@BotFather) |
-| `VISION_TELEGRAM_CHANNEL_ID` | — | canal privado onde os vídeos ficam (`-100…`) |
-| `VISION_TELEGRAM_API_ID` / `VISION_TELEGRAM_API_HASH` | — | de my.telegram.org (envio de arquivos grandes) |
+| `VISION_AUTO_UPDATE` | `true` | aplica sozinho as versões novas publicadas (com o serviço `updater` da stack) |
+| `VISION_UPDATE_IMAGE` | `ghcr.io/dhqdev/vision-api` | pacote do GitHub cujas versões são comparadas |
+| `VISION_UPDATE_DIR` | `<dados>/updater` | pasta do volume compartilhada com o serviço `updater` |
+| `VISION_UPDATE_REPO` | `dhqdev/vision` | repositório com o texto das novidades |
+| `VISION_UPDATE_WEBHOOK` | — | opcional: URL chamada para atualizar, no lugar do serviço `updater` |
+| `VISION_TELEGRAM_BOT_TOKEN` / `_CHANNEL_ID` / `_API_ID` / `_API_HASH` | — | opcional: valor inicial do Telegram (o normal é preencher na aba Telegram do painel) |
 | `VISION_TELEGRAM_MAX_SIZE` | `2000MiB` | maior arquivo enviado ao canal |
 
 Imagem `vision-web` (nginx): `VISION_API_UPSTREAM` (padrão `http://api:8080`).

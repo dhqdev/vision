@@ -44,17 +44,34 @@ type botUpdate struct {
 
 var errBotConflict = errors.New("outro programa está lendo as mensagens deste bot")
 
+// botError is a Bot API answer with ok=false.
+type botError struct {
+	Method      string
+	Status      int
+	Description string
+}
+
+func (e *botError) Error() string {
+	return fmt.Sprintf("bot %s: HTTP %d %s", e.Method, e.Status, e.Description)
+}
+
 // callBot calls a Bot API method.
 func (s *Service) callBot(ctx context.Context, method string, body any, out any) error {
+	return s.callBotWith(ctx, s.conf().BotToken, method, body, out)
+}
+
+// callBotWith calls a Bot API method with the given token (checking new
+// credentials before they are saved).
+func (s *Service) callBotWith(ctx context.Context, token, method string, body any, out any) error {
 	raw, _ := json.Marshal(body)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.botAPI+"/bot"+s.cfg.BotToken+"/"+method, bytes.NewReader(raw))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.botAPI+"/bot"+token+"/"+method, bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := s.http.Do(req)
 	if err != nil {
-		return errors.New(Redact(err.Error(), s.cfg.BotToken))
+		return errors.New(Redact(err.Error(), token))
 	}
 	defer resp.Body.Close()
 	data, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
@@ -68,7 +85,7 @@ func (s *Service) callBot(ctx context.Context, method string, body any, out any)
 		return errBotConflict
 	}
 	if !res.OK {
-		return fmt.Errorf("bot %s: HTTP %d %s", method, resp.StatusCode, Redact(res.Description, s.cfg.BotToken))
+		return &botError{Method: method, Status: resp.StatusCode, Description: Redact(res.Description, token)}
 	}
 	if out != nil {
 		return json.Unmarshal(res.Result, out)
@@ -83,7 +100,7 @@ func (s *Service) setBotStatus(v string) {
 }
 
 func (s *Service) botLoop(ctx context.Context) {
-	if s.cfg.BotToken == "" {
+	if s.conf().BotToken == "" {
 		return
 	}
 	for ctx.Err() == nil {
@@ -207,7 +224,7 @@ func (s *Service) botCallback(ctx context.Context, chat int64, data string) {
 			s.botMenu(ctx, chat, "Este vídeo não está disponível no arquivo.", [][]botButton{{{Text: "Voltar", Data: "catalogo"}}})
 			return
 		}
-		_ = s.callBot(ctx, "forwardMessage", map[string]any{"chat_id": chat, "from_chat_id": s.cfg.ChannelID, "message_id": f.MessageID}, nil)
+		_ = s.callBot(ctx, "forwardMessage", map[string]any{"chat_id": chat, "from_chat_id": s.conf().ChannelID, "message_id": f.MessageID}, nil)
 	}
 }
 

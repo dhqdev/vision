@@ -285,7 +285,4 @@ func TestDeviceName(t *testing.T) {
 			t.Errorf("deviceName(%q) = %q, want %q", ua, got, want)
 		}
 	}
-	if !newerVersion("0.7.0", "0.6.1") || newerVersion("0.6.1", "0.6.1") || newerVersion("0.6.0", "0.6.1") || !newerVersion("1.0.0", "0.10.4") {
-		t.Fatal("newerVersion")
-	}
 }

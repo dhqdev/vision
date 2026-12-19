@@ -1,5 +1,5 @@
 /** Chamadas do painel do super admin (/api/superadmin/*) e os tipos das respostas. */
-import { del, enc, get, patch, post } from "../api";
+import { del, enc, get, patch, post, put } from "../api";
 import type { TokenPair, User } from "../types";
 
 /* ───────────── verificação em duas etapas ───────────── */
@@ -230,11 +230,19 @@ export interface ErroApp {
 
 export interface Atualizacao {
   current: Versao;
-  latest: { tag: string; name: string; body: string; url: string; publishedAt: string } | null;
+  /** Última versão publicada nos pacotes do GitHub (ghcr.io), com o texto da release. */
+  latest: { version: string; tag: string; image: string; name?: string; body?: string; url?: string; publishedAt?: string } | null;
   error: string;
-  canUpdate: boolean;
-  repo: string;
   available: boolean;
+  dev?: boolean;
+  checkedAt?: string;
+  image?: string;
+  /** Como aplicar: serviço vision-updater da stack, webhook ou nenhum. */
+  mode?: "atualizador" | "webhook" | "";
+  canUpdate: boolean;
+  auto?: boolean;
+  updater?: { alive: boolean; pending: boolean; last: { phase: string; at: string; message: string } | null };
+  repo: string;
 }
 
 export interface AjustesTelegram {
@@ -271,9 +279,30 @@ export interface ArquivoTelegram {
   sentBytes: number;
 }
 
+/** Conexão do Telegram como o painel vê: os segredos nunca voltam, só uma pista. */
+export interface ConexaoTelegram {
+  source: "painel" | "stack" | "";
+  botTokenHint?: string;
+  botName?: string;
+  channelId?: string;
+  channelTitle?: string;
+  apiId?: number;
+  apiHashSet: boolean;
+  savedAt?: string;
+}
+
+export interface CredenciaisTelegram {
+  botToken?: string;
+  channelId?: string;
+  apiId?: number;
+  apiHash?: string;
+  clear?: boolean;
+}
+
 export interface PainelTelegram {
   configured: boolean;
   missing: string[];
+  credentials: ConexaoTelegram;
   settings: AjustesTelegram;
   watching: boolean;
   done: number;
@@ -344,9 +373,11 @@ export const adminApi = {
 
   atualizacao: (forcar = false) => get<Atualizacao>(`/api/superadmin/update${q({ refresh: forcar })}`),
   aplicarAtualizacao: () => post<{ ok: boolean }>("/api/superadmin/update"),
+  atualizarSozinho: (auto: boolean) => patch<Atualizacao>("/api/superadmin/update", { auto }),
 
   telegram: () => get<PainelTelegram>("/api/superadmin/telegram"),
   ajustarTelegram: (m: Partial<AjustesTelegram>) => patch<PainelTelegram>("/api/superadmin/telegram", m),
+  conectarTelegram: (c: CredenciaisTelegram) => put<PainelTelegram>("/api/superadmin/telegram/credentials", c),
   testarTelegram: () => post<{ ok: boolean }>("/api/superadmin/telegram/check"),
   arquivarNoTelegram: (p: PedidoArquivo) => post<{ file: ArquivoTelegram; queued: boolean }>("/api/superadmin/telegram/files", p),
   repetirTelegram: (id: number) => post<ArquivoTelegram>(`/api/superadmin/telegram/files/${id}/retry`),

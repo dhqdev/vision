@@ -60,6 +60,31 @@ func (s *Server) handleTelegramSettings(w http.ResponseWriter, r *http.Request) 
 	s.handleTelegramSummary(w, r)
 }
 
+// handleTelegramCredentials saves the bot, the channel and the MTProto pair
+// typed in the panel (checked with Telegram first) and reconnects.
+func (s *Server) handleTelegramCredentials(w http.ResponseWriter, r *http.Request) {
+	if !s.telegramOn(w, r) {
+		return
+	}
+	var in telegram.CredentialsInput
+	if err := readJSON(r, &in); err != nil {
+		badRequest(w, r, err.Error())
+		return
+	}
+	err := s.Telegram.SaveCredentials(r.Context(), in)
+	var bad *telegram.ErrInvalid
+	switch {
+	case errors.As(err, &bad):
+		writeError(w, r, http.StatusUnprocessableEntity, "telegram_invalid", bad.Msg)
+		return
+	case err != nil:
+		writeError(w, r, http.StatusBadGateway, "telegram_unreachable", err.Error())
+		return
+	}
+	s.Log.Info("telegram credentials saved from the panel", "by", principal(r).UserID, "clear", in.Clear)
+	s.handleTelegramSummary(w, r)
+}
+
 func (s *Server) handleTelegramCheck(w http.ResponseWriter, r *http.Request) {
 	if !s.telegramOn(w, r) {
 		return

@@ -10,6 +10,9 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Atualização pelos pacotes do GitHub: o painel compara a versão que está rodando com a maior publicada em `ghcr.io/dhqdev/vision-api` (mostra o texto da novidade) e, com o novo serviço `updater` da stack, o botão "Atualizar agora" baixa as imagens e reinicia o web e a API. Com `VISION_AUTO_UPDATE=true` (padrão) faz isso sozinho a cada versão nova; dá para desligar no painel.
+- Telegram configurado pelo painel: token do bot, id do canal, api_id e api_hash são preenchidos na aba Telegram, conferidos com o Telegram (o bot existe, vê o canal e é administrador com permissão de publicar e apagar) e conectados na hora, sem reiniciar. Os segredos não voltam para a tela (só uma pista). As variáveis `VISION_TELEGRAM_*` viram só o valor inicial.
+
 ## [0.7.0] - 2026-12-19
 
 - Painel do super admin agora é um sistema à parte em `/admin`, com o visual do painel do Ovion: números e gráficos (tempo assistido por dia, aparelhos, entradas, de onde vem o vídeo, horários de pico), quem está assistindo agora, monitoramento do servidor, mensagens, usuários, acessos, erros, Telegram e add-ons. Funciona no celular com barra inferior e folha "Mais".

@@ -77,39 +77,20 @@ type Config struct {
 	// Painel do super admin.
 	Admin2FARequired   bool          // the panel asks every super admin to turn on the authenticator app
 	Admin2FARemembered time.Duration // remembered devices skip the code while used within this (0 disables)
-	UpdateRepo         string        // GitHub "owner/repo" whose releases the panel compares with
+	UpdateRepo         string        // GitHub "owner/repo" with the release notes shown in the panel
+	UpdateImage        string        // image whose published tags (GitHub Packages) say if there is a new version
+	UpdateDir          string        // folder shared with the vision-updater service of the stack
+	UpdateAuto         bool          // applies new versions by itself
 	UpdateWebhook      string        // optional: POSTed to update the stack (Portainer service/stack webhook)
 	PanelRetention     time.Duration // access logs, playback sessions and errors older than this are purged
 
-	// Arquivo no Telegram (MTProto como bot): desligado sem as quatro variáveis.
+	// Arquivo no Telegram (MTProto como bot). O painel guarda as credenciais;
+	// estas variáveis só preenchem até o painel salvar as dele.
 	TelegramBotToken  string
 	TelegramChannelID string
 	TelegramAPIID     int
 	TelegramAPIHash   string
 	TelegramMaxBytes  int64 // biggest file sent (bots: 2000 MB)
-}
-
-// TelegramConfigured reports whether the Telegram archive has every credential.
-func (c *Config) TelegramConfigured() bool {
-	return c.TelegramBotToken != "" && c.TelegramChannelID != "" && c.TelegramAPIID > 0 && c.TelegramAPIHash != ""
-}
-
-// TelegramMissing lists the variables still missing for the Telegram archive.
-func (c *Config) TelegramMissing() []string {
-	out := []string{}
-	if c.TelegramBotToken == "" {
-		out = append(out, "VISION_TELEGRAM_BOT_TOKEN")
-	}
-	if c.TelegramChannelID == "" {
-		out = append(out, "VISION_TELEGRAM_CHANNEL_ID")
-	}
-	if c.TelegramAPIID <= 0 {
-		out = append(out, "VISION_TELEGRAM_API_ID")
-	}
-	if c.TelegramAPIHash == "" {
-		out = append(out, "VISION_TELEGRAM_API_HASH")
-	}
-	return out
 }
 
 // DefaultAddonIDs are personal add-ons installed for every new user. Empty by
@@ -277,6 +258,9 @@ func Load() (*Config, error) {
 	}
 	c.UpdateRepo = strings.Trim(env("VISION_UPDATE_REPO", "dhqdev/vision"), "/ ")
 	c.UpdateWebhook = strings.TrimSpace(env("VISION_UPDATE_WEBHOOK", ""))
+	c.UpdateImage = strings.TrimSpace(env("VISION_UPDATE_IMAGE", "ghcr.io/dhqdev/vision-api"))
+	c.UpdateDir = strings.TrimSpace(env("VISION_UPDATE_DIR", filepath.Join(c.DataDir, "updater")))
+	c.UpdateAuto = envBool("VISION_AUTO_UPDATE", true)
 	c.PanelRetention = time.Duration(envInt("VISION_PANEL_RETENTION_DAYS", 180)) * 24 * time.Hour
 	if c.PanelRetention < 7*24*time.Hour {
 		c.PanelRetention = 7 * 24 * time.Hour

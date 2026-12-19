@@ -370,7 +370,7 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
       </nav>
       {verAtualizacao && atualizacao && (
         <ModalAtualizacao info={atualizacao} atualizando={atualizando} aoAtualizar={() => void aplicarAtualizacao()}
-          aoFechar={() => setVerAtualizacao(false)} aoVerificar={() => conferirAtualizacao(true)} />
+          aoFechar={() => setVerAtualizacao(false)} aoVerificar={() => conferirAtualizacao(true)} aoMudar={setAtualizacao} />
       )}
       {mais && (
         <div className="adm-folha-fundo" onClick={() => setMais(false)}>

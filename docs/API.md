@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 149 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 151 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -32,8 +32,8 @@ interface tem exemplos prontos de cada tópico.
 | [Admin](#admin) | 5 | Administração: estatísticas, usuários e cache. |
 | [Mensagens](#mensagens) | 18 | Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte. |
 | [Super Admin](#super-admin) | 12 | Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD). |
-| [Painel](#painel) | 27 | Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado). |
-| [Telegram](#telegram) | 6 | Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição. |
+| [Painel](#painel) | 28 | Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado). |
+| [Telegram](#telegram) | 7 | Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição. |
 
 ## Sistema
 
@@ -1892,8 +1892,9 @@ Painel separado do super admin (`/admin`): números, gráficos, saúde do servid
 | `GET` | `/api/superadmin/errors` | público | Erros do servidor, do app e da reprodução |
 | `DELETE` | `/api/superadmin/errors` | público | Apaga todos os erros |
 | `DELETE` | `/api/superadmin/errors/{id}` | público | Apaga um erro |
-| `GET` | `/api/superadmin/update` | público | Versão atual e a última release do GitHub |
-| `POST` | `/api/superadmin/update` | público | Atualiza pela stack (chama VISION_UPDATE_WEBHOOK) |
+| `GET` | `/api/superadmin/update` | público | Versão rodando e a última publicada nos pacotes do GitHub (ghcr.io) |
+| `POST` | `/api/superadmin/update` | público | Atualiza agora (pede ao vision-updater ou chama o webhook) |
+| `PATCH` | `/api/superadmin/update` | público | Liga ou desliga a atualização sozinha |
 
 ### `GET /api/superadmin/2fa`
 
@@ -2215,25 +2216,41 @@ Respostas:
 
 ### `GET /api/superadmin/update`
 
-Versão atual e a última release do GitHub  
+Versão rodando e a última publicada nos pacotes do GitHub (ghcr.io)  
 Acesso: **público**
+
+Lê as tags da imagem `VISION_UPDATE_IMAGE` (padrão `ghcr.io/dhqdev/vision-api`) e pega a maior versão X.Y.Z; o texto da novidade vem da release do GitHub com a mesma tag. `mode` diz como aplicar: `atualizador` (o serviço vision-updater da stack está rodando), `webhook` (VISION_UPDATE_WEBHOOK) ou vazio. `auto`: aplica sozinho quando sai versão nova.
 
 Parâmetros:
 
-- `refresh` (boolean, na query)
+- `refresh` (boolean, na query): Consulta o registro agora (senão usa o resultado de até 2 min atrás)
 
 Respostas:
 
-- `200`: OK
+- `200`: { current, latest, available, dev, error, checkedAt, image, mode, canUpdate, auto, updater: { alive, pending, last } }
 
 ### `POST /api/superadmin/update`
 
-Atualiza pela stack (chama VISION_UPDATE_WEBHOOK)  
+Atualiza agora (pede ao vision-updater ou chama o webhook)  
 Acesso: **público**
 
 Respostas:
 
 - `202`: Pedido enviado
+- `409`: Sem o serviço vision-updater nem webhook (no_updater)
+
+### `PATCH /api/superadmin/update`
+
+Liga ou desliga a atualização sozinha  
+Acesso: **público**
+
+Corpo (JSON):
+
+- `auto` (boolean)
+
+Respostas:
+
+- `200`: O mesmo de GET
 
 ## Telegram
 
@@ -2243,6 +2260,7 @@ Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajus
 |---|---|---|---|
 | `GET` | `/api/superadmin/telegram` | público | Arquivo do Telegram: configuração, ajustes, fila com progresso, arquivados e falhas |
 | `PATCH` | `/api/superadmin/telegram` | público | Ajustes: ligado, limite de velocidade, só sem ninguém assistindo, automático, menu do bot |
+| `PUT` | `/api/superadmin/telegram/credentials` | público | Salva o bot, o canal e o api_id/api_hash digitados no painel |
 | `POST` | `/api/superadmin/telegram/check` | público | Testa a conexão com o canal |
 | `POST` | `/api/superadmin/telegram/files` | público | Põe um título na fila de envio (com o stream de onde sai) |
 | `POST` | `/api/superadmin/telegram/files/{id}/retry` | público | Envia de novo |
@@ -2274,6 +2292,27 @@ Corpo (JSON):
 Respostas:
 
 - `200`: OK
+
+### `PUT /api/superadmin/telegram/credentials`
+
+Salva o bot, o canal e o api_id/api_hash digitados no painel  
+Acesso: **público**
+
+Confere com o Telegram antes de salvar (o token é de um bot, o bot vê o canal e é administrador com permissão de publicar e apagar), guarda no banco e reconecta na hora, sem reiniciar o servidor. Campo vazio mantém o valor atual; `clear: true` desconecta. Depois de salvo pelo painel, as variáveis `VISION_TELEGRAM_*` da stack deixam de valer. O token e o api_hash nunca voltam nas respostas (só uma pista em `credentials`).
+
+Corpo (JSON):
+
+- `botToken` (string)
+- `channelId` (string): ex. `-1001234567890`
+- `apiId` (integer)
+- `apiHash` (string)
+- `clear` (boolean)
+
+Respostas:
+
+- `200`: Resumo do Telegram (o mesmo de GET /api/superadmin/telegram)
+- `422`: Credencial inválida (telegram_invalid), com a explicação em português
+- `502`: O Telegram não respondeu
 
 ### `POST /api/superadmin/telegram/check`
 

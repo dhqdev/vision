@@ -10,9 +10,15 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-19
+
 - Engrenagem do player igual à do Ovion, com abas: Qualidade (trocar entre 4K, Full HD e HD continuando do mesmo ponto, e nitidez), Áudio (dublado ou legendado e as faixas de áudio do arquivo), Legendas (idioma por extenso, sincronia, tamanho, cor, fundo e posição), Velocidade, Imagem (proporção, cores e brilho), Reprodução (nivelar volume, realçar vozes e próximo episódio sozinho) e Avançar e voltar (5 s a 1 min). No computador abre em duas colunas; no celular, uma folha com voltar entre as abas.
 - Som e imagem melhores no próprio aparelho, sem pesar o servidor: compressor que sobe diálogos baixos e segura explosões, equalizador que destaca as vozes, realce de nitidez e cores vivas ou de cinema. Os ajustes ficam guardados no aparelho.
 - A legenda sobe quando a barra de controles aparece, em vez de ficar atrás dela.
+
+### Novidades
+
+- engrenagem do player com as abas do Ovion e som/imagem melhores (b9031c8)
 
 ## [0.9.0] - 2026-12-19
 
@@ -188,7 +194,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/dhqdev/vision/releases/tag/v0.10.0
 [0.9.0]: https://github.com/dhqdev/vision/releases/tag/v0.9.0
 [0.8.0]: https://github.com/dhqdev/vision/releases/tag/v0.8.0
 [0.7.0]: https://github.com/dhqdev/vision/releases/tag/v0.7.0

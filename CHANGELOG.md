@@ -10,12 +10,18 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-19
+
 - Cliente não vê mais add-ons, sites nem nomes de arquivo: a ficha mostra só "Assistir", a versão (Dublado ou Legendado) e a qualidade ("Full HD · Dublado · 3,5 GB"). O servidor esconde a origem (chave apelidada e fonte lacrada com AES-GCM) e só o super admin vê as fontes como antes.
 - Dublado ou legendado: o servidor separa as fontes pelo áudio (dublado, nacional, PT-BR, dual áudio de add-on brasileiro) e o cliente escolhe a versão na ficha; a escolha fica salva nas configurações. No legendado, a legenda em português liga sozinha.
 - Player: avançar e voltar no toque sem a faixa branca atrás.
 - Erros tratados com mensagem clara: sem internet (aviso no topo e o vídeo continua sozinho quando a conexão volta), Wi-Fi lento (aviso com "Trocar para HD"), servidor reiniciando e prazo estourado (o app tenta de novo sozinho), fonte que não responde (troca sozinho).
 - Celular: botão de voltar no alto de todas as telas e fixo na ficha do filme.
 - TV ao vivo com categorias (Canais abertos, Esportes, Notícias, Filmes, Séries, Infantil, Documentários, Variedades, Música, Religiosos) e a programação de cada canal: o que passa agora com o progresso, o que vem a seguir e um guia por horário com a linha do "agora", como no Ovion. Os dados vêm do mesmo guia do Ovion (`VISION_EPG_URL`, padrão `https://canais-saimo.pages.dev/`; `off` desliga), atualizado a cada 2 horas.
+
+### Novidades
+
+- cliente sem add-ons, dublado/legendado, erros tratados e TV com programação (13b024f)
 
 ## [0.8.0] - 2026-12-19
 
@@ -178,7 +184,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/dhqdev/vision/releases/tag/v0.9.0
 [0.8.0]: https://github.com/dhqdev/vision/releases/tag/v0.8.0
 [0.7.0]: https://github.com/dhqdev/vision/releases/tag/v0.7.0
 [0.6.1]: https://github.com/dhqdev/vision/releases/tag/v0.6.1

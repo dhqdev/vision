@@ -10,12 +10,18 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-19
+
 - Painel do super admin agora é um sistema à parte em `/admin`, com o visual do painel do Ovion: números e gráficos (tempo assistido por dia, aparelhos, entradas, de onde vem o vídeo, horários de pico), quem está assistindo agora, monitoramento do servidor, mensagens, usuários, acessos, erros, Telegram e add-ons. Funciona no celular com barra inferior e folha "Mais".
 - Usuários: busca e filtros (assistindo agora, novos, sem entrar, suspensos), criar conta, suspender, apagar e entrar como o cliente; uma faixa no app leva de volta ao painel. Ficha de cada conta com o que assistiu, perfis, aparelhos, acessos e dados.
 - Acessos: todos os logins e tentativas recusadas (com IP e aparelho), aparelhos conectados (derrubar a sessão) e verificação em duas etapas do painel com app autenticador, QR code, códigos de recuperação e aparelhos lembrados (`VISION_ADMIN_2FA_REQUIRED`, `VISION_ADMIN_2FA_REMEMBER_DAYS`).
 - O app relata erros de reprodução e de tela para o painel, e o player avisa o servidor a cada 30 s do que está tocando (tempo assistido, "assistindo agora").
 - Telegram: o super admin guarda um filme ou episódio num canal privado ("Guardar no Telegram" na fonte) ou deixa o servidor guardar sozinho o que as pessoas assistem; o vídeo volta como a fonte "Vision · Telegram", com avanço e retrocesso. Fila com envio só com ninguém assistindo, limite de velocidade, reenviar e remover; o bot responde `/catalogo` no canal (`VISION_TELEGRAM_*`).
 - Atualizar a versão pelo painel: mostra a versão nova do GitHub e chama `VISION_UPDATE_WEBHOOK` (por exemplo o webhook do serviço no Portainer).
+
+### Novidades
+
+- painel do super admin em /admin (visual do Ovion), 2FA e Telegram (e8c5675)
 
 ## [0.6.1] - 2026-12-19
 
@@ -156,7 +162,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/dhqdev/vision/releases/tag/v0.7.0
 [0.6.1]: https://github.com/dhqdev/vision/releases/tag/v0.6.1
 [0.6.0]: https://github.com/dhqdev/vision/releases/tag/v0.6.0
 [0.5.1]: https://github.com/dhqdev/vision/releases/tag/v0.5.1

@@ -10,6 +10,8 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
 - Telas TV ao vivo e Rádio: canal tocando na própria página (zapping com anterior/próximo, PageUp/PageDown), busca, add-ons, gêneros e "Carregar mais"; se a fonte cair, o mesmo canal é procurado em outro add-on sozinho.
 - Rádio que continua tocando ao trocar de tela (mini player, controles do sistema, estações ouvidas por último).
 - TV ao vivo tocando de verdade no Chrome/Edge: hls.js sempre que houver MSE (o HLS "nativo" de alguns Chromium falhava); HLS nativo só como reserva.
@@ -20,6 +22,10 @@ em `Unreleased`).
 - Catálogo da comunidade com 507 add-ons e o status real de cada um no stremio-addons.net.
 - Add-ons quebrados nos testes (TMDB Alternatives, FrostStream, MediaFusion, CineTorrent, FenixFlix) desligados uma vez na atualização; o super admin pode religar.
 - `perAddon=` em `/api/board`: destaques com poucas listas de cada add-on.
+
+### Novidades
+
+- TV ao vivo e rádio tocando na própria tela, cliente só com conteúdo (b8f060a)
 
 ## [0.4.0] - 2026-12-19
 
@@ -107,7 +113,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/dhqdev/vision/releases/tag/v0.5.0
 [0.4.0]: https://github.com/dhqdev/vision/releases/tag/v0.4.0
 [0.3.1]: https://github.com/dhqdev/vision/releases/tag/v0.3.1
 [0.3.0]: https://github.com/dhqdev/vision/releases/tag/v0.3.0

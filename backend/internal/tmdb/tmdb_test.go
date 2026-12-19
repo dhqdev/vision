@@ -42,7 +42,9 @@ func fakeTMDB(t *testing.T) (*httptest.Server, *atomic.Int32) {
 				"videos":{"results":[{"key":"en1","site":"YouTube","type":"Trailer","iso_639_1":"en"},
 				                     {"key":"pt1","site":"YouTube","type":"Trailer","iso_639_1":"pt"}]},
 				"images":{"logos":[{"file_path":"/logo-en.png","iso_639_1":"en","vote_average":5},
-				                   {"file_path":"/logo-pt.png","iso_639_1":"pt","vote_average":1}]},
+				                   {"file_path":"/logo-pt.png","iso_639_1":"pt","vote_average":1}],
+				          "posters":[{"file_path":"/poster-pt.jpg","iso_639_1":"pt","vote_average":3},
+				                     {"file_path":"/poster-clean.jpg","iso_639_1":null,"vote_average":2}]},
 				"watch/providers":{"results":{"BR":{"link":"https://example.org/w","flatrate":[{"provider_name":"Max","logo_path":"/max.png"}]}}}}`))
 		case "/tv/1396/season/1":
 			_, _ = w.Write([]byte(`{"episodes":[{"season_number":1,"episode_number":1,"name":"Piloto","overview":"Walter...","runtime":58}]}`))
@@ -72,6 +74,9 @@ func TestDetailsRotatesKeysAndMaps(t *testing.T) {
 	}
 	if d.Trailer != "pt1" {
 		t.Errorf("trailer = %q, want the Portuguese one", d.Trailer)
+	}
+	if !strings.HasSuffix(d.PosterClean, "/w780/poster-clean.jpg") || !strings.HasSuffix(d.Poster, "/poster-pt.jpg") {
+		t.Fatalf("poster = %q, posterClean = %q", d.Poster, d.PosterClean)
 	}
 	if !strings.HasSuffix(d.Logo, "/logo-pt.png") {
 		t.Errorf("logo = %q, want the Portuguese one", d.Logo)

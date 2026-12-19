@@ -76,7 +76,7 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 			pending++
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "pending": pending})
+	writeJSON(w, http.StatusOK, map[string]any{"rows": aggregator.SlimRows(rows), "pending": pending})
 }
 
 func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
@@ -122,7 +122,7 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"row": row, "catalog": cat, "extra": extra})
+	writeJSON(w, http.StatusOK, map[string]any{"row": row.Slim(), "catalog": cat, "extra": extra})
 }
 
 func requiredExtras(c *stremio.Catalog) []string {
@@ -154,7 +154,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("save") != "false" {
 		_ = s.Store.AddSearch(r.Context(), principal(r).UserID, query)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"query": query, "rows": rows, "merged": aggregator.MergeSearch(rows)})
+	writeJSON(w, http.StatusOK, map[string]any{"query": query, "rows": aggregator.SlimRows(rows), "merged": stremio.Previews(aggregator.MergeSearch(rows))})
 }
 
 // handleAddSearchHistory records a search term without searching again (the
@@ -443,6 +443,16 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		sort.SliceStable(ranked, func(a, b int) bool { return items[ranked[a]].Score > items[ranked[b]].Score })
 		alternatives = ranked[:min(len(ranked), 8)]
 	}
+	// ?limit=: only the first N sources go back (plus the recommended one and
+	// its alternatives). A popular film has 1,800+ torrents, ~5 MB of JSON
+	// that the phone would download just to show the first few.
+	count := len(items)
+	if limit := queryInt(r, "limit", 0, 0, 1000); limit > 0 && len(items) > limit {
+		items, best, alternatives = trimStreams(items, limit, best, alternatives)
+		if best >= 0 {
+			recommended = &items[best]
+		}
+	}
 	var leaderRef *routing.Ref
 	for _, res := range results {
 		if res.Addon.Key == leader {
@@ -451,11 +461,43 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"type": typ, "id": id, "sort": sortBy, "hideP2P": hideP2P,
-		"addons": summaries, "total": total, "count": len(items), "streams": items,
+		"addons": summaries, "total": total, "count": count, "shown": len(items), "streams": items,
 		"recommended": recommended, "recommendedIndex": best, "alternatives": alternatives,
 		"routing": map[string]any{"kind": kind, "best": leaderRef},
 		"noAddon": errors.Is(err, aggregator.ErrNoAddon), "fallbacks": fallbacks,
 	})
+}
+
+// trimStreams keeps the first limit items and also the recommended one and
+// its alternatives, in their order; best and alternatives are renumbered.
+func trimStreams(items []StreamItem, limit, best int, alternatives []int) ([]StreamItem, int, []int) {
+	keep := make([]bool, len(items))
+	for i := 0; i < limit && i < len(items); i++ {
+		keep[i] = true
+	}
+	if best >= 0 {
+		keep[best] = true
+	}
+	for _, a := range alternatives {
+		keep[a] = true
+	}
+	pos := make([]int, len(items))
+	out := make([]StreamItem, 0, limit+len(alternatives)+1)
+	for i, k := range keep {
+		pos[i] = -1
+		if k {
+			pos[i] = len(out)
+			out = append(out, items[i])
+		}
+	}
+	alts := make([]int, len(alternatives))
+	for i, a := range alternatives {
+		alts[i] = pos[a]
+	}
+	if best >= 0 {
+		best = pos[best]
+	}
+	return out, best, alts
 }
 
 // channelFallbacks finds the channel in the other add-ons of the section and

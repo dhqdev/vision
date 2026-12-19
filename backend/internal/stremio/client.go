@@ -40,9 +40,13 @@ func (e *AddonError) Error() string {
 
 // Client performs add-on requests with caching and request coalescing.
 type Client struct {
-	http    *http.Client
-	cache   *cache.Cache[[]byte]
-	failed  *cache.Cache[error] // recent failures of catalogs/meta: answered at once for a short while
+	http   *http.Client
+	cache  *cache.Cache[[]byte]
+	failed *cache.Cache[error] // recent failures of catalogs/meta: answered at once for a short while
+	// flaky: catalogs/meta that failed in the last FlakyTTL. Once their
+	// failure memory is over, the next request does not wait for them again:
+	// it gets the old error at once while a new attempt runs in the background.
+	flaky   *cache.Cache[error]
 	group   singleflight.Group
 	timeout time.Duration
 	maxBody int64
@@ -52,9 +56,13 @@ type Client struct {
 // add-on) is answered from memory instead of waiting for the add-on again.
 const FailureTTL = 90 * time.Second
 
+// FlakyTTL is how long an add-on that failed keeps being retried only in the
+// background (screens do not wait for it) until it answers again.
+const FlakyTTL = 30 * time.Minute
+
 // NewClient creates a client. httpClient should already enforce the SSRF policy.
 func NewClient(httpClient *http.Client, c *cache.Cache[[]byte], timeout time.Duration) *Client {
-	return &Client{http: httpClient, cache: c, failed: cache.New[error](2000), timeout: timeout, maxBody: 16 << 20}
+	return &Client{http: httpClient, cache: c, failed: cache.New[error](2000), flaky: cache.New[error](2000), timeout: timeout, maxBody: 16 << 20}
 }
 
 // staleFor is how long, after its TTL, a response can still be served while a
@@ -149,6 +157,10 @@ func (c *Client) GetURL(ctx context.Context, u, resource string) ([]byte, error)
 		if err, ok := c.failed.Get(u); ok {
 			return nil, err
 		}
+		if err, ok := c.flaky.Get(u); ok {
+			c.group.DoChan(u, func() (any, error) { return c.load(context.Background(), u, resource) })
+			return nil, err
+		}
 	}
 	ch := c.group.DoChan(u, func() (any, error) { return c.load(ctx, u, resource) })
 	select {
@@ -172,10 +184,12 @@ func (c *Client) load(ctx context.Context, u, resource string) ([]byte, error) {
 	if err != nil {
 		if staleFor(resource) > 0 && rememberFailure(err) {
 			c.failed.Set(u, err, FailureTTL)
+			c.flaky.Set(u, err, FlakyTTL)
 		}
 		return nil, err
 	}
 	c.failed.Delete(u)
+	c.flaky.Delete(u)
 	c.cache.SetStale(u, body, cacheTTL(resource, hdr.Get("Cache-Control")), staleFor(resource))
 	return body, nil
 }

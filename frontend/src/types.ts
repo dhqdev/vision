@@ -180,6 +180,8 @@ export interface TmdbDetails {
   studio?: string;
   cast?: TmdbPerson[];
   poster?: string;
+  /** Pôster sem texto (para pôr o logo por cima). */
+  posterClean?: string;
   backdrop?: string;
   logo?: string;
   trailer?: string;
@@ -287,6 +289,8 @@ export interface StreamsResponse {
   }[];
   total: number;
   count: number;
+  /** Quantas vieram em streams (com ?limit=, menos que count). */
+  shown?: number;
   streams: StreamItem[];
   /** The automatic choice: best-scored stream that plays in the browser. */
   recommended?: StreamItem | null;

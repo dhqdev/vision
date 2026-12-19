@@ -226,6 +226,31 @@ type MetaPreview struct {
 	BehaviorHints MetaBehaviorHints `json:"behaviorHints,omitempty"`
 }
 
+// Preview is the item as a list shows it: without links (cast, genres,
+// share...) and trailers, which only the detail page uses, and with a short
+// description. Catalog rows get several times smaller with it.
+func (m MetaPreview) Preview() MetaPreview {
+	m.Links, m.Trailers = nil, nil
+	if r := []rune(m.Description); len(r) > previewDescription {
+		m.Description = strings.TrimSpace(string(r[:previewDescription])) + "…"
+	}
+	return m
+}
+
+const previewDescription = 280
+
+// Previews returns a copy of the list with every item as Preview.
+func Previews(list []MetaPreview) []MetaPreview {
+	if list == nil {
+		return nil
+	}
+	out := make([]MetaPreview, len(list))
+	for i, m := range list {
+		out[i] = m.Preview()
+	}
+	return out
+}
+
 // Meta is the detailed meta item (meta resource).
 type Meta struct {
 	MetaPreview

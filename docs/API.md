@@ -660,6 +660,10 @@ outros add-ons da seção e os streams encontrados entram no fim da lista com `f
 (add-on, id e grau de semelhança do nome) — se o canal cair num add-on, o player segue em outro.
 `fallbacks` diz quantos foram somados.
 
+**Tamanho**: com `limit`, só as primeiras N fontes voltam (mais a recomendada e as
+alternativas); `count` é o total depois dos filtros e `shown` quantas vieram. Um filme
+popular passa de 1.800 torrents, e sem `limit` a resposta tem vários MB.
+
 Parâmetros:
 
 - `type` (string, na rota, obrigatório): ex. `movie`
@@ -669,6 +673,7 @@ Parâmetros:
 - `hideP2P` (boolean, na query)
 - `name` (string, na query): nome do canal/estação para buscar o mesmo canal em outros add-ons
 - `section` (string, na query): valores: `tv`, `radio`; seção onde procurar o mesmo canal (padrão `tv`)
+- `limit` (integer, na query): padrão `0`; máximo de fontes na resposta (0 = todas)
 
 Respostas:
 

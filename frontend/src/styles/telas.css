@@ -288,6 +288,25 @@
 
 .heroi-cartaz-img-larga { display: none; }
 
+/* Celular em pé: o cartaz ocupa a largura (mesmas margens da busca) e cabe na
+   tela com os botões acima da barra de baixo. A imagem é a capa sem texto ou
+   o fundo largo, com o logo por cima; a capa com o título desenhado só entra
+   sem as outras, e aí sem logo. */
+@media (orientation: portrait) and (max-width: 768px) {
+  .heroi-cartaz-moldura {
+    aspect-ratio: auto; width: 100%; max-height: none;
+    height: clamp(340px, calc(100svh - 290px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)), 140vw);
+  }
+  .heroi-cartaz-img { object-position: 50% 18%; }
+  .heroi-cartaz.titulo-na-capa .heroi-cartaz-img { object-fit: contain; background: #0d0c16; }
+  .heroi-cartaz.titulo-na-capa .heroi-cartaz-texto { gap: 8px; }
+}
+
+.visualmente-oculto {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
 /* Celular deitado: o cartaz vira uma faixa larga, baixa o bastante para a
    primeira fileira aparecer embaixo; título e botões à esquerda. Sem imagem
    larga, o cartaz em pé fica à direita sobre o fundo. */
@@ -301,7 +320,7 @@
   }
   .heroi-cartaz-moldura:has(.heroi-cartaz-img-larga) .heroi-cartaz-img:not(.heroi-cartaz-img-larga) { display: none; }
   .heroi-cartaz-img-larga { display: block; object-position: 50% 25%; }
-  .heroi-cartaz-moldura:not(:has(.heroi-cartaz-img-larga)) .heroi-cartaz-img {
+  .heroi-cartaz-moldura:not(:has(.heroi-cartaz-img-larga)) .heroi-cartaz-img-capa {
     left: auto; width: auto; aspect-ratio: 2 / 3;
     -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%); mask-image: linear-gradient(90deg, transparent 0%, #000 22%);
   }

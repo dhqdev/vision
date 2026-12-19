@@ -59,6 +59,21 @@ func refOf(a addons.Installed) AddonRef {
 }
 
 // CatalogRow is one catalog page.
+// Slim returns a copy of the row with the items as list previews.
+func (r CatalogRow) Slim() CatalogRow {
+	r.Items = stremio.Previews(r.Items)
+	return r
+}
+
+// SlimRows applies Slim to every row (the cached rows are not touched).
+func SlimRows(rows []CatalogRow) []CatalogRow {
+	out := make([]CatalogRow, len(rows))
+	for i, r := range rows {
+		out[i] = r.Slim()
+	}
+	return out
+}
+
 type CatalogRow struct {
 	Addon      AddonRef              `json:"addon"`
 	Type       string                `json:"type"`

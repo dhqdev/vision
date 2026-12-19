@@ -5,6 +5,7 @@
 import { abrirFicha, assistir } from "../lib/abrir";
 import { navigate, withQuery } from "../router";
 import type { CatalogRow, MetaPreview } from "../types";
+import { nomeCatalogo } from "../lib/nomes";
 import { CartaoCapa, CartaoDeitado, Fileira, rotuloTipo } from "./Cartoes";
 
 export const chaveCatalogo = (row: { addon: { key: string }; type: string; id: string }) => `${row.addon.key}/${row.type}/${row.id}`;
@@ -24,7 +25,7 @@ export function FileiraCatalogo({ row, deitado, comTipo = true, verMais = true }
   return (
     <Fileira
       className={deitado ? "fileira-deitada" : ""}
-      titulo={<>{row.name} <small className="fileira-origem">{comTipo ? `${rotuloTipo(row.type)} · ` : ""}{row.addon.name}</small></>}
+      titulo={<>{nomeCatalogo(row.name)} <small className="fileira-origem">{comTipo ? `${rotuloTipo(row.type)} · ` : ""}{row.addon.name}</small></>}
       aoVerTodos={row.error || !verMais ? undefined : () => navigate(withQuery("/discover", { section: row.section && ["movie", "series", "anime"].includes(row.section) ? row.section : undefined, catalog: chaveCatalogo(row) }))}
       rotuloVerTodos="Ver mais"
     >

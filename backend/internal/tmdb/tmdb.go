@@ -91,6 +91,7 @@ type Details struct {
 	Studio        string     `json:"studio,omitempty"`
 	Cast          []Person   `json:"cast"`
 	Poster        string     `json:"poster,omitempty"`
+	PosterClean   string     `json:"posterClean,omitempty"` // poster without text (for a logo on top)
 	Backdrop      string     `json:"backdrop,omitempty"`
 	Logo          string     `json:"logo,omitempty"`
 	Trailer       string     `json:"trailer,omitempty"` // YouTube id
@@ -456,6 +457,7 @@ func (r *detailJSON) toDetails(ref Ref) *Details {
 		}
 	}
 	d.Poster = image("w500", firstNonEmpty(bestImage(r.Images.Posters, "pt"), r.Poster))
+	d.PosterClean = image("w780", bestImage(r.Images.Posters, ""))
 	d.Backdrop = image("w1280", firstNonEmpty(bestImage(r.Images.Backdrops, ""), r.Backdrop))
 	d.Logo = image("w500", bestImage(r.Images.Logos, "pt", "en", ""))
 	if br, ok := r.Providers.Results["BR"]; ok {

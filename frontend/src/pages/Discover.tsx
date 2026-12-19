@@ -8,6 +8,7 @@
  * mesma do filtro de tipo do Início) e /api/catalog/{addon}/{type}/{id} com
  * genre e skip (que andam de 100 em 100, como antes).
  */
+import { nomeCatalogo, nomesUnicos } from "../lib/nomes";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { enc, get } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
@@ -103,7 +104,8 @@ export default function Discover({ route }: { route: Route }) {
   const catalogosDoTipo = secao ? browsable : browsable.filter((c) => c.type === tipo);
   const nomeSecao = secao ? pluralTipo(secao) : tipo ? pluralTipo(tipo) : "Catálogos";
   const larga = itens.length > 0 && itens.every((m) => m.posterShape === "landscape");
-  const titulo = selected ? selected.name : nomeSecao;
+  const titulo = selected ? nomeCatalogo(selected.name) : nomeSecao;
+  const nomes = nomesUnicos(catalogosDoTipo);
 
   return (
     <Tela className="tela-catalogo">
@@ -130,7 +132,7 @@ export default function Discover({ route }: { route: Route }) {
                 {selected && catalogosDoTipo.map((c) => (
                   <button key={chaveCatalogo(c)} type="button" className={`vod-sub-pill${chaveCatalogo(c) === selectedKey ? " ativa" : ""}`}
                     onClick={() => navigate(withQuery("/discover", { section: secao || undefined, catalog: chaveCatalogo(c) }))} title={`${c.name} — ${c.addon.name}`}>
-                    {c.name}
+                    {nomes.get(c) ?? c.name}
                   </button>
                 ))}
               </>
@@ -145,7 +147,7 @@ export default function Discover({ route }: { route: Route }) {
                 {catalogosDoTipo.map((c) => (
                   <button key={chaveCatalogo(c)} type="button" className="vod-sub-pill" title={`${c.name} — ${c.addon.name}`}
                     onClick={() => navigate(withQuery("/discover", { section: secao || undefined, catalog: chaveCatalogo(c) }))}>
-                    {c.name}
+                    {nomes.get(c) ?? c.name}
                   </button>
                 ))}
               </>
@@ -179,7 +181,7 @@ export default function Discover({ route }: { route: Route }) {
             {board.loading && !board.rows && <EsqueletoFileiras quantas={3} deitado={!celular} rotulo="Consultando os catálogos dos add-ons" />}
             {board.error && <div className="vod-conteudo-grade"><ErrorBox error={board.error} onRetry={board.reload} /></div>}
             {rows.map((row) => row.pending
-              ? <EsqueletoFileiras key={chaveCatalogo(row)} quantas={1} deitado={!celular} rotulo={`Carregando ${row.name}`} />
+              ? <EsqueletoFileiras key={chaveCatalogo(row)} quantas={1} deitado={!celular} rotulo={`Carregando ${nomeCatalogo(row.name)}`} />
               : <FileiraCatalogo key={chaveCatalogo(row)} row={row} deitado={!celular} comTipo={!secao || secao === "anime"} />)}
             {!board.loading && board.rows && rows.length === 0 && browsable.length > 0 && (
               <p className="vod-aviso">Os catálogos de {nomeSecao.toLowerCase()} ainda estão respondendo. Escolha um catálogo nas pílulas acima.</p>

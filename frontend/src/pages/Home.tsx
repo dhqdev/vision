@@ -23,6 +23,7 @@ import { abrirFicha, assistir } from "../lib/abrir";
 import { useBoard, visiveis } from "../lib/board";
 import { alternarNaLista, naLista, useBiblioteca } from "../lib/biblioteca";
 import { navigate } from "../router";
+import { nomeCatalogo } from "../lib/nomes";
 import type { CatalogRow, LibraryItem, MetaPreview, TmdbDetails, User } from "../types";
 
 /** "tt123:1:4" → "T1 · E4" (o episódio em que parou). */
@@ -79,18 +80,25 @@ export default function Home({ user }: { user: User }) {
   const destaque = useMemo(() => escolherDestaque(prontas), [prontas]);
   // O destaque em português (título, sinopse, fundo e logo do TMDB); sem TMDB, fica o do add-on.
   const ficha = useLoad(async () => {
-    if (!destaque || (destaque.type !== "movie" && destaque.type !== "series")) return null;
-    return get<TmdbDetails>(`/api/details/${enc(destaque.type)}/${enc(destaque.id)}`).catch(() => null);
+    if (!destaque) return null;
+    const de = `${destaque.type}/${destaque.id}`;
+    if (destaque.type !== "movie" && destaque.type !== "series") return { de, pt: null };
+    const pt = await get<{ details: TmdbDetails }>(`/api/details/${enc(destaque.type)}/${enc(destaque.id)}`).then((r) => r.details).catch(() => null);
+    return { de, pt };
   }, [destaque?.type, destaque?.id]);
-  const pt = ficha.data;
+  const pt = ficha.data?.pt ?? null;
   const continuar = (cw.data?.items ?? []).filter((it) => !tirados.has(`${it.type}/${it.id}`));
 
-  const heroi: Destaque | null = destaque && {
+  // Espera a ficha (meio segundo) antes de mostrar o destaque: sem isso ele
+  // aparecia em inglês e trocava de imagem na frente da pessoa.
+  const fichaPronta = !!destaque && (ficha.data?.de === `${destaque.type}/${destaque.id}` || !!ficha.error);
+  const heroi: Destaque | null = !destaque || !fichaPronta ? null : {
     titulo: pt?.title || destaque.name,
     selos: [rotuloTipo(destaque.type), destaque.releaseInfo || pt?.year, pt?.certification ? `${pt.certification === "L" ? "Livre" : pt.certification + " anos"}` : "", destaque.imdbRating ? `★ ${destaque.imdbRating}` : ""].filter(Boolean) as string[],
     sinopse: pt?.overview || destaque.description,
     fundo: pt?.backdrop || destaque.background,
     capa: pt?.poster || destaque.poster,
+    capaLimpa: pt?.posterClean,
   };
   const naMinhaLista = destaque ? naLista(destaque.type, destaque.id) : false;
   const acoes = destaque && (
@@ -165,7 +173,7 @@ export default function Home({ user }: { user: User }) {
       {board.error && <div className="tela-miolo"><ErrorBox error={board.error} onRetry={board.reload} /></div>}
 
       {ranking && (
-        <Fileira titulo={`Top 10 · ${ranking.name}`} className="fileira-ranking">
+        <Fileira titulo={`Top 10 · ${nomeCatalogo(ranking.name)}`} className="fileira-ranking">
           {ranking.items.slice(0, 10).map((m, n) => (
             <CartaoRanking key={`${m.type}/${m.id}`} posicao={n + 1} titulo={m.name} capa={m.poster} aoAbrir={() => abrirFicha(m.type, m.id)} />
           ))}

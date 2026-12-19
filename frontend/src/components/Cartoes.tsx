@@ -21,6 +21,8 @@ export interface Destaque {
   /** Imagem larga do fundo; sem ela, a capa borrada. */
   fundo?: string | null;
   capa?: string | null;
+  /** Capa sem texto: o logo vai por cima sem repetir o título. */
+  capaLimpa?: string | null;
 }
 
 const TIPO: Record<string, string> = { movie: "Filme", series: "Série", anime: "Anime", channel: "Canal", tv: "TV" };
@@ -71,24 +73,28 @@ export function HeroiCartaz({ item, logo, linha, acoes, aoAbrir }: {
   const [logoQuebrou, setLogoQuebrou] = useState(false);
   useEffect(() => setLogoQuebrou(false), [logo]);
   if (!item) return <div className="heroi-cartaz heroi-cartaz-vazio" aria-hidden="true"><div className="heroi-cartaz-moldura" /></div>;
+  // A capa comum já traz o título desenhado: com ela, nada de logo por cima
+  // (o nome aparecia duas vezes). Com a capa sem texto do TMDB, vai o logo.
   const capa = item.capa || null;
+  const imagem = item.capaLimpa || item.fundo || item.capa || null;
+  const tituloNaCapa = !item.capaLimpa && !item.fundo && !!item.capa;
   return (
-    <section className="heroi-cartaz">
+    <section className={`heroi-cartaz${tituloNaCapa ? " titulo-na-capa" : ""}`}>
       {capa && <img className="heroi-cartaz-aura" src={capa} alt="" aria-hidden="true" fetchPriority="low" referrerPolicy="no-referrer" />}
       <div className="heroi-cartaz-moldura" onClick={aoAbrir} role="button" tabIndex={-1}>
-        {capa ? (
-          <img key={capa} className="heroi-cartaz-img" src={capa} alt="" decoding="async" fetchPriority="high" referrerPolicy="no-referrer" />
-        ) : item.fundo ? (
-          <img key={item.fundo} className="heroi-cartaz-img" src={item.fundo} alt="" fetchPriority="high" referrerPolicy="no-referrer" />
-        ) : null}
-        {capa && item.fundo && (
+        {imagem && (
+          <img key={imagem} className={`heroi-cartaz-img${imagem === item.fundo ? "" : " heroi-cartaz-img-capa"}`} src={imagem} alt="" decoding="async" fetchPriority="high" referrerPolicy="no-referrer" />
+        )}
+        {imagem !== item.fundo && item.fundo && (
           <img key={`l${item.fundo}`} className="heroi-cartaz-img heroi-cartaz-img-larga" src={item.fundo} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
         )}
         <div className="heroi-cartaz-veu" />
         <div className="heroi-cartaz-texto">
-          {logo && !logoQuebrou
-            ? <img key={logo} className="heroi-cartaz-logo" src={logo} alt={item.titulo} referrerPolicy="no-referrer" onError={() => setLogoQuebrou(true)} />
-            : <h1>{item.titulo}</h1>}
+          {tituloNaCapa
+            ? <h1 className="visualmente-oculto">{item.titulo}</h1>
+            : logo && !logoQuebrou
+              ? <img key={logo} className="heroi-cartaz-logo" src={logo} alt={item.titulo} referrerPolicy="no-referrer" onError={() => setLogoQuebrou(true)} />
+              : <h1>{item.titulo}</h1>}
           {!!linha?.length && <p className="heroi-cartaz-linha">{linha.map((t, i) => <span key={t + i} className={i === 0 ? "forte" : ""}>{t}</span>)}</p>}
           {acoes && <div className="heroi-cartaz-acoes" onClick={(e) => e.stopPropagation()}>{acoes}</div>}
         </div>

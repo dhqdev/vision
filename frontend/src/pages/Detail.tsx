@@ -558,6 +558,9 @@ function Streams({
   const streams = useLoad(
     () => get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, {
       sort, quality, hideP2P,
+      // Só as melhores (mais a recomendada e as reservas): um filme popular tem
+      // 1.800+ torrents, ~5 MB que o celular baixava só para mostrar a lista.
+      limit: 80,
       // Canal ao vivo: o servidor junta o mesmo canal achado nos outros add-ons (troca automática).
       ...(AO_VIVO.has(type) ? { name: title.slice(0, 120), section: type === "radio" || type === "music" ? "radio" : "tv" } : {}),
     })),
@@ -622,7 +625,7 @@ function Streams({
           {!data.noAddon && data.streams.length > 0 && !rec && <p className="vs-fontes-dica">Nenhuma fonte toca direto no navegador; escolha abaixo (VLC, link externo…).</p>}
           {data.streams.length > 0 && (
             <button className="vs-fontes-outras" onClick={() => setShowAll((v) => !v)} aria-expanded={showAll}>
-              {showAll ? "Ocultar outras fontes" : `Escolher outra fonte (${data.streams.length})`}
+              {showAll ? "Ocultar outras fontes" : `Escolher outra fonte (${data.count > data.streams.length ? `${data.streams.length} melhores de ${data.count}` : data.streams.length})`}
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
                 style={showAll ? { transform: "rotate(180deg)" } : undefined}><path d="m6 9 6 6 6-6" /></svg>
             </button>

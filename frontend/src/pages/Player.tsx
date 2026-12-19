@@ -315,7 +315,7 @@ function PlayerView({ state }: { state: PlayState }) {
     if (!state.next) return;
     setToast("Procurando a mesma fonte para o próximo episódio…");
     try {
-      const r = await get<StreamsResponse>(`/api/streams/${enc(state.type)}/${enc(state.next.videoId)}`);
+      const r = await get<StreamsResponse>(`/api/streams/${enc(state.type)}/${enc(state.next.videoId)}?limit=40`);
       const binge = state.item.stream.behaviorHints?.bingeGroup;
       const playable = r.streams.filter((s) => ["http", "hls"].includes(s.playback.kind) || (s.playback.kind === "torrent" && s.playback.url));
       const pick = (binge && playable.find((s) => s.stream.behaviorHints?.bingeGroup === binge)) || r.recommended || playable[0];

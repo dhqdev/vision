@@ -1455,7 +1455,17 @@ body:has(.barra-topo.oculta) .vod-sub-barra {
 .vod-sub-pill.ativa { box-shadow: none; }
 
 @media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
-  .vod-sub-barra { position: relative; top: 0 !important; margin: 0.6rem 12px 1rem; width: calc(100% - 24px); }
+  /* Mesmas margens de 16 px das outras telas; as pílulas numa linha só, com
+     rolagem lateral (quebrando linha elas viravam um bloco do tamanho da tela). */
+  .vod-sub-barra { position: relative; top: 0 !important; margin: 0.6rem 16px 1rem; width: calc(100% - 32px); padding: 8px; }
+  .vod-sub-barra-pills,
+  .vod-sub-barra .vod-sub-barra-pills {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
+    margin: 0 -8px; padding: 0 8px; width: calc(100% + 16px);
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 22px), transparent);
+    mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 22px), transparent);
+  }
+  .vod-sub-pill { scroll-snap-align: start; }
 }
 
 /* Categorias: grade que quebra linha, cartões simples. */

@@ -64,6 +64,7 @@ func New(d Deps) http.Handler {
 	}
 	s.routes()
 	var h http.Handler = s.mux
+	h = compressJSON(h)
 	h = s.limitBody(h)
 	h = s.cors(h)
 	h = securityHeaders(h)

@@ -152,6 +152,9 @@ html.rolou-pagina .barra-topo-veu:not(.oculta) { opacity: 1; }
 .barra-topo button { min-width: 0; min-height: 0; flex-shrink: 0; }
 
 /* Toque (iPad): alvos do tamanho do dedo, todos na mesma altura; o atalho "/" do teclado não serve. */
+/* O conteúdo de toda tela com a barra começa abaixo dela. */
+.tela-com-barra { padding-top: calc(76px + env(safe-area-inset-top, 0px)); }
+
 @media (hover: none) and (pointer: coarse) {
   /* Fundo fechado: no Ao vivo ela passa por cima do nome do programa, que aparecia embolado atrás dos botões. */
   .barra-topo { height: 60px; border-radius: 30px; padding: 0 10px; background: rgba(19, 16, 29, 0.97); }
@@ -171,13 +174,13 @@ html.rolou-pagina .barra-topo-veu:not(.oculta) { opacity: 1; }
   .vod-sub-barra { top: calc(80px + env(safe-area-inset-top, 0px)); }
 }
 
-/* Celular tem a navegação própria, embaixo. */
+/* Celular tem a navegação própria, embaixo: sem a barra de cima, o conteúdo
+   começa logo abaixo da área segura (antes sobrava uma faixa vazia de 76 px). */
 @media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
   .barra-topo { display: none; }
+  .tela-com-barra { padding-top: env(safe-area-inset-top, 0px); }
 }
 
-/* O conteúdo de toda tela com a barra começa abaixo dela. */
-.tela-com-barra { padding-top: calc(76px + env(safe-area-inset-top, 0px)); }
 
 .barra-radio {
   display: flex; align-items: center; gap: 2px; max-width: 200px; padding: 2px 4px 2px 10px; border-radius: 16px;

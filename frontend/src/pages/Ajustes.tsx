@@ -1,0 +1,132 @@
+/**
+ * Ajustes no layout do Ovion: o cartão da conta no alto e a grade de cartões
+ * que levam para as telas do Vision (reprodução e idiomas, add-ons, suporte,
+ * administração). Nada de perfis, assinatura ou TV: só o que o Vision tem.
+ */
+import { useState, type ReactNode } from "react";
+import { API_BASE, logout } from "../api";
+import { BALAO, SeloChat } from "../chat/BotaoChat";
+import { abrirChat, useChat } from "../chat/estado";
+import { IconeAddons, IconeAjustes, IconeCodigo, IconeEscudo, IconeLista, IconeMensagens, IconeSair, IconeSeta } from "../components/Icones";
+import { Avatar } from "../components/shell/Navegacao";
+import { Tela } from "../components/shell/Tela";
+import { Toast } from "../components/ui";
+import { ehIos, instalarApp, jaInstalado, usePodeInstalar } from "../lib/instalar";
+import { navigate } from "../router";
+import type { User } from "../types";
+import "../styles/ajustes.css";
+import "../styles/telas-vs.css";
+
+const IconeInstalar = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M12 7v7M9 11l3 3 3-3M10 18.5h4" />
+  </svg>
+);
+
+function Cartao({ icone, titulo, sobre, aoAbrir, destaque, extra }: {
+  icone: ReactNode; titulo: string; sobre: string; aoAbrir: () => void; destaque?: boolean; extra?: ReactNode;
+}) {
+  return (
+    <button type="button" className={`ajc-cartao${destaque ? " destaque" : ""}`} onClick={aoAbrir}>
+      <span className="ajc-icone">{icone}{extra}</span>
+      <span className="ajc-texto"><strong>{titulo}</strong><span>{sobre}</span></span>
+      <span className="ajc-seta vs-ajc-seta" aria-hidden="true"><IconeSeta /></span>
+    </button>
+  );
+}
+
+export default function Ajustes({ user }: { user: User }) {
+  const chat = useChat();
+  const podeInstalar = usePodeInstalar();
+  const [aviso, setAviso] = useState<string | null>(null);
+  const admin = user.role === "admin";
+  const papel = user.superAdmin ? "Super admin" : admin ? "Administrador" : "Conta Vision";
+  const mostrarInstalar = !jaInstalado() && (podeInstalar || ehIos());
+
+  return (
+    <Tela className="tela-ajustes-vs">
+      <div className="tela-miolo ajustes">
+        <h1 className="tela-titulo ajustes-titulo">Ajustes</h1>
+
+        <section className="ajc-perfil" aria-label="Sua conta">
+          <div className="ajc-perfil-avatar"><Avatar user={user} tamanho={84} /></div>
+          <span className="ajc-perfil-divisor" aria-hidden="true" />
+          <div className="ajc-perfil-texto">
+            <small>Quem está assistindo</small>
+            <strong>{user.name || user.email}</strong>
+            <span className="vs-ajc-email">{user.email}</span>
+            <span className="ajc-selo">{papel}</span>
+          </div>
+          <div className="ajc-perfil-lado">
+            <span className="ajc-estado on"><i /> Conectado</span>
+            <div className="ajc-perfil-botoes">
+              <button type="button" className="ajc-botao" onClick={() => navigate("/settings")}><IconeAjustes /> Preferências</button>
+              <button type="button" className="ajc-botao ajc-sair" onClick={() => void logout()} title="Sair" aria-label="Sair da conta"><IconeSair /></button>
+            </div>
+          </div>
+        </section>
+
+        <section className="ajc-secao" aria-labelledby="ajc-secao-assistir">
+          <h2 className="ajc-secao-titulo" id="ajc-secao-assistir">Assistir</h2>
+          <nav className="ajc-grade" aria-label="Assistir">
+            <Cartao destaque icone={<IconeAjustes />} titulo="Reprodução e idiomas"
+              sobre="Legendas, áudio, qualidade preferida, ordem das fontes e próximo episódio" aoAbrir={() => navigate("/settings")} />
+            <Cartao icone={<IconeAddons />} titulo="Add-ons" sobre="Instalar, ordenar e configurar os add-ons de catálogos, fontes e legendas"
+              aoAbrir={() => navigate("/addons")} />
+            <Cartao icone={<IconeLista />} titulo="Minha lista" sobre="Os títulos guardados, o Continuar assistindo e o histórico"
+              aoAbrir={() => navigate("/library")} />
+          </nav>
+        </section>
+
+        <section className="ajc-secao" aria-labelledby="ajc-secao-ajuda">
+          <h2 className="ajc-secao-titulo" id="ajc-secao-ajuda">Ajuda</h2>
+          <nav className="ajc-grade" aria-label="Ajuda">
+            {admin ? (
+              <Cartao icone={<span className="vs-ajc-balao">{BALAO}</span>} extra={<SeloChat n={chat.naoLidas} />} titulo="Mensagens dos usuários"
+                sobre={chat.naoLidas ? `${chat.naoLidas} ${chat.naoLidas === 1 ? "mensagem nova" : "mensagens novas"} para responder` : "Responder quem escreveu para o suporte"}
+                aoAbrir={() => navigate("/messages")} />
+            ) : (
+              <Cartao icone={<span className="vs-ajc-balao">{BALAO}</span>} extra={<SeloChat n={chat.naoLidas} />} titulo="Falar com o suporte"
+                sobre={chat.naoLidas ? `${chat.naoLidas} ${chat.naoLidas === 1 ? "resposta nova" : "respostas novas"} do suporte` : chat.suporteOnline ? "O suporte está online agora" : "Mande uma mensagem, foto ou áudio"}
+                aoAbrir={abrirChat} />
+            )}
+            {mostrarInstalar && (
+              <Cartao icone={<IconeInstalar />} titulo="Instalar o app" sobre="Vision na tela inicial do celular, do tablet ou do computador"
+                aoAbrir={async () => {
+                  if (podeInstalar) {
+                    if (await instalarApp()) setAviso("Pronto! O Vision foi instalado.");
+                  } else {
+                    setAviso("No iPhone e no iPad: toque em Compartilhar e depois em “Adicionar à Tela de Início”.");
+                  }
+                }} />
+            )}
+          </nav>
+        </section>
+
+        {(admin || user.superAdmin) && (
+          <section className="ajc-secao" aria-labelledby="ajc-secao-adm">
+            <h2 className="ajc-secao-titulo" id="ajc-secao-adm">Administração</h2>
+            <nav className="ajc-grade" aria-label="Administração">
+              {admin && <Cartao icone={<IconeEscudo />} titulo="Administração" sobre="Usuários, add-ons do servidor e saúde do sistema" aoAbrir={() => navigate("/admin")} />}
+              {user.superAdmin && <Cartao icone={<IconeEscudo />} titulo="Super Admin" sobre="Ajustes do servidor inteiro" aoAbrir={() => navigate("/superadmin")} />}
+              {admin && <Cartao icone={<IconeMensagens />} titulo="Caixa de mensagens" sobre="Todas as conversas com o suporte" aoAbrir={() => navigate("/messages")} />}
+            </nav>
+          </section>
+        )}
+
+        <section className="ajc-secao" aria-labelledby="ajc-secao-dev">
+          <h2 className="ajc-secao-titulo" id="ajc-secao-dev">Para desenvolvedores</h2>
+          <nav className="ajc-grade" aria-label="Para desenvolvedores">
+            <Cartao icone={<IconeCodigo />} titulo="Console da API" sobre="Testar as rotas do Vision direto do navegador" aoAbrir={() => navigate("/console")} />
+          </nav>
+        </section>
+
+        <p className="vs-ajustes-rodape">
+          Vision web {__APP_VERSION__} · compatível com add-ons do Stremio ·{" "}
+          <a href={API_BASE + "/api/docs"} target="_blank" rel="noreferrer">Documentação da API</a>
+        </p>
+      </div>
+      <Toast message={aviso} onDone={() => setAviso(null)} />
+    </Tela>
+  );
+}

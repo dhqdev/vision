@@ -1,83 +1,174 @@
-import { useState } from "react";
-import { get } from "../api";
-import { Empty, ErrorBox, PosterCard, Row, Spinner, typeLabel, useLoad } from "../components/ui";
-import { href, withQuery } from "../router";
-import type { CatalogRow, LibraryItem } from "../types";
+/**
+ * Início no layout do Ovion: o destaque no alto (no celular, o cartaz grande
+ * com os botões embaixo; no computador, a imagem larga ocupando a primeira
+ * tela), o Continuar assistindo, o Top 10 e as fileiras dos catálogos.
+ *
+ * Os dados são os mesmos de antes, das mesmas rotas: /api/types, /api/board,
+ * /api/library/continue-watching e o dismiss do Continuar assistindo.
+ */
+import { useMemo, useState } from "react";
+import { enc, get, post } from "../api";
+import { BotaoChat } from "../chat/BotaoChat";
+import { CartaoCapa, CartaoDeitado, CartaoRanking, Fileira, Heroi, HeroiCartaz, rotuloTipo, type Destaque } from "../components/Cartoes";
+import { EsqueletoFileiras } from "../components/Carregando";
+import { FileiraCatalogo } from "../components/FileiraCatalogo";
+import { IconeInfo, IconeMais, IconeOk, IconePlay } from "../components/Icones";
+import { MarcaVision } from "../components/Marca";
+import { BuscaUniversal } from "../components/shell/Busca";
+import { Avatar } from "../components/shell/Navegacao";
+import { Tela } from "../components/shell/Tela";
+import { useEhCelular } from "../components/tela";
+import { ErrorBox, useLoad } from "../components/ui";
+import { abrirFicha, assistir } from "../lib/abrir";
+import { alternarNaLista, naLista, useBiblioteca } from "../lib/biblioteca";
+import { navigate, withQuery } from "../router";
+import type { CatalogRow, LibraryItem, MetaPreview, User } from "../types";
 
-export default function Home() {
-  const [type, setType] = useState("");
+/** "tt123:1:4" → "T1 · E4" (o episódio em que parou). */
+export function rotuloEpisodio(item: { id: string; state: { videoId?: string } }): string | null {
+  const v = item.state.videoId;
+  if (!v || v === item.id) return null;
+  const m = /:(\d+):(\d+)$/.exec(v);
+  return m ? `T${Number(m[1])} · E${Number(m[2])}` : null;
+}
+
+export const fracaoAssistida = (it: LibraryItem) =>
+  it.state.duration > 0 ? Math.min(1, it.state.timeOffset / it.state.duration) : undefined;
+
+/** O destaque desta visita: um dos primeiros títulos com imagem larga (fica o mesmo até recarregar). */
+let sorteio: number | null = null;
+function escolherDestaque(rows: CatalogRow[]): MetaPreview | null {
+  const candidatos = rows.flatMap((r) => r.items.slice(0, 6)).filter((m) => m.background).slice(0, 8);
+  if (!candidatos.length) return rows.find((r) => r.items.length)?.items[0] ?? null;
+  if (sorteio === null) sorteio = Math.floor(Math.random() * 1000);
+  return candidatos[sorteio % candidatos.length];
+}
+
+function TopoCelular({ user }: { user: User }) {
+  return (
+    <header className="inicio-topo">
+      <div className="inicio-topo-linha">
+        <div className="inicio-topo-marca">
+          <MarcaVision tamanho={32} />
+          <h1>Início</h1>
+        </div>
+        <div className="inicio-topo-botoes">
+          <BotaoChat className="inicio-topo-chat" />
+          <button type="button" className="inicio-topo-perfil" onClick={() => navigate("/ajustes")} aria-label={`Conta de ${user.name || user.email}. Abrir os ajustes`}>
+            <Avatar user={user} tamanho={30} />
+          </button>
+        </div>
+      </div>
+      <BuscaUniversal />
+    </header>
+  );
+}
+
+export default function Home({ user }: { user: User }) {
+  const celular = useEhCelular();
+  useBiblioteca();
   const types = useLoad(() => get<{ types: string[] }>("/api/types"), []);
-  const board = useLoad(() => get<{ rows: CatalogRow[] }>(withQuery("/api/board", { type, limit: 20 })), [type]);
+  const board = useLoad(() => get<{ rows: CatalogRow[] }>(withQuery("/api/board", { limit: 20 })), []);
   const cw = useLoad(() => get<{ items: LibraryItem[] }>("/api/library/continue-watching?limit=20"), []);
+  const [tirados, setTirados] = useState<Set<string>>(new Set());
 
   const noAddons = types.data && types.data.types.length === 0;
+  const rows = useMemo(() => (board.data?.rows ?? []).filter((r) => r.error || r.items.length), [board.data]);
+  const destaque = useMemo(() => escolherDestaque(rows), [rows]);
+  const continuar = (cw.data?.items ?? []).filter((it) => !tirados.has(`${it.type}/${it.id}`));
+
+  const heroi: Destaque | null = destaque && {
+    titulo: destaque.name,
+    selos: [rotuloTipo(destaque.type), destaque.releaseInfo, destaque.imdbRating ? `★ ${destaque.imdbRating}` : ""].filter(Boolean) as string[],
+    sinopse: destaque.description,
+    fundo: destaque.background,
+    capa: destaque.poster,
+  };
+  const naMinhaLista = destaque ? naLista(destaque.type, destaque.id) : false;
+  const acoes = destaque && (
+    <>
+      <button type="button" className="heroi-btn heroi-btn-play" onClick={() => assistir(destaque.type, destaque.id)}>
+        <IconePlay /> {destaque.type === "series" && !celular ? "Assistir à série" : "Assistir"}
+      </button>
+      <button type="button" className={`heroi-btn heroi-btn-vidro${naMinhaLista ? " ativo" : ""}`} aria-pressed={naMinhaLista}
+        onClick={() => { void alternarNaLista(destaque).catch(() => undefined); }}>
+        {naMinhaLista ? <IconeOk /> : <IconeMais />} Minha lista
+      </button>
+      {!celular && (
+        <button type="button" className="heroi-btn heroi-btn-vidro" onClick={() => abrirFicha(destaque.type, destaque.id)}>
+          <IconeInfo /> Mais informações
+        </button>
+      )}
+    </>
+  );
+  const linhaCartaz = destaque ? [rotuloTipo(destaque.type), ...(destaque.genres?.length ? destaque.genres.slice(0, 3) : destaque.releaseInfo ? [destaque.releaseInfo] : [])] : [];
+
+  const dispensar = async (it: LibraryItem) => {
+    setTirados((s) => new Set(s).add(`${it.type}/${it.id}`));
+    try {
+      await post(`/api/library/${enc(it.type)}/${enc(it.id)}/dismiss`);
+    } catch {
+      cw.reload();
+    }
+  };
+
+  const deitado = !celular;
+  const classeDeitada = deitado ? " fileira-deitada" : "";
+  const ranking = rows.find((r) => !r.error && r.items.length >= 5);
 
   return (
-    <div className="page">
+    <Tela className="tela-inicio">
+      {celular && <TopoCelular user={user} />}
+      {celular
+        ? <HeroiCartaz item={heroi} logo={destaque?.logo} linha={linhaCartaz} acoes={acoes}
+            aoAbrir={() => { if (destaque) abrirFicha(destaque.type, destaque.id); }} />
+        : <Heroi item={heroi} logo={destaque?.logo} acoes={acoes} />}
+
       {noAddons && (
-        <div className="alert info">
-          Nenhum catálogo disponível. Instale add-ons em <a href="#/addons">Add-ons</a> (por exemplo Cinemeta).
+        <div className="tela-vazio sem-lista">
+          <h2>Nenhum catálogo por aqui ainda</h2>
+          <p>Instale add-ons de catálogo (por exemplo o Cinemeta) para encher o Início de filmes e séries.</p>
+          <button type="button" className="sem-lista-acao" onClick={() => navigate("/addons")}>Abrir os add-ons</button>
         </div>
       )}
 
-      {cw.data && cw.data.items.length > 0 && (
-        <Row title="Continuar assistindo">
-          {cw.data.items.map((it) => (
-            <div key={it.id} className="cw-item">
-              <PosterCard
-                item={{ id: it.id, type: it.type, name: it.name, poster: it.poster, posterShape: it.posterShape }}
-                subtitle={it.state.duration > 0 ? `${Math.round((it.state.timeOffset / it.state.duration) * 100)}% assistido` : undefined}
-              />
-              {it.state.duration > 0 && (
-                <div className="progress">
-                  <div style={{ width: `${Math.min(100, (it.state.timeOffset / it.state.duration) * 100)}%` }} />
-                </div>
-              )}
-            </div>
-          ))}
-        </Row>
+      {continuar.length > 0 && (
+        <Fileira titulo="Continuar assistindo" className={`fileira-continuar${classeDeitada}`}>
+          {continuar.map((it) => {
+            const ep = rotuloEpisodio(it);
+            const video = it.state.videoId && it.state.videoId !== it.id ? it.state.videoId : undefined;
+            return deitado ? (
+              <CartaoDeitado key={`${it.type}/${it.id}`}
+                meta={{ id: it.id, type: it.type, name: it.name, poster: it.poster, posterShape: it.posterShape }}
+                rotulo={ep ?? rotuloTipo(it.type)} progresso={fracaoAssistida(it)}
+                aoAbrir={() => abrirFicha(it.type, it.id)} aoAssistir={() => assistir(it.type, it.id, video)}
+                aoRemover={() => void dispensar(it)} />
+            ) : (
+              <CartaoCapa key={`${it.type}/${it.id}`} titulo={it.name} capa={it.poster}
+                rotulo={ep ?? rotuloTipo(it.type)} progresso={fracaoAssistida(it)}
+                aoAbrir={() => assistir(it.type, it.id, video)} aoRemover={() => void dispensar(it)}
+                extra={<span className="cartao-capa-play" aria-hidden="true"><IconePlay /></span>} />
+            );
+          })}
+        </Fileira>
       )}
 
-      <div className="chips">
-        <button className={type === "" ? "chip active" : "chip"} onClick={() => setType("")}>
-          Tudo
-        </button>
-        {types.data?.types.map((t) => (
-          <button key={t} className={type === t ? "chip active" : "chip"} onClick={() => setType(t)}>
-            {typeLabel(t)}
-          </button>
-        ))}
-      </div>
+      {board.loading && !board.data && <EsqueletoFileiras quantas={3} deitado={deitado} rotulo="Consultando os catálogos dos add-ons" className="inicio-esqueleto" />}
+      {board.error && <div className="tela-miolo"><ErrorBox error={board.error} onRetry={board.reload} /></div>}
 
-      {board.loading && <Spinner label="Consultando os catálogos dos add-ons…" />}
-      {board.error && <ErrorBox error={board.error} onRetry={board.reload} />}
-      {board.data?.rows.map((row) => (
-        <Row
-          key={`${row.addon.key}/${row.type}/${row.id}`}
-          title={
-            <>
-              {row.name} <span className="muted small">· {typeLabel(row.type)} · {row.addon.name}</span>
-            </>
-          }
-          extra={
-            <a className="link" href={withQuery("#/discover", { catalog: `${row.addon.key}/${row.type}/${row.id}` })}>
-              Ver tudo →
-            </a>
-          }
-        >
-          {row.error ? (
-            <div className="alert error small">Erro do add-on: {row.error}</div>
-          ) : row.items.length === 0 ? (
-            <Empty>Sem itens</Empty>
-          ) : (
-            row.items.map((m) => <PosterCard key={m.id} item={m} />)
-          )}
-        </Row>
-      ))}
-      {board.data && board.data.rows.length === 0 && !noAddons && <Empty>Nenhum catálogo para este tipo.</Empty>}
-      <p className="muted small">
-        Dica: abra um título para ver as fontes de todos os add-ons instalados. <a href={href("console")}>Console da API</a> para testar as rotas.
-      </p>
-    </div>
+      {ranking && (
+        <Fileira titulo={`Top 10 · ${ranking.name}`} className="fileira-ranking">
+          {ranking.items.slice(0, 10).map((m, n) => (
+            <CartaoRanking key={`${m.type}/${m.id}`} posicao={n + 1} titulo={m.name} capa={m.poster} aoAbrir={() => abrirFicha(m.type, m.id)} />
+          ))}
+        </Fileira>
+      )}
+
+      {rows.map((row) => <FileiraCatalogo key={`${row.addon.key}/${row.type}/${row.id}`} row={row} deitado={deitado} />)}
+
+      {board.data && rows.length === 0 && !noAddons && (
+        <div className="tela-vazio"><h2>Nada para mostrar</h2><p>Os add-ons instalados não têm catálogos para o Início.</p></div>
+      )}
+    </Tela>
   );
 }

@@ -1,0 +1,81 @@
+/* Esqueletos (Esqueleto.tsx): blocos cinza no formato do conteúdo, pulsando devagar. */
+.esq-raiz { --esq-cor: rgba(255, 255, 255, 0.085); width: 100%; }
+.esq-b {
+  display: block; background: var(--esq-cor, rgba(255, 255, 255, 0.085)); border-radius: 6px;
+  opacity: var(--esq-tom, 1); animation: esq-pulsa 1.6s ease-in-out infinite;
+}
+.esq-linha .esq-b, .esq-grade .esq-b { animation-delay: calc((1 - var(--esq-tom, 1)) * 0.6s); }
+@keyframes esq-pulsa { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(0.62); } }
+
+/* Fileiras: o mesmo tamanho dos cartões de verdade (as classes .fileira e .fileira-trilho põem o espaço). */
+.esq-fileiras { pointer-events: none; }
+.esq-fileira .fileira-trilho { overflow: hidden; }
+.esq-titulo { width: 210px; max-width: 40vw; height: 0.95em; border-radius: 4px; }
+.esq-capa { flex: 0 0 auto; width: 154px; aspect-ratio: 2 / 3; border-radius: 12px; }
+.esq-deitado { flex: 0 0 auto; aspect-ratio: 16 / 9; border-radius: 6px; width: clamp(230px, 18vw, 310px); }
+
+/* Grade. */
+.esq-grade { display: grid; gap: 14px; }
+.esq-grade-capa { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.esq-grade-capa .esq-b { aspect-ratio: 2 / 3; border-radius: 12px; }
+.esq-grade-deitado { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.esq-grade-deitado .esq-b { aspect-ratio: 16 / 9; }
+.esq-grade-quadrado { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.esq-grade-quadrado .esq-b { aspect-ratio: 1; border-radius: 14px; }
+
+/* Listas e conversas. */
+.esq-linhas { display: grid; gap: 10px; padding: 4px 0; }
+.esq-linha { display: flex; align-items: center; gap: 12px; padding: 8px 4px; }
+.esq-linha > span { flex: 1; display: grid; gap: 8px; }
+.esq-icone { flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.esq-l1 { height: 12px; }
+.esq-l2 { height: 10px; opacity: calc(var(--esq-tom, 1) * 0.7); }
+.esq-conversa .esq-linha:nth-child(even) { flex-direction: row-reverse; }
+.esq-conversa .esq-linha:nth-child(even) > span { justify-items: end; }
+.esq-conversa .esq-l1 { height: 38px; border-radius: 16px; }
+.esq-conversa .esq-icone { width: 30px; height: 30px; border-radius: 50%; }
+
+/* Bloco e texto. */
+.esq-bloco { display: grid; place-items: center; padding: 6px 0; }
+.esq-bloco .esq-b { width: 100%; height: 160px; border-radius: 14px; }
+.esq-bloco .esq-quadrado { width: min(240px, 70vw); height: auto; aspect-ratio: 1; }
+.esq-texto { display: grid; gap: 10px; padding: 4px 0; }
+.esq-texto .esq-b { height: 12px; }
+
+/* Tela inteira. */
+.esq-tela { min-height: 100vh; min-height: 100dvh; padding: 18px clamp(1rem, 4vw, 4rem) 0; background: var(--ovion-fundo, #0b0a12); overflow: hidden; }
+.esq-tela-topo { display: flex; gap: 14px; align-items: center; height: 52px; margin-bottom: 8vh; }
+.esq-tela-topo .esq-b:nth-child(1) { width: 120px; height: 30px; }
+.esq-tela-topo .esq-b:nth-child(2) { width: min(480px, 40vw); height: 30px; border-radius: 99px; }
+.esq-tela-topo .esq-b:nth-child(3) { width: 36px; height: 36px; margin-left: auto; border-radius: 10px; }
+.esq-tela-heroi { display: grid; gap: 14px; margin-bottom: 6vh; }
+.esq-tela-heroi .esq-titulo { width: min(420px, 60vw); height: 44px; }
+.esq-tela-heroi .esq-b:nth-child(2) { width: min(560px, 80vw); height: 12px; }
+.esq-tela-heroi .esq-b:nth-child(3) { width: min(380px, 60vw); height: 12px; }
+.esq-tela .fileira > header, .esq-tela .fileira-trilho { padding-left: 0; padding-right: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .esq-b { animation: none; }
+}
+
+/* Grades e fileiras soltas nas telas: a mesma borda das telas. */
+.vod-esqueleto-grade, .novelinhas-esqueleto, .radios-esqueleto { padding: 4px clamp(1rem, 3vw, 3rem) 24px; box-sizing: border-box; }
+.vod-esqueleto-grade, .novelinhas-esqueleto { grid-column: 1 / -1; }
+.vod-esqueleto .fileira > header, .vod-esqueleto .fileira-trilho { padding-left: clamp(1.2rem, 3.5vw, 3.5rem); padding-right: clamp(1.2rem, 3.5vw, 3.5rem); }
+.vod-esqueleto .fileira-trilho { gap: 16px; }
+
+/* Painel do super admin (EsqueletoAdmin). */
+.esq-adm { min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: 236px 1fr; background: #0a0d1f; }
+.esq-adm-lateral { display: grid; align-content: start; gap: 12px; padding: 24px 18px; background: #11152d; border-right: 1px solid rgba(255, 255, 255, 0.08); }
+.esq-adm-marca { width: 150px; height: 38px; margin-bottom: 16px; }
+.esq-adm-aba { height: 44px; border-radius: 12px; }
+.esq-adm-conteudo { display: grid; align-content: start; gap: 18px; padding: 28px clamp(16px, 3vw, 36px); min-width: 0; }
+.esq-adm-titulo { width: 220px; height: 30px; }
+.esq-adm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.esq-adm-kpis .esq-b { height: 84px; border-radius: 14px; }
+.esq-adm-bloco { height: 220px; border-radius: 16px; }
+@media (max-width: 900px) {
+  .esq-adm { grid-template-columns: 1fr; }
+  .esq-adm-lateral { display: none; }
+  .esq-adm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

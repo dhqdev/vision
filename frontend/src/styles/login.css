@@ -1,0 +1,75 @@
+/* Entrar / Criar conta: o cartão de vidro sobre a parede de capas da apresentação. */
+.vs-login {
+  position: relative; min-height: 100vh; min-height: 100svh; display: grid; place-items: center;
+  padding: calc(84px + env(safe-area-inset-top, 0px)) 18px calc(32px + env(safe-area-inset-bottom, 0px));
+  overflow: hidden; isolation: isolate; color: var(--texto, #f4f5f7);
+}
+.vs-login-parede { opacity: 0.55; }
+.vs-login-parede::after { background: radial-gradient(70% 60% at 50% 45%, rgba(5, 5, 7, 0.55), rgba(5, 5, 7, 0.92) 70%, #050507 100%) !important; }
+.vs-login::before {
+  content: ''; position: absolute; inset: -20%; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(40% 35% at 30% 30%, rgba(124, 58, 237, 0.28), transparent 70%),
+    radial-gradient(35% 30% at 75% 70%, rgba(79, 227, 208, 0.14), transparent 70%);
+  animation: vs-login-aurora 18s ease-in-out infinite alternate;
+}
+@keyframes vs-login-aurora { from { transform: translate3d(-3%, -2%, 0) rotate(0deg); } to { transform: translate3d(3%, 2%, 0) rotate(8deg); } }
+
+.vs-login-voltar {
+  position: absolute; top: calc(18px + env(safe-area-inset-top, 0px)); left: 22px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 800; font-size: 20px; letter-spacing: -0.02em;
+}
+.vs-login-voltar svg { border-radius: 9px; }
+
+.vs-login-cartao {
+  position: relative; z-index: 2; width: min(420px, 100%);
+  display: flex; flex-direction: column; align-items: stretch; gap: 14px;
+  padding: 34px 30px 26px; border-radius: 28px;
+  background: linear-gradient(180deg, rgba(24, 20, 36, 0.78), rgba(12, 10, 20, 0.86));
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(26px) saturate(160%); -webkit-backdrop-filter: blur(26px) saturate(160%);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.vs-login-marca { align-self: center; border-radius: 16px; box-shadow: 0 12px 34px rgba(124, 58, 237, 0.45); }
+.vs-login-cartao h1 { margin: 4px 0 0; text-align: center; font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; }
+.vs-login-sub { margin: -6px 0 6px; text-align: center; font-size: 0.95rem; color: rgba(255, 255, 255, 0.6); line-height: 1.45; }
+
+.vs-login-abas { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08); }
+.vs-login-abas button {
+  height: 38px; border-radius: 999px; font: inherit; font-size: 0.9rem; font-weight: 700; color: rgba(255, 255, 255, 0.7);
+  background: transparent; border: 0; cursor: pointer; transition: background 0.2s, color 0.2s;
+}
+.vs-login-abas button.on { background: #fff; color: #0b0a12; }
+.vs-login-abas button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.vs-campo { display: flex; flex-direction: column; gap: 6px; }
+.vs-campo span { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.6); }
+.vs-campo input {
+  height: 50px; padding: 0 16px; border-radius: 14px; font: inherit; font-size: 16px; color: #fff;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); outline: none;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+.vs-campo input::placeholder { color: rgba(255, 255, 255, 0.3); }
+.vs-campo input:focus { border-color: rgba(167, 139, 250, 0.7); background: rgba(255, 255, 255, 0.09); box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.16); }
+
+.vs-login-erro {
+  padding: 10px 14px; border-radius: 12px; font-size: 0.88rem; color: #fecaca;
+  background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.3);
+  animation: vs-login-treme 0.35s ease;
+}
+@keyframes vs-login-treme { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+.vs-login-botao { width: 100%; margin-top: 6px; }
+.vs-login-botao:disabled { opacity: 0.75; cursor: progress; }
+.vs-login-girando { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid rgba(5, 5, 7, 0.25); border-top-color: #050507; animation: vs-gira 0.8s linear infinite; }
+@keyframes vs-gira { to { transform: rotate(360deg); } }
+.vs-login-rodape { margin: 4px 0 0; text-align: center; font-size: 0.78rem; color: rgba(255, 255, 255, 0.4); }
+.vs-login-rodape a { color: rgba(255, 255, 255, 0.65); }
+
+@media (max-width: 520px) {
+  .vs-login { place-items: end center; padding-top: calc(76px + env(safe-area-inset-top, 0px)); }
+  .vs-login-cartao { padding: 26px 20px 20px; border-radius: 24px; }
+  .vs-login-cartao h1 { font-size: 1.45rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vs-login::before, .vs-login-erro { animation: none; }
+}

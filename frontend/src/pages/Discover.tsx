@@ -1,101 +1,217 @@
-import { useMemo } from "react";
+/**
+ * Filmes, Séries (e os outros tipos dos add-ons) no layout do "On Demand" do
+ * Ovion: a barra de vidro com a busca e as pílulas, a imagem do destaque ao
+ * fundo, as fileiras dos catálogos do tipo e, ao abrir um catálogo, a grade
+ * com os gêneros.
+ *
+ * As chamadas são as mesmas de antes: /api/catalogs, /api/board?type= (a
+ * mesma do filtro de tipo do Início) e /api/catalog/{addon}/{type}/{id} com
+ * genre e skip (que andam de 100 em 100, como antes).
+ */
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { enc, get } from "../api";
-import { Empty, ErrorBox, PosterCard, Spinner, typeLabel, useLoad } from "../components/ui";
+import { rotuloTipo } from "../components/Cartoes";
+import { EsqueletoFileiras, EsqueletoGrade } from "../components/Carregando";
+import { chaveCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
+import { Tela } from "../components/shell/Tela";
+import { useEhCelular } from "../components/tela";
+import { ErrorBox, useLoad } from "../components/ui";
+import { abrirFicha } from "../lib/abrir";
+import { naLista, useBiblioteca } from "../lib/biblioteca";
 import { navigate, withQuery, type Route } from "../router";
-import type { CatalogInfo, CatalogRow } from "../types";
+import type { CatalogInfo, CatalogRow, MetaPreview } from "../types";
+import "../styles/vod.css";
+import "../styles/telas-vs.css";
+
+const PLURAL: Record<string, string> = { movie: "Filmes", series: "Séries", anime: "Animes", channel: "Canais", tv: "TV ao vivo" };
+export const pluralTipo = (t: string) => PLURAL[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
+
+function Capa({ m, aoPassar }: { m: MetaPreview; aoPassar: (fundo: string | null) => void }) {
+  const [quebrou, setQuebrou] = useState(false);
+  const fav = naLista(m.type, m.id);
+  return (
+    <button type="button" className="vod-card-poster" onClick={() => abrirFicha(m.type, m.id)} title={m.name}
+      onMouseEnter={() => aoPassar(m.background ?? null)} onMouseLeave={() => aoPassar(null)}>
+      <div className="vod-card-poster-thumb">
+        {m.poster && !quebrou
+          ? <img src={m.poster} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setQuebrou(true)} />
+          : <span className="vod-poster-letra">{m.name.charAt(0)}</span>}
+        {fav && <span className="vod-badge-favorito" title="Na Minha lista">★</span>}
+      </div>
+      <strong className="vod-card-poster-nome">{m.name}</strong>
+      {(m.releaseInfo || m.imdbRating) && <small className="vod-card-poster-ano">{[m.releaseInfo, m.imdbRating ? `★ ${m.imdbRating}` : ""].filter(Boolean).join(" · ")}</small>}
+    </button>
+  );
+}
 
 export default function Discover({ route }: { route: Route }) {
+  const celular = useEhCelular();
+  useBiblioteca();
   const catalogs = useLoad(() => get<{ catalogs: CatalogInfo[] }>("/api/catalogs"), []);
   const q = route.query;
   const selectedKey = q.get("catalog") ?? "";
   const genre = q.get("genre") ?? "";
   const skip = Number(q.get("skip") ?? 0) || 0;
+  const [termo, setTermo] = useState("");
+  const [passando, setPassando] = useState<string | null>(null);
 
   const browsable = useMemo(
     () => (catalogs.data?.catalogs ?? []).filter((c) => c.boardEligible || c.supportsGenre),
     [catalogs.data],
   );
-  const selected = useMemo(() => {
-    const all = catalogs.data?.catalogs ?? [];
-    return all.find((c) => `${c.addon.key}/${c.type}/${c.id}` === selectedKey) ?? browsable[0];
-  }, [catalogs.data, selectedKey, browsable]);
+  const tipos = useMemo(() => Array.from(new Set(browsable.map((c) => c.type))), [browsable]);
+  const selected = useMemo(
+    () => (selectedKey ? (catalogs.data?.catalogs ?? []).find((c) => chaveCatalogo(c) === selectedKey) ?? null : null),
+    [catalogs.data, selectedKey],
+  );
+  const modoGrade = selectedKey !== "";
+  const tipo = selected?.type ?? q.get("type") ?? (catalogs.data ? tipos[0] ?? "" : "");
 
   const genreRequired = selected?.extra.some((e) => e.name === "genre" && e.isRequired);
   const effectiveGenre = genre || (genreRequired ? selected?.genres?.[0] ?? "" : "");
 
+  // Um catálogo: a mesma chamada da tela Descobrir de antes.
   const page = useLoad(async () => {
     if (!selected) return null;
     const path = `/api/catalog/${enc(selected.addon.key)}/${enc(selected.type)}/${enc(selected.id)}`;
     return get<{ row: CatalogRow }>(withQuery(path, { genre: effectiveGenre, skip: skip || undefined }));
   }, [selected?.addon.key, selected?.type, selected?.id, effectiveGenre, skip]);
 
-  const go = (params: Record<string, string | number | undefined>) =>
-    navigate(withQuery("/discover", { catalog: selected ? `${selected.addon.key}/${selected.type}/${selected.id}` : undefined, genre, skip, ...params }));
+  // As fileiras do tipo: o /api/board filtrado pelo tipo (o filtro do Início de antes).
+  const board = useLoad(async () => {
+    if (modoGrade || !tipo) return null;
+    return get<{ rows: CatalogRow[] }>(withQuery("/api/board", { type: tipo, limit: 20 }));
+  }, [modoGrade, tipo]);
 
-  const types = Array.from(new Set(browsable.map((c) => c.type)));
+  useEffect(() => { setPassando(null); }, [selectedKey, tipo]);
+
+  const go = (params: Record<string, string | number | undefined>) =>
+    navigate(withQuery("/discover", { catalog: selected ? chaveCatalogo(selected) : undefined, genre, skip, ...params }));
+
+  const buscar = (e: FormEvent) => {
+    e.preventDefault();
+    const t = termo.trim();
+    if (t) navigate(withQuery("/search", { q: t }));
+  };
+
+  const rows = (board.data?.rows ?? []).filter((r) => r.error || r.items.length);
+  const itens = page.data?.row.items ?? [];
+  const primeiroFundo = (modoGrade ? itens : rows.flatMap((r) => r.items)).find((m) => m.background)?.background ?? null;
+  const fundo = passando ?? primeiroFundo;
+  const catalogosDoTipo = browsable.filter((c) => c.type === tipo);
+  const larga = itens.length > 0 && itens.every((m) => m.posterShape === "landscape");
+  const titulo = selected ? selected.name : tipo ? pluralTipo(tipo) : "Catálogos";
 
   return (
-    <div className="page">
-      <h1>Descobrir</h1>
-      {catalogs.loading && <Spinner />}
-      {catalogs.error && <ErrorBox error={catalogs.error} onRetry={catalogs.reload} />}
-      {catalogs.data && browsable.length === 0 && <Empty>Nenhum catálogo navegável. Instale add-ons de catálogo.</Empty>}
-      {selected && (
-        <div className="filters">
-          <label>
-            Catálogo
-            <select
-              value={`${selected.addon.key}/${selected.type}/${selected.id}`}
-              onChange={(e) => navigate(withQuery("/discover", { catalog: e.target.value }))}
-            >
-              {types.map((t) => (
-                <optgroup key={t} label={typeLabel(t)}>
-                  {browsable
-                    .filter((c) => c.type === t)
-                    .map((c) => (
-                      <option key={`${c.addon.key}/${c.type}/${c.id}`} value={`${c.addon.key}/${c.type}/${c.id}`}>
-                        {c.name} — {c.addon.name}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-          {selected.supportsGenre && selected.genres && selected.genres.length > 0 && (
-            <label>
-              Gênero
-              <select value={effectiveGenre} onChange={(e) => go({ genre: e.target.value, skip: undefined })}>
-                {!genreRequired && <option value="">Todos</option>}
-                {selected.genres.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
+    <Tela className="tela-catalogo">
+      <div className="vod-catalog">
+        <div className="vod-fundo-destaque" aria-hidden="true">
+          {fundo && <img key={fundo} src={fundo} alt="" referrerPolicy="no-referrer" className={passando ? "" : "idle"} />}
+          <div className="vod-fundo-destaque-veu-horiz" />
+          <div className="vod-fundo-destaque-veu-vert" />
+        </div>
+
+        <nav className="vod-sub-barra" aria-label="Catálogos">
+          <form className="vod-sub-barra-acoes" onSubmit={buscar} role="search">
+            <label className="vod-sub-busca" title="Buscar em todos os add-ons">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+              <input type="search" placeholder="Buscar filmes, séries, animes…" autoComplete="off" autoCorrect="off" spellCheck={false}
+                enterKeyHint="search" aria-label="Buscar título" value={termo} onChange={(e) => setTermo(e.target.value)} />
+              {termo && <button type="button" className="vod-sub-busca-limpar" aria-label="Limpar busca" onClick={() => setTermo("")}>×</button>}
             </label>
-          )}
-        </div>
-      )}
-      {page.loading && <Spinner />}
-      {page.error && <ErrorBox error={page.error} onRetry={page.reload} />}
-      {page.data?.row.error && <div className="alert error">Erro do add-on: {page.data.row.error}</div>}
-      <div className="grid">
-        {page.data?.row.items.map((m) => (
-          <PosterCard key={m.id} item={m} />
-        ))}
+          </form>
+          <div className="vod-sub-barra-pills">
+            {modoGrade ? (
+              <>
+                <button type="button" className="vod-sub-pill vod-sub-pill-voltar" onClick={() => navigate(withQuery("/discover", { type: tipo || undefined }))}>‹ {tipo ? pluralTipo(tipo) : "Voltar"}</button>
+                {selected && catalogosDoTipo.map((c) => (
+                  <button key={chaveCatalogo(c)} type="button" className={`vod-sub-pill${chaveCatalogo(c) === selectedKey ? " ativa" : ""}`}
+                    onClick={() => navigate(withQuery("/discover", { catalog: chaveCatalogo(c) }))} title={`${c.name} — ${c.addon.name}`}>
+                    {c.name}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                {tipos.map((t) => (
+                  <button key={t} type="button" className={`vod-sub-pill${t === tipo ? " ativa" : ""}`} onClick={() => navigate(withQuery("/discover", { type: t }))}>
+                    {pluralTipo(t)}
+                  </button>
+                ))}
+                {catalogosDoTipo.length > 0 && <span className="vs-pilula-divisor" aria-hidden="true" />}
+                {catalogosDoTipo.map((c) => (
+                  <button key={chaveCatalogo(c)} type="button" className="vod-sub-pill" title={`${c.name} — ${c.addon.name}`}
+                    onClick={() => navigate(withQuery("/discover", { catalog: chaveCatalogo(c) }))}>
+                    {c.name}
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        </nav>
+
+        <header className="vs-catalogo-topo">
+          <h1 className="tela-titulo">{titulo}</h1>
+          {selected && <p className="tela-sub">{rotuloTipo(selected.type)} · {selected.addon.name}</p>}
+        </header>
+
+        {catalogs.loading && !catalogs.data && (modoGrade
+          ? <div className="vod-conteudo-grade"><EsqueletoGrade quantos={18} rotulo="Carregando os catálogos" /></div>
+          : <EsqueletoFileiras quantas={3} deitado={!celular} rotulo="Carregando os catálogos" />)}
+        {catalogs.error && <div className="vod-conteudo-grade"><ErrorBox error={catalogs.error} onRetry={catalogs.reload} /></div>}
+        {catalogs.data && browsable.length === 0 && !modoGrade && (
+          <div className="tela-vazio sem-lista">
+            <h2>Nenhum catálogo para navegar</h2>
+            <p>Instale add-ons de catálogo para ver filmes e séries aqui.</p>
+            <button type="button" className="sem-lista-acao" onClick={() => navigate("/addons")}>Abrir os add-ons</button>
+          </div>
+        )}
+        {modoGrade && catalogs.data && !selected && (
+          <p className="vod-aviso">Esse catálogo não existe mais (o add-on pode ter sido removido). <a href="#/discover">Ver os catálogos</a></p>
+        )}
+
+        {/* As fileiras do tipo */}
+        {!modoGrade && (
+          <div className="vod-conteudo-fileiras vs-fileiras">
+            {board.loading && <EsqueletoFileiras quantas={3} deitado={!celular} rotulo="Consultando os catálogos dos add-ons" />}
+            {board.error && <div className="vod-conteudo-grade"><ErrorBox error={board.error} onRetry={board.reload} /></div>}
+            {!board.loading && rows.map((row) => <FileiraCatalogo key={chaveCatalogo(row)} row={row} deitado={!celular} comTipo={false} />)}
+            {!board.loading && board.data && rows.length === 0 && browsable.length > 0 && (
+              <p className="vod-aviso">Nenhum catálogo de {pluralTipo(tipo).toLowerCase()} no Início. Escolha um catálogo nas pílulas acima.</p>
+            )}
+          </div>
+        )}
+
+        {/* Um catálogo, em grade */}
+        {selected && (
+          <div className="vod-conteudo-grade">
+            {selected.supportsGenre && selected.genres && selected.genres.length > 0 && (
+              <div className="pilulas vs-generos" role="group" aria-label="Gêneros">
+                {!genreRequired && <button type="button" className={effectiveGenre === "" ? "on" : ""} onClick={() => go({ genre: undefined, skip: undefined })}>Todos</button>}
+                {selected.genres.map((g) => (
+                  <button key={g} type="button" className={effectiveGenre === g ? "on" : ""} onClick={() => go({ genre: g, skip: undefined })}>{g}</button>
+                ))}
+              </div>
+            )}
+            {page.loading && <EsqueletoGrade quantos={18} rotulo="Carregando os títulos" formato={larga ? "deitado" : "capa"} />}
+            {page.error && <ErrorBox error={page.error} onRetry={page.reload} />}
+            {page.data?.row.error && <p className="vod-aviso">O add-on não respondeu: {page.data.row.error}</p>}
+            {!page.loading && (
+              <div className={`vod-grade-cards${larga ? " larga" : ""}`}>
+                {itens.map((m) => <Capa key={`${m.type}/${m.id}`} m={m} aoPassar={setPassando} />)}
+              </div>
+            )}
+            {page.data && itens.length === 0 && !page.data.row.error && <p className="vod-aviso">Nada aqui.</p>}
+            {selected.supportsSkip && page.data && (skip > 0 || page.data.row.hasMore) && (
+              <div className="vs-paginas">
+                <button type="button" className="vod-sub-pill" disabled={skip === 0} onClick={() => go({ skip: Math.max(0, skip - 100) || undefined })}>‹ Anterior</button>
+                <span>a partir do item {skip + 1}</span>
+                <button type="button" className="vod-sub-pill" disabled={!page.data.row.hasMore} onClick={() => go({ skip: skip + 100 })}>Próxima ›</button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
-      {page.data && page.data.row.items.length === 0 && !page.data.row.error && <Empty>Nada aqui.</Empty>}
-      {selected?.supportsSkip && page.data && (
-        <div className="pager">
-          <button className="btn" disabled={skip === 0} onClick={() => go({ skip: Math.max(0, skip - 100) || undefined })}>
-            ← Anterior
-          </button>
-          <span className="muted">a partir do item {skip + 1}</span>
-          <button className="btn" disabled={!page.data.row.hasMore} onClick={() => go({ skip: skip + 100 })}>
-            Próxima →
-          </button>
-        </div>
-      )}
-    </div>
+    </Tela>
   );
 }

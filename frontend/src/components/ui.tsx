@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { errorMessage } from "../api";
 import { href } from "../router";
 import type { MetaPreview } from "../types";
+import "../styles/toast.css";
 
 /** Loads data with loading/error state; reload() re-runs the loader. */
 export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]) {
@@ -120,7 +121,19 @@ export function Toast({ message, onDone }: { message: string | null; onDone: () 
     return () => clearTimeout(t);
   }, [message, onDone]);
   if (!message) return null;
-  return <div className="toast">{message}</div>;
+  const tipo = /erro|falh|não foi|não consegui|inválid|negad/i.test(message) ? "error" : "success";
+  return (
+    <div className={`toast toast-${tipo}`} onClick={onDone} role="status">
+      <div className="toast-icon">
+        {tipo === "error" ? (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10" /><path d="m15 9-6 6M9 9l6 6" /></svg>
+        ) : (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1" /><path d="M22 4 12 14l-3-3" /></svg>
+        )}
+      </div>
+      <span className="toast-message">{message}</span>
+    </div>
+  );
 }
 
 export async function copyText(text: string): Promise<boolean> {

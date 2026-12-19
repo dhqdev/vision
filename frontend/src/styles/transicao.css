@@ -1,0 +1,7 @@
+/* Troca de aba (plataforma/transicaoTela.ts): a tela nova entra deslizando de
+   leve para o lado da aba escolhida. Só transform e opacity. */
+@keyframes tela-entra-direita { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: none; } }
+@keyframes tela-entra-esquerda { from { opacity: 0; transform: translateX(-26px); } to { opacity: 1; transform: none; } }
+
+html[data-direcao-tela='frente'] .tela { animation-name: tela-entra-direita; animation-duration: 0.26s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+html[data-direcao-tela='tras'] .tela { animation-name: tela-entra-esquerda; animation-duration: 0.26s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }

@@ -1,0 +1,136 @@
+/* Início: topo do celular, pílulas e as fileiras no tamanho do celular. */
+.inicio-topo { display: none; }
+
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  /* O topo rola junto com a página (e acompanha o puxar para atualizar). */
+  .tela-inicio { padding-top: 0; position: relative; overflow-x: clip; }
+  .inicio-topo {
+    display: block; position: relative; z-index: 2;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 14px;
+  }
+  .inicio-topo-linha { display: flex; align-items: center; justify-content: space-between; height: 40px; }
+  .inicio-topo-marca { display: flex; align-items: center; gap: 10px; }
+  .inicio-topo-marca svg { width: 30px; height: 30px; }
+  .inicio-topo-marca h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; }
+  .inicio-topo-botoes { display: flex; align-items: center; gap: 6px; }
+  .inicio-topo-botoes button {
+    width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: #fff;
+    -webkit-tap-highlight-color: transparent; transition: transform 0.15s;
+  }
+  .inicio-topo-botoes button:active { transform: scale(0.9); }
+  .inicio-topo-chat { position: relative; color: #ede9fe !important; }
+  .inicio-topo-chat svg { width: 24px; height: 24px; }
+  .inicio-topo-perfil img, .inicio-topo-perfil > * { border-radius: 8px; }
+
+
+  /* Fileiras: capas menores (3 e um pedaço por tela), cantos discretos, sem nome embaixo. */
+  .tela-inicio .fileira { margin-bottom: 1.25rem; position: relative; z-index: 1; }
+  .tela-inicio .heroi-cartaz { margin-top: -6px; }
+  .tela-inicio .fileira > header { padding: 0 16px; margin-bottom: 0.45rem; }
+  .tela-inicio .fileira h2 { font-size: 1.08rem; font-weight: 700; }
+  .tela-inicio .fileira-ver { font-size: 0.78rem; color: rgba(255, 255, 255, 0.7); }
+  .tela-inicio .fileira-trilho { gap: 8px; padding: 2px 16px 6px; scroll-padding-inline: 16px; }
+  .tela-inicio .cartao-capa, .tela-inicio .cartao-capa-wrap, .tela-inicio .esq-capa { width: calc((100vw - 32px - 16px) / 3.15); }
+  .tela-inicio .cartao-capa-img, .tela-inicio .esq-capa { border-radius: 8px; border-width: 0; }
+  .tela-inicio .cartao-capa:hover .cartao-capa-img { transform: none; box-shadow: none; }
+  .tela-inicio .fileira:not(.fileira-continuar) .cartao-capa strong,
+  .tela-inicio .fileira:not(.fileira-continuar) .cartao-capa small { display: none; }
+  .tela-inicio .fileira-continuar .cartao-capa strong { font-size: 0.76rem; }
+  .tela-inicio .fileira-continuar .cartao-capa-img { border-radius: 8px 8px 0 0; }
+  .tela-inicio .cartao-capa-play { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
+
+  .tela-inicio .cartao-ranking { width: calc((100vw - 32px) / 2.25); }
+  .tela-inicio .cartao-ranking .cartao-capa-img { width: calc((100vw - 32px - 16px) / 3.15); border-radius: 8px; }
+  .tela-inicio .cartao-ranking-num { width: 64px; margin-right: -18px; font-size: 7rem; -webkit-text-stroke-width: 2.5px; }
+  .tela-inicio .cartao-ranking:nth-child(10) { width: calc((100vw - 32px) / 2); }
+  .tela-inicio .cartao-ranking:nth-child(10) .cartao-ranking-num { width: 92px; font-size: 6rem; }
+}
+
+/* Celular deitado: capas pelo tamanho da altura (umas 6 por tela), não 3 gigantes. */
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .tela-inicio .cartao-capa, .tela-inicio .cartao-capa-wrap, .tela-inicio .esq-capa { width: clamp(104px, calc((100vw - 80px) / 6.6), 150px); }
+  .tela-inicio .cartao-ranking { width: clamp(150px, calc((100vw - 32px) / 4.6), 210px); }
+  .tela-inicio .cartao-ranking .cartao-capa-img { width: clamp(104px, calc((100vw - 80px) / 6.6), 150px); }
+  .tela-inicio .cartao-ranking:nth-child(10) { width: clamp(170px, calc((100vw - 32px) / 4.2), 230px); }
+  .tela-inicio .cartao-ranking-num { font-size: 6rem; }
+}
+
+/* Fileiras fora da tela não são desenhadas (o navegador pula o layout e a pintura delas). */
+.tela-inicio .fileira { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+
+/* ═════════ Notebook e computador: o destaque ocupa a primeira tela inteira ═════════
+   A imagem larga (original do TMDB em telas grandes) cobre a janela toda; o
+   título, o resumo e os botões ficam embaixo à esquerda, e a primeira fileira
+   sobe por cima do degradê, avisando que há mais para baixo. */
+@media (min-width: 769px) and (min-height: 521px), (min-width: 769px) and (pointer: fine) {
+  .tela-inicio .heroi {
+    height: 100vh;
+    height: 100svh;
+    min-height: 560px;
+    max-height: 1400px;
+    margin-bottom: 0;
+    align-items: flex-end;
+  }
+  .tela-inicio .heroi-fundo {
+    object-position: 62% 22%;
+    animation: heroi-entra 0.6s ease, heroi-respira 28s ease-in-out 0.6s infinite alternate;
+    transform-origin: 70% 30%;
+    will-change: transform;
+  }
+  @keyframes heroi-respira { from { transform: scale(1); } to { transform: scale(1.06); } }
+  .tela-inicio .heroi-vinheta {
+    background:
+      linear-gradient(90deg, rgba(11, 10, 18, 0.9) 0%, rgba(11, 10, 18, 0.6) 26%, rgba(11, 10, 18, 0.1) 52%, transparent 70%),
+      linear-gradient(0deg, #0b0a12 0%, rgba(11, 10, 18, 0.72) 14%, rgba(11, 10, 18, 0) 40%),
+      linear-gradient(180deg, rgba(11, 10, 18, 0.55) 0%, transparent 16%);
+  }
+  .tela-inicio .heroi-texto {
+    max-width: min(720px, 58vw);
+    padding: 0 clamp(1.5rem, 4vw, 4rem) clamp(9rem, 22vh, 15rem);
+  }
+  .tela-inicio .heroi-logo img { max-width: min(560px, 100%); max-height: min(220px, 24vh); }
+  .tela-inicio .heroi h1:not(.heroi-logo) { font-size: clamp(2.4rem, 4.6vw, 4.4rem); }
+  .tela-inicio .heroi p {
+    font-size: clamp(0.95rem, 1.1vw, 1.15rem); line-height: 1.5; margin-top: 1rem;
+    color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6);
+  }
+  .tela-inicio .heroi-selos { margin-bottom: 1rem; }
+  .tela-inicio .heroi-acoes { margin-top: 1.5rem; gap: 12px; }
+  .tela-inicio .heroi-btn { flex: none; height: clamp(46px, 5.4vh, 56px); padding: 0 clamp(20px, 2vw, 30px); font-size: clamp(1rem, 1.1vw, 1.15rem); }
+  /* A primeira fileira sobe sobre o degradê do destaque. */
+  .tela-inicio .heroi + * { margin-top: clamp(-7.5rem, -14vh, -4rem); }
+  .tela-inicio .heroi ~ * { position: relative; z-index: 2; }
+  .tela-inicio .fileira { --fileira-borda: clamp(1.5rem, 4vw, 4rem); }
+  .tela-inicio .fileira > header, .tela-inicio .fileira-trilho { padding-left: clamp(1.5rem, 4vw, 4rem); padding-right: clamp(1.5rem, 4vw, 4rem); }
+  .tela-inicio .fileira-trilho { scroll-padding-inline: clamp(1.5rem, 4vw, 4rem); }
+}
+@media (min-width: 769px) and (min-height: 521px) and (prefers-reduced-motion: reduce), (min-width: 769px) and (pointer: fine) and (prefers-reduced-motion: reduce) {
+  .tela-inicio .heroi-fundo { animation: none; }
+}
+
+/* Busca universal no topo do Início (celular), no lugar da lupa. */
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .inicio-topo .busca-universal-lugar.bu-tela { margin: 10px 0 0; }
+  .inicio-topo .busca-universal.bu-tela { height: 44px; background: rgba(255, 255, 255, 0.09); }
+}
+
+/* Convite para escolher os gêneros favoritos (só aparece quando o perfil não escolheu nenhum). */
+.inicio-convite-gostos {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  width: calc(100% - 2 * clamp(1rem, 3vw, 3rem)); margin: 0 clamp(1rem, 3vw, 3rem) 1.6rem; padding: 16px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; cursor: pointer; text-align: left; color: #fff; font: inherit;
+  background: linear-gradient(120deg, rgba(var(--ovion-acento-rgb, 79, 227, 208), 0.14), rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.18));
+  transition: transform 0.2s, border-color 0.2s;
+}
+.inicio-convite-gostos:hover, .inicio-convite-gostos:focus-visible { border-color: rgba(255, 255, 255, 0.35); transform: translateY(-1px); }
+.inicio-convite-gostos-texto { display: grid; gap: 3px; }
+.inicio-convite-gostos-texto strong { font-size: 1.02rem; }
+.inicio-convite-gostos-texto span { font-size: 0.88rem; color: rgba(255, 255, 255, 0.72); }
+.inicio-convite-gostos-botao {
+  flex: none; padding: 9px 16px; border-radius: 99px; font-size: 0.86rem; font-weight: 700; color: #0b0a12;
+  background: linear-gradient(90deg, var(--ovion-acento, #a78bfa), var(--ovion-roxo, #8b5cf6));
+}
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .inicio-convite-gostos { width: calc(100% - 32px); margin: 0 16px 1.25rem; padding: 14px 16px; flex-direction: column; align-items: flex-start; gap: 10px; }
+}

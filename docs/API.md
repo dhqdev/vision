@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 99 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 100 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -24,7 +24,7 @@ interface tem exemplos prontos de cada tópico.
 | [Autenticação](#autenticação) | 8 | Cadastro, login, renovação de tokens e a conta do usuário. |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
-| [Descoberta](#descoberta) | 11 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Descoberta](#descoberta) | 12 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
 | [Biblioteca](#biblioteca) | 8 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
 | [Configurações](#configurações) | 3 | Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes. |
 | [Streaming](#streaming) | 13 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
@@ -448,6 +448,7 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 | `GET` | `/api/catalog/{addon}/{type}/{id}` | usuário logado | Uma página de um catálogo (Descobrir) |
 | `GET` | `/api/search` | usuário logado | Busca em todos os catálogos com suporte a "search" |
 | `GET` | `/api/search/history` | usuário logado | Buscas recentes |
+| `POST` | `/api/search/history` | usuário logado | Grava um termo no histórico de buscas (sem buscar de novo) |
 | `DELETE` | `/api/search/history` | usuário logado | Limpa o histórico de buscas |
 | `GET` | `/api/meta/{type}/{id}` | usuário logado | Metadados (primeiro add-on da coleção que responder) + estado na biblioteca |
 | `GET` | `/api/streams/{type}/{id}` | usuário logado | Streams de todos os add-ons, com a melhor fonte já escolhida automaticamente |
@@ -518,6 +519,7 @@ Parâmetros:
 - `q` (string, na query, obrigatório)
 - `type` (string, na query)
 - `limit` (integer, na query): padrão `50`
+- `save` (boolean, na query): padrão `True`; `false` não grava o termo no histórico (busca ao vivo, enquanto se digita)
 
 Respostas:
 
@@ -531,6 +533,20 @@ Acesso: **usuário logado**
 Respostas:
 
 - `200`: OK
+
+### `POST /api/search/history`
+
+Grava um termo no histórico de buscas (sem buscar de novo)  
+Acesso: **usuário logado**
+
+Corpo (JSON):
+
+- `q` (string, obrigatório): ex. `matrix`
+
+Respostas:
+
+- `204`: Gravado
+- `400`: erro no formato padrão
 
 ### `DELETE /api/search/history`
 

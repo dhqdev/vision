@@ -1,0 +1,1944 @@
+.movie-player {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-height: 100vh;
+  max-height: 100dvh;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.movie-player {
+  /* Toque longo no iPad/iPhone não seleciona texto nem abre a lupa/menu do iOS. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.movie-player :is(input:not([type="range"]), textarea, [contenteditable="true"]) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.movie-player.hide-cursor {
+  cursor: none;
+}
+
+.movie-player.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  max-height: none;
+}
+
+/* Video Container - Tamanho fixo máximo */
+.video-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: 1920px;
+  max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.movie-player.fullscreen .video-container {
+  max-width: none;
+  max-height: none;
+}
+
+/* Video */
+.movie-video {
+  width: 100%;
+  height: 100%;
+  max-width: 1920px;
+  max-height: 1080px;
+  object-fit: contain;
+  background: #000;
+}
+
+.movie-player.fullscreen .movie-video {
+  max-width: none;
+  max-height: none;
+}
+
+/* Empty state */
+.movie-player.empty {
+  background: linear-gradient(135deg, #0f0f0f 0%, #1a1a2e 100%);
+}
+
+.empty-state {
+  text-align: center;
+  padding: 40px;
+  color: #888;
+}
+
+.empty-state svg {
+  width: 80px;
+  height: 80px;
+  margin-bottom: 20px;
+  opacity: 0.5;
+}
+
+.empty-state h3 {
+  font-size: 1.5rem;
+  color: #fff;
+  margin-bottom: 8px;
+}
+
+.empty-state p {
+  font-size: 1rem;
+  color: #666;
+}
+
+/* Overlays */
+.player-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.8);
+  z-index: 10;
+}
+
+.player-overlay.loading .spinner {
+  width: 48px;
+  height: 48px;
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  border-top-color: var(--ovion-roxo, #8b5cf6);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 16px;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.player-overlay.loading span {
+  color: #fff;
+  font-size: 0.9rem;
+}
+
+/* Erro e carregamento deixam a barra do topo livre para voltar. */
+.player-overlay.error,
+.player-overlay.loading {
+  top: 96px;
+}
+
+.player-overlay.error svg {
+  width: 64px;
+  height: 64px;
+  color: #ef4444;
+  margin-bottom: 16px;
+}
+
+.player-overlay.error h3 {
+  color: #fff;
+  font-size: 1.2rem;
+  margin-bottom: 16px;
+  text-align: center;
+  max-width: 400px;
+}
+
+.error-actions {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.error-actions button {
+  padding: 12px 24px;
+  background: var(--ovion-roxo, #8b5cf6);
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.error-actions button:hover {
+  background: var(--ovion-roxo-escuro, #7c3aed);
+}
+
+.error-actions button:last-child {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.error-actions button:last-child:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.external-players {
+  margin-top: 16px;
+  text-align: center;
+}
+
+.external-players p {
+  color: #888;
+  font-size: 0.85rem;
+  margin-bottom: 12px;
+}
+
+/* Controls */
+.player-controls {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.7) 0%,
+    transparent 20%,
+    transparent 80%,
+    rgba(0, 0, 0, 0.9) 100%
+  );
+}
+
+.player-controls.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Top bar */
+.controls-top {
+  position: relative;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.movie-title-bar {
+  flex: 1;
+  min-width: 0;
+}
+
+.movie-title-bar h2 {
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #fff;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.movie-category {
+  font-size: 0.85rem;
+  color: #888;
+}
+
+.top-actions {
+  display: flex;
+  gap: 8px;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Bottom bar */
+.controls-bottom {
+  padding: 0 20px 16px;
+}
+
+/* Progress bar */
+.progress-container {
+  position: relative;
+  /* Sem isto o navegador do telemóvel entende o arraste como rolagem da
+     página e o dedo nunca chega a mover a barra. */
+  touch-action: none;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 3px;
+  cursor: pointer;
+  margin-bottom: 12px;
+  transition: height 0.2s;
+}
+
+.progress-container::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -11px;
+  bottom: -11px;
+}
+
+.progress-container:hover {
+  height: 10px;
+}
+
+.progress-buffered {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.progress-played {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  background: var(--ovion-roxo, #8b5cf6);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.progress-thumb {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.progress-container:hover .progress-thumb {
+  opacity: 1;
+}
+
+/* Controls row */
+.controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.controls-left,
+.controls-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Control button */
+.control-btn {
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s;
+}
+
+.control-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.control-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+.back-btn {
+  width: 44px;
+  height: 44px;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.back-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Volume control */
+.volume-control {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.volume-slider {
+  width: 0;
+  opacity: 0;
+  transition: width 0.2s, opacity 0.2s;
+  -webkit-appearance: none;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.3);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.volume-control:hover .volume-slider {
+  width: 80px;
+  opacity: 1;
+}
+
+.volume-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.volume-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: #fff;
+  border-radius: 50%;
+  cursor: pointer;
+  border: none;
+}
+
+/* Time display */
+.time-display {
+  font-size: 0.85rem;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  margin-left: 8px;
+}
+
+/* Time and Resolution Container */
+.time-resolution-display {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: 8px;
+}
+
+.time-resolution-display .time-display {
+  margin-left: 0;
+}
+
+/* Video Resolution Badge */
+.video-resolution {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* Mobile adjustments */
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .controls-top {
+    padding: 12px 16px;
+  }
+
+  .movie-title-bar h2 {
+    font-size: 1rem;
+  }
+
+  .controls-bottom {
+    padding: 0 16px 12px;
+  }
+
+  .control-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .control-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+
+
+
+  .volume-control:hover .volume-slider {
+    width: 60px;
+  }
+
+  .time-display {
+    font-size: 0.75rem;
+  }
+}
+
+/* Touch-friendly on mobile */
+@media (hover: none) {
+  .progress-thumb {
+    opacity: 1;
+  }
+
+  .volume-slider {
+    width: 60px;
+    opacity: 1;
+  }
+}
+
+/* ==========================================
+   NEXT EPISODE OVERLAY
+   ========================================== */
+.next-episode-overlay {
+  position: absolute;
+  bottom: 100px;
+  right: 24px;
+  z-index: 15;
+  animation: slideInRight 0.3s ease-out;
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(50px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.next-episode-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(20, 20, 20, 0.95);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 16px 20px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+.next-episode-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.next-label {
+  font-size: 0.75rem;
+  color: #888;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.next-episode-info h4 {
+  font-size: 1rem;
+  color: #fff;
+  margin: 0;
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.next-episode-number {
+  font-size: 0.8rem;
+  color: var(--ovion-roxo, #8b5cf6);
+}
+
+.next-episode-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--ovion-roxo, #8b5cf6);
+  border: none;
+  border-radius: 8px;
+  padding: 12px 20px;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.next-episode-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.next-episode-btn:hover {
+  background: var(--ovion-roxo-escuro, #7c3aed);
+  transform: scale(1.05);
+}
+
+.next-dismiss-btn {
+  background: transparent;
+  border: none;
+  padding: 8px;
+  color: #666;
+  cursor: pointer;
+  border-radius: 50%;
+  transition: all 0.2s ease;
+}
+
+.next-dismiss-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.next-dismiss-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Next Episode Button in Controls */
+.next-ep-btn {
+  position: relative;
+}
+
+.next-ep-btn::after {
+  content: 'Próx';
+  position: absolute;
+  bottom: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.65rem;
+  color: var(--ovion-roxo, #8b5cf6);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.next-ep-btn:hover::after {
+  opacity: 1;
+}
+
+/* Sinal de pausa, play e pulo do teclado: aparece no meio e some sozinho. */
+.player-sinal {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+  animation: player-sinal-some 0.8s ease forwards;
+}
+.player-sinal.volta { align-items: flex-start; padding-left: 18%; }
+.player-sinal.avanca { align-items: flex-end; padding-right: 18%; }
+.player-sinal-bola {
+  display: grid;
+  place-items: center;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #fff;
+  animation: player-sinal-cresce 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.player-sinal-bola svg { width: 38px; height: 38px; }
+.player-sinal-texto {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.player-sinal.volta .player-sinal-texto, .player-sinal.avanca .player-sinal-texto { margin: 0 10px; }
+@keyframes player-sinal-some {
+  0%, 55% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes player-sinal-cresce {
+  0% { transform: scale(0.7); }
+  30% { transform: scale(1); }
+  100% { transform: scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .player-sinal, .player-sinal-bola { animation-duration: 0.01s; animation-delay: 0.6s; }
+}
+
+/* Skip Intro / Recap Container & Button */
+.skip-intro-container {
+  position: absolute;
+  right: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 25;
+  transition: bottom 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease;
+  animation: slideInRight 0.3s ease;
+}
+
+.skip-intro-container.sem-controles {
+  bottom: 28px;
+}
+
+.skip-intro-container.com-controles {
+  bottom: 110px;
+}
+
+.skip-intro-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  background: rgba(20, 20, 25, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  transition: all 0.2s ease;
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.skip-intro-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  border-color: rgba(255, 255, 255, 0.5);
+  transform: scale(1.02);
+}
+
+.skip-intro-btn:active {
+  transform: scale(0.98);
+}
+
+.skip-intro-close-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  background: rgba(20, 20, 25, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.skip-intro-close-btn:hover {
+  background: rgba(255, 255, 255, 0.25);
+  color: #fff;
+}
+
+/* Speed Indicator */
+.speed-indicator {
+  padding: 4px 8px;
+  background: rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.3);
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #fff;
+}
+
+/* Mobile Adjustments for Next Episode */
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .next-episode-overlay {
+    bottom: calc(120px + env(safe-area-inset-bottom, 0px));
+    right: max(16px, env(safe-area-inset-right, 0px));
+    left: max(16px, env(safe-area-inset-left, 0px));
+  }
+
+  .next-episode-card {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 12px 16px;
+    gap: 12px;
+  }
+
+  .next-episode-info {
+    flex: 1;
+    min-width: 120px;
+  }
+
+  .next-episode-info h4 {
+    max-width: 150px;
+    font-size: 0.9rem;
+  }
+
+  .next-episode-btn {
+    padding: 10px 16px;
+    font-size: 0.85rem;
+  }
+
+  .skip-intro-container {
+    right: 16px;
+    gap: 6px;
+  }
+
+  .skip-intro-container.sem-controles {
+    bottom: 20px;
+  }
+
+  .skip-intro-container.com-controles {
+    bottom: 75px;
+  }
+
+  .skip-intro-btn {
+    padding: 8px 14px;
+    font-size: 0.82rem;
+  }
+
+  .skip-intro-close-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 0.75rem;
+  }
+}
+
+/* Cast Button */
+.cast-btn {
+  position: relative;
+}
+
+.cast-btn.active {
+  color: #6366f1;
+}
+
+.cast-btn.casting {
+  animation: cast-pulse 2s infinite;
+}
+
+@keyframes cast-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* Cast Message */
+.cast-message {
+  position: absolute;
+  top: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.9);
+  padding: 12px 24px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  font-size: 0.95rem;
+  z-index: 100;
+  animation: fadeInDown 0.3s ease;
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.cast-message svg {
+  width: 24px;
+  height: 24px;
+  color: #6366f1;
+}
+
+@keyframes fadeInDown {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -20px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+/* Cast Active Indicator */
+.cast-active-indicator {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.9), rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.9));
+  padding: 10px 20px;
+  border-radius: 30px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 500;
+  z-index: 100;
+  animation: fadeIn 0.3s ease;
+  box-shadow: 0 4px 20px rgba(99, 102, 241, 0.4);
+}
+
+.cast-active-indicator svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cast-active-indicator button {
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  padding: 4px 12px;
+  border-radius: 15px;
+  color: #fff;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.cast-active-indicator button:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Cast Modal */
+.cast-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: fadeIn 0.2s ease;
+  backdrop-filter: blur(5px);
+}
+
+.cast-modal {
+  background: linear-gradient(145deg, #1e1e2e, #151520);
+  border-radius: 20px;
+  padding: 28px;
+  width: 90%;
+  max-width: 420px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
+}
+
+.cast-modal h3 {
+  margin: 0 0 8px;
+  color: #fff;
+  font-size: 1.3rem;
+}
+
+.cast-modal > p {
+  margin: 0 0 20px;
+  color: #888;
+  font-size: 0.9rem;
+}
+
+.cast-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cast-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: left;
+  color: #fff;
+}
+
+.cast-option:hover {
+  background: rgba(99, 102, 241, 0.15);
+  border-color: rgba(99, 102, 241, 0.3);
+  transform: translateX(4px);
+}
+
+.cast-option svg {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  color: #6366f1;
+}
+
+.cast-option span {
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+
+.cast-option small {
+  display: block;
+  font-size: 0.75rem;
+  color: #888;
+  margin-top: 2px;
+  font-weight: normal;
+}
+
+.cast-modal-back {
+  width: 100%;
+  margin-top: 16px;
+  padding: 10px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: #888;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.cast-modal-back:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+.cast-modal-close {
+  width: 100%;
+  margin-top: 16px;
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  color: #888;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.cast-modal-close:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #ef4444;
+}
+
+.cast-options.external-players .cast-option.copy-url {
+  border-style: dashed;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/*
+ * Aviso, não erro.
+ *
+ * Quando o vídeo só abre fora do site, a tela não está relatando uma falha do
+ * app: está dizendo onde ele toca. Some o vermelho, o ícone vira o de abrir
+ * fora, a saída é um botão grande e por baixo dele ficam as outras fontes do
+ * título — é o único lugar onde dá para trocar de fonte enquanto o vídeo não
+ * aparece.
+ */
+.player-overlay.aviso {
+  background: radial-gradient(circle at 50% 38%, rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.16), rgba(0, 0, 0, 0.92) 62%);
+  padding: 24px;
+  overflow-y: auto;
+  /* Com muitas fontes o aviso passa da altura: centrado pelo flex, o começo
+     ficava cortado no alto, fora do alcance da rolagem. As margens automáticas
+     centram quando cabe e deixam rolar desde o título quando não cabe. */
+  justify-content: flex-start;
+}
+
+.player-overlay.aviso > :first-child { margin-top: auto; }
+
+/* Com erro, a barra de baixo (tempo, play) não tem o que fazer e aparecia por
+   trás da lista de fontes. O topo fica: é por ele que se volta. */
+.player-controls.com-erro .controls-bottom { visibility: hidden; }
+.player-overlay.aviso > :last-child { margin-bottom: auto; }
+
+.player-overlay.aviso h3 {
+  font-size: 1.45rem;
+  font-weight: 600;
+  margin-bottom: 10px;
+  max-width: 620px;
+}
+
+.aviso-texto {
+  color: #b9b9c6;
+  font-size: 0.98rem;
+  line-height: 1.5;
+  text-align: center;
+  max-width: 600px;
+  margin: 0 0 22px;
+}
+
+@media (max-width: 640px) {
+  .player-overlay.aviso h3 { font-size: 1.15rem; }
+}
+
+/* ========================================================================
+   PLAYER VOD 1.8 — navegação contínua de episódios
+   ======================================================================== */
+
+.movie-player {
+  --player-accent: #e50914;
+  background: #000;
+}
+
+.video-container {
+  max-width: none;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
+.movie-video {
+  max-width: none;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
+
+.player-controls {
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.78) 0%,
+    rgba(0, 0, 0, 0.25) 19%,
+    transparent 40%,
+    transparent 67%,
+    rgba(0, 0, 0, 0.9) 100%
+  );
+}
+
+.controls-top {
+  padding: clamp(1rem, 2vw, 1.8rem) clamp(1rem, 2.5vw, 2.4rem);
+}
+
+.movie-title-bar h2 {
+  font-size: clamp(1rem, 1.7vw, 1.35rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.movie-category {
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.back-btn,
+.episodes-menu-btn {
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 50%;
+}
+
+.back-btn:hover,
+.episodes-menu-btn:hover,
+.episodes-menu-btn.active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.progress-played {
+  background: var(--player-accent);
+}
+
+
+
+.next-episode-number,
+.next-ep-btn::after {
+  color: #ff6b72;
+}
+
+.next-episode-btn {
+  background: var(--player-accent);
+}
+
+.next-episode-btn:hover {
+  background: #f20d18;
+}
+
+.prev-ep-btn,
+.next-ep-btn {
+  position: relative;
+}
+
+.prev-ep-btn::after,
+.next-ep-btn::after {
+  position: absolute;
+  bottom: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.62rem;
+  color: rgba(255, 255, 255, 0.68);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  white-space: nowrap;
+}
+
+.prev-ep-btn::after { content: 'Anterior'; }
+.next-ep-btn::after { content: 'Próximo'; }
+.prev-ep-btn:hover::after,
+.next-ep-btn:hover::after { opacity: 1; }
+
+.episode-browser-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  display: flex;
+  justify-content: flex-end;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.66));
+  animation: player-episodes-fade 150ms ease-out;
+}
+
+@keyframes player-episodes-fade {
+  from { opacity: 0; }
+}
+
+.episode-browser {
+  width: min(460px, 92vw);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 1.35rem;
+  /* iPhone: o cabeçalho fica abaixo da ilha e a lista acima da barra de gestos. */
+  padding-top: max(1.35rem, calc(env(safe-area-inset-top, 0px) + 0.75rem));
+  padding-right: max(1.35rem, env(safe-area-inset-right, 0px));
+  padding-bottom: max(1.35rem, env(safe-area-inset-bottom, 0px));
+  background: rgba(18, 18, 18, 0.975);
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: -24px 0 70px rgba(0, 0, 0, 0.46);
+  animation: player-episodes-in 190ms ease-out;
+}
+
+@keyframes player-episodes-in {
+  from { transform: translateX(32px); opacity: 0.4; }
+}
+
+.episode-browser-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+}
+
+.episode-browser-header span {
+  display: block;
+  margin-bottom: 0.15rem;
+  color: #ff6b72;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.episode-browser-header h3 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.episode-browser-header > button {
+  width: 2.4rem;
+  height: 2.4rem;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+  font-size: 1.5rem;
+}
+
+.episode-browser-seasons {
+  display: flex;
+  gap: 0.45rem;
+  overflow-x: auto;
+  padding: 0 0 0.9rem;
+  scrollbar-width: thin;
+}
+
+.episode-browser-seasons button {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 0.35rem;
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 0.78rem;
+}
+
+.episode-browser-seasons button.active {
+  border-color: rgba(255, 255, 255, 0.72);
+  background: #f5f5f5;
+  color: #111;
+  font-weight: 700;
+}
+
+.episode-browser-seasons small {
+  opacity: 0.62;
+}
+
+.episode-browser-list {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+.episode-browser-list > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.045);
+  color: #fff;
+  text-align: left;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.episode-browser-thumb {
+  width: 88px;
+  height: 50px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  object-fit: cover;
+  background: rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+}
+
+.episode-browser-list > button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.095);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.episode-browser-list > button.active {
+  background: rgba(229, 9, 20, 0.11);
+  border-color: rgba(229, 9, 20, 0.36);
+}
+
+.episode-browser-list > button:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.episode-browser-play {
+  width: 1.8rem;
+  height: 1.8rem;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 50%;
+  font-size: 0.58rem;
+}
+
+.episode-browser-list > button.active .episode-browser-play {
+  border-color: transparent;
+  color: #ff6b72;
+}
+
+.episode-browser-copy {
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+
+.episode-browser-copy strong {
+  font-size: 0.9rem;
+}
+
+.episode-browser-copy small {
+  color: rgba(255, 255, 255, 0.48);
+  font-size: 0.7rem;
+}
+
+.episode-browser-list em {
+  color: #ff7b82;
+  font-size: 0.66rem;
+  font-style: normal;
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .episode-browser {
+    width: 100%;
+    padding: max(1rem, calc(env(safe-area-inset-top, 0px) + 0.5rem)) max(1rem, env(safe-area-inset-right, 0px)) max(1rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+  }
+
+  .controls-top {
+    gap: 0.6rem;
+  }
+
+  .movie-title-bar h2 {
+    font-size: 0.95rem;
+  }
+
+  .movie-category {
+    font-size: 0.72rem;
+  }
+}
+
+/* Legenda do OpenSubtitles: fundo escuro para ler sobre qualquer cena. */
+.movie-video::cue {
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 1.25em;
+  line-height: 1.3;
+  text-shadow: none;
+}
+
+/* Badge de seleção de fonte / servidor (estilo TV ao vivo) */
+.source-badge-mac {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #ddd;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.source-badge-mac:hover,
+.source-badge-mac.active {
+  background: rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.25);
+  color: #fff;
+  border-color: var(--ovion-roxo, #8b5cf6);
+  box-shadow: 0 0 12px rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.3);
+}
+
+/* Modal de Fontes (compatível com Live TV) */
+.cast-modal-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  animation: fadeIn 0.2s ease;
+  backdrop-filter: blur(6px);
+}
+
+.cast-modal {
+  background: linear-gradient(145deg, #1a1a2e, #16162a);
+  border-radius: 16px;
+  padding: 24px;
+  max-width: 480px;
+  width: 90%;
+  max-height: 80vh;
+  overflow-y: auto;
+  border: 1px solid rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.3);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.15);
+  animation: slideUp 0.3s ease;
+}
+
+.cast-modal h3 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cast-modal > p {
+  margin: 0 0 20px;
+  font-size: 13px;
+  color: #aaa;
+  line-height: 1.4;
+}
+
+.cast-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cast-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  color: #fff;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: left;
+  width: 100%;
+}
+
+.cast-option:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.25);
+  transform: translateY(-1px);
+}
+
+.cast-option.active {
+  background: rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.25);
+  border-color: var(--ovion-roxo, #8b5cf6);
+  box-shadow: 0 0 15px rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.2);
+}
+
+.cast-option svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  color: #aaa;
+}
+
+.cast-option.active svg {
+  color: var(--ovion-roxo-claro, #a78bfa);
+}
+
+.cast-modal-close {
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  color: #aaa;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.cast-modal-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #fff;
+}
+
+/* Controle remoto: a barra de progresso em foco (só aí as setas voltam/avançam). */
+.progress-container.dpad-focused,
+.progress-container:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(45, 212, 191, 0.85);
+  border-radius: 6px;
+  height: 10px;
+}
+.progress-container.dpad-focused .progress-thumb,
+.progress-container:focus-visible .progress-thumb {
+  transform: translate(-50%, -50%) scale(1.4);
+  opacity: 1;
+}
+
+/* ========================================
+   Prévia em miniatura ao arrastar a barra
+   ======================================== */
+.progress-previa {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  transform: translateX(-50%);
+  width: 168px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.12s ease;
+  z-index: 5;
+}
+
+.progress-previa.visivel {
+  opacity: 1;
+  visibility: visible;
+}
+
+.progress-previa-quadro {
+  position: relative;
+  width: 168px;
+  height: 94px;
+  overflow: hidden;
+  background: #111;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+/* O vídeo da prévia decodifica por baixo; quem aparece é o canvas com o último quadro pronto. */
+.progress-previa-video,
+.progress-previa-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.progress-previa-video {
+  opacity: 0;
+}
+
+.progress-previa-canvas {
+  transition: filter 0.15s ease;
+}
+
+.progress-previa.carregando .progress-previa-canvas {
+  filter: brightness(0.6);
+}
+
+.progress-previa-girando {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  opacity: 0;
+  animation: previa-gira 0.8s linear infinite;
+}
+
+.progress-previa.carregando .progress-previa-girando {
+  opacity: 1;
+}
+
+@keyframes previa-gira {
+  to { transform: rotate(360deg); }
+}
+
+.progress-previa-tempo {
+  padding: 2px 8px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.75);
+  border-radius: 6px;
+}
+
+/* Segurando a barra: a bolinha aparece e cresce, mesmo sem hover (toque). */
+.progress-container.arrastando { height: 10px; }
+.progress-container.arrastando .progress-thumb {
+  opacity: 1;
+  width: 20px;
+  height: 20px;
+}
+
+/* Com o dedo, a prévia sobe acima da ponta do dedo e o tempo fica em cima da
+   imagem: antes o dedo (e a lupa do iOS) cobriam os dois. */
+.progress-container.dedo .progress-previa {
+  bottom: calc(100% + 46px);
+  flex-direction: column-reverse;
+}
+.progress-container.dedo .progress-previa-tempo {
+  font-size: 0.95rem;
+  padding: 3px 10px;
+}
+@media (pointer: coarse) and (min-width: 700px) {
+  .progress-container.dedo { --previa-meia: 104px; }
+  .progress-container.dedo .progress-previa { width: 208px; }
+  .progress-container.dedo .progress-previa-quadro { width: 208px; height: 117px; }
+}
+/* A barra fica mais fácil de pegar com o dedo. */
+@media (pointer: coarse) {
+  .progress-container::before { top: -16px; bottom: -16px; }
+}
+
+@media (max-width: 600px) {
+  .progress-previa { width: 136px; }
+  .progress-previa-quadro { width: 136px; height: 76px; }
+}
+
+/* ========================================
+   Botão de ajustes (o modal fica em AjustesDoPlayer.css)
+   ======================================== */
+.ajustes-btn { position: relative; }
+.ajustes-btn.active { color: var(--ovion-acento); }
+.ajustes-btn-cc {
+  position: absolute; top: 2px; right: 0;
+  padding: 0 3px; border-radius: 4px;
+  font-size: 0.5rem; font-weight: 800; line-height: 1.5; letter-spacing: 0.02em;
+  color: #fff; background: var(--ovion-gradiente);
+  pointer-events: none;
+}
+
+/* ========================================
+   Mini-player (quadradinho flutuante)
+   ======================================== */
+.movie-player.mini {
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+.movie-player.mini .video-container,
+.movie-player.mini .movie-video {
+  max-height: none;
+  max-width: none;
+}
+
+.movie-player.mini .player-controls,
+.movie-player.mini .skip-intro-container,
+.movie-player.mini .next-episode-overlay,
+.movie-player.mini .episode-browser-backdrop,
+.movie-player.mini .cast-message,
+.movie-player.mini .cast-active-indicator,
+.movie-player.mini .error-actions {
+  display: none !important;
+}
+
+.movie-player.mini h3 {
+  font-size: 0.8rem;
+}
+
+.mini-controles {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.movie-player.mini:hover .mini-controles,
+.movie-player.mini:focus-within .mini-controles {
+  opacity: 1;
+}
+
+/* No toque não há "hover": os botões ficam sempre à vista, discretos. */
+@media (hover: none) {
+  .mini-controles {
+    opacity: 1;
+    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.45), transparent 45%, transparent 65%, rgba(0, 0, 0, 0.45));
+  }
+}
+
+.mini-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.mini-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.mini-btn.mini-play {
+  width: 44px;
+  height: 44px;
+}
+
+.mini-btn.mini-play svg {
+  width: 22px;
+  height: 22px;
+}
+
+.mini-btn:hover {
+  background: rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.85);
+}
+
+.mini-progresso {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.mini-progresso > div {
+  height: 100%;
+  background: var(--ovion-roxo, #8b5cf6);
+}
+
+/* Quadradinho: "assistir fora do app" (imagem sobre imagem do sistema) no canto. */
+.mini-fora {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 9px;
+  cursor: pointer;
+}
+.mini-fora svg { width: 17px; height: 17px; }
+.mini-fora::before { content: ''; position: absolute; inset: -6px; }
+
+/* Topo do player um pouco maior (pedido do david, Dez 2026): nome do filme e
+   seta de voltar. Fica no fim para valer sobre as regras de cima. */
+.controls-top .movie-title-bar h2 { font-size: clamp(1.3rem, 2vw, 1.65rem); }
+.controls-top .back-btn { width: 52px; height: 52px; flex-shrink: 0; }
+.controls-top .back-btn svg { width: 30px; height: 30px; }
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .controls-top .movie-title-bar h2 { font-size: 1.18rem; }
+  .controls-top .back-btn { width: 46px; height: 46px; }
+  .controls-top .back-btn svg { width: 28px; height: 28px; }
+}
+
+/* ========================================
+   Celular e tablet (toque): controles no meio da tela, toque duplo nas
+   laterais e barra de tempo fácil de segurar e arrastar.
+   ======================================== */
+.movie-player.toque .player-controls.visible {
+  /* Escurece o filme por igual para os ícones do meio se lerem em qualquer cena. */
+  background:
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.6) 0%, transparent 28%, transparent 66%, rgba(0, 0, 0, 0.75) 100%),
+    rgba(0, 0, 0, 0.38);
+}
+
+.controles-centro {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(36px, 13vw, 150px);
+  /* O vazio entre os botões é da tela (um toque esconde os controles). */
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.centro-btn {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+.centro-btn svg { width: 50px; height: 50px; }
+.centro-btn:active { transform: scale(0.88); background: rgba(255, 255, 255, 0.12); }
+/* Controles escondidos: os botões do meio não podem pegar o toque (ele é da tela). */
+.player-controls:not(.visible) .centro-btn { pointer-events: none; }
+
+.centro-btn.centro-play { width: 84px; height: 84px; }
+.centro-btn.centro-play svg { width: 60px; height: 60px; }
+/* Carregando: o cubo de carregamento ocupa o meio; o play some, os pulos ficam. */
+.centro-btn.centro-play.carregando { opacity: 0; pointer-events: none; }
+
+/* Tablet: tudo um pouco maior. */
+@media (min-width: 700px) and (min-height: 500px) {
+  .centro-btn { width: 80px; height: 80px; }
+  .centro-btn svg { width: 64px; height: 64px; }
+  .centro-btn.centro-play { width: 104px; height: 104px; }
+  .centro-btn.centro-play svg { width: 74px; height: 74px; }
+}
+
+/* Celular deitado (pouca altura): um pouco menor para não encostar no título e na barra. */
+@media (max-height: 420px) {
+  .centro-btn { width: 56px; height: 56px; }
+  .centro-btn svg { width: 40px; height: 40px; }
+  .centro-btn.centro-play { width: 72px; height: 72px; }
+  .centro-btn.centro-play svg { width: 52px; height: 52px; }
+}
+
+/* Toque duplo nas laterais: o sinal de pulo fica maior e mais perto da borda. */
+.movie-player.toque .player-sinal.volta { padding-left: 12%; }
+.movie-player.toque .player-sinal.avanca { padding-right: 12%; }
+.movie-player.toque .player-sinal.volta::before,
+.movie-player.toque .player-sinal.avanca::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 42%;
+  background: rgba(255, 255, 255, 0.1);
+  z-index: -1;
+}
+.movie-player.toque .player-sinal.volta::before { left: 0; border-radius: 0 50% 50% 0 / 0 50% 50% 0; }
+.movie-player.toque .player-sinal.avanca::before { right: 0; border-radius: 50% 0 0 50% / 50% 0 0 50%; }
+.movie-player.toque .player-sinal { z-index: 12; }
+
+/* Barra de tempo no toque: bolinha sempre à vista e área de pegar bem maior. */
+.movie-player.toque .progress-container {
+  height: 5px;
+  margin-bottom: 14px;
+}
+.movie-player.toque .progress-container::before { top: -22px; bottom: -14px; }
+.movie-player.toque .progress-thumb {
+  opacity: 1;
+  width: 16px;
+  height: 16px;
+  background: var(--player-accent, #e50914);
+  transition: width 0.12s ease, height 0.12s ease, box-shadow 0.12s ease;
+}
+.movie-player.toque .progress-container.arrastando { height: 7px; }
+.movie-player.toque .progress-container.arrastando .progress-thumb {
+  width: 26px;
+  height: 26px;
+  box-shadow: 0 0 0 10px rgba(229, 9, 20, 0.25), 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+/* Segurando a barra com o dedo: some o resto, ficam só a barra e a prévia (como no exemplo). */
+.movie-player.segurando-barra .controls-top,
+.movie-player.segurando-barra .controles-centro,
+.movie-player.segurando-barra .controls-row,
+.movie-player.segurando-barra .skip-intro-container,
+.movie-player.segurando-barra .player-sinal {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+.movie-player.segurando-barra .player-controls.visible {
+  background: linear-gradient(to bottom, transparent 45%, rgba(0, 0, 0, 0.8) 100%);
+}
+
+/* Quanto vai andar (+1:20 / −0:45) ao lado do tempo da prévia. */
+.progress-previa-diferenca {
+  margin-left: 8px;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+}
+.movie-player.toque .progress-previa-tempo { font-size: 1rem; padding: 4px 12px; }

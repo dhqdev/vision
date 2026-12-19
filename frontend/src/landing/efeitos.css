@@ -1,0 +1,80 @@
+/* Efeitos da apresentação (Efeitos.tsx). Só CSS, sem bibliotecas. */
+
+/* ── aurora ── */
+.fx-aurora { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; filter: blur(70px) saturate(1.2); opacity: 0.75; }
+.fx-aurora span { position: absolute; width: 60%; aspect-ratio: 1; border-radius: 50%; mix-blend-mode: screen; will-change: transform; }
+.fx-aurora span:nth-child(1) { left: -5%; bottom: -35%; background: radial-gradient(closest-side, rgba(124, 92, 255, 0.55), transparent); animation: fx-aurora-a 18s ease-in-out infinite alternate; }
+.fx-aurora span:nth-child(2) { right: -10%; bottom: -40%; background: radial-gradient(closest-side, rgba(79, 227, 208, 0.4), transparent); animation: fx-aurora-b 22s ease-in-out infinite alternate; }
+.fx-aurora span:nth-child(3) { left: 25%; bottom: -55%; background: radial-gradient(closest-side, rgba(255, 92, 170, 0.28), transparent); animation: fx-aurora-c 26s ease-in-out infinite alternate; }
+@keyframes fx-aurora-a { to { transform: translate(25%, -18%) scale(1.15); } }
+@keyframes fx-aurora-b { to { transform: translate(-30%, -12%) scale(0.9); } }
+@keyframes fx-aurora-c { to { transform: translate(10%, -25%) scale(1.25); } }
+
+/* ── texto brilhante ── */
+.fx-brilho {
+  background: linear-gradient(110deg, currentColor 35%, #fff 50%, currentColor 65%) 0 0 / 250% 100% no-repeat;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  animation: fx-brilho 4.5s linear infinite;
+}
+@keyframes fx-brilho { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+
+/* ── revelar ── */
+.fx-revelar { opacity: 0; transform: translateY(24px); filter: blur(10px); transition: opacity 0.8s cubic-bezier(.2,.7,.2,1), transform 0.8s cubic-bezier(.2,.7,.2,1), filter 0.8s; }
+.fx-revelar.in { opacity: 1; transform: none; filter: none; }
+.fx-palavras span { display: inline-block; opacity: 0; transform: translateY(14px); filter: blur(8px); transition: opacity 0.6s, transform 0.6s cubic-bezier(.2,.7,.2,1), filter 0.6s; }
+.fx-palavras.in span { opacity: 1; transform: none; filter: none; }
+
+/* ── holofote ── */
+.fx-holofote { position: relative; overflow: hidden; isolation: isolate; }
+.fx-holofote::before {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; opacity: 0; transition: opacity 0.35s;
+  background: radial-gradient(420px circle at var(--hx, 50%) var(--hy, 0%), var(--hcor), transparent 60%);
+}
+.fx-holofote:hover::before { opacity: 1; }
+
+/* ── contador ── */
+.fx-contador { font-variant-numeric: tabular-nums; }
+
+/* ── esteira ── */
+.fx-esteira {
+  position: relative; overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+}
+.fx-esteira-trilho { display: flex; width: max-content; animation: fx-esteira var(--fx-dur, 40s) linear infinite; }
+.fx-esteira.direita .fx-esteira-trilho { animation-direction: reverse; }
+.fx-esteira:hover .fx-esteira-trilho { animation-play-state: paused; }
+.fx-esteira-grupo { display: flex; align-items: center; flex-shrink: 0; list-style: none; margin: 0; padding: 0; }
+@keyframes fx-esteira { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+/* ── botão estrela ── */
+.fx-estrela {
+  position: relative; display: inline-flex; padding: 1.5px; border-radius: 999px; overflow: hidden;
+  border: 0; background: transparent; cursor: pointer; font: inherit; color: inherit;
+}
+.fx-estrela-a, .fx-estrela-b {
+  position: absolute; width: 300%; height: 50%; border-radius: 50%; opacity: 0.8;
+  background: radial-gradient(circle, #4fe3d0, transparent 12%);
+}
+.fx-estrela-a { bottom: -12px; right: -250%; animation: fx-estrela-baixo 5s linear infinite alternate; }
+.fx-estrela-b { top: -12px; left: -250%; animation: fx-estrela-cima 5s linear infinite alternate; }
+.fx-estrela-miolo {
+  position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 50px; padding: 0 28px; border-radius: 999px; font-weight: 650; font-size: 15px;
+  background: linear-gradient(180deg, #0d1330, #070a1a); border: 1px solid rgba(255, 255, 255, 0.12); color: #fff;
+  transition: background 0.25s;
+}
+.fx-estrela:hover .fx-estrela-miolo { background: linear-gradient(180deg, #131b42, #0a0f26); }
+@keyframes fx-estrela-baixo { 0% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(-100%); opacity: 0; } }
+@keyframes fx-estrela-cima { 0% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+
+/* ── inclinar ── */
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-estrela-a, .fx-estrela-b, .fx-aurora span, .fx-brilho { animation: none !important; }
+  .fx-esteira-trilho { animation: none !important; flex-wrap: wrap; width: auto; justify-content: center; }
+  .fx-esteira-grupo { flex-wrap: wrap; justify-content: center; }
+  .fx-esteira-grupo[aria-hidden] { display: none; }
+  .fx-esteira { mask-image: none; -webkit-mask-image: none; }
+  .fx-revelar, .fx-palavras span { opacity: 1 !important; transform: none !important; filter: none !important; }
+}

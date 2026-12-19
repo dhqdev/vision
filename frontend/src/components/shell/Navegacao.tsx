@@ -1,0 +1,257 @@
+/**
+ * A navegação do app no layout do Ovion: a barra de vidro solta no topo
+ * (notebook e tablet), com abas, busca, mensagens, perfil e relógio; e a
+ * barra de baixo do celular, só com ícones e a pílula que desliza.
+ */
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
+import { logout } from "../../api";
+import { navigate, type Route } from "../../router";
+import type { User } from "../../types";
+import { BotaoChat } from "../../chat/BotaoChat";
+import { useChat } from "../../chat/estado";
+import { MarcaVision } from "../Marca";
+import {
+  IconeAddons, IconeAjustes, IconeCodigo, IconeEscudo, IconeFilmes, IconeInicio, IconeInicioCheio, IconeLista, IconeMensagens, IconeSair, IconeSeries,
+} from "../Icones";
+import { trocarTela } from "../tela";
+import { BuscaUniversal } from "./Busca";
+import type { Secao } from "./secao";
+import "../../styles/topbar.css";
+import "../../styles/mobile-nav.css";
+import "../../styles/shell.css";
+
+interface Aba { secao: Exclude<Secao, null>; rota: string; rotulo: string; icone: ReactNode }
+
+const ABAS: Aba[] = [
+  { secao: "inicio", rota: "/", rotulo: "Início", icone: <IconeInicio /> },
+  { secao: "filmes", rota: "/discover?type=movie", rotulo: "Filmes", icone: <IconeFilmes /> },
+  { secao: "series", rota: "/discover?type=series", rotulo: "Séries", icone: <IconeSeries /> },
+  { secao: "lista", rota: "/library", rotulo: "Minha lista", icone: <IconeLista /> },
+  { secao: "addons", rota: "/addons", rotulo: "Add-ons", icone: <IconeAddons /> },
+  { secao: "ajustes", rota: "/ajustes", rotulo: "Ajustes", icone: <IconeAjustes /> },
+];
+
+const relogio = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
+/** Liga a classe que escurece o fundo atrás da barra quando a página rolou. */
+function useFaixaAoRolar() {
+  useEffect(() => {
+    const h = document.documentElement;
+    let marcado = false;
+    let pedido = 0;
+    const conferir = () => {
+      pedido = 0;
+      const rolou = (document.scrollingElement || h).scrollTop > 8;
+      if (rolou !== marcado) { marcado = rolou; h.classList.toggle("rolou-pagina", rolou); }
+    };
+    const aoRolar = () => { if (!pedido) pedido = requestAnimationFrame(conferir); };
+    conferir();
+    window.addEventListener("scroll", aoRolar, { passive: true });
+    window.addEventListener("hashchange", aoRolar);
+    return () => {
+      window.removeEventListener("scroll", aoRolar);
+      window.removeEventListener("hashchange", aoRolar);
+      if (pedido) cancelAnimationFrame(pedido);
+    };
+  }, []);
+}
+
+const iniciais = (u: User) => (u.name || u.email || "?").trim().charAt(0).toUpperCase();
+
+export function Avatar({ user, tamanho = 34 }: { user: User; tamanho?: number }) {
+  return (
+    <span className="vs-avatar" style={{ width: tamanho, height: tamanho, fontSize: Math.round(tamanho * 0.42) }} aria-hidden="true">
+      {iniciais(user)}
+    </span>
+  );
+}
+
+/** O menu do perfil (avatar no topo): a conta, os atalhos de quem administra e Sair. */
+function MenuPerfil({ user, aoFechar }: { user: User; aoFechar: () => void }) {
+  const caixa = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const fora = (e: PointerEvent) => {
+      const alvo = e.target as HTMLElement | null;
+      if (alvo && !caixa.current?.contains(alvo) && !alvo.closest(".barra-perfil")) aoFechar();
+    };
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") aoFechar(); };
+    document.addEventListener("pointerdown", fora, true);
+    window.addEventListener("keydown", tecla);
+    window.addEventListener("hashchange", aoFechar);
+    return () => {
+      document.removeEventListener("pointerdown", fora, true);
+      window.removeEventListener("keydown", tecla);
+      window.removeEventListener("hashchange", aoFechar);
+    };
+  }, [aoFechar]);
+  const ir = (rota: string) => { aoFechar(); navigate(rota); };
+  return (
+    <div className="vs-menu-perfil" ref={caixa} role="menu">
+      <div className="vs-menu-conta">
+        <Avatar user={user} tamanho={40} />
+        <span><strong>{user.name || user.email.split("@")[0]}</strong><small>{user.email}</small></span>
+      </div>
+      <button role="menuitem" onClick={() => ir("/ajustes")}><IconeAjustes /> Ajustes</button>
+      <button role="menuitem" onClick={() => ir("/settings")}><IconeFilmes /> Reprodução e idiomas</button>
+      <button role="menuitem" onClick={() => ir("/addons")}><IconeAddons /> Add-ons</button>
+      {user.role === "admin" && <button role="menuitem" onClick={() => ir("/messages")}><IconeMensagens /> Mensagens dos usuários</button>}
+      {user.role === "admin" && <button role="menuitem" onClick={() => ir("/admin")}><IconeEscudo /> Administração</button>}
+      {user.superAdmin && <button role="menuitem" onClick={() => ir("/superadmin")}><IconeEscudo /> Super Admin</button>}
+      <button role="menuitem" onClick={() => ir("/console")}><IconeCodigo /> Console da API</button>
+      <hr />
+      <button role="menuitem" className="perigo" onClick={() => { aoFechar(); void logout(); }}><IconeSair /> Sair</button>
+    </div>
+  );
+}
+
+export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = true }: { secao: Secao; user: User; mostrarBusca?: boolean }) {
+  const barra = useRef<HTMLElement>(null);
+  const [aperto, setAperto] = useState(0);
+  const [hora, setHora] = useState(relogio);
+  const [menu, setMenu] = useState(false);
+  useFaixaAoRolar();
+
+  useEffect(() => {
+    const id = window.setInterval(() => setHora(relogio()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Mede a largura que a barra pediria em cada nível de aperto e escolhe o primeiro que cabe.
+  useLayoutEffect(() => {
+    const el = barra.current;
+    if (!el) return;
+    let quadro = 0;
+    const medir = () => {
+      quadro = 0;
+      if (el.classList.contains("buscando") || el.classList.contains("busca-fechando")) return;
+      const disponivel = el.clientWidth;
+      if (!disponivel) return;
+      const antes = el.className;
+      const largura = el.style.width;
+      el.style.width = "max-content";
+      let escolhido = 2;
+      for (const n of [0, 1]) {
+        el.classList.remove("aperto-1", "aperto-2");
+        if (n) el.classList.add(`aperto-${n}`);
+        if (el.offsetWidth <= disponivel) { escolhido = n; break; }
+      }
+      el.style.width = largura;
+      el.className = antes;
+      setAperto(escolhido);
+    };
+    const pedir = () => { if (!quadro) quadro = requestAnimationFrame(medir); };
+    medir();
+    const ro = new ResizeObserver(pedir);
+    ro.observe(el);
+    const direita = el.querySelector(".barra-direita");
+    const mo = new MutationObserver(pedir);
+    if (direita) mo.observe(direita, { childList: true, subtree: true });
+    window.addEventListener("resize", pedir);
+    document.fonts?.ready.then(pedir).catch(() => undefined);
+    return () => { ro.disconnect(); mo.disconnect(); window.removeEventListener("resize", pedir); if (quadro) cancelAnimationFrame(quadro); };
+  }, []);
+
+  const indiceAtual = ABAS.findIndex((a) => a.secao === secao);
+
+  return (
+    <>
+      <div className="barra-topo-veu" aria-hidden="true" />
+      <header ref={barra} className={`barra-topo${aperto ? ` aperto-${aperto}` : ""}`} role="banner">
+        <button className="barra-logo" onClick={(e) => { e.currentTarget.blur(); navigate("/"); }} aria-label="Vision — início">
+          <MarcaVision tamanho={30} />
+          <span>Vision</span>
+        </button>
+
+        <nav className="barra-abas" aria-label="Seções">
+          {ABAS.map((a, n) => (
+            <button
+              key={a.rota}
+              className={a.secao === secao ? "on" : ""}
+              aria-current={a.secao === secao ? "page" : undefined}
+              aria-label={a.rotulo}
+              title={a.rotulo}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                trocarTela(() => navigate(a.rota), indiceAtual < 0 || indiceAtual === n ? 0 : n > indiceAtual ? 1 : -1);
+              }}
+            >
+              {a.icone}
+              <span>{a.rotulo}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="barra-direita">
+          {mostrarBusca && <BuscaUniversal variante="topo" />}
+          <BotaoChat />
+          <button className="barra-perfil" onClick={(e) => { e.currentTarget.blur(); setMenu((v) => !v); }}
+            title={`Conta: ${user.name || user.email}`} aria-label="Abrir o menu da conta" aria-expanded={menu}>
+            <Avatar user={user} tamanho={34} />
+          </button>
+          <time className="barra-relogio">{hora}</time>
+        </div>
+        {menu && <MenuPerfil user={user} aoFechar={() => setMenu(false)} />}
+      </header>
+    </>
+  );
+});
+
+const ITENS_CELULAR: { secao: Exclude<Secao, null>; rota: string; rotulo: string; icone: ReactNode }[] = [
+  { secao: "inicio", rota: "/", rotulo: "Início", icone: <IconeInicioCheio /> },
+  { secao: "filmes", rota: "/discover?type=movie", rotulo: "Filmes", icone: <IconeFilmes /> },
+  { secao: "series", rota: "/discover?type=series", rotulo: "Séries", icone: <IconeSeries /> },
+  { secao: "lista", rota: "/library", rotulo: "Minha lista", icone: <IconeLista /> },
+  { secao: "ajustes", rota: "/ajustes", rotulo: "Ajustes", icone: <IconeAjustes /> },
+];
+
+/** A barra de baixo do celular, a mesma em todas as telas — como nos apps. */
+export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }) {
+  const chat = useChat();
+  const indiceDaRota = ITENS_CELULAR.findIndex((i) => i.secao === secao);
+  const chaveRota = route.path + "?" + route.query.toString();
+  const [pedido, setPedido] = useState<{ para: number; de: string } | null>(null);
+  const indice = pedido && pedido.de === chaveRota ? pedido.para : indiceDaRota;
+  const trocando = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(trocando.current), []);
+
+  return (
+    <>
+      <div className="ilha-ovion" aria-hidden="true" />
+      <nav className="navegacao-mobile" aria-label="Seções"
+        style={{ "--itens": ITENS_CELULAR.length, "--ativo": Math.max(0, indice) } as React.CSSProperties}>
+        <span className={`navegacao-mobile-indicador${indice < 0 ? " some" : ""}`} aria-hidden="true" />
+        {ITENS_CELULAR.map((item, n) => {
+          const ativa = n === indice;
+          return (
+            <button
+              key={item.rota}
+              type="button"
+              className={`navegacao-mobile-item${ativa ? " ativa" : ""}`}
+              aria-current={item.secao === secao ? "page" : undefined}
+              aria-label={item.rotulo}
+              title={item.rotulo}
+              onClick={() => {
+                (document.activeElement as HTMLElement | null)?.blur?.();
+                const aqui = "#" + item.rota === window.location.hash || (item.rota === "/" && (window.location.hash === "" || window.location.hash === "#/"));
+                if (aqui) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+                const de = indiceDaRota;
+                flushSync(() => setPedido({ para: n, de: chaveRota }));
+                cancelAnimationFrame(trocando.current);
+                trocando.current = requestAnimationFrame(() => {
+                  window.setTimeout(() => {
+                    trocarTela(() => navigate(item.rota), de < 0 || de === n ? 0 : n > de ? 1 : -1);
+                  }, 0);
+                });
+              }}
+            >
+              {item.icone}
+              {/* Mensagem nova: um ponto nos Ajustes (onde fica "Falar com o suporte"). */}
+              {item.secao === "ajustes" && chat.naoLidas > 0 && <span className="ch-ponto" aria-hidden="true" />}
+            </button>
+          );
+        })}
+      </nav>
+    </>
+  );
+}

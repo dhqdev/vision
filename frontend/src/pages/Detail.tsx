@@ -1,8 +1,24 @@
-import { useMemo, useState } from "react";
+/**
+ * A ficha de um título com a cara da ficha do Ovion: uma janela por cima da
+ * tela de onde veio (no celular, uma folha que sobe de baixo e fecha ao
+ * arrastar para baixo), com o banner, a capa, os selos, Assistir, Minha lista,
+ * os episódios e as fontes.
+ *
+ * Os dados e as chamadas são os mesmos do Vision: /api/meta, /api/streams
+ * (ordem, qualidade e P2P), a escolha automática da melhor fonte com as
+ * alternativas para o player trocar sozinho, a biblioteca e os assistidos.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { absoluteUrl, enc, errorMessage, get, post, put, del } from "../api";
-import { Empty, ErrorBox, Spinner, Toast, copyText, formatBytes, useLoad } from "../components/ui";
-import { href, navigate, withQuery, type Route } from "../router";
+import { Toast, copyText, formatBytes, useLoad } from "../components/ui";
+import { EsqueletoTexto } from "../components/Carregando";
+import { useEhCelular } from "../components/tela";
+import { marcarNaLista } from "../lib/biblioteca";
+import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
 import type { AddonRef, LibraryItem, Meta, StreamItem, StreamsResponse, Video } from "../types";
+import "../styles/vod.css";
+import "../styles/ficha-vs.css";
 
 export interface PlayState {
   type: string;
@@ -28,10 +44,18 @@ function episodeLabel(v: Video) {
   return v.title ?? v.name ?? v.id;
 }
 
+const TIPO: Record<string, string> = { movie: "FILME", series: "SÉRIE", anime: "ANIME", channel: "CANAL", tv: "TV" };
+const rotaDaFicha = (type: string, id: string, video?: string) => withQuery(href("detail", type, id).slice(1), { video });
+
 export default function Detail({ route }: { route: Route }) {
   const [, type, id] = route.parts;
   const videoParam = route.query.get("video") ?? "";
   const [toast, setToast] = useState<string | null>(null);
+  const celular = useEhCelular();
+  const janela = useRef<HTMLElement>(null);
+  const fontesRef = useRef<HTMLDivElement>(null);
+  /** Dar o play assim que as fontes deste vídeo chegarem (Assistir, episódio, ?play=1). */
+  const [tocarAo, setTocarAo] = useState<string | null>(null);
 
   const meta = useLoad(
     () => get<{ meta: Meta; addon: AddonRef; libraryItem: LibraryItem | null }>(`/api/meta/${enc(type)}/${enc(id)}`),
@@ -48,17 +72,80 @@ export default function Detail({ route }: { route: Route }) {
   const videoId = videoParam || (isSeries ? "" : defaultVideo || id);
   const currentVideo = videos.find((v) => v.id === videoId);
   const [season, setSeason] = useState<number | null>(null);
-  const activeSeason = season ?? currentVideo?.season ?? (lib?.state.videoId ? videos.find((v) => v.id === lib.state.videoId)?.season : undefined) ?? seasons[0] ?? 1;
+  const activeSeason = season ?? currentVideo?.season ?? (lib?.state.videoId ? videos.find((v) => v.id === lib.state.videoId)?.season : undefined) ?? seasons.find((s) => s !== 0) ?? seasons[0] ?? 1;
 
   const watched = new Set(lib?.state.watchedVideos ?? []);
+
+  // ?play=1 (Assistir no Início, Continuar assistindo): toca a melhor fonte assim que a ficha abrir.
+  const pediuPlay = route.query.get("play") === "1";
+  useEffect(() => {
+    if (!pediuPlay || !m) return;
+    let alvo = videoParam;
+    if (!alvo && isSeries) {
+      const retomar = lib?.state.videoId && videos.some((v) => v.id === lib.state.videoId) ? lib.state.videoId : undefined;
+      alvo = retomar ?? (videos.find((v) => (v.season ?? 0) !== 0) ?? videos[0])?.id ?? "";
+    }
+    if (!alvo && !isSeries) alvo = defaultVideo || id;
+    setTocarAo(alvo || null);
+    replaceRoute(rotaDaFicha(type, id, isSeries ? alvo : videoParam || undefined));
+  }, [pediuPlay, m]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const fechar = useCallback(() => goBack("/"), []);
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".movie-player-overlay")) fechar(); };
+    window.addEventListener("keydown", k);
+    document.documentElement.classList.add("ficha-aberta");
+    return () => { window.removeEventListener("keydown", k); document.documentElement.classList.remove("ficha-aberta"); };
+  }, [fechar]);
+
+  // A janela começa do topo a cada título novo.
+  useEffect(() => { janela.current?.scrollTo({ top: 0 }); setSeason(null); }, [type, id]);
+
+  // Celular e tablet: arrastar para baixo (com a ficha no topo) fecha, como nos apps.
+  const arrasto = useRef<{ y: number; x: number; dy: number; ativo: boolean } | null>(null);
+  const aoTocar = (e: React.TouchEvent) => {
+    const el = janela.current;
+    if (!el || el.scrollTop > 2 || !celular) { arrasto.current = null; return; }
+    const t = e.touches[0];
+    arrasto.current = { y: t.clientY, x: t.clientX, dy: 0, ativo: false };
+  };
+  const aoArrastar = (e: React.TouchEvent) => {
+    const a = arrasto.current;
+    const el = janela.current;
+    if (!a || !el) return;
+    const t = e.touches[0];
+    const dy = t.clientY - a.y;
+    if (!a.ativo) {
+      if (Math.abs(t.clientX - a.x) > Math.abs(dy) || dy <= 6) { if (dy < 0 || Math.abs(t.clientX - a.x) > 10) arrasto.current = null; return; }
+      a.ativo = true;
+    }
+    a.dy = Math.max(0, dy);
+    el.style.transition = "none";
+    el.style.transform = `translateY(${a.dy}px)`;
+  };
+  const aoSoltar = () => {
+    const a = arrasto.current;
+    const el = janela.current;
+    arrasto.current = null;
+    if (!a || !el || !a.ativo) return;
+    el.style.transition = "transform 0.22s ease";
+    if (a.dy > 110) {
+      el.style.transform = "translateY(100%)";
+      window.setTimeout(() => flushSync(() => fechar()), 200);
+    } else {
+      el.style.transform = "";
+    }
+  };
 
   async function toggleLibrary() {
     if (!m) return;
     try {
       if (inLibrary) await del(`/api/library/${enc(type)}/${enc(id)}`);
       else await put(`/api/library/${enc(type)}/${enc(id)}`, { name: m.name, poster: m.poster, posterShape: m.posterShape });
+      marcarNaLista(type, id, !inLibrary);
       meta.reload();
-      setToast(inLibrary ? "Removido da biblioteca" : "Adicionado à biblioteca");
+      setToast(inLibrary ? "Removido da Minha lista" : "Adicionado à Minha lista");
     } catch (e) {
       setToast(errorMessage(e));
     }
@@ -74,8 +161,10 @@ export default function Detail({ route }: { route: Route }) {
     }
   }
 
-  if (meta.loading) return <Spinner label="Buscando metadados nos add-ons…" />;
-  if (meta.error || !m) return <div className="page"><ErrorBox error={meta.error ?? "não encontrado"} onRetry={meta.reload} /></div>;
+  const escolherEpisodio = (v: Video, tocar: boolean) => {
+    if (tocar) setTocarAo(v.id);
+    replaceRoute(rotaDaFicha(type, id, v.id));
+  };
 
   const nextOf = (vid: string) => {
     const i = videos.findIndex((v) => v.id === vid);
@@ -83,100 +172,299 @@ export default function Detail({ route }: { route: Route }) {
     return n && (n.season ?? 0) !== 0 ? { videoId: n.id, label: episodeLabel(n) } : undefined;
   };
 
-  return (
-    <div className="page detail">
-      {m.background && <div className="backdrop" style={{ backgroundImage: `url(${m.background})` }} />}
-      <div className="detail-head">
-        {m.poster && <img className="detail-poster" src={m.poster} alt="" />}
-        <div className="detail-info">
-          {m.logo ? <img className="detail-logo" src={m.logo} alt={m.name} /> : <h1>{m.name}</h1>}
-          <div className="meta-line">
-            {m.releaseInfo && <span>{m.releaseInfo}</span>}
-            {m.runtime && <span>{m.runtime}</span>}
-            {m.imdbRating && <span>★ {m.imdbRating}</span>}
-            {m.genres?.map((g) => <span key={g} className="tag">{g}</span>)}
-          </div>
-          {m.description && <p className="description">{m.description}</p>}
-          {m.cast && m.cast.length > 0 && <p className="muted small">Elenco: {m.cast.slice(0, 8).join(", ")}</p>}
-          {m.director && m.director.length > 0 && <p className="muted small">Direção: {m.director.join(", ")}</p>}
-          <div className="actions">
-            <button className="btn" onClick={toggleLibrary}>
-              {inLibrary ? "✓ Na biblioteca" : "+ Biblioteca"}
-            </button>
-            {!isSeries && (
-              <button className="btn" onClick={() => markWatched([], !(lib && lib.state.timesWatched > 0))}>
-                {lib && lib.state.timesWatched > 0 ? "Marcar como não assistido" : "Marcar como assistido"}
-              </button>
-            )}
-            {m.trailers?.[0] && (
-              <a className="btn" href={`https://www.youtube.com/watch?v=${enc(m.trailers[0].source)}`} target="_blank" rel="noreferrer">
-                ▶ Trailer
-              </a>
-            )}
-          </div>
-          <p className="muted small">Metadados de: {meta.data?.addon.name}</p>
-        </div>
-      </div>
+  const tocar = (item: StreamItem, alternatives: StreamItem[]) => {
+    if (!m) return;
+    startPlayback({
+      type,
+      id,
+      videoId,
+      name: m.name,
+      episodeLabel: currentVideo ? episodeLabel(currentVideo) : undefined,
+      poster: m.poster,
+      posterShape: m.posterShape,
+      item,
+      alternatives,
+      next: isSeries ? nextOf(videoId) : undefined,
+    });
+  };
 
-      {isSeries && (
-        <section className="episodes">
-          <div className="chips">
-            {seasons.map((s) => (
-              <button key={s} className={s === activeSeason ? "chip active" : "chip"} onClick={() => setSeason(s)}>
-                {s === 0 ? "Especiais" : `Temporada ${s}`}
-              </button>
-            ))}
-          </div>
-          <div className="episode-list">
-            {videos
-              .filter((v) => (v.season ?? 0) === activeSeason)
-              .map((v) => (
-                <div key={v.id} className={"episode" + (v.id === videoId ? " active" : "")}>
-                  <a href={withQuery(href("detail", type, id), { video: v.id })} className="episode-main">
-                    {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" />}
-                    <div>
-                      <div className="episode-title">
-                        {watched.has(v.id) && <span className="watched-dot" title="Assistido">●</span>} {episodeLabel(v)}
-                      </div>
-                      {v.released && <div className="muted small">{new Date(v.released).toLocaleDateString("pt-BR")}</div>}
-                      {v.overview && <div className="muted small clamp">{v.overview}</div>}
-                    </div>
-                  </a>
-                  <button className="btn small ghost" onClick={() => markWatched([v.id], !watched.has(v.id))} title="Alternar assistido">
-                    {watched.has(v.id) ? "✓" : "○"}
+  // Assistir: filme toca a melhor fonte; série continua de onde parou (ou do primeiro episódio).
+  const partida = useMemo(() => {
+    if (!isSeries) return null;
+    const st = lib?.state;
+    const retomar = st?.videoId ? videos.find((v) => v.id === st.videoId) : undefined;
+    if (retomar) {
+      const fracao = st && st.duration > 0 ? Math.min(1, st.timeOffset / st.duration) : 0;
+      return { v: retomar, comecado: fracao > 0.01, fracao, faltam: st && st.duration > 0 ? Math.max(0, Math.round((st.duration - st.timeOffset) / 60000)) : 0 };
+    }
+    const primeiro = videos.find((v) => (v.season ?? 0) !== 0) ?? videos[0];
+    return primeiro ? { v: primeiro, comecado: false, fracao: 0, faltam: 0 } : null;
+  }, [isSeries, lib, videos]);
+
+  const andamentoFilme = useMemo(() => {
+    const st = lib?.state;
+    if (isSeries || !st || !st.duration || st.timeOffset <= 0) return null;
+    const fracao = Math.min(1, st.timeOffset / st.duration);
+    if (fracao > 0.95) return null;
+    return { fracao, faltam: Math.max(0, Math.round((st.duration - st.timeOffset) / 60000)) };
+  }, [isSeries, lib]);
+
+  const assistir = () => {
+    if (isSeries) {
+      if (partida) escolherEpisodio(partida.v, true);
+      return;
+    }
+    setTocarAo(videoId);
+  };
+
+  const compartilhar = () => {
+    if (!m) return;
+    const texto = `${m.name} no Vision`;
+    const url = window.location.href;
+    if (navigator.share) { void navigator.share({ title: texto, text: texto, url }).catch(() => undefined); return; }
+    void copyText(url).then((ok) => ok && setToast("Link copiado"));
+  };
+
+  const fundo = m?.background || null;
+  const capa = m?.poster || null;
+  const assistiuFilme = !!lib && lib.state.timesWatched > 0;
+  const episodiosDaTemporada = videos.filter((v) => (v.season ?? 0) === activeSeason);
+  const trilha = useRef<HTMLDivElement>(null);
+
+  let corpo;
+  if (meta.loading) {
+    corpo = (
+      <>
+        <div className="vod-ficha-hero com-fundo"><div className="vod-ficha-banner esperando" /><div className="vod-ficha-hero-veu" />
+          <button className="vod-btn-fechar" onClick={fechar} aria-label="Fechar">×</button>
+        </div>
+        <div className="vod-ficha-corpo"><EsqueletoTexto linhas={4} rotulo="Buscando os dados nos add-ons" /></div>
+      </>
+    );
+  } else if (meta.error || !m) {
+    corpo = (
+      <div className="vs-ficha-erro">
+        <button className="vod-btn-fechar" onClick={fechar} aria-label="Fechar">×</button>
+        <h2>Não deu para abrir este título</h2>
+        <p>{meta.error ?? "Nenhum add-on respondeu com os dados dele."}</p>
+        <button className="vod-btn-assistir" onClick={meta.reload}>Tentar de novo</button>
+      </div>
+    );
+  } else {
+    corpo = (
+      <>
+        <div className={`vod-ficha-hero${fundo ? " com-fundo" : ""}`}>
+          {fundo ? (
+            <div className="vod-ficha-banner">
+              {capa && <img className="vod-ficha-banner-reserva" src={capa} alt="" referrerPolicy="no-referrer" />}
+              <img key={fundo} className="vod-ficha-banner-img" src={fundo} alt="" decoding="async" fetchPriority="high" referrerPolicy="no-referrer"
+                ref={(el) => { if (el?.complete && el.naturalWidth) el.classList.add("carregou", "ja"); }}
+                onLoad={(e) => e.currentTarget.classList.add("carregou")} />
+            </div>
+          ) : capa ? (
+            <img className="vod-ficha-hero-fundo borrado" src={capa} alt="" referrerPolicy="no-referrer" />
+          ) : null}
+          <div className="vod-ficha-hero-veu" />
+          <button className="vod-btn-fechar" onClick={fechar} aria-label="Fechar">×</button>
+
+          <div className="vod-ficha-hero-corpo">
+            <div className="vod-ficha-hero-capa">
+              {capa ? <img src={capa} alt="" decoding="async" referrerPolicy="no-referrer" /> : <span className="vod-poster-letra-grande">{m.name.charAt(0)}</span>}
+            </div>
+            <div className="vod-ficha-hero-detalhes">
+              <span className="vod-ficha-tag-tipo">{TIPO[type] ?? type.toUpperCase()}</span>
+              {m.logo
+                ? <h2 className="vod-ficha-titulo vs-ficha-logo"><img src={m.logo} alt={m.name} referrerPolicy="no-referrer" onError={(e) => { const h = e.currentTarget.parentElement; if (h) { h.classList.remove("vs-ficha-logo"); h.textContent = m.name; } }} /></h2>
+                : <h2 className="vod-ficha-titulo">{m.name}</h2>}
+
+              <div className="vod-ficha-selos">
+                {m.imdbRating && Number(m.imdbRating) > 0 ? <span className="vod-selo-nota">★ {m.imdbRating}</span> : null}
+                {m.releaseInfo && <span className="vod-selo">{m.releaseInfo}</span>}
+                {m.runtime && <span className="vod-selo">{m.runtime}</span>}
+                {isSeries && seasons.filter((s) => s !== 0).length > 0 && (
+                  <span className="vod-selo">{seasons.filter((s) => s !== 0).length} temporada{seasons.filter((s) => s !== 0).length > 1 ? "s" : ""}</span>
+                )}
+              </div>
+              {m.genres && m.genres.length > 0 && <p className="vod-ficha-generos-linha">{m.genres.join("  ·  ")}</p>}
+
+              <div className="vod-ficha-botoes">
+                <button className="vod-btn-assistir" onClick={assistir} disabled={isSeries && !partida}>
+                  ▶ {isSeries
+                    ? partida ? `${partida.comecado ? "Continuar" : "Assistir"} ${partida.v.season ? `T${partida.v.season} E${partida.v.episode ?? ""}` : ""}`.trim() : "Assistir"
+                    : andamentoFilme ? "Continuar" : "Assistir"}
+                  {(partida?.comecado && partida.faltam > 0) && <small className="vod-btn-assistir-resto">· faltam {partida.faltam} min</small>}
+                  {andamentoFilme && andamentoFilme.faltam > 0 && <small className="vod-btn-assistir-resto">· faltam {andamentoFilme.faltam} min</small>}
+                  {(partida?.comecado || andamentoFilme) && (
+                    <span className="vod-btn-assistir-barra" aria-hidden="true"><i style={{ width: `${Math.round((partida?.fracao || andamentoFilme?.fracao || 0) * 100)}%` }} /></span>
+                  )}
+                </button>
+                <div className="vod-ficha-icones">
+                  <button type="button" className={`vod-acao-icone${inLibrary ? " ativo" : ""}`} onClick={toggleLibrary} aria-pressed={inLibrary}
+                    title={inLibrary ? "Tirar da Minha lista" : "Pôr na Minha lista"}>
+                    <span className="vod-acao-icone-bola">
+                      {inLibrary
+                        ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12.5 10 17 19 7" /></svg>
+                        : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
+                    </span>
+                    <span className="vod-acao-icone-rotulo">Minha lista</span>
+                  </button>
+                  {!isSeries && (
+                    <button type="button" className={`vod-acao-icone${assistiuFilme ? " ativo" : ""}`} onClick={() => markWatched([], !assistiuFilme)} aria-pressed={assistiuFilme}
+                      title={assistiuFilme ? "Marcar como não assistido" : "Marcar como assistido"}>
+                      <span className="vod-acao-icone-bola">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
+                        </svg>
+                      </span>
+                      <span className="vod-acao-icone-rotulo">{assistiuFilme ? "Assistido" : "Já vi"}</span>
+                    </button>
+                  )}
+                  {m.trailers?.[0] && (
+                    <a className="vod-acao-icone" href={`https://www.youtube.com/watch?v=${enc(m.trailers[0].source)}`} target="_blank" rel="noreferrer" title="Trailer">
+                      <span className="vod-acao-icone-bola">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="m10 9 5 3-5 3z" /></svg>
+                      </span>
+                      <span className="vod-acao-icone-rotulo">Trailer</span>
+                    </a>
+                  )}
+                  <button type="button" className="vod-acao-icone" onClick={compartilhar} title="Compartilhar">
+                    <span className="vod-acao-icone-bola">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4 20-7Z" /></svg>
+                    </span>
+                    <span className="vod-acao-icone-rotulo">Compartilhar</span>
                   </button>
                 </div>
-              ))}
-          </div>
-        </section>
-      )}
+              </div>
 
-      {videoId ? (
-        <Streams
-          type={type}
-          videoId={videoId}
-          title={currentVideo ? episodeLabel(currentVideo) : m.name}
-          onPlay={(item, alternatives) =>
-            startPlayback({
-              type,
-              id,
-              videoId,
-              name: m.name,
-              episodeLabel: currentVideo ? episodeLabel(currentVideo) : undefined,
-              poster: m.poster,
-              posterShape: m.posterShape,
-              item,
-              alternatives,
-              next: isSeries ? nextOf(videoId) : undefined,
-            })
-          }
-          onToast={setToast}
-        />
-      ) : (
-        isSeries && <Empty>Escolha um episódio para ver as fontes.</Empty>
+              {m.description && <p className="vod-ficha-sinopse">{m.description}</p>}
+              {(m.director?.length || meta.data?.addon) && (
+                <dl className="vod-ficha-creditos">
+                  {m.director && m.director.length > 0 && (<><dt>Direção</dt><dd>{m.director.join(", ")}</dd></>)}
+                  {meta.data?.addon && (<><dt>Dados de</dt><dd>{meta.data.addon.name}</dd></>)}
+                </dl>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="vod-ficha-corpo">
+          {isSeries && (
+            <div className="vod-episodios-bloco">
+              <div className="vod-episodios-cabecalho">
+                <div>
+                  <h3>Episódios</h3>
+                  <small>{episodiosDaTemporada.length} episódio{episodiosDaTemporada.length === 1 ? "" : "s"}</small>
+                </div>
+                <div className="vod-episodios-acoes-topo">
+                  <div className="vod-episodios-setas">
+                    <button type="button" className="vod-seta-btn" onClick={() => trilha.current?.scrollBy({ left: -580, behavior: "smooth" })} aria-label="Episódios anteriores">‹</button>
+                    <button type="button" className="vod-seta-btn" onClick={() => trilha.current?.scrollBy({ left: 580, behavior: "smooth" })} aria-label="Próximos episódios">›</button>
+                  </div>
+                </div>
+              </div>
+              {seasons.length > 1 && (
+                <div className="vod-pilulas-grupo" role="tablist">
+                  {seasons.map((s) => (
+                    <button key={s} type="button" role="tab" aria-selected={s === activeSeason} className={`vod-pilula${s === activeSeason ? " ativa" : ""}`} onClick={() => setSeason(s)}>
+                      {s === 0 ? "Especiais" : `Temporada ${s}`} ({videos.filter((v) => (v.season ?? 0) === s).length})
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="vod-episodios-trilha" ref={trilha}
+                onWheel={(e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
+                {episodiosDaTemporada.map((v) => {
+                  const assistido = watched.has(v.id);
+                  const destaque = partida?.v.id === v.id;
+                  const escolhido = v.id === videoId;
+                  const st = lib?.state;
+                  const fracao = st && st.videoId === v.id && st.duration > 0 ? Math.min(1, st.timeOffset / st.duration) : 0;
+                  return (
+                    <button key={v.id} type="button" className={`vod-ep-card${destaque ? " destaque" : ""}${escolhido ? " no-player" : ""}`} onClick={() => escolherEpisodio(v, true)}>
+                      <div className="vod-ep-thumb">
+                        {v.thumbnail ? <img src={v.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                          : <>{fundo && <img className="vod-ep-thumb-reserva" src={fundo} alt="" loading="lazy" referrerPolicy="no-referrer" />}<span className="vod-ep-numero-grande">{v.episode ?? "•"}</span></>}
+                        {destaque && <span className="vod-ep-badge continuar">{partida?.comecado ? "▶ Continuar" : "▶ Comece aqui"}</span>}
+                        {assistido && <span className="vod-ep-badge assistido">✓ Assistido</span>}
+                        <span role="button" tabIndex={0} className={`vod-ep-marcar${assistido ? " ativo" : ""}`}
+                          title={assistido ? "Desmarcar como assistido" : "Marcar como assistido"} aria-pressed={assistido}
+                          onClick={(ev) => { ev.stopPropagation(); void markWatched([v.id], !assistido); }}
+                          onKeyDown={(ev) => { if (ev.key !== "Enter" && ev.key !== " ") return; ev.preventDefault(); ev.stopPropagation(); void markWatched([v.id], !assistido); }}>
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+                        </span>
+                        {fracao > 0 && !assistido && <div className="vod-ep-progresso-trilho"><div className="vod-ep-progresso-barra" style={{ width: `${Math.round(fracao * 100)}%` }} /></div>}
+                        <div className="vod-ep-play-overlay" aria-hidden="true">
+                          <div className="vod-ep-play-circulo">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L8.7 4.5a.8.8 0 0 0-1.2.7z" /></svg>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="vod-ep-info">
+                        <h4 className="vod-ep-titulo">{v.episode !== undefined ? `${v.episode}. ` : ""}{v.title || v.name || `Episódio ${v.episode ?? ""}`}</h4>
+                        <span className="vod-ep-meta">{v.released ? new Date(v.released).toLocaleDateString("pt-BR") : ""}</span>
+                        {v.overview && <p className="vod-ep-sinopse">{v.overview}</p>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div ref={fontesRef}>
+            {videoId ? (
+              <Streams
+                type={type}
+                videoId={videoId}
+                title={currentVideo ? episodeLabel(currentVideo) : m.name}
+                tocarAgora={tocarAo === videoId}
+                aoTocarAgora={() => setTocarAo(null)}
+                semFonteDireta={() => {
+                  setToast("Nenhuma fonte toca direto no navegador: escolha uma abaixo.");
+                  fontesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+                onPlay={tocar}
+                onToast={setToast}
+              />
+            ) : (
+              isSeries && <p className="vs-fontes-dica">Escolha um episódio para ver as fontes.</p>
+            )}
+          </div>
+
+          {m.cast && m.cast.length > 0 && (
+            <div className="vod-ficha-elenco">
+              <h3>Elenco</h3>
+              <ul>
+                {m.cast.slice(0, 18).map((nome) => (
+                  <li key={nome}>
+                    <button onClick={() => navigate(withQuery("/search", { q: nome }))} title={`Buscar ${nome} nos add-ons`}>
+                      <span className="vod-ficha-sem-foto">{nome.charAt(0)}</span>
+                      <strong>{nome}</strong>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      {createPortal(
+        <div className="vod-modal-backdrop" onMouseDown={fechar}>
+          <section ref={janela} className="vod-modal-janela" role="dialog" aria-modal="true" aria-label={m?.name ?? "Ficha"}
+            onMouseDown={(e) => e.stopPropagation()} onTouchStart={aoTocar} onTouchMove={aoArrastar} onTouchEnd={aoSoltar} onTouchCancel={aoSoltar}>
+            <div className="vod-modal-alca" aria-hidden="true"><i /></div>
+            {corpo}
+          </section>
+        </div>,
+        document.body,
       )}
       <Toast message={toast} onDone={() => setToast(null)} />
-    </div>
+    </>
   );
 }
 
@@ -191,12 +479,19 @@ function Streams({
   type,
   videoId,
   title,
+  tocarAgora,
+  aoTocarAgora,
+  semFonteDireta,
   onPlay,
   onToast,
 }: {
   type: string;
   videoId: string;
   title: string;
+  /** Assim que as fontes chegarem, toca a recomendada (Assistir, episódio, ?play=1). */
+  tocarAgora: boolean;
+  aoTocarAgora: () => void;
+  semFonteDireta: () => void;
   onPlay: (s: StreamItem, alternatives: StreamItem[]) => void;
   onToast: (m: string) => void;
 }) {
@@ -212,75 +507,98 @@ function Streams({
   const rec = data?.recommended ?? null;
   const play = (s: StreamItem) => data && onPlay(s, alternativesFor(data, s));
 
+  useEffect(() => {
+    if (!tocarAgora || streams.loading || !data) return;
+    aoTocarAgora();
+    if (rec) play(rec);
+    else {
+      if (data.streams.length > 0) setShowAll(true);
+      semFonteDireta();
+    }
+  }, [tocarAgora, streams.loading, data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (tocarAgora && streams.error) aoTocarAgora();
+  }, [tocarAgora, streams.error]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
-    <section className="streams">
-      <div className="row-head">
-        <h2>Assistir · {title}</h2>
+    <section className="vs-fontes">
+      <div className="vs-fontes-cabeca">
+        <h3>Fontes</h3>
+        <small>{title}</small>
       </div>
-      {streams.loading && <Spinner label="Procurando a melhor fonte nos add-ons…" />}
-      {streams.error && <ErrorBox error={streams.error} onRetry={streams.reload} />}
+      {streams.loading && (
+        <div className="vs-fontes-procurando">
+          <span className="vs-fontes-girando" aria-hidden="true" />
+          {tocarAgora ? "Procurando a melhor fonte para começar…" : "Procurando a melhor fonte nos add-ons…"}
+        </div>
+      )}
+      {streams.error && (
+        <div className="vs-fontes-aviso erro">
+          <span>Não deu para buscar as fontes: {streams.error}</span>
+          <button onClick={streams.reload}>Tentar de novo</button>
+        </div>
+      )}
       {data && (
         <>
           {rec && (
-            <div className="card best-source">
-              <button className="btn primary big" onClick={() => play(rec)}>
-                ▶ Assistir agora
-              </button>
+            <div className="vs-fonte-melhor">
+              <button className="vod-btn-assistir" onClick={() => play(rec)}>▶ Assistir agora</button>
               <div>
-                <div>
-                  <b>Melhor fonte agora</b> {rec.info.quality && <span className="tag good">{rec.info.quality}</span>} {rec.info.cached && <span className="tag good">⚡ cache</span>}
-                  {rec.p2p && <span className="tag warn">P2P</span>}
+                <div className="vs-fonte-melhor-titulo">
+                  <b>Melhor fonte agora</b>
+                  {rec.info.quality && <span className="vs-tag bom">{rec.info.quality}</span>}
+                  {rec.info.cached && <span className="vs-tag bom">⚡ cache</span>}
+                  {rec.p2p && <span className="vs-tag alerta">P2P</span>}
                 </div>
-                <div className="muted small">
+                <p>
                   Escolhida automaticamente entre {data.addons.length} add-on(s) pela velocidade, quantidade e qualidade das fontes · via {rec.addon.name}. Se ela falhar, o player troca sozinho para a próxima.
-                </div>
+                </p>
               </div>
             </div>
           )}
-          {data.noAddon && <Empty>Nenhum add-on de streams disponível para este conteúdo.</Empty>}
-          {!data.noAddon && data.streams.length === 0 && <Empty>Nenhuma fonte encontrada agora. Tente de novo em instantes.</Empty>}
-          {!data.noAddon && data.streams.length > 0 && !rec && <p className="muted">Nenhuma fonte toca direto no navegador; escolha abaixo (VLC, link externo…).</p>}
+          {data.noAddon && <p className="vs-fontes-dica">Nenhum add-on de streams disponível para este conteúdo.</p>}
+          {!data.noAddon && data.streams.length === 0 && <p className="vs-fontes-dica">Nenhuma fonte encontrada agora. Tente de novo em instantes.</p>}
+          {!data.noAddon && data.streams.length > 0 && !rec && <p className="vs-fontes-dica">Nenhuma fonte toca direto no navegador; escolha abaixo (VLC, link externo…).</p>}
           {data.streams.length > 0 && (
-            <button className="btn ghost" onClick={() => setShowAll((v) => !v)}>
+            <button className="vs-fontes-outras" onClick={() => setShowAll((v) => !v)} aria-expanded={showAll}>
               {showAll ? "Ocultar outras fontes" : `Escolher outra fonte (${data.streams.length})`}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                style={showAll ? { transform: "rotate(180deg)" } : undefined}><path d="m6 9 6 6 6-6" /></svg>
             </button>
           )}
           {showAll && (
             <>
-              <div className="filters inline">
-                <select value={sort} onChange={(e) => setSort(e.target.value)}>
+              <div className="vs-fontes-filtros">
+                <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Ordem">
                   <option value="">Ordem: automática (recomendada)</option>
                   <option value="addon">Ranking dos add-ons</option>
                   <option value="quality">Qualidade</option>
                   <option value="seeders">Seeders</option>
                   <option value="size">Tamanho</option>
                 </select>
-                <select value={quality} onChange={(e) => setQuality(e.target.value)}>
+                <select value={quality} onChange={(e) => setQuality(e.target.value)} aria-label="Qualidade">
                   <option value="">Todas as qualidades</option>
                   <option>4K</option>
                   <option>1080p</option>
                   <option>720p</option>
                   <option>480p</option>
                 </select>
-                <select value={hideP2P} onChange={(e) => setHideP2P(e.target.value)}>
+                <select value={hideP2P} onChange={(e) => setHideP2P(e.target.value)} aria-label="P2P">
                   <option value="">P2P: padrão</option>
                   <option value="true">Ocultar P2P</option>
                   <option value="false">Mostrar P2P</option>
                 </select>
               </div>
-              <div className="addon-summary">
+              <div className="vs-fontes-addons">
                 {data.addons.map((a) => (
-                  <span
-                    key={a.addon.key}
-                    className={"tag" + (a.best ? " good" : a.error && !a.pending ? " bad" : a.pending ? " warn" : "")}
-                    title={a.error ?? `${a.durationMs} ms`}
-                  >
+                  <span key={a.addon.key} className={"vs-tag" + (a.best ? " bom" : a.error && !a.pending ? " ruim" : a.pending ? " alerta" : "")} title={a.error ?? `${a.durationMs} ms`}>
                     {a.best && "★ "}
                     {a.addon.name}: {a.skipped ? "fora do ar" : a.pending ? "lento, ainda respondendo" : a.error ? "erro" : `${a.count} · ${a.durationMs} ms`}
                   </span>
                 ))}
               </div>
-              <div className="stream-list">
+              <div className="vs-fontes-lista">
                 {data.streams.map((s, i) => (
                   <StreamCard key={i} item={s} best={s === rec || i === data.recommendedIndex} onPlay={() => play(s)} onToast={onToast} />
                 ))}
@@ -298,50 +616,38 @@ function StreamCard({ item, best, onPlay, onToast }: { item: StreamItem; best?: 
   const lines = [stream.title ?? stream.description ?? ""].join("\n").split("\n").filter(Boolean);
   const playable = pb.kind === "http" || pb.kind === "hls" || (pb.kind === "torrent" && !!pb.url);
   return (
-    <div className={"stream-card" + (best ? " best" : "")}>
-      <div className="stream-name">
-        {best && <span className="tag good">recomendada</span>}
+    <div className={"vs-fonte" + (best ? " melhor" : "")}>
+      <div className="vs-fonte-nome">
+        {best && <span className="vs-tag bom">recomendada</span>}
         <b>{(stream.name ?? item.addon.name).split("\n").join(" ")}</b>
-        <span className="muted small">{item.addon.name}</span>
+        <small>{item.addon.name}</small>
       </div>
-      <div className="stream-desc">
+      <div className="vs-fonte-desc">
         {lines.slice(0, 3).map((l, i) => (
           <div key={i}>{l}</div>
         ))}
-        <div className="tags">
-          {info.quality && <span className="tag">{info.quality}</span>}
-          {info.hdr?.map((h) => <span key={h} className="tag">{h}</span>)}
-          {info.codec && <span className="tag">{info.codec}</span>}
-          {info.size ? <span className="tag">{formatBytes(info.size)}</span> : null}
-          {info.seeders ? <span className="tag">👤 {info.seeders}</span> : null}
-          {info.cached && <span className="tag good">⚡ cache</span>}
-          {info.languages?.map((l) => <span key={l} className="tag">{l}</span>)}
-          {item.p2p && <span className="tag warn">P2P</span>}
-          <span className="tag">{pb.kind}</span>
-          {!pb.webReady && playable && <span className="tag warn" title="Pode precisar de transcodificação no navegador">talvez não toque no navegador</span>}
+        <div className="vs-fonte-tags">
+          {info.quality && <span className="vs-tag">{info.quality}</span>}
+          {info.hdr?.map((h) => <span key={h} className="vs-tag">{h}</span>)}
+          {info.codec && <span className="vs-tag">{info.codec}</span>}
+          {info.size ? <span className="vs-tag">{formatBytes(info.size)}</span> : null}
+          {info.seeders ? <span className="vs-tag">👤 {info.seeders}</span> : null}
+          {info.cached && <span className="vs-tag bom">⚡ cache</span>}
+          {info.languages?.map((l) => <span key={l} className="vs-tag">{l}</span>)}
+          {item.p2p && <span className="vs-tag alerta">P2P</span>}
+          <span className="vs-tag">{pb.kind}</span>
+          {!pb.webReady && playable && <span className="vs-tag alerta" title="Pode precisar de transcodificação no navegador">talvez não toque no navegador</span>}
         </div>
-        {pb.reason && <div className="muted small">{pb.reason}</div>}
+        {pb.reason && <small className="vs-fonte-motivo">{pb.reason}</small>}
       </div>
-      <div className="stream-actions">
-        {playable && (
-          <button className="btn primary" onClick={onPlay}>
-            ▶ Assistir
-          </button>
-        )}
-        {pb.kind === "youtube" && (
-          <button className="btn primary" onClick={onPlay}>
-            ▶ YouTube
-          </button>
-        )}
+      <div className="vs-fonte-acoes">
+        {playable && <button className="vs-fonte-play" onClick={onPlay}>▶ Assistir</button>}
+        {pb.kind === "youtube" && <button className="vs-fonte-play" onClick={onPlay}>▶ YouTube</button>}
         {(pb.kind === "external" || pb.kind === "youtube") && pb.externalUrl && (
-          <a className="btn" href={pb.externalUrl} target="_blank" rel="noreferrer">
-            Abrir ↗
-          </a>
+          <a className="vs-fonte-botao" href={pb.externalUrl} target="_blank" rel="noreferrer">Abrir ↗</a>
         )}
         {pb.url && (
-          <button className="btn small" onClick={async () => (await copyText(absoluteUrl(pb.url))) && onToast("Link copiado (VLC/mpv)")}>
-            Copiar link
-          </button>
+          <button className="vs-fonte-botao" onClick={async () => (await copyText(absoluteUrl(pb.url))) && onToast("Link copiado (VLC/mpv)")}>Copiar link</button>
         )}
       </div>
     </div>

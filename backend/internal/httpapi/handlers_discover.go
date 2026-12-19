@@ -124,8 +124,33 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := queryInt(r, "limit", 50, 1, 100)
 	rows := s.Agg.Search(r.Context(), list, query, r.URL.Query().Get("type"), limit)
-	_ = s.Store.AddSearch(r.Context(), principal(r).UserID, query)
+	// save=false: busca ao vivo (enquanto se digita) não entra no histórico.
+	if r.URL.Query().Get("save") != "false" {
+		_ = s.Store.AddSearch(r.Context(), principal(r).UserID, query)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"query": query, "rows": rows, "merged": aggregator.MergeSearch(rows)})
+}
+
+// handleAddSearchHistory records a search term without searching again (the
+// live search panel saves the term the user settled on).
+func (s *Server) handleAddSearchHistory(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Q string `json:"q"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		badRequest(w, r, err.Error())
+		return
+	}
+	q := strings.TrimSpace(body.Q)
+	if q == "" || len(q) > 200 {
+		badRequest(w, r, "q must have between 1 and 200 characters")
+		return
+	}
+	if err := s.Store.AddSearch(r.Context(), principal(r).UserID, q); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleSearchHistory(w http.ResponseWriter, r *http.Request) {

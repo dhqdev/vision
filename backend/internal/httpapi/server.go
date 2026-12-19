@@ -131,6 +131,7 @@ func (s *Server) routes() {
 	m.Handle("GET /api/catalog/{addon}/{type}/{id}", s.authed(s.handleCatalog))
 	m.Handle("GET /api/search", s.authed(s.handleSearch))
 	m.Handle("GET /api/search/history", s.authed(s.handleSearchHistory))
+	m.Handle("POST /api/search/history", s.authed(s.handleAddSearchHistory))
 	m.Handle("DELETE /api/search/history", s.authed(s.handleClearSearchHistory))
 	m.Handle("GET /api/meta/{type}/{id}", s.authed(s.handleMeta))
 	m.Handle("GET /api/streams/{type}/{id}", s.authed(s.handleStreams))

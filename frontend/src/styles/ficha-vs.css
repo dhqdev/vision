@@ -1,0 +1,161 @@
+/* A ficha do Vision no layout do Ovion: o logo do título, o erro e a seção de
+   fontes (a escolha automática da melhor fonte e a lista com os filtros). */
+
+html.ficha-aberta, html.ficha-aberta body { overflow: hidden; }
+
+.vs-ficha-logo { margin-bottom: 10px; }
+.vs-ficha-logo img { display: block; max-width: min(420px, 80%); max-height: 120px; object-fit: contain; object-position: left center; filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.6)); }
+
+.vs-ficha-erro { position: relative; padding: 72px 28px 40px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.vs-ficha-erro h2 { font-size: 1.4rem; }
+.vs-ficha-erro p { color: rgba(255, 255, 255, 0.6); max-width: 460px; }
+
+.vod-acao-icone { text-decoration: none; }
+
+/* ── Fontes ── */
+.vs-fontes { margin: 0 0 2.2rem; }
+.vs-fontes-cabeca { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.vs-fontes-cabeca h3 { font-size: 1.25rem; font-weight: 700; }
+.vs-fontes-cabeca small { color: rgba(255, 255, 255, 0.5); font-size: 0.88rem; }
+.vs-fontes-dica { color: rgba(255, 255, 255, 0.55); font-size: 0.92rem; margin: 6px 0 12px; }
+
+.vs-fontes-procurando {
+  display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.75); font-size: 0.92rem;
+}
+.vs-fontes-girando {
+  width: 20px; height: 20px; border-radius: 50%; flex: none;
+  border: 2.5px solid rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.25); border-top-color: var(--ovion-acento, #a78bfa);
+  animation: vs-gira 0.8s linear infinite;
+}
+@keyframes vs-gira { to { transform: rotate(360deg); } }
+
+.vs-fontes-aviso { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; font-size: 0.9rem; }
+.vs-fontes-aviso.erro { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.25); color: #fecaca; }
+.vs-fontes-aviso button { margin-left: auto; padding: 6px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.1); font-weight: 600; font-size: 0.85rem; }
+
+.vs-fonte-melhor {
+  display: flex; align-items: center; gap: 18px; padding: 16px 18px; border-radius: 18px; margin-bottom: 12px;
+  background: linear-gradient(135deg, rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.14), rgba(124, 58, 237, 0.08));
+  border: 1px solid rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.25);
+}
+.vs-fonte-melhor .vod-btn-assistir { flex: none; }
+.vs-fonte-melhor-titulo { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.vs-fonte-melhor p { font-size: 0.84rem; color: rgba(255, 255, 255, 0.6); line-height: 1.45; }
+
+.vs-tag {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 600;
+  background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.78); white-space: nowrap;
+}
+.vs-tag.bom { background: rgba(34, 197, 94, 0.14); color: #86efac; }
+.vs-tag.alerta { background: rgba(234, 179, 8, 0.14); color: #fde68a; }
+.vs-tag.ruim { background: rgba(239, 68, 68, 0.14); color: #fca5a5; }
+
+.vs-fontes-outras {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 20px; margin: 4px 0 12px;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); font-weight: 600; font-size: 0.9rem; color: rgba(255, 255, 255, 0.88);
+}
+.vs-fontes-outras:hover { background: rgba(255, 255, 255, 0.12); }
+.vs-fontes-outras svg { width: 16px; height: 16px; transition: transform 0.2s; }
+
+.vs-fontes-filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.vs-fontes-filtros select {
+  height: 38px; padding: 0 34px 0 14px; border-radius: 19px; font-size: 0.86rem; color: #fff; appearance: none; -webkit-appearance: none;
+  background: rgba(255, 255, 255, 0.07) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 14px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.vs-fontes-filtros select option { background: #16131f; color: #fff; }
+.vs-fontes-addons { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+
+.vs-fontes-lista { display: flex; flex-direction: column; gap: 8px; }
+.vs-fonte {
+  display: grid; grid-template-columns: minmax(150px, 220px) 1fr auto; gap: 14px; align-items: center;
+  padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.vs-fonte.melhor { border-color: rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.35); }
+.vs-fonte-nome { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.vs-fonte-nome b { font-size: 0.9rem; overflow-wrap: anywhere; }
+.vs-fonte-nome small { color: rgba(255, 255, 255, 0.5); font-size: 0.78rem; }
+.vs-fonte-nome .vs-tag { align-self: flex-start; }
+.vs-fonte-desc { min-width: 0; font-size: 0.82rem; color: rgba(255, 255, 255, 0.7); line-height: 1.45; overflow-wrap: anywhere; }
+.vs-fonte-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.vs-fonte-motivo { display: block; margin-top: 6px; color: rgba(255, 255, 255, 0.45); }
+.vs-fonte-acoes { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.vs-fonte-play {
+  height: 36px; padding: 0 16px; border-radius: 18px; font-weight: 700; font-size: 0.86rem; background: #fff; color: #0b0a12; white-space: nowrap;
+}
+.vs-fonte-play:hover { background: #ede9fe; }
+.vs-fonte-botao {
+  display: grid; place-items: center; height: 32px; padding: 0 14px; border-radius: 16px; font-size: 0.8rem; font-weight: 600; white-space: nowrap;
+  background: rgba(255, 255, 255, 0.07); color: rgba(255, 255, 255, 0.85); text-decoration: none;
+}
+.vs-fonte-botao:hover { background: rgba(255, 255, 255, 0.13); }
+
+@media (max-width: 768px) {
+  .vs-fonte-melhor { flex-direction: column; align-items: stretch; }
+  .vs-fonte-melhor .vod-btn-assistir { justify-content: center; }
+  .vs-fonte { grid-template-columns: 1fr; gap: 8px; }
+  .vs-fonte-acoes { flex-direction: row; flex-wrap: wrap; }
+}
+
+/* Ações em ícone da ficha (Minha lista, Já vi, Trailer, Compartilhar) — do Ovion. */
+.vod-ficha-icones {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.vod-acao-icone {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 64px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.vod-acao-icone-bola {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s, border-color 0.2s, color 0.2s;
+}
+.vod-acao-icone-bola svg { width: 24px; height: 24px; }
+.vod-acao-icone-rotulo { font-size: 0.74rem; font-weight: 600; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
+.vod-acao-icone:hover .vod-acao-icone-bola,
+.vod-acao-icone:focus-visible .vod-acao-icone-bola { background: rgba(255, 255, 255, 0.2); border-color: #fff; transform: scale(1.06); }
+.vod-acao-icone:active .vod-acao-icone-bola { transform: scale(0.9); }
+.vod-acao-icone.ativo .vod-acao-icone-bola {
+  color: #fff;
+  background: linear-gradient(135deg, #a78bfa, #7c3aed);
+  border-color: transparent;
+}
+.vod-acao-icone.ativo .vod-acao-icone-bola svg { animation: acao-pula 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes acao-pula { 0% { transform: scale(0.4) rotate(-20deg); } 100% { transform: none; } }
+.vod-acao-icone { text-decoration: none; }
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .vod-ficha-icones { justify-content: space-around; gap: 6px; margin-top: 4px; }
+  .vod-acao-icone { min-width: 76px; }
+  .vod-acao-icone-bola { width: 44px; height: 44px; background: transparent; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .vod-acao-icone-bola svg { width: 26px; height: 26px; }
+  .vod-acao-icone.ativo .vod-acao-icone-bola { background: transparent; color: #a78bfa; }
+}
+/* Notebook e computador: só os círculos (o nome aparece ao passar o mouse). */
+@media (min-width: 769px) and (hover: hover) {
+  .vod-ficha-icones { gap: 10px; align-items: center; }
+  .vod-ficha-icones .vod-acao-icone { min-width: 0; }
+  .vod-ficha-icones .vod-acao-icone-rotulo { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .vod-acao-icone.ativo .vod-acao-icone-bola svg { animation: none; } }

@@ -1,0 +1,100 @@
+/* Telas do Vision no layout do Ovion: o que é só do Vision (catálogos dos add-ons,
+   busca, Minha lista e Ajustes). */
+
+/* Fileiras dos catálogos */
+.fileira h2 .fileira-origem {
+  margin-left: 0.5rem; font-size: 0.74rem; font-weight: 600; letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.42); white-space: nowrap;
+}
+.fileira-erro {
+  flex: none; padding: 14px 18px; border-radius: 14px; font-size: 0.86rem; color: #fca5a5;
+  background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25);
+}
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .fileira h2 .fileira-origem { display: none; }
+}
+
+/* Filmes / Séries */
+.tela-com-barra .vod-catalog { padding-top: 0; background: transparent; min-height: calc(100vh - 76px); }
+.tela-catalogo { background: #0b0a12; }
+.tela-catalogo .vs-catalogo-topo, .tela-catalogo .vod-conteudo-fileiras,
+.tela-catalogo .vod-conteudo-grade, .tela-catalogo .tela-vazio, .tela-catalogo .vod-aviso { position: relative; z-index: 2; }
+.vs-catalogo-topo { padding: 0 clamp(1.2rem, 3.5vw, 3.5rem); margin-bottom: 0.6rem; }
+.vs-catalogo-topo .tela-titulo { margin-top: 0.2rem; font-size: clamp(1.7rem, 3vw, 2.4rem); }
+.vs-catalogo-topo .tela-sub { margin-bottom: 0.4rem; }
+.vs-pilula-divisor { flex: none; width: 1px; height: 20px; margin: 0 6px; background: rgba(255, 255, 255, 0.16); }
+.vod-sub-pill:disabled { opacity: 0.35; cursor: default; }
+.vs-generos { margin-top: 0; }
+.vod-grade-cards.larga { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.vod-grade-cards.larga .vod-card-poster-thumb { aspect-ratio: 16 / 9; }
+.vs-paginas { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 2rem 0 1rem; color: rgba(255, 255, 255, 0.55); font-size: 0.86rem; }
+.vs-paginas .vod-sub-pill { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.12); color: #fff; }
+.vs-fileiras { padding-bottom: 2rem; }
+.vod-aviso a { color: var(--ovion-acento, #a78bfa); }
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .tela-com-barra .vod-catalog { padding-top: 4px; }
+  .vs-catalogo-topo { padding: 0 16px; }
+  .vs-catalogo-topo .tela-titulo { font-size: 1.6rem; margin-top: 0; }
+  .vod-grade-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
+  .vod-grade-cards.larga { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tela-catalogo .vod-conteudo-grade { padding: 0 16px; }
+  .vs-generos { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 1rem; padding: 0 16px; }
+  .vs-generos::-webkit-scrollbar { display: none; }
+  .vs-generos button { flex: none; }
+}
+
+/* Busca */
+.tela-busca-vs .tela-miolo { padding-bottom: 1rem; }
+.vs-campo-busca { max-width: 720px; height: 52px; border-radius: 16px; margin: 0.4rem 0 1.2rem; background: rgba(24, 20, 36, 0.9); }
+.vs-campo-busca input { font-size: 16px; background: none; border: 0; outline: none; }
+.vs-campo-busca input::-webkit-search-cancel-button { display: none; }
+.vs-busca-cabeca { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 16px; }
+.vs-busca-cabeca .grade-titulo small { margin-left: 6px; font-size: 0.8rem; color: rgba(255, 255, 255, 0.45); }
+.vs-busca-cabeca .pilulas { margin: 0.8rem 0; }
+.vs-pilula-limpar { color: #fca5a5 !important; }
+.vs-busca-erros { margin-top: 1.2rem; font-size: 0.82rem; color: rgba(255, 255, 255, 0.45); }
+.vs-busca-esqueleto { margin-top: 0.6rem; }
+.tela-busca-vs .vod-grade-cards { margin-bottom: 2rem; }
+
+/* Minha lista */
+.vs-lista-filtros { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin: 1.2rem 0 1.4rem; }
+.vs-lista-filtros .fav-pilulas { margin: 0; }
+.fav-pilula.on { background: #fff; color: #0b0a12; border-color: #fff; }
+.vs-lista-ordem { display: flex; align-items: center; gap: 10px; }
+.vs-lista-ordem label { display: flex; align-items: center; gap: 8px; font-size: 0.84rem; color: rgba(255, 255, 255, 0.55); }
+.vs-lista-ordem select {
+  height: 38px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 0.86rem; color: #fff;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer;
+}
+.vs-lista-ordem select option { background: #131120; }
+.tela-lista-vs .grade-item.removido { opacity: 0.6; }
+.tela-lista-vs .fileira-continuar { margin-top: 0.6rem; }
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .vs-lista-filtros { margin: 0.8rem 0 1rem; }
+  .vs-lista-filtros .fav-pilulas { width: calc(100% + 32px); }
+  .vs-lista-ordem { width: 100%; justify-content: space-between; }
+}
+
+/* Ajustes */
+.vs-ajc-email { font-size: 0.86rem; color: rgba(255, 255, 255, 0.6); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ajc-icone { position: relative; }
+.ajc-icone svg { width: 22px; height: 22px; }
+.ajc-icone .ch-selo { position: absolute; top: -6px; right: -6px; }
+.vs-ajc-balao { display: grid; place-items: center; }
+.vs-ajc-seta svg { width: 22px; height: 22px; transform: rotate(-90deg); }
+.ajc-botao svg { width: 18px; height: 18px; }
+.ajc-secao-titulo { font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.14em; color: rgba(255, 255, 255, 0.5); margin-top: 1.6rem; }
+.ajc-grade { margin-top: 12px; margin-bottom: 0.6rem; }
+.vs-ajustes-rodape { margin: 2rem 0 3rem; font-size: 0.8rem; color: rgba(255, 255, 255, 0.4); }
+.vs-ajustes-rodape a { color: rgba(255, 255, 255, 0.65); }
+
+/* Mensagens (caixa dos administradores) */
+.tela-mensagens { padding-bottom: 0; }
+
+/* Add-ons (tela antiga) no celular: as ações descem para a linha de baixo. */
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .tela-vs .addon-card { flex-wrap: wrap; }
+  .tela-vs .addon-info { flex: 1 1 calc(100% - 64px); min-width: 0; }
+  .tela-vs .addon-actions { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; }
+  .tela-vs > .page { padding-bottom: calc(var(--nav-mobile-espaco, 84px) + 16px); }
+}

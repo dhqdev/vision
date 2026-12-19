@@ -1,0 +1,119 @@
+/* Réplica da interface do Ovion na apresentação. Tudo medido em cqw (largura da
+   tela), então o desenho encolhe inteiro junto com a página, sem quebrar linha. */
+
+.ta { position: relative; width: 100%; container-type: inline-size; --ta-v1: #a78bfa; --ta-v2: #7c3aed; }
+.ta img { display: block; user-select: none; }
+.ta-tela {
+  position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden;
+  background: radial-gradient(90% 70% at 85% 0%, rgba(124, 58, 237, 0.22) 0%, transparent 60%), #0a0a12;
+  border: 7px solid #161620;
+  box-shadow: 0 40px 90px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  color: #eceaf6; font-size: 1.6cqw; line-height: 1.25;
+}
+.ta-pe { width: 24%; height: 12px; margin: 0 auto; background: linear-gradient(#1c1c26, #0c0c12); border-radius: 0 0 12px 12px; }
+
+/* barra do topo, igual à do app: marca, abas numa pílula, busca, perfil e hora */
+.ta-barra {
+  position: relative; z-index: 2; display: flex; align-items: center; gap: 1.4cqw; margin: 1.2cqw 2.4cqw 0;
+  padding: 0.55cqw 0.7cqw 0.55cqw 1.1cqw; border-radius: 99px; white-space: nowrap; font-size: 1.12cqw; color: #b9b6cc;
+  background: rgba(14, 12, 24, 0.72); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.ta-marca { display: flex; align-items: center; gap: 0.6cqw; color: #fff; font-weight: 700; font-size: 1.3cqw; }
+.ta-marca i { width: 1.9cqw; height: 1.9cqw; border-radius: 50%; border: 0.32cqw solid var(--ta-v1); border-right-color: transparent; position: relative; }
+.ta-marca i::after { content: ''; position: absolute; left: 0.45cqw; top: 0.3cqw; border-left: 0.6cqw solid #fff; border-top: 0.36cqw solid transparent; border-bottom: 0.36cqw solid transparent; }
+.ta-barra nav { display: flex; gap: 0.3cqw; margin: 0 auto; padding: 0.3cqw; border-radius: 99px; background: rgba(255, 255, 255, 0.04); }
+.ta-barra nav > * { padding: 0.45cqw 1cqw; border-radius: 99px; }
+.ta-barra button { all: unset; cursor: pointer; padding: 0.45cqw 1cqw; border-radius: 99px; transition: background 0.25s, color 0.25s; }
+.ta-barra button.on { background: linear-gradient(135deg, rgba(167, 139, 250, 0.38), rgba(124, 58, 237, 0.38)); color: #fff; font-weight: 600; }
+.ta-barra button:not(.on):hover { color: #fff; }
+.ta-direita { display: flex; align-items: center; gap: 0.9cqw; color: #fff; }
+.ta-direita b { font-weight: 600; }
+.ta-busca { padding: 0.45cqw 1.1cqw; border-radius: 99px; background: rgba(255, 255, 255, 0.06); color: #8d8aa3; font-size: 1cqw; }
+.ta-avatar { width: 2cqw; height: 2cqw; border-radius: 0.5cqw; background: linear-gradient(135deg, #fb7185, #e11d48); }
+
+.ta-palco { position: absolute; inset: 4.4cqw 0 0 0; animation: ta-entra 0.55s cubic-bezier(.2,.8,.2,1); }
+@keyframes ta-entra { from { opacity: 0; transform: translateY(1.2cqw); } to { opacity: 1; transform: none; } }
+.ta-miolo { height: 100%; padding: 1.4cqw 2.6cqw 2.4cqw; }
+.ta-fila { margin: 1.6cqw 0 0.9cqw; font-size: 1.4cqw; font-weight: 700; color: #fff; }
+
+/* logotipo de letra e cartaz */
+.ta-logo { display: grid; place-items: center; flex: none; width: 3.2cqw; height: 3.2cqw; border-radius: 0.8cqw; color: #fff; font-weight: 800; font-size: 1.1cqw; letter-spacing: -0.02em; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+.ta-capas { display: flex; gap: 1.1cqw; }
+.ta-item { flex: none; width: 9.6cqw; }
+.ta-capa { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 0.9cqw; overflow: hidden; background: #1a1826; box-shadow: 0 1cqw 2cqw rgba(0, 0, 0, 0.4); }
+.ta-capa img { width: 100%; height: 100%; object-fit: cover; }
+.ta-capa::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.ta-item:first-child .ta-capa { box-shadow: 0 0 0 0.22cqw var(--ta-v1), 0 1cqw 2cqw rgba(0, 0, 0, 0.4); }
+.ta-item b { display: block; margin-top: 0.6cqw; font-size: 1cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ta-item small { display: block; font-size: 0.85cqw; color: #8d8aa3; }
+
+/* início: destaque de ponta a ponta, por trás da barra, e a fileira de cartazes */
+.ta-inicio { padding: 0; }
+.ta-destaque { position: relative; height: 35cqw; margin-top: -4.4cqw; display: flex; align-items: flex-end; padding: 0 2.6cqw 2.2cqw; overflow: hidden; }
+.ta-destaque > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: ta-zoom 12s ease-out both; }
+@keyframes ta-zoom { from { transform: scale(1.08); } to { transform: scale(1); } }
+.ta-destaque::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(10, 10, 18, 0.92) 0%, rgba(10, 10, 18, 0.55) 38%, transparent 65%), linear-gradient(0deg, #0a0a12 0%, transparent 35%); }
+.ta-destaque > div { position: relative; z-index: 1; max-width: 42%; }
+.ta-chips { display: flex; gap: 0.5cqw; }
+.ta-chips i { font-style: normal; padding: 0.25cqw 0.7cqw; border-radius: 99px; background: rgba(255, 255, 255, 0.14); font-size: 0.85cqw; font-weight: 600; }
+.ta-destaque strong { display: block; font-size: 3.6cqw; letter-spacing: -0.03em; line-height: 1.05; margin: 0.8cqw 0 0.6cqw; }
+.ta-destaque p { margin: 0 0 1.2cqw; font-size: 1.1cqw; color: #d6d3e4; line-height: 1.35; }
+.ta-botoes { display: flex; gap: 0.7cqw; }
+.ta-play, .ta-sec { display: inline-block; padding: 0.7cqw 1.4cqw; border-radius: 0.6cqw; font-weight: 700; font-size: 1.1cqw; }
+.ta-play { background: #fff; color: #0a0a12; }
+.ta-sec { background: rgba(255, 255, 255, 0.16); color: #fff; }
+.ta-inicio .ta-fila { margin: 0.6cqw 2.6cqw 0.9cqw; }
+.ta-inicio .ta-capas { padding: 0 2.6cqw; }
+.ta-inicio .ta-item { width: 9.6cqw; }
+
+/* ao vivo: lista à esquerda, imagem do canal à direita */
+.ta-aovivo { display: grid; grid-template-columns: 36% 1fr; gap: 2cqw; }
+.ta-lista { padding: 1.2cqw; border-radius: 1.4cqw; background: rgba(255, 255, 255, 0.035); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); overflow: hidden; }
+.ta-lista-topo { display: flex; align-items: baseline; justify-content: space-between; }
+.ta-lista-topo strong { font-size: 2.1cqw; letter-spacing: -0.02em; }
+.ta-lista-topo span { color: #8d8aa3; font-size: 1.2cqw; }
+.ta-secoes { display: flex; gap: 0.6cqw; margin: 1cqw 0; }
+.ta-secoes span { padding: 0.4cqw 0.9cqw; border-radius: 99px; background: rgba(255, 255, 255, 0.07); font-size: 0.95cqw; color: #c9c6d8; }
+.ta-secoes span.on { background: #fff; color: #0a0a12; font-weight: 700; }
+.ta-canal { position: relative; display: flex; align-items: center; gap: 0.9cqw; padding: 0.7cqw 0.8cqw; margin-bottom: 0.5cqw; border-radius: 1cqw; overflow: hidden; transition: background 0.3s, box-shadow 0.3s; }
+.ta-canal.on { background: rgba(167, 139, 250, 0.14); box-shadow: inset 0 0 0 0.18cqw var(--ta-v1); }
+.ta-canal > div { min-width: 0; }
+.ta-canal b { display: block; font-size: 1.15cqw; }
+.ta-canal small { display: block; font-size: 0.95cqw; color: #8d8aa3; }
+.ta-canal i { position: absolute; left: 0; bottom: 0; height: 0.22cqw; background: linear-gradient(90deg, var(--ta-v1), var(--ta-v2)); }
+.ta-num { width: 1.6cqw; text-align: center; color: #8d8aa3; font-size: 1.1cqw; font-weight: 700; }
+.ta-ver { display: flex; flex-direction: column; gap: 1.2cqw; }
+.ta-video { position: relative; aspect-ratio: 16 / 9; border-radius: 1.4cqw; overflow: hidden; background: #000; box-shadow: 0 1.4cqw 3cqw rgba(0, 0, 0, 0.5); }
+.ta-video img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.5s; }
+.ta-video img.on { opacity: 1; animation: ta-zoom 6s ease-out both; }
+.ta-vivo { position: absolute; top: 1cqw; left: 1cqw; padding: 0.3cqw 0.8cqw; border-radius: 0.5cqw; background: #ef4444; color: #fff; font-size: 0.9cqw; font-weight: 800; letter-spacing: 0.08em; }
+.ta-info { padding: 1.2cqw 1.5cqw; border-radius: 1.2cqw; background: rgba(255, 255, 255, 0.05); display: grid; gap: 0.3cqw; }
+.ta-info small { color: var(--ta-v1); font-weight: 700; font-size: 1.05cqw; }
+.ta-info strong { font-size: 1.9cqw; letter-spacing: -0.02em; }
+.ta-info span { font-size: 1.05cqw; color: #c9c6d8; }
+.ta-barrinha { position: relative; height: 0.3cqw; margin-top: 0.5cqw; border-radius: 1cqw; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.ta-barrinha i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--ta-v1), var(--ta-v2)); transition: width 0.5s; }
+
+/* filmes: busca, categorias com colagem de cartazes e a fileira em alta */
+.ta-busca-grande { padding: 0.9cqw 1.4cqw; border-radius: 1cqw; background: rgba(255, 255, 255, 0.06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); color: #8d8aa3; font-size: 1.1cqw; }
+.ta-filmes .ta-fila { margin: 1.1cqw 0 0.7cqw; }
+.ta-categorias { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.1cqw; }
+.ta-categoria { position: relative; height: 6.2cqw; padding: 0 1.2cqw 0.9cqw; border-radius: 1.1cqw; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.ta-colagem { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
+.ta-colagem img { width: 100%; height: 100%; object-fit: cover; }
+.ta-categoria::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, rgba(10, 10, 18, 0.95) 15%, rgba(10, 10, 18, 0.35)); }
+.ta-categoria b, .ta-categoria small { position: relative; z-index: 2; }
+.ta-categoria b { font-size: 1.35cqw; }
+.ta-categoria small { font-size: 0.85cqw; color: #b9b6cc; }
+.ta-categoria.on { box-shadow: inset 0 0 0 0.2cqw var(--ta-v1); }
+.ta-categoria.on::after { content: ''; position: absolute; inset: 0; z-index: 3; border-radius: inherit; box-shadow: inset 0 0 0 0.2cqw var(--ta-v1); }
+.ta-filmes .ta-item { width: 9.1cqw; }
+.ta-filmes .ta-capa { aspect-ratio: 16 / 13; }
+.ta-filmes .ta-capa img { object-position: center 20%; }
+
+/* seletor de telas abaixo da TV */
+.ta-pontos { display: flex; justify-content: center; gap: 8px; margin-top: 16px; }
+.ta-pontos button { all: unset; cursor: pointer; padding: 6px 13px; border-radius: 99px; font-size: 12.5px; font-weight: 600; color: var(--suave, #9fb0c6); border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); transition: all 0.25s; }
+.ta-pontos button.on { color: #fff; background: var(--ta-v2); border-color: var(--ta-v2); }
+
+@media (prefers-reduced-motion: reduce) { .ta-palco, .ta-destaque > img, .ta-video img.on { animation: none; } }

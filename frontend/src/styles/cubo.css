@@ -1,0 +1,106 @@
+/* Cubo 3D de carregamento (CuboCarregando.tsx). Tudo sai de --cubo (lado do
+   cubo): as faces se afastam meio lado do centro. Cores = gradiente do Ovion
+   (#c4b5fd → #a78bfa → #7c3aed → #6d28d9), cada face num ângulo diferente
+   para o giro mostrar luz e sombra. */
+.cubo-carregando {
+  --cubo: 56px;
+  --cubo-giro: 2.4s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--cubo) * 0.55);
+  color: rgba(236, 233, 255, 0.72);
+  text-align: center;
+}
+.cubo-palco {
+  width: var(--cubo);
+  height: var(--cubo);
+  perspective: calc(var(--cubo) * 10);
+  /* Folga para as quinas não cortarem nem colarem no texto ao girar. */
+  margin: calc(var(--cubo) * 0.2);
+  filter: drop-shadow(0 0 calc(var(--cubo) * 0.3) rgba(var(--ovion-roxo-rgb, 139, 92, 246), 0.6));
+}
+.cubo {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  animation: cubo-gira var(--cubo-giro) linear infinite;
+}
+.cubo-face {
+  position: absolute;
+  inset: 0;
+  border: max(1px, calc(var(--cubo) * 0.03)) solid rgba(237, 233, 254, 0.85);
+  border-radius: calc(var(--cubo) * 0.06);
+  backface-visibility: visible;
+}
+.cf-frente { background: linear-gradient(45deg, var(--ovion-roxo-escuro, #7c3aed), var(--ovion-roxo-claro, #c4b5fd)); transform: translateZ(calc(var(--cubo) / 2)); }
+.cf-tras   { background: linear-gradient(45deg, var(--ovion-roxo-claro, #c4b5fd), var(--ovion-roxo-escuro, #7c3aed)); transform: translateZ(calc(var(--cubo) / -2)) rotateY(180deg); }
+.cf-cima   { background: linear-gradient(45deg, var(--ovion-roxo-claro, #a78bfa), #ede9fe); transform: rotateX(90deg) translateZ(calc(var(--cubo) / 2)); }
+.cf-baixo  { background: linear-gradient(45deg, #4c1d95, var(--ovion-roxo, #8b5cf6)); transform: rotateX(-90deg) translateZ(calc(var(--cubo) / 2)); }
+.cf-esq    { background: linear-gradient(45deg, var(--ovion-roxo-escuro, #6d28d9), var(--ovion-roxo-claro, #a78bfa)); transform: rotateY(-90deg) translateZ(calc(var(--cubo) / 2)); }
+.cf-dir    { background: linear-gradient(45deg, var(--ovion-roxo, #8b5cf6), #ddd6fe); transform: rotateY(90deg) translateZ(calc(var(--cubo) / 2)); }
+
+@keyframes cubo-gira {
+  from { transform: rotateY(0deg) rotateX(0deg); }
+  to { transform: rotateY(360deg) rotateX(360deg); }
+}
+
+.cubo-texto { font-size: 0.95rem; font-weight: 500; letter-spacing: 0.01em; }
+
+/* ── Tamanhos ── */
+/* Tela: ocupa a área toda (troca de tela, portão, player abrindo). */
+.cubo-tela {
+  --cubo: 96px;
+  min-height: 100%;
+  width: 100%;
+  flex: 1;
+}
+.cubo-tela .cubo-texto { font-size: 1rem; }
+/* Bloco: dentro de uma seção (listas, admin, assinatura). */
+.cubo-bloco { --cubo: 48px; padding: 28px 12px; }
+.cubo-bloco .cubo-texto { font-size: 0.9rem; }
+/* Mini: na linha do texto. */
+.cubo-mini {
+  --cubo: 18px;
+  --cubo-giro: 1.8s;
+  flex-direction: row;
+  display: inline-flex;
+  gap: 10px;
+  vertical-align: middle;
+}
+.cubo-mini .cubo-palco { margin: 3px; }
+.cubo-mini .cubo-texto { font-size: inherit; }
+
+/* ── Por aparelho ── */
+/* Notebook / computador: um pouco maior, com o vidro mais forte. */
+@media (min-width: 1024px) {
+  .cubo-tela { --cubo: 120px; }
+  .cubo-bloco { --cubo: 54px; }
+}
+/* Celular (em pé ou deitado): menor, e o texto mais curto em cima do polegar. */
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .cubo-tela { --cubo: 84px; }
+  .cubo-bloco { --cubo: 44px; padding: 22px 10px; }
+  .cubo-tela .cubo-texto { font-size: 0.92rem; }
+}
+/* Tablet: entre o celular e o notebook. */
+@media (min-width: 769px) and (max-width: 1023px) {
+  .cubo-tela { --cubo: 104px; }
+}
+/* TV (10 pés): grande para ler do sofá e giro mais calmo (TVs fracas
+   engasgam com rotação rápida), brilho maior no fundo escuro. */
+.modo-tv .cubo-carregando { --cubo-giro: 3.2s; }
+.modo-tv .cubo-tela { --cubo: 170px; }
+.modo-tv .cubo-bloco { --cubo: 80px; }
+.modo-tv .cubo-mini { --cubo: 26px; }
+.modo-tv .cubo-tela .cubo-texto { font-size: 1.5rem; }
+.modo-tv .cubo-bloco .cubo-texto { font-size: 1.2rem; }
+
+/* Reduzir movimento: parado, de quina, para ainda ler como cubo. */
+@media (prefers-reduced-motion: reduce) {
+  .cubo { animation: none; transform: rotateX(-24deg) rotateY(38deg); }
+}
+/* Dentro do player: sobre o vídeo escuro, texto branco e sem esticar. */
+.cubo-no-player { min-height: 0; flex: 0 0 auto; color: rgba(255, 255, 255, 0.86); }

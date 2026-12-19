@@ -1,0 +1,73 @@
+/* O player do Vision no layout do Ovion: o que o MoviePlayer.css não traz. */
+
+.movie-player-overlay {
+  position: fixed; inset: 0; z-index: 1200; background: #000;
+  display: flex; flex-direction: column;
+}
+.movie-player-overlay .movie-player-container {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-height: 0; background: #000; overflow: hidden;
+}
+.movie-player-overlay .movie-player { width: 100%; height: 100%; }
+.movie-player-overlay .video-container { max-height: none; }
+html:has(.movie-player-overlay), body:has(.movie-player-overlay) { overflow: hidden; }
+
+/* Tamanho da legenda dos Ajustes (Reprodução e idiomas). */
+.movie-video::cue { font-size: calc(1.25em * var(--cue-escala, 1)); }
+
+.vs-player-youtube { border: 0; background: #000; }
+.player-controls.so-topo { background: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), transparent 18%); pointer-events: none; }
+.player-controls.so-topo .controls-top { pointer-events: auto; }
+
+.vs-player-aviso {
+  position: absolute; z-index: 30; left: 50%; top: calc(84px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+  width: min(620px, calc(100% - 32px)); padding: 14px 18px; border-radius: 16px;
+  background: rgba(22, 19, 34, 0.92); border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  color: #e9e6f5; font-size: 0.92rem; line-height: 1.5; animation: vs-aviso-entra 0.25s ease;
+}
+.vs-player-aviso p + p { margin-top: 8px; }
+.vs-player-aviso.fim { top: auto; bottom: calc(120px + env(safe-area-inset-bottom, 0px)); text-align: center; }
+@keyframes vs-aviso-entra { from { opacity: 0; transform: translate(-50%, -8px); } }
+
+.vs-player-botao {
+  margin-top: 18px; height: 44px; padding: 0 22px; border-radius: 22px; font-weight: 700; color: #fff;
+  background: var(--ovion-gradiente, linear-gradient(135deg, #a78bfa, #7c3aed));
+}
+
+.vs-player-ajustes {
+  position: absolute; z-index: 40; right: 20px; bottom: 92px; width: min(420px, calc(100% - 24px));
+  max-height: min(70vh, 560px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 6px 18px 18px; border-radius: 22px;
+  background: rgba(18, 15, 28, 0.94); border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6); backdrop-filter: blur(24px) saturate(150%); -webkit-backdrop-filter: blur(24px) saturate(150%);
+  color: #fff; animation: vs-ajustes-entra 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes vs-ajustes-entra { from { opacity: 0; transform: translateY(10px) scale(0.98); } }
+.vs-player-ajustes header { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; padding: 12px 0 8px; background: inherit; }
+.vs-player-ajustes header strong { font-size: 1rem; }
+.vs-player-ajustes header button { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; color: rgba(255, 255, 255, 0.7); }
+.vs-player-ajustes header button:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.vs-player-ajustes header svg { width: 20px; height: 20px; }
+.vs-player-ajustes section { padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.vs-player-ajustes h4 { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); margin-bottom: 10px; }
+.vs-player-ajustes small { display: block; margin-top: 8px; font-size: 0.8rem; color: rgba(255, 255, 255, 0.5); line-height: 1.45; }
+.vs-player-opcoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.vs-player-opcoes button {
+  min-height: 36px; padding: 6px 14px; border-radius: 18px; font-size: 0.85rem; font-weight: 600; text-align: left;
+  background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.82);
+}
+.vs-player-opcoes button:hover { background: rgba(255, 255, 255, 0.13); }
+.vs-player-opcoes button.on {
+  color: #fff; border-color: rgba(255, 255, 255, 0.25);
+  background: linear-gradient(135deg, rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.38), rgba(124, 58, 237, 0.5));
+}
+.vs-player-fonte { font-size: 0.9rem; color: rgba(255, 255, 255, 0.8); margin-bottom: 10px; }
+
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .vs-player-ajustes {
+    left: 0; right: 0; bottom: 0; width: auto; max-height: 72dvh; border-radius: 22px 22px 0 0;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .vs-player-aviso { top: calc(70px + env(safe-area-inset-top, 0px)); }
+}

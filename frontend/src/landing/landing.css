@@ -1,0 +1,201 @@
+/* Páginas institucionais do Ovion: página inicial, privacidade, termos, suporte. */
+.landing, .legal {
+  --bg: #060814;
+  --bg2: #0a0f2a;
+  --painel: rgba(255, 255, 255, 0.05);
+  --borda: rgba(255, 255, 255, 0.1);
+  --texto: #e8edf6;
+  --suave: #9fb0c6;
+  --acc: #4fe3d0;
+  --acc2: #7c5cff;
+  --ouro: #ffb454;
+  --raio: 22px;
+  color: var(--texto);
+  background: var(--bg);
+  font-family: 'Inter', 'SF Pro Display', -apple-system, 'Segoe UI', Roboto, system-ui, sans-serif;
+  line-height: 1.55;
+  overflow-x: clip;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+.landing *, .legal * { box-sizing: border-box; }
+.landing a, .legal a { color: inherit; }
+.landing h1, .landing h2, .landing h3, .landing h4, .landing p, .legal h1, .legal h2, .legal h3, .legal p { margin: 0; }/* ── revelar ao rolar ── *//* ── botões ── */
+
+
+
+
+.landing .botao { display: inline-flex; align-items: center; justify-content: center; gap: 9px; height: 50px; padding: 0 26px; border-radius: 999px; font: 600 15px/1 inherit; font-family: inherit; border: 1px solid transparent; cursor: pointer; text-decoration: none; transition: transform 0.2s, box-shadow 0.3s, background 0.3s; white-space: nowrap; }
+.landing .botao:hover { transform: translateY(-2px); }
+.landing .botao:active { transform: translateY(0) scale(0.98); }
+.landing .botao-principal { background: linear-gradient(120deg, var(--acc), #67a8ff 60%, var(--acc2)); color: #04141a; box-shadow: 0 10px 34px rgba(79, 227, 208, 0.28); }
+.landing .botao-principal:hover { box-shadow: 0 14px 44px rgba(79, 227, 208, 0.42); }
+.landing .botao-vidro { background: rgba(255, 255, 255, 0.07); border-color: var(--borda); color: var(--texto); backdrop-filter: blur(10px); }
+.landing .botao-vidro:hover { background: rgba(255, 255, 255, 0.13); }
+.landing .botao:focus-visible, .landing a:focus-visible, .landing button:focus-visible, .legal a:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }/* ── cabeçalho ── */
+
+
+.landing .cab { position: fixed; inset: 0 0 auto 0; z-index: 50; transition: background 0.3s, border-color 0.3s, backdrop-filter 0.3s; border-bottom: 1px solid transparent; }
+.landing .cab.rolou, .landing .cab.aberto { background: rgba(6, 8, 20, 0.72); backdrop-filter: blur(18px) saturate(1.4); border-color: var(--borda); }
+.landing .cab-miolo { max-width: 1240px; margin: 0 auto; padding: 14px 24px; display: flex; align-items: center; gap: 28px; }
+.landing .marca { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; font-size: 20px; letter-spacing: -0.02em; }
+.landing .marca img { border-radius: 9px; }
+.landing .marca b { color: var(--acc); font-weight: 800; margin-left: 2px; }
+.landing .cab-nav { display: flex; gap: 6px; margin-left: auto; }
+.landing .cab-nav a { text-decoration: none; padding: 9px 14px; border-radius: 999px; color: var(--suave); font-size: 14.5px; font-weight: 500; transition: color 0.2s, background 0.2s; }
+.landing .cab-nav a:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.landing .cab-cta { height: 42px; padding: 0 20px; font-size: 14px; }
+.landing .cab-menu { display: none; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.06); flex-direction: column; justify-content: center; align-items: center; gap: 5px; cursor: pointer; }
+.landing .cab-menu i { width: 18px; height: 2px; background: #fff; border-radius: 2px; transition: transform 0.3s, opacity 0.3s; }
+.landing .cab.aberto .cab-menu i:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.landing .cab.aberto .cab-menu i:nth-child(2) { opacity: 0; }
+.landing .cab.aberto .cab-menu i:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }/* ── seções ── */
+
+
+.landing .secao { position: relative; padding: clamp(80px, 11vw, 150px) 0; }
+.landing .miolo { max-width: 1240px; margin: 0 auto; padding: 0 24px; }
+.landing .miolo.estreito { max-width: 860px; }
+.landing .eyebrow { display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px; background: rgba(79, 227, 208, 0.1); border: 1px solid rgba(79, 227, 208, 0.28); color: var(--acc); font-size: 13px; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; }
+.landing .eyebrow i { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 12px var(--acc); animation: pulso 2s infinite; }
+@keyframes pulso { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.7); } }/* ── herói ── */
+
+
+.landing .selos { list-style: none; padding: 0; margin: 30px 0 0; display: flex; flex-wrap: wrap; gap: 10px 22px; color: var(--suave); font-size: 14px; }
+.landing .selos li { display: inline-flex; align-items: center; gap: 7px; }
+.landing .selos svg { color: var(--acc); }
+.landing .rolar { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); width: 26px; height: 44px; border: 2px solid rgba(255, 255, 255, 0.28); border-radius: 16px; z-index: 3; }
+.landing .rolar span { position: absolute; left: 50%; top: 8px; width: 4px; height: 8px; margin-left: -2px; border-radius: 3px; background: var(--acc); animation: rolar 1.8s ease-in-out infinite; }
+@keyframes rolar { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(16px); } }/* ── dispositivos do herói ── */
+
+
+@keyframes respira { 0%, 100% { transform: scale(1); opacity: 0.8; } 50% { transform: scale(1.1); opacity: 1; } }
+.landing .dev { position: absolute; will-change: transform; }
+.landing .tv-tela { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; background: #0b1030; border: 7px solid #1b2147; box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 0 60px rgba(124, 92, 255, 0.22); overflow: hidden; padding: 34px 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.landing .tv-topo { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; align-items: center; gap: 6px; }
+.landing .tv-topo i { width: 34px; height: 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.16); }
+.landing .tv-topo b { margin-left: auto; font-size: 9px; letter-spacing: 0.1em; background: #ff4d4d; color: #fff; padding: 3px 7px; border-radius: 5px; animation: pisca 2s infinite; }
+@keyframes pisca { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+.landing .tv-pe { width: 26%; height: 14px; margin: 0 auto; background: linear-gradient(#1b2147, #0d1130); border-radius: 0 0 14px 14px; }
+.landing .tv-progresso { position: absolute; left: 12px; right: 12px; bottom: 8px; height: 4px; background: rgba(255, 255, 255, 0.12); border-radius: 3px; overflow: hidden; }
+.landing .tv-progresso span { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, var(--acc), var(--acc2)); animation: progresso 9s linear infinite; }
+@keyframes progresso { from { width: 4%; } to { width: 100%; } }
+.landing .faixa { display: flex; gap: 8px; padding: 0 8px; width: max-content; animation: corre 26s linear infinite; }
+@keyframes corre { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.landing .poster { display: inline-grid; place-items: center; width: 62px; height: 86px; flex: none; border-radius: 10px; color: rgba(255, 255, 255, 0.92); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 8px 18px rgba(0, 0, 0, 0.3); position: relative; overflow: hidden; }
+.landing .poster::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.28) 50%, transparent 70%); transform: translateX(-120%); animation: brilho 6s ease-in-out infinite; }
+@keyframes brilho { 0%, 55% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
+@keyframes toque { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.18); } }
+@keyframes flutua { 0%, 100% { translate: 0 0; } 50% { translate: 0 -14px; } }
+.landing .f1 { left: 2%; top: 0; animation-delay: -1s; } .landing .f2 { right: 6%; top: 4%; animation-delay: -2.5s; } .landing .f3 { left: -2%; top: 52%; animation-delay: -4s; }
+.landing .f4 { right: -2%; top: 40%; animation-delay: -5.5s; } .landing .f5 { left: 22%; bottom: -2%; animation-delay: -3s; } .landing .f6 { right: 20%; bottom: 8%; animation-delay: -6s; }/* ── faixa de palavras ── *//* ── manifesto ── */
+
+
+
+
+.landing .manifesto { background: radial-gradient(900px 500px at 15% 0%, rgba(124, 92, 255, 0.14), transparent 60%), var(--bg); }
+.landing .numeros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 56px; padding: 34px 20px; border-radius: var(--raio); border: 1px solid var(--borda); background: rgba(255, 255, 255, 0.03); text-align: center; }
+.landing .numeros strong { display: block; font-size: clamp(34px, 5vw, 56px); font-weight: 800; letter-spacing: -0.03em; background: linear-gradient(100deg, var(--acc), var(--acc2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.landing .numeros span { color: var(--suave); font-size: 14px; }/* ── demonstração ── */
+
+
+.landing .janela { border-radius: 20px; border: 1px solid var(--borda); background: #0a0e26; box-shadow: 0 40px 100px rgba(0, 0, 0, 0.55), 0 0 80px rgba(124, 92, 255, 0.18); overflow: hidden; }
+@keyframes entra { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.landing .campo { display: flex; align-items: center; min-height: 48px; padding: 0 14px; border-radius: 12px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--borda); font-size: 15px; font-family: ui-monospace, 'SF Mono', Menlo, monospace; overflow: hidden; white-space: nowrap; }
+.landing .cursor { width: 2px; height: 20px; background: var(--acc); margin-left: 2px; animation: pisca 1s steps(2) infinite; }
+@keyframes carrega { to { width: 100%; } }/* ── recursos ── */
+
+
+.landing .cena { position: relative; border-radius: 22px; overflow: hidden; min-height: 320px; background: #0a0e26; border: 1px solid var(--borda); display: grid; place-items: center; }
+.landing .cena > * { position: relative; }
+@keyframes zap { 0%, 15% { transform: translateX(80px); } 25%, 40% { transform: translateX(0); } 50%, 65% { transform: translateX(-80px); } 75%, 100% { transform: translateX(80px); } }
+@keyframes bate { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-18deg); } 90% { transform: rotate(0); } }
+.landing .ep { display: flex; align-items: center; gap: 14px; width: 100%; padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--borda); animation: entra 0.6s backwards; }
+.landing .ep .poster { width: 54px; height: 54px; }
+.landing .ep strong { font-size: 15px; } .landing .ep div { flex: 1; } .landing .ep span { display: block; margin-top: 8px; height: 4px; border-radius: 3px; background: linear-gradient(90deg, var(--acc) 60%, rgba(255,255,255,.15) 60%); }
+.landing .ep em { font-style: normal; font-size: 12px; color: var(--acc); font-weight: 700; }
+@keyframes brilha { 0%, 100% { opacity: 0.2; transform: scale(0.6) rotate(0); } 50% { opacity: 1; transform: scale(1.4) rotate(90deg); } }
+.landing .disco { position: absolute !important; width: 84px; height: 84px; display: grid; place-items: center; border-radius: 50%; background: #0a0e26; border: 3px solid var(--acc); color: var(--acc); animation: gira 6s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+.landing .relogio { position: absolute !important; top: 18px; right: 20px; padding: 5px 12px; border-radius: 999px; background: #ff3d3d; font-weight: 800; font-size: 13px; animation: pisca 1.4s infinite; }
+@keyframes rola { from { transform: translateX(-60px) rotate(0); } to { transform: translateX(420px) rotate(720deg); } }
+.landing .cadeado { width: 110px; height: 110px; display: grid; place-items: center; border-radius: 32px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--borda); color: var(--acc); animation: flutua 4s ease-in-out infinite; }
+.landing .pin { display: flex; gap: 12px; }
+.landing .pin i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.4); animation: pino 2.4s infinite; }
+@keyframes pino { 0%, 25% { background: transparent; } 40%, 100% { background: var(--acc); border-color: var(--acc); } }/* ── multi tela e som no celular ── *//* ── tudo o que ele faz ── */
+
+
+
+
+.landing .tudo { background: linear-gradient(180deg, var(--bg), var(--bg2) 45%, var(--bg)); }/* ── aparelhos ── */
+
+
+.landing .aparelhos { background: radial-gradient(800px 500px at 90% 30%, rgba(79, 227, 208, 0.12), transparent 60%), var(--bg); }/* ── Ovion Connect ── */
+
+
+.landing .connect { background: linear-gradient(180deg, var(--bg), #0a0b26 50%, var(--bg)); }
+.landing .ctv-topo { display: flex; align-items: center; justify-content: space-between; }
+.landing .ctv-topo b { font-size: 15px; letter-spacing: -0.02em; }
+.landing .ctv-grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }/* ── privacidade ── */
+
+
+.landing .privacidade { text-align: center; background: radial-gradient(700px 400px at 50% 0%, rgba(79, 227, 208, 0.12), transparent 65%), var(--bg); }/* ── baixar ── *//* ── perguntas ── */
+
+
+
+
+.landing .faq { display: grid; gap: 12px; margin-top: 44px; }/* ── rodapé ── */
+
+
+.landing .rodape { border-top: 1px solid var(--borda); background: #04050f; padding: 64px 0 28px; }
+.landing .rodape-grade { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 40px; }
+.landing .rodape-grade h4 { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--suave); margin-bottom: 14px; }
+.landing .rodape-grade > div > a:not(.marca) { display: block; padding: 5px 0; color: var(--texto); text-decoration: none; font-size: 15px; opacity: 0.85; }
+.landing .rodape-grade > div > a:not(.marca):hover { color: var(--acc); opacity: 1; }
+.landing .rodape-selo { margin-top: 12px; color: rgba(159, 176, 198, 0.6); font-size: 13px; }
+.landing .rodape-fim { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--borda); color: rgba(159, 176, 198, 0.7); font-size: 13px; }/* ── responsivo ── */
+
+
+@media (max-width: 1020px) {
+  .landing .numeros { grid-template-columns: repeat(2, 1fr); }
+  .landing .rodape-grade { grid-template-columns: 1fr 1fr; } .landing .rodape-grade > div:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .landing .cab-nav { position: absolute; left: 0; right: 0; top: 100%; display: none; flex-direction: column; padding: 14px 20px 22px; background: rgba(6, 8, 20, 0.96); backdrop-filter: blur(18px); border-bottom: 1px solid var(--borda); margin: 0; }
+  .landing .cab.aberto .cab-nav { display: flex; }
+  .landing .cab-nav a { padding: 13px 14px; font-size: 16px; }
+  .landing .cab-menu { display: flex; margin-left: auto; } .landing .cab-cta { display: none; }
+  .landing .numeros { grid-template-columns: 1fr; }
+  .landing .numeros { grid-template-columns: repeat(2, 1fr); }
+  .landing .rodape-grade { grid-template-columns: 1fr; }
+}/* ── menos movimento ── */
+
+
+@media (prefers-reduced-motion: reduce) {
+  .landing *, .landing *::before, .landing *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
+html { scroll-behavior: smooth; }
+body:has(.landing) nav.navegacao-mobile, body:has(.legal) nav.navegacao-mobile { display: none !important; }/* ── app por app ── *//* ── controle remoto ── */
+
+
+
+
+.landing .controle { background: linear-gradient(180deg, var(--bg), var(--bg2) 50%, var(--bg)); }/* ── leve ── */
+
+
+.landing .leve { background: radial-gradient(800px 480px at 85% 40%, rgba(79, 227, 208, 0.1), transparent 60%), var(--bg); }/* ── perfis e Kids ── *//* ── Celular: o topo da página cabe na tela e o cabeçalho aparece ──
+   - A coluna do herói não pode crescer com o conteúdo (1fr tem mínimo "auto"):
+     o bloco de números ao vivo herdava o width:max-content do selo .ao-vivo e
+     empurrava o texto todo para fora (672 px numa tela de 375).
+   - O aviso do Discord fica no topo da página e cobria o cabeçalho fixo (logo e
+     menu, o caminho para o início): ele passa para baixo do cabeçalho e ganha
+     espaço para ele, e o herói desconta a altura que o aviso já ocupa. */
+
+
+
+
+.landing .cab-nav-app { display: none; }
+@media (max-width: 760px) {
+  .landing .cab-nav a.cab-nav-app { display: block; margin-top: 8px; text-align: center; color: #0b0e14; background: var(--acc, #4FE3D0); font-weight: 700; }
+}
+.landing .cab-ctas { display: flex; align-items: center; gap: 8px; flex: none; }
+@media (max-width: 1020px) and (min-width: 761px) { .landing .cab-miolo { gap: 16px; } .landing .cab-nav a { padding: 9px 10px; } }

@@ -1,37 +1,107 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { API_BASE, currentUser, logout, onAuthChange } from "./api";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { currentUser, onAuthChange } from "./api";
+import { RaizChat } from "./chat/RaizChat";
+import { PreviaCartao } from "./components/Cartoes";
+import { CuboCarregando } from "./components/Carregando";
+import { NavegacaoMobile } from "./components/shell/Navegacao";
+import { secaoDa } from "./components/shell/secao";
+import { ContextoCasca, Tela } from "./components/shell/Tela";
+import { telaTrocou } from "./components/tela";
 import { Toast } from "./components/ui";
+import { carregarBiblioteca, esquecerBiblioteca } from "./lib/biblioteca";
 import Addons from "./pages/Addons";
 import Admin from "./pages/Admin";
+import Ajustes from "./pages/Ajustes";
 import Console from "./pages/Console";
 import Detail from "./pages/Detail";
 import Discover from "./pages/Discover";
 import Home from "./pages/Home";
+import Landing from "./pages/Landing";
 import Library from "./pages/Library";
 import Login from "./pages/Login";
 import Player from "./pages/Player";
 import Search from "./pages/Search";
 import SettingsPage from "./pages/SettingsPage";
 import SuperAdmin from "./pages/SuperAdmin";
-import { navigate, useRoute, withQuery } from "./router";
+import { replaceRoute, sobrepoe, useRoute, type Route } from "./router";
 import type { User } from "./types";
 
-const NAV: [string, string][] = [
-  ["/", "Início"],
-  ["/discover", "Descobrir"],
-  ["/library", "Biblioteca"],
-  ["/addons", "Add-ons"],
-  ["/settings", "Configurações"],
-  ["/console", "API"],
-];
+const Mensagens = lazy(() => import("./pages/Mensagens"));
+
+/** Aberto como app instalado (PWA): vai direto para o login, sem a página de apresentação. */
+const ehApp = () =>
+  window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
+function Restrito({ texto }: { texto: string }) {
+  return (
+    <Tela className="tela-vs">
+      <div className="tela-miolo">
+        <div className="tela-vazio">
+          <h2>Acesso restrito</h2>
+          <p>{texto}</p>
+        </div>
+      </div>
+    </Tela>
+  );
+}
+
+/** Tela antiga do Vision (formulários, tabelas) dentro do layout novo. */
+const Miolo = ({ children }: { children: ReactNode }) => <Tela className="tela-vs">{children}</Tela>;
+
+function telaDa(route: Route, user: User): ReactNode {
+  switch (route.parts[0]) {
+    case undefined:
+      return <Home user={user} />;
+    case "discover":
+      return <Discover route={route} />;
+    case "search":
+      return <Search route={route} />;
+    case "library":
+      return <Library />;
+    case "ajustes":
+      return <Ajustes user={user} />;
+    case "addons":
+      return <Miolo><Addons /></Miolo>;
+    case "settings":
+      return <Miolo><SettingsPage /></Miolo>;
+    case "console":
+      return <Miolo><Console /></Miolo>;
+    case "admin":
+      return user.role === "admin" ? <Miolo><Admin /></Miolo> : <Restrito texto="Só administradores abrem esta tela." />;
+    case "superadmin":
+      return user.superAdmin ? <Miolo><SuperAdmin /></Miolo> : <Restrito texto="Só o super admin abre esta tela." />;
+    case "messages":
+      return user.role === "admin" ? (
+        <Tela className="tela-mensagens">
+          <Suspense fallback={<CuboCarregando texto="Abrindo as mensagens" />}>
+            <Mensagens usuario={route.query.get("user")} eu={user} />
+          </Suspense>
+        </Tela>
+      ) : <Restrito texto="As mensagens dos usuários ficam com os administradores. Para falar com o suporte, use o balão no topo." />;
+    default:
+      return (
+        <Tela>
+          <div className="tela-miolo">
+            <div className="tela-vazio">
+              <h2>Página não encontrada</h2>
+              <p><a href="#/">Voltar ao início</a></p>
+            </div>
+          </div>
+        </Tela>
+      );
+  }
+}
 
 export default function App() {
   const [user, setUser] = useState<User | null>(currentUser);
   const route = useRoute();
   const [notice, setNotice] = useState<string | null>(null);
-  const [q, setQ] = useState("");
 
   useEffect(() => onAuthChange(setUser), []);
+  useEffect(() => {
+    if (user) void carregarBiblioteca(true);
+    else esquecerBiblioteca();
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const n = sessionStorage.getItem("vision.notice");
     if (n && user) {
@@ -39,92 +109,41 @@ export default function App() {
       setNotice(n);
     }
   }, [user]);
+  // Já entrou: o endereço do login volta para o início.
+  useEffect(() => {
+    if (user && route.parts[0] === "login") replaceRoute("/");
+  }, [user, route.parts]);
 
-  if (!user) return <Login />;
+  // A ficha e o player abrem por cima da tela de onde vieram (ela fica parada atrás).
+  const fundoRef = useRef<Route | null>(null);
+  const porCima = sobrepoe(route.path);
+  if (!porCima) fundoRef.current = route;
+  const fundo = porCima ? fundoRef.current : route;
+  const chaveTela = fundo ? fundo.parts[0] ?? "inicio" : "";
 
-  const section = "/" + (route.parts[0] ?? "");
-  let page;
-  switch (route.parts[0]) {
-    case undefined:
-      page = <Home />;
-      break;
-    case "discover":
-      page = <Discover route={route} />;
-      break;
-    case "search":
-      page = <Search route={route} />;
-      break;
-    case "detail":
-      page = <Detail key={route.parts.join("/")} route={route} />;
-      break;
-    case "player":
-      page = <Player />;
-      break;
-    case "library":
-      page = <Library />;
-      break;
-    case "addons":
-      page = <Addons />;
-      break;
-    case "settings":
-      page = <SettingsPage />;
-      break;
-    case "admin":
-      page = user.role === "admin" ? <Admin /> : <p className="page">Acesso restrito a administradores.</p>;
-      break;
-    case "superadmin":
-      page = user.superAdmin ? <SuperAdmin /> : <p className="page">Acesso restrito ao super admin.</p>;
-      break;
-    case "console":
-      page = <Console />;
-      break;
-    default:
-      page = <p className="page">Página não encontrada.</p>;
+  useLayoutEffect(() => {
+    if (chaveTela) telaTrocou();
+  }, [chaveTela]);
+
+  if (!user) {
+    return route.parts[0] === "login" || ehApp() ? <Login /> : <Landing />;
   }
+  if (route.parts[0] === "login") return null;
 
-  function search(e: FormEvent) {
-    e.preventDefault();
-    if (q.trim()) navigate(withQuery("/search", { q: q.trim() }));
-  }
+  const noPlayer = route.parts[0] === "player";
+  const secao = fundo ? secaoDa(fundo) : null;
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <a className="brand" href="#/">
-          <span className="logo">V</span> Vision
-        </a>
-        <nav>
-          {NAV.map(([to, label]) => (
-            <a key={to} href={"#" + to} className={section === to ? "active" : ""}>
-              {label}
-            </a>
-          ))}
-          {user.role === "admin" && (
-            <a href="#/admin" className={section === "/admin" ? "active" : ""}>
-              Admin
-            </a>
-          )}
-          {user.superAdmin && (
-            <a href="#/superadmin" className={section === "/superadmin" ? "active" : ""}>
-              Super Admin
-            </a>
-          )}
-        </nav>
-        <form className="top-search" onSubmit={search}>
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar…" />
-        </form>
-        <div className="user">
-          <span title={user.email}>{user.name}</span>
-          <button className="btn small ghost" onClick={() => logout()}>
-            Sair
-          </button>
-        </div>
-      </header>
-      <main>{page}</main>
-      <footer className="footer muted small">
-        Vision web {__APP_VERSION__} · compatível com add-ons do Stremio · <a href={API_BASE + "/api/docs"} target="_blank" rel="noreferrer">API</a>
-      </footer>
-      <Toast message={notice} onDone={() => setNotice(null)} />
-    </div>
+    <ContextoCasca.Provider value={{ secao, user }}>
+      <div className={`app-vision${noPlayer ? " no-player" : ""}`}>
+        {fundo ? <div key={chaveTela} className="tela-raiz">{telaDa(fundo, user)}</div> : <div className="tela-raiz tela-raiz-vazia" />}
+        {route.parts[0] === "detail" && <Detail key={route.parts.join("/")} route={route} />}
+        {noPlayer && <Player />}
+        {!noPlayer && <NavegacaoMobile secao={secao} route={fundo ?? route} />}
+        <PreviaCartao />
+        <RaizChat />
+        <Toast message={notice} onDone={() => setNotice(null)} />
+      </div>
+    </ContextoCasca.Provider>
   );
 }

@@ -391,6 +391,10 @@ paths:
         - { name: q, in: query, required: true, schema: { type: string } }
         - { name: type, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, default: 50 } }
+        - name: save
+          in: query
+          description: "`false` não grava o termo no histórico (busca ao vivo, enquanto se digita)"
+          schema: { type: boolean, default: true }
       responses:
         "200": { description: Linhas por catálogo + lista mesclada }
   /api/search/history:
@@ -399,6 +403,21 @@ paths:
       summary: Buscas recentes
       responses:
         "200": { description: OK }
+    post:
+      tags: [Descoberta]
+      summary: Grava um termo no histórico de buscas (sem buscar de novo)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [q]
+              properties:
+                q: { type: string, example: matrix }
+      responses:
+        "204": { description: Gravado }
+        "400": { $ref: "#/components/responses/Error" }
     delete:
       tags: [Descoberta]
       summary: Limpa o histórico de buscas

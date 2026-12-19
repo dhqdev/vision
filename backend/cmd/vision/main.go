@@ -134,6 +134,7 @@ func run() error {
 		if transcoder == nil {
 			log.Warn("ffmpeg/ffprobe not found: transcoding disabled")
 		} else {
+			defer transcoder.Close()
 			log.Info("transcoding enabled", "ffmpeg", transcoder.Version(), "videoTranscode", cfg.TranscodeVideo)
 		}
 	}

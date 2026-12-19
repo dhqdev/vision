@@ -458,6 +458,7 @@ export default function Detail({ route }: { route: Route }) {
                 type={type}
                 videoId={videoId}
                 title={currentVideo ? episodeLabel(currentVideo) : m.name}
+                year={type === "movie" ? Number(String(m.releaseInfo ?? "").match(/\b(19|20)\d{2}\b/)?.[0]) || undefined : undefined}
                 tocarAgora={tocarAo === videoId}
                 aoTocarAgora={() => setTocarAo(null)}
                 semFonteDireta={() => {
@@ -535,6 +536,7 @@ function Streams({
   type,
   videoId,
   title,
+  year,
   tocarAgora,
   aoTocarAgora,
   semFonteDireta,
@@ -544,6 +546,8 @@ function Streams({
   type: string;
   videoId: string;
   title: string;
+  /** Ano do filme: o servidor rebaixa arquivos de outro ano (a continuação num pacote, por exemplo). */
+  year?: number;
   /** Assim que as fontes chegarem, toca a recomendada (Assistir, episódio, ?play=1). */
   tocarAgora: boolean;
   aoTocarAgora: () => void;
@@ -557,14 +561,14 @@ function Streams({
   const [showAll, setShowAll] = useState(false);
   const streams = useLoad(
     () => get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, {
-      sort, quality, hideP2P,
+      sort, quality, hideP2P, year,
       // Só as melhores (mais a recomendada e as reservas): um filme popular tem
       // 1.800+ torrents, ~5 MB que o celular baixava só para mostrar a lista.
       limit: 80,
       // Canal ao vivo: o servidor junta o mesmo canal achado nos outros add-ons (troca automática).
       ...(AO_VIVO.has(type) ? { name: title.slice(0, 120), section: type === "radio" || type === "music" ? "radio" : "tv" } : {}),
     })),
-    [type, videoId, sort, quality, hideP2P],
+    [type, videoId, sort, quality, hideP2P, year],
   );
   const data = streams.data;
   const rec = data?.recommended ?? null;

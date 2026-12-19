@@ -183,6 +183,9 @@ func (s *Server) routes() {
 	m.Handle("GET /api/stream/subtitles.vtt", s.signed(s.Subtitles.ServeHTTP))
 	m.Handle("GET /api/stream/transcode", s.signed(s.handleTranscode))
 	m.Handle("GET /api/stream/probe", s.signed(s.handleProbe))
+	m.Handle("GET /api/stream/hls", s.signed(s.handleHLSStart))
+	m.HandleFunc("GET /api/stream/hls/{id}/{file}", s.handleHLSFile)
+	m.HandleFunc("DELETE /api/stream/hls/{id}", s.handleHLSStop)
 
 	// Admin
 	m.Handle("GET /api/admin/stats", s.admin(s.handleAdminStats))

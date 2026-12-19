@@ -8,9 +8,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os/exec"
+	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -21,9 +24,27 @@ type Transcoder struct {
 	ffmpeg, ffprobe string
 	internalURL     string
 	allowVideo      bool
+	readRate        bool // ffmpeg >= 6.1: -readrate with an initial burst
 	sem             chan struct{}
 	log             *slog.Logger
+
+	probeMu sync.Mutex
+	probes  map[string]*probeEntry
+
+	hls hlsSessions
 }
+
+// probeEntry caches one ffprobe result: the player asks for the duration and
+// the transcoder needs the codecs of the same source, seconds apart, and on a
+// torrent each probe costs several seconds.
+type probeEntry struct {
+	done chan struct{}
+	res  *ProbeResult
+	err  error
+	at   time.Time
+}
+
+const probeTTL = 30 * time.Minute
 
 // NewTranscoder returns nil when ffmpeg/ffprobe are not installed.
 func NewTranscoder(ffmpeg, ffprobe, internalURL string, allowVideo bool, maxConcurrent int, log *slog.Logger) *Transcoder {
@@ -35,8 +56,25 @@ func NewTranscoder(ffmpeg, ffprobe, internalURL string, allowVideo bool, maxConc
 	if maxConcurrent < 1 {
 		maxConcurrent = 2
 	}
-	return &Transcoder{ffmpeg: fp, ffprobe: pp, internalURL: strings.TrimRight(internalURL, "/"), allowVideo: allowVideo,
-		sem: make(chan struct{}, maxConcurrent), log: log}
+	t := &Transcoder{ffmpeg: fp, ffprobe: pp, internalURL: strings.TrimRight(internalURL, "/"), allowVideo: allowVideo,
+		sem: make(chan struct{}, maxConcurrent), log: log, probes: map[string]*probeEntry{}}
+	t.readRate = supportsReadRate(t.Version())
+	t.hls.init(maxConcurrent + 1)
+	cleanOldHLSDirs()
+	return t
+}
+
+var reFFmpegVersion = regexp.MustCompile(`version n?(\d+)\.(\d+)`)
+
+// supportsReadRate tells whether ffmpeg knows -readrate_initial_burst (6.1+).
+func supportsReadRate(version string) bool {
+	m := reFFmpegVersion.FindStringSubmatch(version)
+	if m == nil {
+		return false
+	}
+	major, _ := strconv.Atoi(m[1])
+	minor, _ := strconv.Atoi(m[2])
+	return major > 6 || (major == 6 && minor >= 1)
 }
 
 // Version returns the ffmpeg version line.
@@ -72,6 +110,7 @@ type ProbeResult struct {
 	Streams         []ProbeStream `json:"streams"`
 	BrowserPlayable bool          `json:"browserPlayable"`
 	VideoCopy       bool          `json:"videoCopy"`
+	VideoCodec      string        `json:"videoCodec,omitempty"`
 }
 
 // errors.
@@ -84,14 +123,76 @@ func (t *Transcoder) sourceURL(src string) (string, error) {
 	return t.internalURL + src, nil
 }
 
-// Probe runs ffprobe on a Vision stream path.
+// Probe runs ffprobe on a Vision stream path. Results are cached per source
+// and concurrent calls for the same source share one ffprobe run.
 func (t *Transcoder) Probe(ctx context.Context, src string) (*ProbeResult, error) {
+	if _, err := t.sourceURL(src); err != nil {
+		return nil, err
+	}
+	key := probeKey(src)
+	t.probeMu.Lock()
+	e := t.probes[key]
+	if e != nil {
+		select {
+		case <-e.done:
+			if e.err != nil || time.Since(e.at) > probeTTL {
+				e = nil // failed or stale: run again
+			}
+		default: // running: wait for it
+		}
+	}
+	if e == nil {
+		e = &probeEntry{done: make(chan struct{})}
+		t.probes[key] = e
+		for k, old := range t.probes { // keep the cache small
+			select {
+			case <-old.done:
+				if time.Since(old.at) > probeTTL || len(t.probes) > 256 {
+					delete(t.probes, k)
+				}
+			default:
+			}
+		}
+		go func() {
+			// Not tied to the first caller: a player that gives up must not
+			// fail the transcoder waiting on the same probe.
+			pctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+			defer cancel()
+			e.res, e.err = t.probe(pctx, src)
+			e.at = time.Now()
+			close(e.done)
+		}()
+	}
+	t.probeMu.Unlock()
+	select {
+	case <-e.done:
+		return e.res, e.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// probeKey identifies a source without its signature: the same file signed
+// twice (a new page load) shares the cached probe.
+func probeKey(src string) string {
+	p, q, ok := strings.Cut(src, "?")
+	if !ok {
+		return src
+	}
+	v, err := url.ParseQuery(q)
+	if err != nil {
+		return src
+	}
+	v.Del("exp")
+	v.Del("sig")
+	return p + "?" + v.Encode()
+}
+
+func (t *Transcoder) probe(ctx context.Context, src string) (*ProbeResult, error) {
 	u, err := t.sourceURL(src)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
 	cmd := exec.CommandContext(ctx, t.ffprobe, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", u)
 	out, err := cmd.Output()
 	if err != nil {
@@ -128,6 +229,9 @@ func (t *Transcoder) Probe(ctx context.Context, src string) (*ProbeResult, error
 		res.Streams = append(res.Streams, ps)
 		switch s.CodecType {
 		case "video":
+			if res.VideoCodec == "" {
+				res.VideoCodec = s.CodecName
+			}
 			if s.CodecName == "h264" || s.CodecName == "vp9" || s.CodecName == "av1" || s.CodecName == "vp8" {
 				videoOK = true
 			}
@@ -141,6 +245,36 @@ func (t *Transcoder) Probe(ctx context.Context, src string) (*ProbeResult, error
 	res.BrowserPlayable = containerOK && videoOK && audioOK
 	res.VideoCopy = videoOK || !t.allowVideo
 	return res, nil
+}
+
+// encodeArgs are the ffmpeg arguments from the input to the codecs, shared by
+// the progressive MP4 and the HLS outputs.
+func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *ProbeResult, throttle bool) (args []string, copyVideo bool) {
+	copyVideo = true
+	if probe != nil {
+		copyVideo = probe.VideoCopy
+	}
+	args = []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
+	if throttle && t.readRate {
+		// Read at twice the playback speed after the first minute: a viewer who
+		// stops after ten minutes does not make the server pull the whole film.
+		args = append(args, "-readrate", "2", "-readrate_initial_burst", "60")
+	}
+	if start > 0 {
+		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
+	}
+	args = append(args, "-i", u, "-map", "0:v:0", "-map", fmt.Sprintf("0:a:%d?", audio), "-sn", "-dn")
+	if copyVideo {
+		args = append(args, "-c:v", "copy")
+		if probe != nil && probe.VideoCodec == "hevc" {
+			// Safari (iPhone, iPad, Mac) only plays HEVC in MP4 tagged hvc1.
+			args = append(args, "-tag:v", "hvc1")
+		}
+	} else {
+		args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p")
+	}
+	args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+	return args, copyVideo
 }
 
 // ServeHTTP streams fragmented MP4. Query: src (Vision stream path), t (start
@@ -162,25 +296,14 @@ func (t *Transcoder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	start, _ := strconv.ParseFloat(q.Get("t"), 64)
 	audio, _ := strconv.Atoi(q.Get("audio"))
-	copyVideo := true
-	if probe, err := t.Probe(r.Context(), src); err == nil {
-		copyVideo = probe.VideoCopy
-		if probe.Duration > 0 {
-			w.Header().Set("X-Vision-Duration", strconv.FormatFloat(probe.Duration, 'f', 3, 64))
-		}
+	probe, err := t.Probe(r.Context(), src)
+	if err != nil {
+		probe = nil
+	} else if probe.Duration > 0 {
+		w.Header().Set("X-Vision-Duration", strconv.FormatFloat(probe.Duration, 'f', 3, 64))
 	}
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
-	if start > 0 {
-		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
-	}
-	args = append(args, "-i", u, "-map", "0:v:0", "-map", fmt.Sprintf("0:a:%d?", audio), "-sn", "-dn")
-	if copyVideo {
-		args = append(args, "-c:v", "copy")
-	} else {
-		args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p")
-	}
-	args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2",
-		"-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1")
+	args, copyVideo := t.encodeArgs(u, start, audio, probe, false)
+	args = append(args, "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1")
 
 	cmd := exec.CommandContext(r.Context(), t.ffmpeg, args...)
 	stdout, err := cmd.StdoutPipe()

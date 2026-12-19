@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 109 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 112 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -28,7 +28,7 @@ interface tem exemplos prontos de cada tópico.
 | [Descoberta](#descoberta) | 16 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
 | [Biblioteca](#biblioteca) | 8 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
 | [Configurações](#configurações) | 3 | Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes. |
-| [Streaming](#streaming) | 13 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
+| [Streaming](#streaming) | 16 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
 | [Admin](#admin) | 5 | Administração: estatísticas, usuários e cache. |
 | [Mensagens](#mensagens) | 18 | Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte. |
 | [Super Admin](#super-admin) | 12 | Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD). |
@@ -774,6 +774,7 @@ Parâmetros:
 - `name` (string, na query): nome do canal/estação para buscar o mesmo canal em outros add-ons
 - `section` (string, na query): valores: `tv`, `radio`; seção onde procurar o mesmo canal (padrão `tv`)
 - `limit` (integer, na query): padrão `0`; máximo de fontes na resposta (0 = todas)
+- `year` (integer, na query): ano do filme: arquivos que citam outro ano (a continuação num pacote) perdem pontos na escolha automática
 
 Respostas:
 
@@ -1012,6 +1013,9 @@ Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodific
 | `GET` | `/api/stream/subtitles.vtt` | URL assinada | Mídia: converte SRT/ASS/VTT (qualquer codificação, gzip) para WebVTT (URL assinada) |
 | `GET` | `/api/stream/transcode` | URL assinada | Mídia: MP4 fragmentado via ffmpeg (URL assinada) |
 | `GET` | `/api/stream/probe` | URL assinada | Mídia: ffprobe (codecs, faixas, duração) (URL assinada) |
+| `GET` | `/api/stream/hls` | URL assinada | Mídia: inicia uma sessão HLS via ffmpeg para Safari/iPhone (URL assinada) |
+| `GET` | `/api/stream/hls/{id}/{file}` | URL assinada | Mídia: playlist e segmentos de uma sessão HLS |
+| `DELETE` | `/api/stream/hls/{id}` | URL assinada | Mídia: encerra uma sessão HLS (o player saiu) |
 
 ### `POST /api/stream/resolve`
 
@@ -1207,6 +1211,59 @@ Parâmetros:
 Respostas:
 
 - `200`: OK
+
+### `GET /api/stream/hls`
+
+Mídia: inicia uma sessão HLS via ffmpeg para Safari/iPhone (URL assinada)  
+Acesso: **URL assinada**
+
+Converte a fonte em HLS (segmentos MP4 fragmentados; HEVC marcado hvc1) e responde quando o primeiro segmento existe (até 2 min num torrent). O Safari exige pedidos por faixa de bytes, que o MP4 progressivo de /api/stream/transcode não atende. Devolve o id da sessão, a playlist (relativa à API), a duração e o ffprobe da fonte.
+
+Parâmetros:
+
+- `src` (string, na query, obrigatório)
+- `t` (number, na query): Início em segundos (não assinado)
+- `audio` (integer, na query): Faixa de áudio (não assinado)
+- `replace` (string, na query): Sessão que esta substitui (um salto no tempo)
+- `exp` (integer, na query, obrigatório): expiração (unix)
+- `sig` (string, na query, obrigatório): assinatura HMAC
+
+Respostas:
+
+- `200`: { id, playlist, duration, start, mode, probe }
+- `429`: Servidor ocupado com outras conversões
+- `502`: O ffmpeg não conseguiu ler a fonte
+- `504`: A fonte não começou a tempo
+
+### `GET /api/stream/hls/{id}/{file}`
+
+Mídia: playlist e segmentos de uma sessão HLS  
+Acesso: **URL assinada**
+
+O id aleatório da sessão é a credencial; o Safari busca os arquivos por URL relativa.
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+- `file` (string, na rota, obrigatório): ex. `index.m3u8`
+
+Respostas:
+
+- `200`: OK
+- `410`: A sessão terminou
+
+### `DELETE /api/stream/hls/{id}`
+
+Mídia: encerra uma sessão HLS (o player saiu)  
+Acesso: **URL assinada**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Respostas:
+
+- `204`: Encerrada
 
 ## Admin
 

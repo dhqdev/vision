@@ -45,6 +45,35 @@ const tempo = (s: number) => {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
 };
 
+/**
+ * Safari (iPhone, iPad, Mac; no iPhone todo navegador é Safari por dentro): só
+ * toca vídeo progressivo que responde a pedidos por faixa de bytes, e o MP4
+ * que o ffmpeg gera ao vivo não responde. Para ele, o que o servidor converte
+ * vem em HLS, que o Safari toca nativo (HEVC incluso).
+ */
+function ehSafariApple(): boolean {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua)) return true;
+  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true; // iPad "modo computador"
+  return /Safari\//.test(ua) && /Apple/.test(navigator.vendor) && !/Chrome|Chromium|Edg|OPR|Android/.test(ua);
+}
+
+interface HlsInicio {
+  id: string;
+  playlist: string;
+  duration: number;
+  mode: string;
+}
+
+interface TorrentAgora {
+  hasMetadata: boolean;
+  peers: number;
+  activePeers: number;
+  downloadSpeed: number;
+}
+
+const velocidade = (b: number) => (b >= 1e6 ? `${(b / 1e6).toFixed(1).replace(".", ",")} MB/s` : `${Math.max(1, Math.round(b / 1e3))} KB/s`);
+
 const voltarParaFicha = (state: PlayState) =>
   withQuery(href("detail", state.type, state.id).slice(1), { video: state.type === "movie" ? undefined : state.videoId });
 
@@ -80,7 +109,22 @@ function PlayerView({ state }: { state: PlayState }) {
     () => get<{ subtitles: SubtitleItem[] }>(`/api/subtitles/${enc(state.type)}/${enc(state.videoId)}`).catch(() => ({ subtitles: [] })),
     [state.type, state.videoId],
   );
-  const [mode, setMode] = useState<"direct" | "transcode">("direct");
+  const apple = useMemo(ehSafariApple, []);
+  /** No Safari a conversão do servidor vem em HLS (sessão no servidor). */
+  const usaHls = apple && !!pb.hlsUrl;
+  // No Safari, o que ele não abre direto (MKV, HEVC, AC-3…) já começa convertido:
+  // sem esperar o erro da fonte direta, que num torrent leva dezenas de segundos.
+  const [mode, setMode] = useState<"direct" | "transcode">(() =>
+    usaHls && !pb.webReady && (pb.kind === "torrent" || pb.kind === "http") ? "transcode" : "direct",
+  );
+  const [sessao, setSessao] = useState<HlsInicio | null>(null);
+  const sessaoRef = useRef<string | null>(null);
+  const [preparando, setPreparando] = useState(false);
+  const [tentativaHls, setTentativaHls] = useState(0);
+  const reinicios = useRef(0);
+  const [semSom, setSemSom] = useState(false);
+  const [torrent, setTorrent] = useState<TorrentAgora | null>(null);
+  const torrentRef = useRef<TorrentAgora | null>(null);
   /** A fonte direta falhou: tenta a mesma pelo servidor do Vision (cabeçalhos, CORS, http) antes de trocar. */
   const [viaServidor, setViaServidor] = useState(false);
   const podeViaServidor = (pb.kind === "hls" || pb.kind === "http") && !!pb.proxyUrl && pb.proxyUrl !== pb.url;
@@ -149,24 +193,79 @@ function PlayerView({ state }: { state: PlayState }) {
     [state, reportPlayback, podeViaServidor, viaServidor, mode],
   );
 
+  const conferiuFaixas = useRef(false);
   function onStarted() {
-    if (started.current) return;
     const v = videoRef.current;
+    if (v && !conferiuFaixas.current && v.currentTime > 3) {
+      conferiuFaixas.current = true;
+      conferirFaixas(v);
+    }
+    if (started.current) return;
     if (v && v.currentTime > 2) {
       started.current = true;
       reportPlayback(true);
     }
   }
 
-  // A stream that never starts counts as a failure (torrents get longer to find peers).
+  /**
+   * Chrome e Edge tocam um MKV com áudio AC-3/DTS sem som (e um HEVC sem
+   * imagem) sem dar erro nenhum. Os contadores de bytes decodificados mostram:
+   * aí passa para a versão convertida pelo servidor, do mesmo ponto.
+   */
+  function conferirFaixas(v: HTMLVideoElement) {
+    if (mode !== "direct" || aoVivo || !pb.transcodeUrl) return;
+    const c = v as HTMLVideoElement & { webkitAudioDecodedByteCount?: number; webkitVideoDecodedByteCount?: number };
+    if (c.webkitAudioDecodedByteCount === undefined || c.webkitVideoDecodedByteCount === undefined) return;
+    const semSomDecodificado = c.webkitAudioDecodedByteCount === 0 && c.webkitVideoDecodedByteCount > 0;
+    const semImagem = v.videoWidth === 0 && c.webkitAudioDecodedByteCount > 0;
+    if (!semSomDecodificado && !semImagem) return;
+    setMessage(
+      semSomDecodificado
+        ? "O áudio deste arquivo não toca neste navegador. Convertendo o som no servidor…"
+        : "A imagem deste arquivo não toca neste navegador. Tentando pela conversão do servidor…",
+    );
+    setTimeout(() => setMessage(null), 6000);
+    setTranscodeStart(v.currentTime);
+    setMode("transcode");
+  }
+
+  const fallbackRef = useRef(fallback);
+  fallbackRef.current = fallback;
+
+  // Um torrent mostra o que está acontecendo (peers, velocidade) enquanto carrega.
+  useEffect(() => {
+    if (pb.kind !== "torrent" || !pb.infoHash || !carregando) return;
+    let vivo = true;
+    const ler = () =>
+      get<TorrentAgora>(`/api/stream/torrents/${enc(pb.infoHash ?? "")}`)
+        .then((t) => { if (vivo) { torrentRef.current = t; setTorrent(t); } })
+        .catch(() => undefined);
+    void ler();
+    const id = setInterval(ler, 2000);
+    return () => { vivo = false; clearInterval(id); };
+  }, [pb.kind, pb.infoHash, carregando]);
+
+  // A stream that never starts counts as a failure. A torrent gets longer to
+  // find peers, but one nobody is sharing gives way after half a minute.
   useEffect(() => {
     if (pb.kind === "youtube") return;
-    const limit = pb.kind === "torrent" ? 90_000 : aoVivo ? 20_000 : 30_000;
-    const t = setTimeout(() => {
-      if (!started.current && !(videoRef.current && videoRef.current.currentTime > 0)) fallback("A fonte não começou a tocar.");
-    }, limit);
-    return () => clearTimeout(t);
-  }, [pb.kind, fallback, viaServidor]); // eslint-disable-line react-hooks/exhaustive-deps
+    const inicio = Date.now();
+    const limite = pb.kind === "torrent" ? 150_000 : aoVivo ? 20_000 : 60_000;
+    const id = setInterval(() => {
+      const v = videoRef.current;
+      if (started.current || (v && v.currentTime > 0)) { clearInterval(id); return; }
+      const passou = Date.now() - inicio;
+      const t = torrentRef.current;
+      if (pb.kind === "torrent" && passou > 35_000 && (!t || (t.peers === 0 && t.activePeers === 0))) {
+        clearInterval(id);
+        fallbackRef.current("Ninguém está compartilhando este torrent agora.");
+      } else if (passou > limite) {
+        clearInterval(id);
+        fallbackRef.current("A fonte não começou a tocar.");
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [pb.kind, viaServidor, mode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Choose the initial mode once settings are known.
   useEffect(() => {
@@ -181,9 +280,63 @@ function PlayerView({ state }: { state: PlayState }) {
 
   const src = useMemo(() => {
     if (pb.kind === "youtube") return "";
+    if (mode === "transcode" && usaHls) return sessao ? mediaUrl(sessao.playlist) : "";
     if (mode === "transcode" && pb.transcodeUrl) return mediaUrl(pb.transcodeUrl) + (transcodeStart > 0 ? `&t=${Math.floor(transcodeStart)}` : "");
     return mediaUrl(viaServidor && pb.proxyUrl ? pb.proxyUrl : pb.url);
-  }, [pb, mode, transcodeStart, viaServidor]);
+  }, [pb, mode, transcodeStart, viaServidor, usaHls, sessao]);
+
+  // Safari: pede ao servidor uma sessão HLS a partir de transcodeStart (um salto
+  // no tempo troca a sessão; o servidor encerra a anterior).
+  useEffect(() => {
+    if (mode !== "transcode" || !usaHls || !pb.hlsUrl) return;
+    if (library.loading) return; // a posição salva decide onde começar
+    if (!resumeApplied.current && resumeAt > 0 && transcodeStart === 0 && !aoVivo) {
+      resumeApplied.current = true;
+      setTranscodeStart(resumeAt);
+      setToast(`Retomando em ${formatDuration(resumeAt * 1000)}`);
+      return;
+    }
+    resumeApplied.current = true;
+    const ctrl = new AbortController();
+    setSessao(null);
+    setPreparando(true);
+    const extra = `&t=${Math.floor(transcodeStart)}` + (sessaoRef.current ? `&replace=${sessaoRef.current}` : "");
+    fetch(mediaUrl(pb.hlsUrl) + extra, { signal: ctrl.signal })
+      .then(async (r) => {
+        if (r.status === 429 && tentativaHls < 4) {
+          setTimeout(() => setTentativaHls((n) => n + 1), 3000);
+          return null;
+        }
+        if (!r.ok) throw new Error(r.status === 504 ? "A fonte demorou demais para começar." : "O servidor não conseguiu preparar este vídeo.");
+        return (await r.json()) as HlsInicio;
+      })
+      .then((j) => {
+        if (!j || ctrl.signal.aborted) return;
+        sessaoRef.current = j.id;
+        if (j.duration) setProbeDuration(j.duration);
+        setSessao(j);
+        setPreparando(false);
+      })
+      .catch((e: unknown) => {
+        if (ctrl.signal.aborted) return;
+        setPreparando(false);
+        fallbackRef.current(e instanceof Error ? e.message : "Falha ao preparar o vídeo.");
+      });
+    return () => ctrl.abort();
+  }, [mode, usaHls, pb.hlsUrl, transcodeStart, tentativaHls, library.loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Saiu do modo convertido ou da página: encerra a sessão HLS no servidor.
+  useEffect(() => {
+    if (mode === "transcode" || !sessaoRef.current) return;
+    const id = sessaoRef.current;
+    sessaoRef.current = null;
+    setSessao(null);
+    void fetch(mediaUrl(`/api/stream/hls/${id}`), { method: "DELETE", keepalive: true }).catch(() => undefined);
+  }, [mode]);
+  useEffect(() => () => {
+    const id = sessaoRef.current;
+    if (id) void fetch(mediaUrl(`/api/stream/hls/${id}`), { method: "DELETE", keepalive: true }).catch(() => undefined);
+  }, []);
 
   // Attach the source (hls.js for HLS when the browser lacks native support).
   useEffect(() => {
@@ -220,15 +373,32 @@ function PlayerView({ state }: { state: PlayState }) {
     }
     video.src = src;
     video.load();
+    tocarMesmoBloqueado(video);
     return () => {
       video.removeAttribute("src");
       video.load();
     };
-  }, [src, pb.kind, mode, fallback]);
+  }, [src, pb.kind, mode, fallback]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /**
+   * O iPhone não deixa começar com som sem um toque (e o toque em Assistir já
+   * passou quando a fonte chega): começa sem som e mostra "Ativar o som", em vez
+   * de ficar parado até a troca automática achar que a fonte falhou.
+   */
+  function tocarMesmoBloqueado(video: HTMLVideoElement) {
+    const p = video.play();
+    if (!p) return;
+    p.catch((e: unknown) => {
+      if (!(e instanceof DOMException) || e.name !== "NotAllowedError" || video.muted) return;
+      video.muted = true;
+      setSemSom(true);
+      void video.play().catch(() => undefined);
+    });
+  }
 
   // Duration for transcoded streams comes from ffprobe (the MP4 is fragmented).
   useEffect(() => {
-    if (mode !== "transcode" || !pb.probeUrl || probeDuration) return;
+    if (mode !== "transcode" || usaHls || !pb.probeUrl || probeDuration) return;
     get<{ duration: number; videoCopy: boolean; streams: { type: string; codec: string }[] }>(pb.probeUrl)
       .then((p) => {
         setProbeDuration(p.duration);
@@ -241,7 +411,7 @@ function PlayerView({ state }: { state: PlayState }) {
         }
       })
       .catch(() => undefined);
-  }, [mode, pb.probeUrl, probeDuration]);
+  }, [mode, usaHls, pb.probeUrl, probeDuration]);
 
   const position = useCallback(() => {
     const v = videoRef.current;
@@ -285,7 +455,10 @@ function PlayerView({ state }: { state: PlayState }) {
 
   function onLoadedMetadata() {
     const v = videoRef.current;
-    if (v && v.duration === Infinity) setInfinito(true);
+    // Só a fonte direta: a playlist HLS que o servidor ainda escreve também diz "infinito".
+    if (v && v.duration === Infinity && mode === "direct") setInfinito(true);
+    // HLS do servidor: começa do início da sessão, não do fim do que já foi convertido.
+    if (v && mode === "transcode" && usaHls && v.currentTime > 1 && !started.current) v.currentTime = 0;
     if (!v || aoVivo || resumeApplied.current || !resumeAt) return;
     resumeApplied.current = true;
     if (mode === "direct") v.currentTime = resumeAt;
@@ -294,6 +467,23 @@ function PlayerView({ state }: { state: PlayState }) {
   }
 
   function onError() {
+    const v = videoRef.current;
+    // Já estava tocando e a conexão caiu (4G, servidor reiniciado): retoma do
+    // mesmo ponto em vez de trocar de fonte.
+    if (started.current && !aoVivo && reinicios.current < 3 && v) {
+      reinicios.current++;
+      setToast("A conexão caiu. Retomando de onde parou…");
+      const p = position();
+      if (mode === "transcode") {
+        setTranscodeStart(p);
+        if (usaHls) setTentativaHls((n) => n + 1); // mesma posição: pede outra sessão
+      } else {
+        v.load();
+        v.currentTime = p;
+        void v.play().catch(() => undefined);
+      }
+      return;
+    }
     if (mode === "direct" && podeViaServidor && !viaServidor && !started.current) {
       fallback("A fonte não abriu direto no navegador.");
     } else if (mode === "direct" && pb.transcodeUrl && !aoVivo) {
@@ -383,13 +573,22 @@ function PlayerView({ state }: { state: PlayState }) {
     const d = duration();
     const t = Math.max(0, d ? Math.min(alvo, d - 1) : alvo);
     if (mode === "transcode") {
+      // HLS no Safari: o que o servidor já converteu dá para pular direto.
+      if (usaHls && sessao && v.seekable.length) {
+        const rel = t - transcodeStart;
+        if (rel >= 0 && rel < v.seekable.end(v.seekable.length - 1) - 1) {
+          v.currentTime = rel;
+          setAtual(t);
+          return;
+        }
+      }
       // Transcodificado: o servidor recomeça do ponto pedido.
       setTranscodeStart(t);
     } else {
       v.currentTime = t;
     }
     setAtual(t);
-  }, [duration, mode]);
+  }, [duration, mode, usaHls, sessao, transcodeStart]);
 
   const pular = useCallback((s: number) => {
     irPara(position() + s);
@@ -461,6 +660,15 @@ function PlayerView({ state }: { state: PlayState }) {
   };
 
   const ePlayerYoutube = pb.kind === "youtube" && !!pb.embedUrl;
+  const textoCarregando = (() => {
+    if (pb.kind === "torrent" && !started.current) {
+      if (!torrent || !torrent.hasMetadata) return torrent?.peers ? `Conectando ao torrent · ${torrent.peers} peers` : "Conectando ao torrent…";
+      const base = `${torrent.activePeers || torrent.peers} peers${torrent.downloadSpeed > 0 ? ` · ${velocidade(torrent.downloadSpeed)}` : ""}`;
+      return preparando ? `Preparando o vídeo · ${base}` : `Baixando o início · ${base}`;
+    }
+    if (preparando) return "Preparando o vídeo…";
+    return undefined;
+  })();
   const subtitulo = state.episodeLabel ?? [state.item.addon.name, state.item.info.quality].filter(Boolean).join(" · ");
 
   return (
@@ -528,8 +736,25 @@ function PlayerView({ state }: { state: PlayState }) {
 
           {carregando && !message && !ePlayerYoutube && (
             <div className="player-overlay loading" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-              <CuboCarregando tamanho="tela" className="cubo-no-player" texto={pb.kind === "torrent" ? "Procurando fontes do torrent…" : undefined} />
+              <CuboCarregando tamanho="tela" className="cubo-no-player" texto={textoCarregando} />
             </div>
+          )}
+
+          {semSom && (
+            <button
+              className="vs-player-som"
+              onClick={(e) => {
+                e.stopPropagation();
+                const v = videoRef.current;
+                if (v) { v.muted = false; setMudo(false); void v.play().catch(() => undefined); }
+                setSemSom(false);
+              }}
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" /><path d="M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.6 7.6 0 0 1 0 10.8" />
+              </svg>
+              Ativar o som
+            </button>
           )}
 
           {(message || (mode === "transcode" && probeWarning)) && (

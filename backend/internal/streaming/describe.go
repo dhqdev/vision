@@ -29,6 +29,7 @@ type Playback struct {
 	ProxyURL     string   `json:"proxyUrl,omitempty"`     // through Vision's proxy (headers applied, CORS-safe)
 	TranscodeURL string   `json:"transcodeUrl,omitempty"` // fragmented MP4 via ffmpeg (seek with &t=seconds)
 	ProbeURL     string   `json:"probeUrl,omitempty"`     // ffprobe JSON
+	HLSURL       string   `json:"hlsUrl,omitempty"`       // starts an HLS session via ffmpeg (Safari, iPhone)
 	ExternalURL  string   `json:"externalUrl,omitempty"`
 	EmbedURL     string   `json:"embedUrl,omitempty"`
 	InfoHash     string   `json:"infoHash,omitempty"`
@@ -122,6 +123,7 @@ func (s *Signer) describeURL(st stremio.Stream, o DescribeOptions) Playback {
 	if o.TranscodeEnabled && pb.Kind == KindHTTP {
 		pb.TranscodeURL = s.Sign("/api/stream/transcode", url.Values{"src": {pb.ProxyURL}})
 		pb.ProbeURL = s.Sign("/api/stream/probe", url.Values{"src": {pb.ProxyURL}})
+		pb.HLSURL = s.Sign("/api/stream/hls", url.Values{"src": {pb.ProxyURL}})
 	}
 	return pb
 }
@@ -160,6 +162,7 @@ func (s *Signer) describeTorrent(ih string, fileIdx *int, sources []string, st s
 	if o.TranscodeEnabled {
 		pb.TranscodeURL = s.Sign("/api/stream/transcode", url.Values{"src": {pb.URL}})
 		pb.ProbeURL = s.Sign("/api/stream/probe", url.Values{"src": {pb.URL}})
+		pb.HLSURL = s.Sign("/api/stream/hls", url.Values{"src": {pb.URL}})
 	}
 	return pb
 }

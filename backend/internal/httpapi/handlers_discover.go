@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -406,6 +407,12 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 	kind := routing.Kind(typ)
 	leader := s.Router.Leader(kind)
 	pref := preferredResolution(settings.PreferredQuality)
+	year := 0
+	if typ == "movie" {
+		if y := queryInt(r, "year", 0, 0, 3000); y >= 1880 && y <= 2100 {
+			year = y
+		}
+	}
 	summaries := make([]addonSummary, 0, len(results))
 	items := []StreamItem{}
 	total, order := 0, 0
@@ -421,6 +428,9 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 			info := streaming.ParseInfo(st)
 			it := StreamItem{Addon: res.Addon, Stream: st, Playback: pb, Info: info, P2P: pb.Kind == streaming.KindTorrent, Playable: playable(pb), order: order}
 			it.Score = autoScore(it, res.Score, pref)
+			if year > 0 && wrongYear(it, year) {
+				it.Score = math.Round((it.Score-25)*10) / 10 // probably another film (a sequel in a pack)
+			}
 			if hideP2P && it.P2P {
 				continue
 			}
@@ -611,30 +621,40 @@ func qualityValue(res int) float64 {
 	return 0.5 // unknown (live channels rarely say)
 }
 
-// autoScore rates a stream for the automatic choice (0..100): 45% the
-// add-on's ranking for this kind, 35% how close the quality is to the
-// user's preference, 20% how easily it plays (direct/HLS or cached debrid
-// first, then torrents by seeders).
+// autoScore rates a stream for the automatic choice (0..100): 30% the
+// add-on's ranking for this kind, 30% how close the quality is to the
+// preference and 40% how likely the stream starts quickly in the browser.
+// The last part matters most: a 4K HEVC REMUX of 60 GB with lossless audio
+// "wins" on paper and never starts on a phone, while a 2 GB H.264 MP4 with
+// hundreds of seeders plays in seconds anywhere.
 func autoScore(it StreamItem, addonScore float64, pref int) float64 {
 	r := qualityRank(it.Info.Resolution)
 	q := qualityValue(it.Info.Resolution)
-	if r > 0 && pref > 0 {
+	if pref > 0 && r > 0 {
 		if r <= pref {
 			q = qualityValue(r) / qualityValue(pref)
 		} else {
 			q = 0.85 // above the preference: good, but heavier
 		}
+	} else if pref == 0 && r >= 2160 {
+		q = 0.9 // no preference: 1080p is the sweet spot for streaming
+	} else if pref == 0 && r == 1080 {
+		q = 1
 	}
 	var play float64
 	switch it.Playback.Kind {
 	case streaming.KindHTTP, streaming.KindHLS:
-		play = 0.75
-		if it.Playback.WebReady {
-			play = 1
+		play = 0.6 + 0.4*streamCompat(it)
+		if it.Playback.Kind == streaming.KindHLS {
+			play = 0.9
 		}
 	case streaming.KindTorrent:
 		if it.Playback.URL != "" {
-			play = 0.45 + 0.4*math.Min(float64(it.Info.Seeders), 50)/50
+			seeds := 0.3 // unknown: many add-ons do not say
+			if it.Info.Seeders > 0 {
+				seeds = math.Log1p(math.Min(float64(it.Info.Seeders), 300)) / math.Log1p(300)
+			}
+			play = 0.2 + 0.45*seeds + 0.35*streamCompat(it)
 		}
 	case streaming.KindYouTube:
 		play = 0.5
@@ -642,9 +662,106 @@ func autoScore(it StreamItem, addonScore float64, pref int) float64 {
 		play = 0.1
 	}
 	if it.Info.Cached {
-		play = 1
+		play = math.Max(play, 0.85+0.15*streamCompat(it))
 	}
-	return math.Round((0.45*addonScore+35*q+20*play)*10) / 10
+	return math.Round((0.30*addonScore+30*q+40*play)*10) / 10
+}
+
+var reYear = regexp.MustCompile(`(?:^|[^0-9])((?:19|20)[0-9]{2})(?:[^0-9p]|$)`)
+
+// wrongYear tells whether a movie stream names years and none is the film's
+// (±1: release dates differ between countries). Packs list several files and
+// some add-ons pick the wrong one, such as the sequel.
+func wrongYear(it StreamItem, year int) bool {
+	text := it.Info.Filename
+	if text == "" {
+		text = firstLineOf(it.Stream.Title + "\n" + it.Stream.Description)
+	}
+	found := false
+	for _, m := range reYear.FindAllStringSubmatch(text, -1) {
+		y, _ := strconv.Atoi(m[1])
+		if y >= year-1 && y <= year+1 {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+func firstLineOf(s string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			return l
+		}
+	}
+	return ""
+}
+
+var (
+	reTenBit = regexp.MustCompile(`(?i)\b(10[ .-]?bits?|hi10p?)\b`)
+	reRemux  = regexp.MustCompile(`(?i)\b(remux|bdremux|bluray[ .-]?remux|bd25|bd50|iso)\b`)
+)
+
+// streamCompat (0..1) estimates how well a stream plays in a browser without
+// converting the video, and how light it is to fetch.
+func streamCompat(it StreamItem) float64 {
+	c := 0.55 // codec unknown
+	switch it.Info.Codec {
+	case "H.264":
+		c = 0.85
+	case "VP9":
+		c = 0.6
+	case "HEVC":
+		c = 0.35 // Safari and some Chromium only; others need the server to convert
+	case "AV1":
+		c = 0.3
+	case "XviD":
+		c = 0.1
+	}
+	if it.Playback.WebReady && (it.Info.Codec == "" || it.Info.Codec == "H.264") {
+		c = 1 // MP4 with H.264: plays straight, no ffmpeg
+	} else if it.Playback.WebReady {
+		c += 0.1
+	}
+	text := it.Stream.Name + " " + it.Stream.Title + " " + it.Stream.Description + " " + it.Info.Filename
+	if reTenBit.MatchString(text) {
+		c -= 0.1
+	}
+	for _, h := range it.Info.HDR {
+		if h == "DV" || h == "DOVI" || strings.HasPrefix(h, "DOLBY") {
+			c -= 0.15 // Dolby Vision: purple/green picture outside a few devices
+			break
+		}
+	}
+	if len(it.Info.HDR) > 0 {
+		c -= 0.05
+	}
+	for _, a := range it.Info.Audio {
+		if a == "TRUEHD" || a == "ATMOS" || strings.HasPrefix(a, "DTS") {
+			c -= 0.05 // the server converts it, but it means a heavy file
+			break
+		}
+	}
+	if it.Playback.WebReady {
+		for _, a := range it.Info.Audio {
+			if a == "AC3" || a == "EAC3" || a == "E-AC-3" || strings.HasPrefix(a, "DD") || strings.HasPrefix(a, "DTS") || a == "TRUEHD" {
+				c -= 0.2 // an MP4 that plays straight, but silent in Chrome and Firefox
+				break
+			}
+		}
+	}
+	if reRemux.MatchString(text) {
+		c -= 0.1
+	}
+	switch gb := float64(it.Info.Size) / 1e9; {
+	case gb > 30:
+		c -= 0.45
+	case gb > 15:
+		c -= 0.3
+	case gb > 8:
+		c -= 0.15
+	}
+	return math.Max(0, math.Min(1, c))
 }
 
 func qualityRank(res int) int {

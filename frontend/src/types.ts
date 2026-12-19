@@ -224,6 +224,8 @@ export interface Playback {
   proxyUrl?: string;
   transcodeUrl?: string;
   probeUrl?: string;
+  /** Inicia uma sessão HLS no servidor (Safari/iPhone não tocam o MP4 progressivo do ffmpeg). */
+  hlsUrl?: string;
   externalUrl?: string;
   embedUrl?: string;
   infoHash?: string;

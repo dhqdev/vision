@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"errors"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -81,6 +83,56 @@ func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, res)
+}
+
+// handleHLSStart starts an HLS session (fragmented MP4 segments written by
+// ffmpeg) for players that need byte ranges, such as Safari on the iPhone.
+func (s *Server) handleHLSStart(w http.ResponseWriter, r *http.Request) {
+	if s.Transcoder == nil {
+		writeError(w, r, http.StatusServiceUnavailable, "transcode_unavailable", "ffmpeg is not available on this server")
+		return
+	}
+	q := r.URL.Query()
+	start, _ := strconv.ParseFloat(q.Get("t"), 64)
+	if start < 0 || math.IsNaN(start) || math.IsInf(start, 0) {
+		start = 0
+	}
+	audio, _ := strconv.Atoi(q.Get("audio"))
+	if audio < 0 || audio > 64 {
+		audio = 0
+	}
+	res, err := s.Transcoder.StartHLS(r.Context(), q.Get("src"), start, audio, q.Get("replace"))
+	switch {
+	case err == nil:
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, res)
+	case errors.Is(err, streaming.ErrHLSBusy):
+		w.Header().Set("Retry-After", "5")
+		writeError(w, r, http.StatusTooManyRequests, "transcode_busy", err.Error())
+	case errors.Is(err, streaming.ErrHLSTimeout):
+		writeError(w, r, http.StatusGatewayTimeout, "transcode_timeout", err.Error())
+	case errors.Is(err, context.Canceled):
+		// the player went away
+	default:
+		writeError(w, r, http.StatusBadGateway, "transcode_failed", err.Error())
+	}
+}
+
+// handleHLSFile serves a session's playlist and segments. The random session
+// id is the capability: Safari fetches them by relative URL.
+func (s *Server) handleHLSFile(w http.ResponseWriter, r *http.Request) {
+	if s.Transcoder == nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.Transcoder.ServeHLSFile(w, r, r.PathValue("id"), r.PathValue("file"))
+}
+
+func (s *Server) handleHLSStop(w http.ResponseWriter, r *http.Request) {
+	if s.Transcoder != nil {
+		s.Transcoder.StopHLS(r.PathValue("id"))
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleResolveStream describes any Stremio stream object (or a bare URL /

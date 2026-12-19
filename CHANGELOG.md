@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Filmes e séries voltam a tocar no iPhone: o que o Safari não abre direto (MKV, HEVC/x265, áudio AC-3/DTS) agora chega em HLS convertido pelo servidor (`GET /api/stream/hls`), com o HEVC marcado `hvc1` como o iPhone exige. Antes ia num MP4 contínuo sem pedidos por faixa de bytes, que o Safari recusa.
+- Escolha automática da fonte pensada para começar rápido: favorece MP4 H.264 leve com muitos seeders e rebaixa REMUX gigante, 4K de 60 GB, HEVC 10-bit, Dolby Vision e áudio sem perdas. Arquivo de outro ano (a continuação dentro de um pacote) também perde pontos (`year=` em `/api/streams`).
+- Player: mostra peers e velocidade enquanto o torrent carrega; troca de fonte em 35 s se ninguém compartilha o torrent; no iPhone começa sem som quando o navegador exige um toque ("Ativar o som") em vez de ficar parado; retoma sozinho do mesmo ponto se a conexão cair.
+- No Chrome, um MKV que tocava mudo (áudio AC-3/DTS) ou sem imagem passa sozinho para a versão convertida, do mesmo ponto.
+- Servidor: resultado do ffprobe guardado por 30 min (a conversão não sonda a fonte de novo) e leitura da fonte a 2× a velocidade do vídeo depois do primeiro minuto.
+
 ## [0.6.0] - 2026-12-19
 
 - Perfis na conta, como no OVION: "Escolha um perfil" ao entrar, com os filmes e séries em alta da semana passando atrás (TMDB, `GET /api/trending`), adicionar, gerenciar e editar perfis (nome, avatar entre 130 personagens, PIN de 4 números, apagar). Até 10 por conta.

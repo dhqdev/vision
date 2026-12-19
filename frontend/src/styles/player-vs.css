@@ -30,6 +30,21 @@ html:has(.movie-player-overlay), body:has(.movie-player-overlay) { overflow: hid
 .vs-player-aviso.fim { top: auto; bottom: calc(120px + env(safe-area-inset-bottom, 0px)); text-align: center; }
 @keyframes vs-aviso-entra { from { opacity: 0; transform: translate(-50%, -8px); } }
 
+/* iPhone: começou sem som (o navegador exige um toque para o som). */
+.vs-player-som {
+  position: absolute; z-index: 35; left: 50%; bottom: calc(118px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 22px 0 18px; border-radius: 23px;
+  font-weight: 700; font-size: 0.95rem; color: #fff; white-space: nowrap;
+  background: rgba(22, 19, 34, 0.88); border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  animation: vs-som-pulsa 2.4s ease-in-out infinite;
+}
+.vs-player-som svg { width: 22px; height: 22px; }
+@keyframes vs-som-pulsa {
+  0%, 100% { box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5), 0 0 0 0 rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.5); }
+  50% { box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5), 0 0 0 10px rgba(var(--ovion-acento-rgb, 167, 139, 250), 0); }
+}
+
 .vs-player-botao {
   margin-top: 18px; height: 44px; padding: 0 22px; border-radius: 22px; font-weight: 700; color: #fff;
   background: var(--ovion-gradiente, linear-gradient(135deg, #a78bfa, #7c3aed));

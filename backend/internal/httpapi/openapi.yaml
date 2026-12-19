@@ -609,6 +609,7 @@ paths:
         - { name: name, in: query, description: "nome do canal/estação para buscar o mesmo canal em outros add-ons", schema: { type: string, maxLength: 120 } }
         - { name: section, in: query, description: "seção onde procurar o mesmo canal (padrão `tv`)", schema: { type: string, enum: [tv, radio] } }
         - { name: limit, in: query, description: "máximo de fontes na resposta (0 = todas)", schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
+        - { name: year, in: query, description: "ano do filme: arquivos que citam outro ano (a continuação num pacote) perdem pontos na escolha automática", schema: { type: integer } }
       responses:
         "200": { description: OK }
   /api/streams/report:
@@ -895,6 +896,49 @@ paths:
         - $ref: "#/components/parameters/sig"
       responses:
         "200": { description: OK }
+  /api/stream/hls:
+    get:
+      tags: [Streaming]
+      summary: "Mídia: inicia uma sessão HLS via ffmpeg para Safari/iPhone (URL assinada)"
+      description: >-
+        Converte a fonte em HLS (segmentos MP4 fragmentados; HEVC marcado hvc1) e responde quando o
+        primeiro segmento existe (até 2 min num torrent). O Safari exige pedidos por faixa de bytes,
+        que o MP4 progressivo de /api/stream/transcode não atende. Devolve o id da sessão, a playlist
+        (relativa à API), a duração e o ffprobe da fonte.
+      security: []
+      parameters:
+        - { name: src, in: query, required: true, schema: { type: string } }
+        - { name: t, in: query, description: "Início em segundos (não assinado)", schema: { type: number } }
+        - { name: audio, in: query, description: "Faixa de áudio (não assinado)", schema: { type: integer } }
+        - { name: replace, in: query, description: "Sessão que esta substitui (um salto no tempo)", schema: { type: string } }
+        - $ref: "#/components/parameters/exp"
+        - $ref: "#/components/parameters/sig"
+      responses:
+        "200": { description: "{ id, playlist, duration, start, mode, probe }" }
+        "429": { description: Servidor ocupado com outras conversões }
+        "502": { description: O ffmpeg não conseguiu ler a fonte }
+        "504": { description: A fonte não começou a tempo }
+  /api/stream/hls/{id}/{file}:
+    get:
+      tags: [Streaming]
+      summary: "Mídia: playlist e segmentos de uma sessão HLS"
+      description: O id aleatório da sessão é a credencial; o Safari busca os arquivos por URL relativa.
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: file, in: path, required: true, schema: { type: string, example: index.m3u8 } }
+      responses:
+        "200": { description: OK }
+        "410": { description: A sessão terminou }
+  /api/stream/hls/{id}:
+    delete:
+      tags: [Streaming]
+      summary: "Mídia: encerra uma sessão HLS (o player saiu)"
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Encerrada }
 
   /api/admin/stats:
     get:

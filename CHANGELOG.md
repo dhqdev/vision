@@ -10,8 +10,14 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-19
+
 - Atualização pelos pacotes do GitHub: o painel compara a versão que está rodando com a maior publicada em `ghcr.io/dhqdev/vision-api` (mostra o texto da novidade) e, com o novo serviço `updater` da stack, o botão "Atualizar agora" baixa as imagens e reinicia o web e a API. Com `VISION_AUTO_UPDATE=true` (padrão) faz isso sozinho a cada versão nova; dá para desligar no painel.
 - Telegram configurado pelo painel: token do bot, id do canal, api_id e api_hash são preenchidos na aba Telegram, conferidos com o Telegram (o bot existe, vê o canal e é administrador com permissão de publicar e apagar) e conectados na hora, sem reiniciar. Os segredos não voltam para a tela (só uma pista). As variáveis `VISION_TELEGRAM_*` viram só o valor inicial.
+
+### Novidades
+
+- atualização pelos pacotes do GitHub e Telegram configurado no painel (08c2cb2)
 
 ## [0.7.0] - 2026-12-19
 
@@ -165,7 +171,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/dhqdev/vision/releases/tag/v0.8.0
 [0.7.0]: https://github.com/dhqdev/vision/releases/tag/v0.7.0
 [0.6.1]: https://github.com/dhqdev/vision/releases/tag/v0.6.1
 [0.6.0]: https://github.com/dhqdev/vision/releases/tag/v0.6.0

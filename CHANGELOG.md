@@ -10,6 +10,13 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-19
+
+### Outras mudanças
+
+- Traz o layout do Ovion para o Vision (app, landing, chat e PWA) (e10493d)
+- Adiciona chat com o suporte (mensagens) no backend (2087a2f)
+
 ## [0.3.0] - 2026-12-18
 
 ### Novidades
@@ -77,7 +84,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/dhqdev/vision/releases/tag/v0.3.1
 [0.3.0]: https://github.com/dhqdev/vision/releases/tag/v0.3.0
 [0.2.0]: https://github.com/dhqdev/vision/releases/tag/v0.2.0
 [0.1.0]: https://github.com/dhqdev/vision/releases/tag/v0.1.0

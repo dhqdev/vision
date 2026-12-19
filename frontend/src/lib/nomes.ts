@@ -3,6 +3,7 @@
  * ("Popular", "Trending", "Latest Releases"…); os de marca (Netflix, Kitsu…)
  * ficam como estão.
  */
+import { veFontes } from "../api";
 const NOMES: Record<string, string> = {
   popular: "Populares",
   "most popular": "Mais populares",
@@ -54,9 +55,14 @@ export function nomesUnicos<T extends { name: string; addon: { name: string } }>
     vezes.set(n, (vezes.get(n) ?? 0) + 1);
   }
   const out = new Map<T, string>();
+  const fontes = veFontes();
+  const usados = new Map<string, number>();
   for (const c of lista) {
     const n = nomeCatalogo(c.name);
-    out.set(c, (vezes.get(n) ?? 0) > 1 ? `${n} · ${nomeCurto(c.addon.name)}` : n);
+    const k = (usados.get(n) ?? 0) + 1;
+    usados.set(n, k);
+    // O cliente não vê nomes de add-on: os repetidos ganham um número ("Populares 2").
+    out.set(c, (vezes.get(n) ?? 0) > 1 ? (fontes ? `${n} · ${nomeCurto(c.addon.name)}` : k > 1 ? `${n} ${k}` : n) : n);
   }
   return out;
 }

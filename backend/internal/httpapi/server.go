@@ -17,6 +17,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/aggregator"
 	"github.com/dhqdev/vision/backend/internal/auth"
 	"github.com/dhqdev/vision/backend/internal/config"
+	"github.com/dhqdev/vision/backend/internal/epg"
 	"github.com/dhqdev/vision/backend/internal/library"
 	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
@@ -45,6 +46,7 @@ type Deps struct {
 	TMDB       *tmdb.Client          // posters, pt-BR synopsis, cast (nil or no key: disabled)
 	Telegram   *telegram.Service     // archive in a Telegram channel (nil: not configured)
 	Updater    *updater.Updater      // new versions from GitHub Packages (nil: off)
+	Guide      *epg.Guide            // TV program guide (nil: off)
 	Log        *slog.Logger
 	StartedAt  time.Time
 }
@@ -184,6 +186,8 @@ func (s *Server) routes() {
 	m.Handle("GET /api/sections", s.authed(s.handleSections))
 	m.Handle("GET /api/types", s.authed(s.handleTypes))
 	m.Handle("GET /api/catalogs", s.authed(s.handleCatalogs))
+	m.Handle("GET /api/tv/channels", s.authed(s.handleTVChannels))
+	m.Handle("GET /api/tv/guide", s.authed(s.handleTVGuide))
 	m.Handle("GET /api/board", s.authed(s.handleBoard))
 	m.Handle("GET /api/catalog/{addon}/{type}/{id}", s.authed(s.handleCatalog))
 	m.Handle("GET /api/search", s.authed(s.handleSearch))

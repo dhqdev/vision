@@ -23,6 +23,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/auth"
 	"github.com/dhqdev/vision/backend/internal/cache"
 	"github.com/dhqdev/vision/backend/internal/config"
+	"github.com/dhqdev/vision/backend/internal/epg"
 	"github.com/dhqdev/vision/backend/internal/httpapi"
 	"github.com/dhqdev/vision/backend/internal/library"
 	"github.com/dhqdev/vision/backend/internal/netguard"
@@ -184,13 +185,16 @@ func run() error {
 	})
 	go upd.Run(ctx)
 
+	guide := epg.New(cfg.EPGURL, netguard.NewClient(policy, 90*time.Second), log.With("component", "epg"))
+	go guide.Run(ctx)
+
 	handler := httpapi.New(httpapi.Deps{
 		Config: cfg, Store: st, Auth: authSvc, Addons: addonSvc, Router: router,
 		Agg:     agg,
 		Library: library.New(st), Client: client, Signer: signer, Torrents: torrents,
 		Proxy:      streaming.NewProxy(mediaHTTP, signer),
 		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
-		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Telegram: tg, Updater: upd,
+		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Telegram: tg, Updater: upd, Guide: guide,
 		Log: log, StartedAt: time.Now(),
 	})
 

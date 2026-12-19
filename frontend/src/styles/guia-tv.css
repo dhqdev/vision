@@ -1,0 +1,132 @@
+/* Guia de programação da TV ao vivo (cartões com o "agora", programação do
+   canal e a grade por horário), no visual do Ovion. */
+
+.gt-logo {
+  flex: none; display: grid; place-items: center; overflow: hidden;
+  width: 52px; height: 52px; border-radius: 14px;
+  background:
+    radial-gradient(circle at 30% 20%, hsl(var(--matiz, 260) 70% 50% / 0.45), transparent 60%),
+    linear-gradient(150deg, hsl(var(--matiz, 260) 35% 20%), hsl(calc(var(--matiz, 260) + 50) 40% 11%));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.gt-logo img { width: 78%; height: 78%; object-fit: contain; }
+.gt-logo b { font-size: 0.95rem; font-weight: 800; color: rgba(255, 255, 255, 0.9); }
+
+/* Cartão do canal */
+.gt-cartao {
+  flex: 0 0 auto; width: 286px; display: flex; flex-direction: column; gap: 12px; padding: 14px;
+  border-radius: 18px; text-align: left; color: #fff; cursor: pointer; scroll-snap-align: start;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.gt-cartao:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.09); }
+.gt-cartao:active { transform: scale(0.98); }
+.gt-cartao.tocando { border-color: rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.65); box-shadow: 0 10px 30px rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.2); }
+.gt-cartao-topo { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.gt-cartao-nome { display: flex; flex-direction: column; min-width: 0; }
+.gt-cartao-nome strong { font-size: 0.98rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt-cartao-nome small { font-size: 0.76rem; color: rgba(255, 255, 255, 0.55); margin-top: 2px; }
+.gt-noar { display: inline-flex; align-items: center; gap: 6px; color: #fca5a5 !important; font-weight: 700; }
+.gt-noar i { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; animation: gt-pulsa 1.4s ease-in-out infinite; }
+@keyframes gt-pulsa { 50% { opacity: 0.35; } }
+.gt-cartao-agora { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.gt-cartao-programa {
+  font-size: 0.9rem; font-weight: 600; color: rgba(255, 255, 255, 0.92); line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.6em;
+}
+.gt-cartao-agora.sem .gt-cartao-programa { color: rgba(255, 255, 255, 0.5); font-weight: 500; }
+.gt-cartao-seguir { font-size: 0.76rem; color: rgba(255, 255, 255, 0.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt-barra { display: block; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.gt-barra i { display: block; height: 100%; border-radius: inherit; background: var(--ovion-gradiente, linear-gradient(90deg, #a78bfa, #7c3aed)); }
+.gt-barra.larga { height: 5px; margin: 4px 0 12px; }
+
+.av-grade-canais { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; padding: 0 var(--av-borda); }
+.av-grade-canais .gt-cartao { width: auto; }
+
+/* Programação do canal tocando */
+.gt-prog-lista { margin-top: 14px; }
+.gt-prog-lista.carregando { display: flex; align-items: center; gap: 10px; color: rgba(255, 255, 255, 0.55); font-size: 0.88rem; }
+.gt-prog-lista h3 { font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); margin-bottom: 8px; }
+.gt-prog-lista ol { list-style: none; display: flex; flex-direction: column; gap: 2px; max-height: 340px; overflow-y: auto; padding-right: 4px; }
+.gt-prog-lista li { display: grid; grid-template-columns: 52px 1fr auto; gap: 12px; align-items: start; padding: 10px 12px; border-radius: 12px; }
+.gt-prog-lista li.noar { background: rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.12); }
+.gt-prog-lista time { font-size: 0.85rem; font-weight: 700; color: rgba(255, 255, 255, 0.7); font-variant-numeric: tabular-nums; padding-top: 1px; }
+.gt-prog-lista li > div { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.gt-prog-lista b { font-size: 0.92rem; font-weight: 650; }
+.gt-prog-lista p { font-size: 0.8rem; color: rgba(255, 255, 255, 0.55); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gt-prog-lista small { font-size: 0.72rem; color: rgba(255, 255, 255, 0.45); }
+.gt-selo-agora { align-self: start; padding: 2px 8px; border-radius: 6px; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.06em; color: #fff; background: #ef4444; }
+
+/* Grade por horário */
+.gt-grade-caixa { padding: 0 var(--av-borda); }
+.gt-grade-carregando { display: grid; place-items: center; min-height: 260px; }
+.gt-grade-acoes { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; color: rgba(255, 255, 255, 0.65); font-size: 0.9rem; }
+.gt-hoje { display: inline-block; }
+.gt-hoje::first-letter { text-transform: uppercase; }
+.gt-rolagem {
+  position: relative; overflow: auto; max-height: min(70vh, 760px); border-radius: 18px;
+  background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+  overscroll-behavior: contain; scrollbar-width: thin;
+}
+.gt-quadro { position: relative; }
+.gt-regua { position: sticky; top: 0; z-index: 4; display: flex; height: 44px; background: #100e18; border-bottom: 1px solid rgba(255, 255, 255, 0.08); backdrop-filter: blur(10px); }
+.gt-canto {
+  position: sticky; left: 0; z-index: 5; flex: none; width: var(--gt-canal); display: flex; align-items: center; padding-left: 14px;
+  background: #100e18; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.45);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.gt-marcas { position: relative; flex: none; }
+.gt-marcas span { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 8px; font-size: 0.8rem; font-weight: 650; color: rgba(255, 255, 255, 0.6); border-left: 1px solid rgba(255, 255, 255, 0.08); font-variant-numeric: tabular-nums; }
+.gt-linha { display: flex; height: var(--gt-linha); border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.gt-linha-canal {
+  position: sticky; left: 0; z-index: 3; flex: none; width: var(--gt-canal); display: flex; align-items: center; gap: 10px; padding: 0 10px;
+  background: #14111e; border-right: 1px solid rgba(255, 255, 255, 0.08); color: #fff; text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+.gt-linha-canal .gt-logo { width: 40px; height: 40px; border-radius: 11px; }
+.gt-linha-canal > span { font-size: 0.84rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.gt-linha-canal:hover { background: #241f34; }
+.gt-linha.tocando .gt-linha-canal { box-shadow: inset 3px 0 0 var(--ovion-acento, #a78bfa); }
+.gt-linha-programas { position: relative; flex: none; }
+.gt-programa {
+  position: absolute; top: 6px; bottom: 6px; display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden;
+  padding: 0 10px; border-radius: 10px; text-align: left; color: #fff;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.07);
+  transition: background 0.15s ease; -webkit-tap-highlight-color: transparent;
+}
+.gt-programa:hover { background: rgba(255, 255, 255, 0.12); }
+.gt-programa b { position: relative; font-size: 0.82rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gt-programa small { position: relative; font-size: 0.7rem; color: rgba(255, 255, 255, 0.5); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gt-programa.noar { background: rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.16); border-color: rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.45); }
+.gt-programa.passou { opacity: 0.45; }
+.gt-programa-progresso { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.18); pointer-events: none; }
+.gt-agora-linha { position: absolute; top: 0; bottom: 0; z-index: 2; width: 2px; margin-left: -1px; background: #ef4444; box-shadow: 0 0 10px rgba(239, 68, 68, 0.6); pointer-events: none; }
+.gt-agora-linha::before { content: ""; position: absolute; top: 38px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: #ef4444; }
+
+/* Detalhe do programa */
+.gt-detalhe-fundo { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 20px; background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(6px); animation: gt-aparece 0.2s ease; }
+.gt-detalhe {
+  width: min(480px, 100%); padding: 22px; border-radius: 22px; color: #fff;
+  background: linear-gradient(165deg, rgba(36, 31, 52, 0.98), rgba(18, 15, 27, 0.98));
+  border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+}
+.gt-detalhe-canal { display: flex; align-items: center; gap: 10px; font-size: 0.86rem; color: rgba(255, 255, 255, 0.7); margin-bottom: 12px; }
+.gt-detalhe-canal .gt-logo { width: 34px; height: 34px; border-radius: 10px; }
+.gt-detalhe h3 { font-size: 1.3rem; font-weight: 750; line-height: 1.25; }
+.gt-detalhe-hora { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px 0; font-size: 0.88rem; color: rgba(255, 255, 255, 0.65); font-variant-numeric: tabular-nums; }
+.gt-tag { padding: 2px 9px; border-radius: 999px; font-size: 0.74rem; font-weight: 600; background: rgba(255, 255, 255, 0.08); }
+.gt-detalhe-sinopse { font-size: 0.92rem; line-height: 1.55; color: rgba(255, 255, 255, 0.78); }
+.gt-detalhe-acoes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+@keyframes gt-aparece { from { opacity: 0; } }
+
+@media (max-width: 640px) {
+  .gt-cartao { width: 236px; padding: 12px; }
+  .gt-logo { width: 44px; height: 44px; }
+  .av-grade-canais { grid-template-columns: 1fr; gap: 10px; }
+  .gt-linha-canal { flex-direction: column; justify-content: center; gap: 4px; padding: 0 6px; }
+  .gt-linha-canal .gt-logo { width: 34px; height: 34px; }
+  .gt-linha-canal span { font-size: 0.7rem; text-align: center; -webkit-line-clamp: 1; }
+  .gt-rolagem { max-height: 68vh; border-radius: 14px; }
+}

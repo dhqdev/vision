@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { del, errorMessage, get, logout, patch, put, setSession, updateUser } from "../api";
+import { del, errorMessage, get, logout, patch, put, setSession, updateUser, veFontes } from "../api";
 import { ErrorBox, Spinner, Toast, useLoad } from "../components/ui";
 import type { Settings, TokenPair, User } from "../types";
 
@@ -36,14 +36,21 @@ export default function SettingsPage() {
             <input value={form.subtitleLanguages.join(", ")} onChange={(e) => set("subtitleLanguages", e.target.value.split(",").map((s) => s.trim()).filter(Boolean))} />
           </label>
           <label>
-            Qualidade preferida
-            <select value={form.preferredQuality} onChange={(e) => set("preferredQuality", e.target.value)}>
-              {["4K", "1080p", "720p", "480p", "any"].map((q) => (
-                <option key={q}>{q}</option>
-              ))}
+            Áudio preferido
+            <select value={/^(pt|dublado)/i.test(form.audioLanguage) ? "pt-BR" : "original"} onChange={(e) => set("audioLanguage", e.target.value)}>
+              <option value="pt-BR">Dublado (áudio em português)</option>
+              <option value="original">Legendado (áudio original com legenda)</option>
             </select>
           </label>
           <label>
+            Qualidade preferida
+            <select value={form.preferredQuality} onChange={(e) => set("preferredQuality", e.target.value)}>
+              {[["4K", "4K"], ["1080p", "Full HD (1080p)"], ["720p", "HD (720p)"], ["480p", "SD (480p)"], ["any", "Qualquer uma"]].map(([q, nome]) => (
+                <option key={q} value={q}>{nome}</option>
+              ))}
+            </select>
+          </label>
+          {veFontes() && <label>
             Ordenação das fontes
             <select value={form.streamSort} onChange={(e) => set("streamSort", e.target.value as Settings["streamSort"])}>
               <option value="auto">Automática: melhor fonte (recomendado)</option>
@@ -52,7 +59,7 @@ export default function SettingsPage() {
               <option value="seeders">Seeders</option>
               <option value="size">Tamanho</option>
             </select>
-          </label>
+          </label>}
           <label>
             Tamanho da legenda (%)
             <input type="number" min={50} max={300} value={form.subtitleSize} onChange={(e) => set("subtitleSize", Number(e.target.value))} />
@@ -61,15 +68,15 @@ export default function SettingsPage() {
             Atraso da legenda (ms)
             <input type="number" min={-60000} max={60000} step={100} value={form.subtitleOffsetMs} onChange={(e) => set("subtitleOffsetMs", Number(e.target.value))} />
           </label>
-          <label className="check">
+          {veFontes() && <label className="check">
             <input type="checkbox" checked={form.hideP2P} onChange={(e) => set("hideP2P", e.target.checked)} /> Ocultar fontes P2P (torrent)
-          </label>
+          </label>}
           <label className="check">
             <input type="checkbox" checked={form.autoplayNextEpisode} onChange={(e) => set("autoplayNextEpisode", e.target.checked)} /> Reproduzir o próximo episódio automaticamente
           </label>
-          <label className="check">
+          {veFontes() && <label className="check">
             <input type="checkbox" checked={form.preferTranscode} onChange={(e) => set("preferTranscode", e.target.checked)} /> Preferir transcodificação (ffmpeg) para MKV/HEVC
-          </label>
+          </label>}
           <div className="toolbar">
             <button className="btn primary">Salvar</button>
             <button

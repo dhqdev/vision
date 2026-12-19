@@ -9,7 +9,7 @@
  * progresso a cada 10 s na biblioteca, próximo episódio, legendas dos add-ons.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { absoluteUrl, enc, get, mediaUrl, post } from "../api";
+import { absoluteUrl, currentUser, enc, get, mediaUrl, post } from "../api";
 import { relatarErro } from "../lib/erros";
 import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
 import { CuboCarregando } from "../components/Carregando";
@@ -96,8 +96,19 @@ export default function Player() {
 
 const SKIP = 10;
 
+/** Idioma de uma legenda como a pessoa lê (por, pob, pt-BR → Português). */
+const IDIOMAS: Record<string, string> = {
+  pob: "Português (Brasil)", "pt-br": "Português (Brasil)", ptbr: "Português (Brasil)", por: "Português", pt: "Português",
+  eng: "Inglês", en: "Inglês", spa: "Espanhol", es: "Espanhol", fre: "Francês", fra: "Francês", fr: "Francês",
+  ger: "Alemão", deu: "Alemão", de: "Alemão", ita: "Italiano", it: "Italiano", jpn: "Japonês", ja: "Japonês",
+};
+const nomeDoIdioma = (l: string) => IDIOMAS[l.toLowerCase()] ?? l;
+const ehPortugues = (l: string) => /^(pob|por|pt|pt[-_]?br|portugu)/i.test(l);
+
 function PlayerView({ state }: { state: PlayState }) {
   const pb = state.item.playback;
+  // Só o super admin vê de onde vem o vídeo (add-on, torrent, tipo de fonte).
+  const fontes = !!currentUser()?.superAdmin;
   const raiz = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const barraRef = useRef<HTMLDivElement>(null);
@@ -156,6 +167,10 @@ function PlayerView({ state }: { state: PlayState }) {
   const [telaCheia, setTelaCheia] = useState(false);
   const [arrastando, setArrastando] = useState<number | null>(null);
   const [sinal, setSinal] = useState<{ tipo: "play" | "pause" | "volta" | "avanca"; n: number } | null>(null);
+  /** Internet lenta: o vídeo já tinha começado e parou para carregar. */
+  const [lento, setLento] = useState(false);
+  /** Sem internet (o aparelho avisa): nada de trocar de fonte, espera voltar. */
+  const [offline, setOffline] = useState(() => navigator.onLine === false);
   const toque = useMemo(ehToque, []);
   const esconder = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -173,7 +188,7 @@ function PlayerView({ state }: { state: PlayState }) {
     (why: string) => {
       if (failed.current || started.current) return;
       if (podeViaServidor && !viaServidor && mode === "direct") {
-        setMessage(`${why} Tentando a mesma fonte pelo servidor do Vision…`);
+        setMessage(fontes ? `${why} Tentando a mesma fonte pelo servidor do Vision…` : "Ajustando a conexão do vídeo…");
         setViaServidor(true);
         return;
       }
@@ -182,17 +197,23 @@ function PlayerView({ state }: { state: PlayState }) {
       relatarErro("reproducao", why, `${state.name}${state.episodeLabel ? ` · ${state.episodeLabel}` : ""} · ${state.item.addon?.name ?? "?"} · ${pb.kind}${mode === "transcode" ? " (convertido)" : ""}`);
       const alts = state.alternatives ?? [];
       if (alts.length === 0) {
-        setMessage(`${why} Nenhuma outra fonte disponível agora: tente mais tarde ou copie o link para o VLC.`);
+        setMessage(fontes
+          ? `${why} Nenhuma outra fonte disponível agora: tente mais tarde ou copie o link para o VLC.`
+          : navigator.onLine === false
+            ? "Você está sem internet. Assim que a conexão voltar, toque em Assistir de novo."
+            : "Este vídeo não está respondendo agora. Tente de novo em alguns minutos.");
         setCarregando(false);
         return;
       }
-      setMessage(`${why} Trocando automaticamente para a próxima melhor fonte (${alts[0].addon.name})…`);
+      setMessage(fontes
+        ? `${why} Trocando automaticamente para a próxima melhor fonte (${alts[0].addon.name})…`
+        : "Esta versão não respondeu. Trocando sozinho para outra…");
       setTimeout(() => {
         startPlayback({ ...state, item: alts[0], alternatives: alts.slice(1) });
         window.location.reload();
       }, 1200);
     },
-    [state, reportPlayback, podeViaServidor, viaServidor, mode, pb.kind],
+    [state, reportPlayback, podeViaServidor, viaServidor, mode, pb.kind, fontes],
   );
 
   const conferiuFaixas = useRef(false);
@@ -222,9 +243,11 @@ function PlayerView({ state }: { state: PlayState }) {
     const semImagem = v.videoWidth === 0 && c.webkitAudioDecodedByteCount > 0;
     if (!semSomDecodificado && !semImagem) return;
     setMessage(
-      semSomDecodificado
-        ? "O áudio deste arquivo não toca neste navegador. Convertendo o som no servidor…"
-        : "A imagem deste arquivo não toca neste navegador. Tentando pela conversão do servidor…",
+      !fontes
+        ? "Ajustando o vídeo para este aparelho…"
+        : semSomDecodificado
+          ? "O áudio deste arquivo não toca neste navegador. Convertendo o som no servidor…"
+          : "A imagem deste arquivo não toca neste navegador. Tentando pela conversão do servidor…",
     );
     setTimeout(() => setMessage(null), 6000);
     setTranscodeStart(v.currentTime);
@@ -251,11 +274,13 @@ function PlayerView({ state }: { state: PlayState }) {
   // find peers, but one nobody is sharing gives way after half a minute.
   useEffect(() => {
     if (pb.kind === "youtube") return;
-    const inicio = Date.now();
+    let inicio = Date.now();
     const limite = pb.kind === "torrent" ? 150_000 : aoVivo ? 20_000 : 60_000;
     const id = setInterval(() => {
       const v = videoRef.current;
       if (started.current || (v && v.currentTime > 0)) { clearInterval(id); return; }
+      // Sem internet o tempo não conta: a culpa não é da fonte.
+      if (navigator.onLine === false) { inicio = Date.now(); return; }
       const passou = Date.now() - inicio;
       const t = torrentRef.current;
       if (pb.kind === "torrent" && passou > 35_000 && (!t || (t.peers === 0 && t.activePeers === 0))) {
@@ -357,14 +382,14 @@ function PlayerView({ state }: { state: PlayState }) {
             video.src = src;
             video.load();
             destroy = () => { video.removeAttribute("src"); video.load(); };
-          } else setMessage("Este navegador não suporta HLS.");
+          } else setMessage(fontes ? "Este navegador não suporta HLS." : "Este navegador não abre este vídeo. Tente pelo Safari ou Chrome atualizados.");
           return;
         }
         const hls = new Hls(aoVivo ? { liveDurationInfinity: true, lowLatencyMode: true } : {});
         hls.loadSource(src);
         hls.attachMedia(video);
         hls.on(Hls.Events.ERROR, (_e, data) => {
-          if (data.fatal) fallback(`Erro no canal/stream (${data.details}).`);
+          if (data.fatal) fallback(fontes ? `Erro no canal/stream (${data.details}).` : "O canal parou de responder.");
         });
         destroy = () => hls.destroy();
       });
@@ -471,7 +496,7 @@ function PlayerView({ state }: { state: PlayState }) {
       if (!v || !started.current) return;
       void post("/api/playback/heartbeat", corpo({
         position: Math.floor(avisoRef.current.position()), duration: Math.floor(avisoRef.current.duration()),
-        playing: !v.paused && !v.ended, stream: state.item.stream,
+        playing: !v.paused && !v.ended, stream: state.item.stream, ref: state.item.ref,
       })).catch(() => undefined);
     };
     const primeiro = window.setTimeout(avisar, 5000);
@@ -498,6 +523,11 @@ function PlayerView({ state }: { state: PlayState }) {
 
   function onError() {
     const v = videoRef.current;
+    // Caiu a internet: espera ela voltar (o aviso "online" retoma do mesmo ponto).
+    if (navigator.onLine === false) {
+      setOffline(true);
+      return;
+    }
     // Já estava tocando e a conexão caiu (4G, servidor reiniciado): retoma do
     // mesmo ponto em vez de trocar de fonte.
     if (started.current && !aoVivo && reinicios.current < 3 && v) {
@@ -517,13 +547,82 @@ function PlayerView({ state }: { state: PlayState }) {
     if (mode === "direct" && podeViaServidor && !viaServidor && !started.current) {
       fallback("A fonte não abriu direto no navegador.");
     } else if (mode === "direct" && pb.transcodeUrl && !aoVivo) {
-      setMessage("O navegador não conseguiu reproduzir este formato. Tentando com transcodificação (ffmpeg)…");
+      setMessage(fontes ? "O navegador não conseguiu reproduzir este formato. Tentando com transcodificação (ffmpeg)…" : "Ajustando o vídeo para este aparelho…");
       setTranscodeStart(position());
       setMode("transcode");
     } else {
       fallback("Falha ao reproduzir esta fonte.");
     }
   }
+
+  /** Recomeça a mesma fonte do ponto onde estava (conexão caiu ou travou). */
+  function retomar() {
+    const v = videoRef.current;
+    if (!v) return;
+    if (pb.kind === "hls" && mode === "direct") return; // o hls.js já tenta de novo sozinho
+    const p = position();
+    if (mode === "transcode") {
+      setTranscodeStart(p);
+      if (usaHls) setTentativaHls((n) => n + 1);
+    } else {
+      v.load();
+      if (!aoVivo) v.currentTime = p;
+      void v.play().catch(() => undefined);
+    }
+  }
+  const retomarRef = useRef(retomar);
+  retomarRef.current = retomar;
+
+  // A internet caiu e voltou: retoma sozinho.
+  useEffect(() => {
+    const caiu = () => setOffline(true);
+    const voltou = () => {
+      setOffline(false);
+      if (started.current) {
+        setToast("A conexão voltou. Continuando…");
+        retomarRef.current();
+      }
+    };
+    window.addEventListener("offline", caiu);
+    window.addEventListener("online", voltou);
+    return () => {
+      window.removeEventListener("offline", caiu);
+      window.removeEventListener("online", voltou);
+    };
+  }, []);
+
+  // Wi-Fi lento: parou para carregar depois de começar. Avisa em 6 s; em 25 s
+  // reconecta do mesmo ponto (uma conexão presa não volta sozinha).
+  useEffect(() => {
+    if (!carregando || !started.current || offline) {
+      setLento(false);
+      return;
+    }
+    const aviso = window.setTimeout(() => setLento(true), 6000);
+    const reconecta = window.setTimeout(() => {
+      if (navigator.onLine === false) return;
+      if (aoVivo && pb.kind === "hls") { fallbackRef.current("O canal parou de responder."); return; }
+      setToast("A conexão está fraca. Reconectando…");
+      retomarRef.current();
+    }, 25_000);
+    return () => {
+      window.clearTimeout(aviso);
+      window.clearTimeout(reconecta);
+    };
+  }, [carregando, offline]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A próxima fonte da mesma versão (dublado/legendado) com qualidade menor: carrega mais rápido. */
+  const maisLeve = useMemo(() => {
+    const r = state.item.info.resolution ?? 0;
+    if (!r || aoVivo) return null;
+    return (state.alternatives ?? []).find((a) => (!state.item.audio || a.audio === state.item.audio) && (a.info.resolution ?? 0) > 0 && (a.info.resolution ?? 0) < r) ?? null;
+  }, [state, aoVivo]);
+  const usarMaisLeve = async () => {
+    if (!maisLeve) return;
+    await report(true); // a posição salva faz a outra versão continuar daqui
+    startPlayback({ ...state, item: maisLeve, alternatives: [state.item, ...(state.alternatives ?? []).filter((a) => a !== maisLeve)] });
+    window.location.reload();
+  };
 
   async function onEnded() {
     setEnded(true);
@@ -533,12 +632,15 @@ function PlayerView({ state }: { state: PlayState }) {
 
   async function playNext() {
     if (!state.next) return;
-    setToast("Procurando a mesma fonte para o próximo episódio…");
+    setToast(fontes ? "Procurando a mesma fonte para o próximo episódio…" : "Preparando o próximo episódio…");
     try {
       const r = await get<StreamsResponse>(`/api/streams/${enc(state.type)}/${enc(state.next.videoId)}?limit=40`);
       const binge = state.item.stream.behaviorHints?.bingeGroup;
       const playable = r.streams.filter((s) => ["http", "hls"].includes(s.playback.kind) || (s.playback.kind === "torrent" && s.playback.url));
-      const pick = (binge && playable.find((s) => s.stream.behaviorHints?.bingeGroup === binge)) || r.recommended || playable[0];
+      const audio = state.item.audio;
+      const pick = (binge && playable.find((s) => s.stream.behaviorHints?.bingeGroup === binge && (!audio || s.audio === audio)))
+        || (audio && r.audio && r.audio[audio] >= 0 ? r.streams[r.audio[audio]] : null)
+        || r.recommended || playable[0];
       if (!pick) {
         replaceRoute(withQuery(href("detail", state.type, state.id).slice(1), { video: state.next.videoId }));
         return;
@@ -558,7 +660,19 @@ function PlayerView({ state }: { state: PlayState }) {
   }
 
   const allSubs: SubtitleItem[] = useMemo(() => [...(state.item.subtitles ?? []), ...(subs.data?.subtitles ?? [])], [state.item.subtitles, subs.data]);
-  const rotuloLegenda = (s: SubtitleItem, i: number) => `${s.lang}${s.addon ? " · " + s.addon.name : ""} #${i + 1}`;
+  const rotuloLegenda = (s: SubtitleItem, i: number) =>
+    fontes ? `${s.lang}${s.addon ? " · " + s.addon.name : ""} #${i + 1}` : `${nomeDoIdioma(s.lang)} ${i + 1}`;
+
+  // Legendado: liga sozinho a primeira legenda em português (uma vez; depois
+  // vale o que a pessoa escolher nos ajustes).
+  const legendaAuto = useRef(false);
+  useEffect(() => {
+    if (legendaAuto.current || state.item.audio !== "legendado" || allSubs.length === 0) return;
+    const i = allSubs.findIndex((s) => ehPortugues(s.lang));
+    if (i < 0) return;
+    legendaAuto.current = true;
+    setSubtitle(rotuloLegenda(allSubs[i], i));
+  }, [allSubs, state.item.audio]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Show the chosen subtitle track.
   useEffect(() => {
@@ -691,6 +805,10 @@ function PlayerView({ state }: { state: PlayState }) {
 
   const ePlayerYoutube = pb.kind === "youtube" && !!pb.embedUrl;
   const textoCarregando = (() => {
+    if (!fontes) {
+      if (lento) return "Sua internet está lenta. Carregando o vídeo…";
+      return preparando || !started.current ? "Preparando o vídeo…" : undefined;
+    }
     if (pb.kind === "torrent" && !started.current) {
       if (!torrent || !torrent.hasMetadata) return torrent?.peers ? `Conectando ao torrent · ${torrent.peers} peers` : "Conectando ao torrent…";
       const base = `${torrent.activePeers || torrent.peers} peers${torrent.downloadSpeed > 0 ? ` · ${velocidade(torrent.downloadSpeed)}` : ""}`;
@@ -699,7 +817,9 @@ function PlayerView({ state }: { state: PlayState }) {
     if (preparando) return "Preparando o vídeo…";
     return undefined;
   })();
-  const subtitulo = state.episodeLabel ?? [state.item.addon.name, state.item.info.quality].filter(Boolean).join(" · ");
+  const subtitulo = state.episodeLabel ?? (fontes
+    ? [state.item.addon.name, state.item.info.quality].filter(Boolean).join(" · ")
+    : state.item.label ?? "");
 
   return (
     <div className="movie-player-overlay">
@@ -787,10 +907,26 @@ function PlayerView({ state }: { state: PlayState }) {
             </button>
           )}
 
-          {(message || (mode === "transcode" && probeWarning)) && (
+          {offline && (
+            <div className="vs-player-offline" role="status" onClick={(e) => e.stopPropagation()}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M2 8.8a15 15 0 0 1 20 0M5.5 12.4a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0" /><path d="M12 20h.01M3 3l18 18" />
+              </svg>
+              <span>Sem internet. O vídeo continua sozinho quando a conexão voltar.</span>
+            </div>
+          )}
+
+          {lento && maisLeve && !offline && (
+            <div className="vs-player-lento" role="status" onClick={(e) => e.stopPropagation()}>
+              <span>Sua internet está lenta.</span>
+              <button onClick={() => void usarMaisLeve()}>Trocar para {maisLeve.label?.split(" · ")[0] || "uma versão mais leve"}</button>
+            </div>
+          )}
+
+          {(message || (mode === "transcode" && probeWarning && fontes)) && (
             <div className="vs-player-aviso" role="status" onClick={(e) => e.stopPropagation()}>
               {message && <p>{message}</p>}
-              {mode === "transcode" && probeWarning && <p>{probeWarning}</p>}
+              {mode === "transcode" && probeWarning && fontes && <p>{probeWarning}</p>}
             </div>
           )}
 
@@ -912,7 +1048,7 @@ function PlayerView({ state }: { state: PlayState }) {
                       </>
                     )}
                     <div className="time-resolution-display">
-                      {aoVivo ? <span className="time-display vs-tempo-aovivo">Ao vivo · {state.item.addon.name}</span> : <span className="time-display">{tempo(mostrado)} / {tempo(total)}</span>}
+                      {aoVivo ? <span className="time-display vs-tempo-aovivo">{fontes ? `Ao vivo · ${state.item.addon.name}` : "Ao vivo"}</span> : <span className="time-display">{tempo(mostrado)} / {tempo(total)}</span>}
                       {(state.item.info.quality || mode === "transcode") && (
                         <span className="video-resolution">{[state.item.info.quality, mode === "transcode" ? "transcodificado" : ""].filter(Boolean).join(" · ")}</span>
                       )}
@@ -961,10 +1097,10 @@ function PlayerView({ state }: { state: PlayState }) {
                     return <button key={i} className={subtitle === label ? "on" : ""} onClick={() => setSubtitle(label)}>{label}</button>;
                   })}
                 </div>
-                {subs.loading && <small>Procurando legendas nos add-ons…</small>}
+                {subs.loading && <small>Procurando legendas…</small>}
                 {!subs.loading && allSubs.length === 0 && <small>Nenhuma legenda encontrada para este título.</small>}
               </section>
-              {pb.transcodeUrl && pb.kind !== "hls" && (
+              {fontes && pb.transcodeUrl && pb.kind !== "hls" && (
                 <section>
                   <h4>Reprodução</h4>
                   <div className="vs-player-opcoes">
@@ -974,19 +1110,31 @@ function PlayerView({ state }: { state: PlayState }) {
                   <small>Use a transcodificação quando o vídeo não aparece ou fica sem som neste navegador.</small>
                 </section>
               )}
-              <section>
-                <h4>Fonte</h4>
-                <p className="vs-player-fonte">
-                  {state.item.addon.name}{state.item.info.quality ? ` · ${state.item.info.quality}` : ""}{state.item.p2p ? " · P2P" : ""} · {pb.kind}
-                </p>
-                {pb.kind === "torrent" && <small>Torrent {pb.infoHash}: o servidor baixa as partes sob demanda. A primeira reprodução pode demorar enquanto encontra peers.</small>}
-                <div className="vs-player-opcoes">
-                  {pb.url && (
-                    <button onClick={async () => (await copyText(absoluteUrl(pb.url))) && setToast("Link copiado — abra no VLC/mpv")}>Copiar link (VLC)</button>
-                  )}
-                  {state.next && <button onClick={playNext}>Próximo: {state.next.label}</button>}
-                </div>
-              </section>
+              {fontes ? (
+                <section>
+                  <h4>Fonte</h4>
+                  <p className="vs-player-fonte">
+                    {state.item.addon.name}{state.item.info.quality ? ` · ${state.item.info.quality}` : ""}{state.item.p2p ? " · P2P" : ""} · {pb.kind}
+                  </p>
+                  {pb.kind === "torrent" && <small>Torrent {pb.infoHash}: o servidor baixa as partes sob demanda. A primeira reprodução pode demorar enquanto encontra peers.</small>}
+                  <div className="vs-player-opcoes">
+                    {pb.url && (
+                      <button onClick={async () => (await copyText(absoluteUrl(pb.url))) && setToast("Link copiado — abra no VLC/mpv")}>Copiar link (VLC)</button>
+                    )}
+                    {state.next && <button onClick={playNext}>Próximo: {state.next.label}</button>}
+                  </div>
+                </section>
+              ) : (
+                <section>
+                  <h4>Vídeo</h4>
+                  {state.item.label && <p className="vs-player-fonte">{state.item.label}</p>}
+                  <div className="vs-player-opcoes">
+                    {maisLeve && <button onClick={usarMaisLeve}>Usar uma versão mais leve</button>}
+                    {state.next && <button onClick={playNext}>Próximo: {state.next.label}</button>}
+                  </div>
+                  {maisLeve && <small>Se o vídeo trava, uma versão mais leve carrega mais rápido em internet lenta.</small>}
+                </section>
+              )}
             </div>
           )}
         </div>

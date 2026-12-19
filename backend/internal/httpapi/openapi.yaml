@@ -445,6 +445,38 @@ paths:
       summary: Tipos de conteúdo oferecidos pelos catálogos instalados
       responses:
         "200": { description: OK }
+  /api/tv/channels:
+    get:
+      tags: [Descoberta]
+      summary: Canais de TV ao vivo por categoria, com o que passa agora e a seguir
+      description: |
+        Junta os canais de todos os add-ons de TV ativos (o mesmo canal em vários add-ons aparece uma
+        vez; o player acha os outros pelo nome) e separa por categoria: canais abertos, esportes,
+        notícias, filmes, séries, infantil, documentários, variedades, música, religiosos e outros.
+        Os brasileiros com programação vêm primeiro. `now`/`next` vêm do guia de programação
+        (o mesmo do Ovion: `guia.txt` + `epg.json` de `VISION_EPG_URL`, renovado a cada 2 horas).
+        `pending` > 0: algum add-on ainda está respondendo; peça de novo em alguns segundos.
+        Cada categoria traz `count` (total) e até `limit` canais; com `category`, só ela, a partir de `skip`.
+      parameters:
+        - { name: category, in: query, schema: { type: string, enum: [abertos, esportes, noticias, filmes, series, infantil, documentarios, variedades, musica, religiosos, outros] } }
+        - { name: limit, in: query, description: canais por categoria, schema: { type: integer, minimum: 1, maximum: 300, default: 24 } }
+        - { name: skip, in: query, description: "com `category`: a partir de qual canal", schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        "200": { description: OK }
+  /api/tv/guide:
+    get:
+      tags: [Descoberta]
+      summary: Programação de canais, hora a hora (a grade do guia)
+      description: |
+        Da última hora até as próximas `hours` horas (padrão 24, máximo 30). `name` pode vir até 80 vezes
+        (a grade inteira num pedido): `channels` traz a programação de cada um e `programs` a do primeiro.
+        Canal sem guia devolve lista vazia.
+      parameters:
+        - { name: name, in: query, required: true, description: "nome do canal (repita para vários)", schema: { type: string, maxLength: 120 } }
+        - { name: hours, in: query, schema: { type: integer, minimum: 1, maximum: 30, default: 24 } }
+      responses:
+        "200": { description: OK }
+        "400": { description: sem nome }
   /api/catalogs:
     get:
       tags: [Descoberta]
@@ -606,6 +638,19 @@ paths:
         **Tamanho**: com `limit`, só as primeiras N fontes voltam (mais a recomendada e as
         alternativas); `count` é o total depois dos filtros e `shown` quantas vieram. Um filme
         popular passa de 1.800 torrents, e sem `limit` a resposta tem vários MB.
+
+        **Dublado ou legendado**: cada fonte de filme/série tem `audio` (`dublado` = áudio em
+        português: "dublado", "nacional", PT-BR, 🇧🇷 ou "dual áudio" sem outro par de idiomas;
+        `legendado` = áudio original, o player liga a legenda em português) e `label`, a linha
+        que o espectador vê ("Full HD · Dublado · 2,1 GB"). `audio.dublado` e `audio.legendado`
+        são os índices da melhor fonte de cada versão (-1 = nenhuma). A recomendada segue
+        `?audio=` ou a preferência `audioLanguage` (`pt-BR` = dublado, `original` = legendado),
+        e as alternativas ficam na mesma versão antes de trocar.
+
+        **Cliente**: só o super admin vê de onde vêm os vídeos (`sources: true`). Para os outros,
+        `addons` vem vazio, `routing.best` nulo, e cada fonte sai sem nome de add-on, nome do
+        arquivo, rastreador ou serviço de debrid; `addon.key` é um apelido opaco que o player
+        devolve em `/api/streams/report`.
       parameters:
         - { name: type, in: path, required: true, schema: { type: string, example: movie } }
         - { name: id, in: path, required: true, schema: { type: string, example: tt0111161 } }
@@ -616,13 +661,14 @@ paths:
         - { name: section, in: query, description: "seção onde procurar o mesmo canal (padrão `tv`)", schema: { type: string, enum: [tv, radio] } }
         - { name: limit, in: query, description: "máximo de fontes na resposta (0 = todas)", schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
         - { name: year, in: query, description: "ano do filme: arquivos que citam outro ano (a continuação num pacote) perdem pontos na escolha automática", schema: { type: integer } }
+        - { name: audio, in: query, description: "versão preferida para a escolha automática (padrão: a das preferências)", schema: { type: string, enum: [dublado, legendado] } }
       responses:
         "200": { description: OK }
   /api/streams/report:
     post:
       tags: [Descoberta]
       summary: O player informa se a fonte tocou (alimenta o ranking automático)
-      description: Só add-ons do sistema entram no ranking; relatos sobre outros add-ons são aceitos e ignorados.
+      description: Só add-ons do sistema entram no ranking; relatos sobre outros add-ons são aceitos e ignorados. `addonKey` pode ser a chave do add-on ou o apelido opaco que o cliente recebeu.
       requestBody:
         content:
           application/json:

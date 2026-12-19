@@ -4,6 +4,7 @@ import { RaizChat } from "./chat/RaizChat";
 import { PreviaCartao } from "./components/Cartoes";
 import { CuboCarregando } from "./components/Carregando";
 import { MiniRadio } from "./components/MiniRadio";
+import { AvisoConexao } from "./components/shell/Conexao";
 import { administra, NavegacaoMobile } from "./components/shell/Navegacao";
 import { secaoDa } from "./components/shell/secao";
 import { ContextoCasca, Tela } from "./components/shell/Tela";
@@ -170,6 +171,7 @@ export default function App() {
         <EscolhaPerfil key={user.id} />
         <IntroAoEntrar />
         <FaixaEntrouComo user={user} />
+        {!noPlayer && <AvisoConexao />}
       </div>
     </ContextoCasca.Provider>
   );

@@ -47,6 +47,9 @@ function save(s: Session | null) {
   listeners.forEach((l) => l(s?.user ?? null));
 }
 
+/** Só o super admin vê de onde vem o conteúdo (add-ons, fontes); o cliente vê só o conteúdo. */
+export const veFontes = () => !!currentUser()?.superAdmin;
+
 export function currentUser(): User | null {
   return session?.user ?? null;
 }
@@ -179,6 +182,38 @@ export function definirPerfilDasChamadas(f: () => string | null) {
   perfilDaChamada = f;
 }
 
+const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Quanto esperar por uma resposta: as fontes e a busca consultam vários add-ons. */
+function prazoDe(path: string): number {
+  if (/^\/api\/(streams|search|board|catalog|meta|subtitles)/.test(path)) return 45_000;
+  return 25_000;
+}
+
+/**
+ * fetch com tempo limite e erros que dizem o que houve: sem internet
+ * ("offline"), servidor que não respondeu a tempo ("timeout") ou rede que
+ * caiu no meio ("network").
+ */
+async function fetchComPrazo(url: string, init: RequestInit, ms: number): Promise<Response> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    throw new ApiError(0, "offline", "Você está sem internet. Confira o Wi-Fi ou os dados móveis.", null);
+  }
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctrl.signal });
+  } catch {
+    if (ctrl.signal.aborted) throw new ApiError(0, "timeout", "O servidor demorou demais para responder. Sua internet pode estar lenta.", null);
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw new ApiError(0, "offline", "Você está sem internet. Confira o Wi-Fi ou os dados móveis.", null);
+    }
+    throw new ApiError(0, "network", "Não deu para falar com o servidor. Confira sua internet e tente de novo.", null);
+  } finally {
+    clearTimeout(t);
+  }
+}
+
 /** Low level request used by the API console: never throws on HTTP errors. */
 export async function rawRequest(method: string, path: string, body?: string, auth = true): Promise<RawResponse> {
   const start = performance.now();
@@ -193,9 +228,25 @@ export async function rawRequest(method: string, path: string, body?: string, au
       const passe = lerPasse2fa();
       if (passe) headers["X-Vision-2FA"] = passe;
     }
-    return fetch(API_BASE + path, { method, headers, body: body || undefined });
+    return fetchComPrazo(API_BASE + path, { method, headers, body: body || undefined }, prazoDe(path));
   };
-  let res = await doFetch();
+  // Leituras (GET) tentam de novo sozinhas quando a rede pisca ou o servidor
+  // está reiniciando: Wi-Fi fraco, 4G trocando de antena, atualização no ar.
+  const tentativas = method === "GET" ? 3 : 1;
+  let res: Response | null = null;
+  for (let i = 0; ; i++) {
+    try {
+      res = await doFetch();
+      if (i + 1 < tentativas && (res.status === 502 || res.status === 503 || res.status === 504)) {
+        await esperar(700 * (i + 1) ** 2);
+        continue;
+      }
+      break;
+    } catch (e) {
+      if (i + 1 >= tentativas || (e instanceof ApiError && e.code === "offline")) throw e;
+      await esperar(700 * (i + 1) ** 2);
+    }
+  }
   if (res.status === 401 && auth && session && (await refresh())) res = await doFetch();
   const text = await res.text();
   let parsed: unknown = text;
@@ -241,8 +292,19 @@ export function absoluteUrl(u?: string): string {
 
 export const enc = encodeURIComponent;
 
+/**
+ * A mensagem de um erro como a pessoa entende: sem internet, internet lenta,
+ * servidor fora do ar... Os códigos técnicos só aparecem para o super admin.
+ */
 export function errorMessage(e: unknown): string {
-  if (e instanceof ApiError) return `${e.message} (${e.code})`;
+  if (e instanceof ApiError) {
+    if (e.status === 0) return e.message;
+    if (e.status === 429) return "Muitas tentativas seguidas. Aguarde um minutinho e tente de novo.";
+    if (e.status === 502 || e.status === 503 || e.status === 504) return "O servidor está se recuperando agora. Tente de novo em instantes.";
+    if (e.status >= 500) return currentUser()?.superAdmin ? `${e.message} (${e.code})` : "Algo deu errado do nosso lado. Tente de novo em instantes.";
+    return currentUser()?.superAdmin ? `${e.message} (${e.code})` : e.message;
+  }
+  if (e instanceof TypeError) return "Não deu para falar com o servidor. Confira sua internet e tente de novo.";
   if (e instanceof Error) return e.message;
   return String(e);
 }

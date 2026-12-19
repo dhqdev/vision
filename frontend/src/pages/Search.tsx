@@ -5,7 +5,7 @@
  * termo no histórico), /api/search/history e o DELETE do histórico.
  */
 import { useEffect, useState, type FormEvent } from "react";
-import { del, enc, get } from "../api";
+import { del, enc, get, veFontes } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
 import { EsqueletoGrade } from "../components/Carregando";
 import { chaveCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
@@ -84,12 +84,12 @@ export default function Search({ route }: { route: Route }) {
           </section>
         )}
         {!q && history.data && history.data.history.length === 0 && (
-          <div className="tela-vazio"><h2>O que vamos assistir?</h2><p>A busca procura em todos os add-ons instalados ao mesmo tempo.</p></div>
+          <div className="tela-vazio"><h2>O que vamos assistir?</h2><p>Digite o nome de um filme, série, anime ou canal.</p></div>
         )}
 
-        {q && results.loading && <EsqueletoGrade quantos={12} rotulo={`Buscando “${q}” em todos os add-ons`} className="vs-busca-esqueleto" />}
+        {q && results.loading && <EsqueletoGrade quantos={12} rotulo={`Buscando “${q}”`} className="vs-busca-esqueleto" />}
         {results.error && <ErrorBox error={results.error} onRetry={results.reload} />}
-        {results.data && rows.length === 0 && <div className="tela-vazio"><h2>Sem busca</h2><p>Nenhum add-on instalado oferece busca.</p></div>}
+        {results.data && rows.length === 0 && <div className="tela-vazio"><h2>Sem busca</h2><p>{veFontes() ? "Nenhum add-on instalado oferece busca." : "A busca não está disponível agora. Tente de novo em instantes."}</p></div>}
         {results.data && rows.length > 0 && merged.length === 0 && (
           <div className="tela-vazio"><h2>Nada encontrado para “{q}”</h2><p>Tente outra palavra ou só parte do nome.</p></div>
         )}
@@ -98,10 +98,10 @@ export default function Search({ route }: { route: Route }) {
           <>
             <div className="vs-busca-cabeca">
               <h2 className="grade-titulo">Resultados para “{q}” <small>{merged.length}</small></h2>
-              <div className="pilulas">
+              {veFontes() && <div className="pilulas">
                 <button type="button" className={porAddon ? "" : "on"} onClick={() => setPorAddon(false)}>Todos juntos</button>
                 <button type="button" className={porAddon ? "on" : ""} onClick={() => setPorAddon(true)}>Por add-on</button>
-              </div>
+              </div>}
             </div>
             {!porAddon && (
               <div className="vod-grade-cards">
@@ -110,7 +110,7 @@ export default function Search({ route }: { route: Route }) {
             )}
           </>
         )}
-        {!results.loading && comErro.length > 0 && !porAddon && (
+        {!results.loading && comErro.length > 0 && !porAddon && veFontes() && (
           <p className="vs-busca-erros">Sem resposta de: {comErro.map((r) => `${r.addon.name} (${rotuloTipo(r.type)})`).join(", ")}.</p>
         )}
       </div>

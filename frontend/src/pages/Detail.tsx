@@ -10,13 +10,13 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { absoluteUrl, currentUser, enc, errorMessage, get, post, put, del } from "../api";
+import { absoluteUrl, currentUser, enc, errorMessage, get, patch, post, put, del, veFontes } from "../api";
 import { Toast, copyText, formatBytes, useLoad } from "../components/ui";
 import { EsqueletoTexto } from "../components/Carregando";
 import { useEhCelular } from "../components/tela";
 import { marcarNaLista } from "../lib/biblioteca";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
-import type { AddonRef, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
+import type { AddonRef, Audio, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
 import "../styles/vod.css";
 import "../styles/ficha-vs.css";
 
@@ -276,7 +276,7 @@ export default function Detail({ route }: { route: Route }) {
         <div className="vod-ficha-hero com-fundo"><div className="vod-ficha-banner esperando" /><div className="vod-ficha-hero-veu" />
           <button className="vod-btn-fechar" onClick={fechar} aria-label="Fechar">×</button>
         </div>
-        <div className="vod-ficha-corpo"><EsqueletoTexto linhas={4} rotulo="Buscando os dados nos add-ons" /></div>
+        <div className="vod-ficha-corpo"><EsqueletoTexto linhas={4} rotulo="Buscando os dados do título" /></div>
       </>
     );
   } else if (meta.error || !m) {
@@ -284,7 +284,7 @@ export default function Detail({ route }: { route: Route }) {
       <div className="vs-ficha-erro">
         <button className="vod-btn-fechar" onClick={fechar} aria-label="Fechar">×</button>
         <h2>Não deu para abrir este título</h2>
-        <p>{meta.error ?? "Nenhum add-on respondeu com os dados dele."}</p>
+        <p>{veFontes() ? (meta.error ?? "Nenhum add-on respondeu com os dados dele.") : (meta.error && /internet|conex|servidor|wi-fi/i.test(meta.error) ? meta.error : "Não conseguimos carregar este título agora. Tente de novo em instantes.")}</p>
         <button className="vod-btn-assistir" onClick={meta.reload}>Tentar de novo</button>
       </div>
     );
@@ -493,7 +493,7 @@ export default function Detail({ route }: { route: Route }) {
               <ul>
                 {d.cast.slice(0, 18).map((p) => (
                   <li key={p.id}>
-                    <button onClick={() => navigate(withQuery("/search", { q: p.name }))} title={`Buscar ${p.name} nos add-ons`}>
+                    <button onClick={() => navigate(withQuery("/search", { q: p.name }))} title={`Buscar ${p.name}`}>
                       {p.photo ? <img className="vs-elenco-foto" src={p.photo} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="vod-ficha-sem-foto">{p.name.charAt(0)}</span>}
                       <strong>{p.name}</strong>
                       {p.role && <small className="vs-elenco-papel">{p.role}</small>}
@@ -529,6 +529,12 @@ export default function Detail({ route }: { route: Route }) {
           <section ref={janela} className="vod-modal-janela" role="dialog" aria-modal="true" aria-label={titulo || "Ficha"}
             onMouseDown={(e) => e.stopPropagation()} onTouchStart={aoTocar} onTouchMove={aoArrastar} onTouchEnd={aoSoltar} onTouchCancel={aoSoltar}>
             <div className="vod-modal-alca" aria-hidden="true"><i /></div>
+            {/* Celular: o "×" do topo some ao rolar a ficha; este voltar fica sempre à mão. */}
+            <div className="vs-ficha-voltar-faixa">
+              <button type="button" className="vs-ficha-voltar" onClick={fechar} aria-label="Voltar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+              </button>
+            </div>
             {corpo}
           </section>
         </div>,
@@ -542,8 +548,32 @@ export default function Detail({ route }: { route: Route }) {
 /** The next best playable streams after `chosen`, for automatic fallback. */
 export function alternativesFor(r: StreamsResponse, chosen: StreamItem): StreamItem[] {
   const ranked = (r.alternatives ?? []).map((i) => r.streams[i]).filter(Boolean);
-  const rest = r.recommended ? [r.recommended, ...ranked] : ranked;
+  let rest = r.recommended ? [r.recommended, ...ranked] : ranked;
+  if (chosen.audio) {
+    // A versão escolhida (dublado/legendado) vem antes: uma fonte que falha não
+    // pode trocar o áudio do filme no meio.
+    const mesma = r.streams
+      .filter((s) => s.playable && s.audio === chosen.audio)
+      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+    rest = [...rest, ...mesma].filter((s, i, a) => a.indexOf(s) === i);
+    rest = [...rest.filter((s) => s.audio === chosen.audio), ...rest.filter((s) => s.audio !== chosen.audio)];
+  }
   return rest.filter((s) => s !== chosen && !(s.playback.url === chosen.playback.url && s.addon.key === chosen.addon.key)).slice(0, 8);
+}
+
+const VERSOES: { v: Audio; nome: string; dica: string }[] = [
+  { v: "dublado", nome: "Dublado", dica: "Áudio em português" },
+  { v: "legendado", nome: "Legendado", dica: "Áudio original com legenda" },
+];
+
+/** Qualidade como o espectador fala. */
+function qualidade(i: StreamItem["info"]): string {
+  const r = i.resolution ?? 0;
+  if (r >= 2160) return "4K";
+  if (r >= 1080) return "Full HD";
+  if (r >= 720) return "HD";
+  if (r > 0) return "SD";
+  return i.quality ?? "";
 }
 
 function Streams({
@@ -576,6 +606,7 @@ function Streams({
   const [quality, setQuality] = useState("");
   const [hideP2P, setHideP2P] = useState<string>("");
   const [showAll, setShowAll] = useState(false);
+  const [versao, setVersao] = useState<Audio | null>(null);
   const streams = useLoad(
     () => get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, {
       sort, quality, hideP2P, year,
@@ -590,11 +621,33 @@ function Streams({
   const data = streams.data;
   const rec = data?.recommended ?? null;
   const play = (s: StreamItem) => data && onPlay(s, alternativesFor(data, s));
+  // Só o super admin vê de onde vem o vídeo; o cliente vê só o filme.
+  const fontes = !!data?.sources;
+  const idx = data?.audio;
+  const temDuas = !!idx && idx.dublado >= 0 && idx.legendado >= 0;
+  const escolhida = (versao && idx && idx[versao] >= 0 ? data?.streams[idx[versao]] : null) ?? rec;
+  const versaoAtual = escolhida?.audio ?? null;
+  const escolherVersao = (v: Audio) => {
+    setVersao(v);
+    // Guarda a preferência: da próxima vez o servidor já escolhe nesta versão.
+    void patch("/api/settings", { audioLanguage: v === "dublado" ? "pt-BR" : "original" }).catch(() => undefined);
+  };
+  // Cliente: as outras opções são só qualidades/versões diferentes, sem repetir.
+  const opcoes = useMemo(() => {
+    if (!data) return [];
+    const vistos = new Set<string>();
+    return data.streams.filter((s) => {
+      const r = s.label ?? "";
+      if (!s.playable || !r || vistos.has(r)) return false;
+      vistos.add(r);
+      return true;
+    }).slice(0, 10);
+  }, [data]);
 
   useEffect(() => {
     if (!tocarAgora || streams.loading || !data) return;
     aoTocarAgora();
-    if (rec) play(rec);
+    if (escolhida) play(escolhida);
     else {
       if (data.streams.length > 0) setShowAll(true);
       semFonteDireta();
@@ -605,53 +658,104 @@ function Streams({
     if (tocarAgora && streams.error) aoTocarAgora();
   }, [tocarAgora, streams.error]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const aoVivo = AO_VIVO.has(type);
+  const semNada = !!data && (data.noAddon || data.streams.length === 0);
   return (
     <section className="vs-fontes">
       <div className="vs-fontes-cabeca">
-        <h3>Fontes</h3>
+        <h3>{fontes ? "Fontes" : "Assistir"}</h3>
         <small>{title}</small>
       </div>
       {streams.loading && (
         <div className="vs-fontes-procurando">
           <span className="vs-fontes-girando" aria-hidden="true" />
-          {tocarAgora ? "Procurando a melhor fonte para começar…" : "Procurando a melhor fonte nos add-ons…"}
+          {tocarAgora ? "Preparando para começar…" : fontes ? "Procurando a melhor fonte nos add-ons…" : "Preparando o vídeo…"}
         </div>
       )}
       {streams.error && (
         <div className="vs-fontes-aviso erro">
-          <span>Não deu para buscar as fontes: {streams.error}</span>
+          <span>{fontes ? `Não deu para buscar as fontes: ${streams.error}` : "Não conseguimos carregar este título agora. Confira sua internet e tente de novo."}</span>
           <button onClick={streams.reload}>Tentar de novo</button>
         </div>
       )}
       {data && (
         <>
-          {rec && (
+          {temDuas && !aoVivo && (
+            <div className="vs-versoes" role="radiogroup" aria-label="Versão do áudio">
+              {VERSOES.map((o) => (
+                <button key={o.v} type="button" role="radio" aria-checked={versaoAtual === o.v}
+                  className={"vs-versao" + (versaoAtual === o.v ? " on" : "")} onClick={() => escolherVersao(o.v)}>
+                  <span className="vs-versao-icone" aria-hidden="true">
+                    {o.v === "dublado"
+                      ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" /><path d="M19 11a7 7 0 0 1-14 0M12 18v3" /></svg>
+                      : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M7 13h4M13 13h4M7 16h7" /></svg>}
+                  </span>
+                  <span><b>{o.nome}</b><small>{o.dica}</small></span>
+                </button>
+              ))}
+            </div>
+          )}
+          {escolhida && (
             <div className="vs-fonte-melhor">
-              <button className="vod-btn-assistir" onClick={() => play(rec)}>▶ Assistir agora</button>
+              <button className="vod-btn-assistir" onClick={() => play(escolhida)}>▶ Assistir{versaoAtual && temDuas ? ` ${versaoAtual}` : " agora"}</button>
               <div>
                 <div className="vs-fonte-melhor-titulo">
-                  <b>Melhor fonte agora</b>
-                  {rec.info.quality && <span className="vs-tag bom">{rec.info.quality}</span>}
-                  {rec.info.cached && <span className="vs-tag bom">⚡ cache</span>}
-                  {rec.p2p && <span className="vs-tag alerta">P2P</span>}
+                  <b>{fontes ? "Melhor fonte agora" : "Pronto para assistir"}</b>
+                  {qualidade(escolhida.info) && <span className="vs-tag bom">{qualidade(escolhida.info)}</span>}
+                  {versaoAtual && <span className="vs-tag">{versaoAtual === "dublado" ? "Dublado" : "Legendado"}</span>}
+                  {fontes && escolhida.info.cached && <span className="vs-tag bom">⚡ cache</span>}
+                  {fontes && escolhida.p2p && <span className="vs-tag alerta">P2P</span>}
                 </div>
                 <p>
-                  Escolhida automaticamente entre {data.addons.length} add-on(s) pela velocidade, quantidade e qualidade das fontes · via {rec.addon.name}. Se ela falhar, o player troca sozinho para a próxima.
+                  {fontes
+                    ? `Escolhida automaticamente entre ${data.addons.length} add-on(s) pela velocidade, quantidade e qualidade das fontes · via ${escolhida.addon.name}. Se ela falhar, o player troca sozinho para a próxima.`
+                    : "Já escolhemos a melhor versão para a sua conexão. Se travar, o Vision troca sozinho, sem você precisar fazer nada."}
                 </p>
+                {!temDuas && versaoAtual && !aoVivo && (
+                  <p className="vs-fontes-dica">{versaoAtual === "dublado" ? "Disponível só dublado por enquanto." : "Disponível só legendado por enquanto: a legenda em português liga sozinha."}</p>
+                )}
               </div>
             </div>
           )}
-          {data.noAddon && <p className="vs-fontes-dica">Nenhum add-on de streams disponível para este conteúdo.</p>}
-          {!data.noAddon && data.streams.length === 0 && <p className="vs-fontes-dica">Nenhuma fonte encontrada agora. Tente de novo em instantes.</p>}
-          {!data.noAddon && data.streams.length > 0 && !rec && <p className="vs-fontes-dica">Nenhuma fonte toca direto no navegador; escolha abaixo (VLC, link externo…).</p>}
-          {data.streams.length > 0 && (
+          {semNada && (
+            <div className="vs-fontes-aviso">
+              <span>{fontes
+                ? (data.noAddon ? "Nenhum add-on de streams disponível para este conteúdo." : "Nenhuma fonte encontrada agora. Tente de novo em instantes.")
+                : "Este título ainda não está disponível para assistir. Tente de novo daqui a pouco."}</span>
+              <button onClick={streams.reload}>Tentar de novo</button>
+            </div>
+          )}
+          {!semNada && !rec && (
+            <p className="vs-fontes-dica">{fontes ? "Nenhuma fonte toca direto no navegador; escolha abaixo (VLC, link externo…)." : "Este título não toca neste aparelho agora. Tente de novo daqui a pouco."}</p>
+          )}
+          {!fontes && opcoes.length > 1 && (
+            <>
+              <button className="vs-fontes-outras" onClick={() => setShowAll((v) => !v)} aria-expanded={showAll}>
+                {showAll ? "Ocultar outras opções" : "Outras opções de qualidade"}
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
+                  style={showAll ? { transform: "rotate(180deg)" } : undefined}><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              {showAll && (
+                <div className="vs-opcoes">
+                  {opcoes.map((o, i) => (
+                    <button key={i} type="button" className={"vs-opcao" + (o === escolhida ? " on" : "")} onClick={() => play(o)}>
+                      <span className="vs-opcao-play" aria-hidden="true">▶</span>
+                      <span className="vs-opcao-nome">{o.label}</span>
+                      {o === rec && <span className="vs-tag bom">recomendada</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+          {fontes && data.streams.length > 0 && (
             <button className="vs-fontes-outras" onClick={() => setShowAll((v) => !v)} aria-expanded={showAll}>
               {showAll ? "Ocultar outras fontes" : `Escolher outra fonte (${data.count > data.streams.length ? `${data.streams.length} melhores de ${data.count}` : data.streams.length})`}
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"
                 style={showAll ? { transform: "rotate(180deg)" } : undefined}><path d="m6 9 6 6 6-6" /></svg>
             </button>
           )}
-          {showAll && (
+          {fontes && showAll && (
             <>
               <div className="vs-fontes-filtros">
                 <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Ordem">

@@ -58,6 +58,46 @@ html.ficha-aberta, html.ficha-aberta body { overflow: hidden; }
 .vs-fontes-outras:hover { background: rgba(255, 255, 255, 0.12); }
 .vs-fontes-outras svg { width: 16px; height: 16px; transition: transform 0.2s; }
 
+/* Dublado ou legendado: duas opções grandes, fáceis de tocar. */
+.vs-versoes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; max-width: 520px; }
+.vs-versao {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; text-align: left; color: #fff;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.vs-versao:hover { background: rgba(255, 255, 255, 0.09); }
+.vs-versao:active { transform: scale(0.98); }
+.vs-versao.on {
+  background: linear-gradient(135deg, rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.22), rgba(124, 58, 237, 0.12));
+  border-color: rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.55);
+  box-shadow: 0 6px 22px rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.16);
+}
+.vs-versao-icone {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.85);
+}
+.vs-versao.on .vs-versao-icone { background: rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.3); color: #fff; }
+.vs-versao-icone svg { width: 20px; height: 20px; }
+.vs-versao b { display: block; font-size: 0.98rem; }
+.vs-versao small { display: block; font-size: 0.76rem; color: rgba(255, 255, 255, 0.58); margin-top: 1px; }
+
+/* Cliente: outras qualidades, sem nomes técnicos. */
+.vs-opcoes { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+.vs-opcao {
+  display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 16px; border-radius: 14px; color: #fff; text-align: left;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); font-size: 0.92rem;
+  -webkit-tap-highlight-color: transparent;
+}
+.vs-opcao:hover { background: rgba(255, 255, 255, 0.1); }
+.vs-opcao.on { border-color: rgba(var(--ovion-acento-rgb, 167, 139, 250), 0.5); }
+.vs-opcao-play {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 0.72rem;
+  background: rgba(255, 255, 255, 0.12);
+}
+.vs-opcao-nome { flex: 1; font-weight: 600; }
+.vs-fontes-aviso:not(.erro) { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.82); }
+
 .vs-fontes-filtros { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .vs-fontes-filtros select {
   height: 38px; padding: 0 34px 0 14px; border-radius: 19px; font-size: 0.86rem; color: #fff; appearance: none; -webkit-appearance: none;
@@ -181,3 +221,18 @@ html.ficha-aberta, html.ficha-aberta body { overflow: hidden; }
 .vs-onde-assistir img { width: 36px; height: 36px; object-fit: cover; }
 .vod-ficha-elenco .vs-elenco-foto { object-fit: cover; }
 .vod-ficha-elenco .vs-elenco-papel { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Celular: voltar fixo no alto da ficha, sem ocupar espaço no conteúdo. */
+.vs-ficha-voltar-faixa { display: none; }
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .vs-ficha-voltar-faixa { display: block; position: sticky; top: 0; z-index: 30; height: 0; }
+  .vs-ficha-voltar {
+    position: absolute; top: calc(12px + env(safe-area-inset-top, 0px)); left: 12px;
+    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #fff;
+    background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(12px) saturate(1.4); -webkit-backdrop-filter: blur(12px) saturate(1.4);
+    -webkit-tap-highlight-color: transparent; transition: transform 0.12s ease;
+  }
+  .vs-ficha-voltar:active { transform: scale(0.92); }
+  .vs-ficha-voltar svg { width: 22px; height: 22px; margin-left: -2px; }
+}

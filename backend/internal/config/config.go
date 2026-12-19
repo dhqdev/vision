@@ -81,6 +81,7 @@ type Config struct {
 	UpdateImage        string        // image whose published tags (GitHub Packages) say if there is a new version
 	UpdateDir          string        // folder shared with the vision-updater service of the stack
 	UpdateAuto         bool          // applies new versions by itself
+	EPGURL             string        // folder with guia.txt + epg.json (TV program guide); "" = off
 	UpdateWebhook      string        // optional: POSTed to update the stack (Portainer service/stack webhook)
 	PanelRetention     time.Duration // access logs, playback sessions and errors older than this are purged
 
@@ -261,6 +262,10 @@ func Load() (*Config, error) {
 	c.UpdateImage = strings.TrimSpace(env("VISION_UPDATE_IMAGE", "ghcr.io/dhqdev/vision-api"))
 	c.UpdateDir = strings.TrimSpace(env("VISION_UPDATE_DIR", filepath.Join(c.DataDir, "updater")))
 	c.UpdateAuto = envBool("VISION_AUTO_UPDATE", true)
+	c.EPGURL = strings.TrimSpace(env("VISION_EPG_URL", "https://canais-saimo.pages.dev/"))
+	if strings.EqualFold(c.EPGURL, "off") {
+		c.EPGURL = ""
+	}
 	c.PanelRetention = time.Duration(envInt("VISION_PANEL_RETENTION_DAYS", 180)) * 24 * time.Hour
 	if c.PanelRetention < 7*24*time.Hour {
 		c.PanelRetention = 7 * 24 * time.Hour

@@ -270,7 +270,15 @@ export interface StreamItem {
   subtitles?: SubtitleItem[];
   /** O mesmo canal achado em outro add-on (troca automática da TV ao vivo). */
   fallback?: { type: string; id: string; name: string; score: number };
+  /** Filmes e séries: "dublado" (áudio em português) ou "legendado" (áudio original + legenda em português). */
+  audio?: Audio;
+  /** Cliente: a fonte original, cifrada pelo servidor (o player devolve para o arquivo do Telegram). */
+  ref?: string;
+  /** O que o espectador vê desta fonte: "Full HD · Dublado · 2,1 GB". */
+  label?: string;
 }
+
+export type Audio = "dublado" | "legendado";
 
 export interface StreamsResponse {
   type: string;
@@ -301,6 +309,10 @@ export interface StreamsResponse {
   alternatives?: number[];
   routing?: { kind: string; best?: { key: string; name: string; logo?: string } | null };
   noAddon: boolean;
+  /** Índice da melhor fonte de cada versão (-1 = não tem) e a versão preferida. */
+  audio?: { dublado: number; legendado: number; preferred?: Audio | "" };
+  /** Só o super admin vê de onde vêm os vídeos (add-ons, P2P, contagens). */
+  sources?: boolean;
 }
 
 export interface LibraryState {
@@ -503,4 +515,36 @@ export interface RoutingView {
   kinds: { kind: string; label: string; best: RoutingEntry | null; ranking: RoutingEntry[] }[];
   changes: RoutingChange[];
   settings: { softTimeoutMs: number; hysteresis: number; failThreshold: number; checkIntervalSecs: number };
+}
+
+/** Um programa do guia de programação da TV. */
+export interface TvProgram {
+  title: string;
+  start: string;
+  end: string;
+  category?: string;
+  description?: string;
+}
+
+/** Um canal da TV ao vivo, já na categoria certa, com o que passa agora e a seguir. */
+export interface TvChannel extends MetaPreview {
+  category: string;
+  brazil?: boolean;
+  now?: TvProgram;
+  next?: TvProgram;
+}
+
+export interface TvCategory {
+  id: string;
+  name: string;
+  count: number;
+  channels: TvChannel[];
+}
+
+export interface TvChannelsResponse {
+  categories: TvCategory[];
+  total: number;
+  pending: number;
+  guide?: { channels: number; updatedAt: string } | null;
+  now: string;
 }

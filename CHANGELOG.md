@@ -10,6 +10,13 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Cliente não vê mais add-ons, sites nem nomes de arquivo: a ficha mostra só "Assistir", a versão (Dublado ou Legendado) e a qualidade ("Full HD · Dublado · 3,5 GB"). O servidor esconde a origem (chave apelidada e fonte lacrada com AES-GCM) e só o super admin vê as fontes como antes.
+- Dublado ou legendado: o servidor separa as fontes pelo áudio (dublado, nacional, PT-BR, dual áudio de add-on brasileiro) e o cliente escolhe a versão na ficha; a escolha fica salva nas configurações. No legendado, a legenda em português liga sozinha.
+- Player: avançar e voltar no toque sem a faixa branca atrás.
+- Erros tratados com mensagem clara: sem internet (aviso no topo e o vídeo continua sozinho quando a conexão volta), Wi-Fi lento (aviso com "Trocar para HD"), servidor reiniciando e prazo estourado (o app tenta de novo sozinho), fonte que não responde (troca sozinho).
+- Celular: botão de voltar no alto de todas as telas e fixo na ficha do filme.
+- TV ao vivo com categorias (Canais abertos, Esportes, Notícias, Filmes, Séries, Infantil, Documentários, Variedades, Música, Religiosos) e a programação de cada canal: o que passa agora com o progresso, o que vem a seguir e um guia por horário com a linha do "agora", como no Ovion. Os dados vêm do mesmo guia do Ovion (`VISION_EPG_URL`, padrão `https://canais-saimo.pages.dev/`; `off` desliga), atualizado a cada 2 horas.
+
 ## [0.8.0] - 2026-12-19
 
 - Atualização pelos pacotes do GitHub: o painel compara a versão que está rodando com a maior publicada em `ghcr.io/dhqdev/vision-api` (mostra o texto da novidade) e, com o novo serviço `updater` da stack, o botão "Atualizar agora" baixa as imagens e reinicia o web e a API. Com `VISION_AUTO_UPDATE=true` (padrão) faz isso sozinho a cada versão nova; dá para desligar no painel.

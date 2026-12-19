@@ -1858,7 +1858,8 @@
   transition: transform 0.12s ease, background 0.12s ease;
 }
 .centro-btn svg { width: 50px; height: 50px; }
-.centro-btn:active { transform: scale(0.88); background: rgba(255, 255, 255, 0.12); }
+.centro-btn:active { transform: scale(0.88); }
+.centro-btn:focus, .centro-btn:focus-visible { outline: none; }
 /* Controles escondidos: os botões do meio não podem pegar o toque (ele é da tela). */
 .player-controls:not(.visible) .centro-btn { pointer-events: none; }
 
@@ -1883,21 +1884,9 @@
   .centro-btn.centro-play svg { width: 52px; height: 52px; }
 }
 
-/* Toque duplo nas laterais: o sinal de pulo fica maior e mais perto da borda. */
+/* Pulo no toque: só o ícone e o texto, sem faixa clara atrás. */
 .movie-player.toque .player-sinal.volta { padding-left: 12%; }
 .movie-player.toque .player-sinal.avanca { padding-right: 12%; }
-.movie-player.toque .player-sinal.volta::before,
-.movie-player.toque .player-sinal.avanca::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 42%;
-  background: rgba(255, 255, 255, 0.1);
-  z-index: -1;
-}
-.movie-player.toque .player-sinal.volta::before { left: 0; border-radius: 0 50% 50% 0 / 0 50% 50% 0; }
-.movie-player.toque .player-sinal.avanca::before { right: 0; border-radius: 50% 0 0 50% / 50% 0 0 50%; }
 .movie-player.toque .player-sinal { z-index: 12; }
 
 /* Barra de tempo no toque: bolinha sempre à vista e área de pegar bem maior. */

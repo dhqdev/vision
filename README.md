@@ -335,6 +335,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_WARM_INTERVAL` | `10m` | pré-carrega os catálogos dos add-ons do sistema em segundo plano (`0` desliga) |
 | `VISION_TMDB_KEY` | — | chave(s) da API do TMDB, separadas por vírgula (ficha em português: sinopse, elenco, trailer, logo); `off` desliga o TMDB |
 | `VISION_TMDB_KEY_RESERVE` | chave do Ovion | chave reserva, usada quando as outras falham (limite, chave revogada) |
+| `VISION_EPG_URL` | `https://canais-saimo.pages.dev/` | guia de programação da TV ao vivo (`guia.txt` + `epg.json`, o mesmo do Ovion); `off` desliga |
 | `VISION_STREAM_SOFT_TIMEOUT` | `4s` | espera máxima pelos streams antes de responder (sai 1,5 s após as primeiras fontes; `0` espera todos) |
 | `VISION_REGISTRY_SOURCES` | coleções do Stremio | listas da comunidade |
 | `VISION_REGISTRY_SYNC_INTERVAL` | `12h` | `0` desativa a sincronização |

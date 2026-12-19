@@ -8,17 +8,18 @@
  * fonte não responde, a próxima entra sozinha (lib/aoVivo).
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import { enc, get } from "../api";
+import { enc, get, veFontes } from "../api";
 import { Fileira } from "../components/Cartoes";
 import { CuboCarregando, EsqueletoFileiras, EsqueletoGrade } from "../components/Carregando";
 import { chaveCatalogo } from "../components/FileiraCatalogo";
 import { Tela } from "../components/shell/Tela";
+import { CartaoCanalTv, GradeProgramacao, ProgramacaoDoCanal } from "../components/GuiaTv";
 import { ErrorBox, useLoad } from "../components/ui";
 import { buscarFontes, tentativasDe, tocarAoVivo, type Fase, type Tentativa } from "../lib/aoVivo";
 import { useBoard, visiveis } from "../lib/board";
 import { alternarPausa, pararRadio, recentes, silenciarRadio, tocarRadio, useRadio, volumeRadio } from "../lib/radio";
 import { replaceRoute, withQuery, type Route } from "../router";
-import type { CatalogInfo, CatalogRow, MetaPreview } from "../types";
+import type { CatalogInfo, CatalogRow, MetaPreview, TvChannel, TvChannelsResponse } from "../types";
 import { startPlayback } from "./Detail";
 import "../styles/ao-vivo.css";
 
@@ -27,16 +28,16 @@ type Secao = "tv" | "radio";
 const TEXTOS: Record<Secao, { titulo: string; sub: string; busca: string; vazio: string; rota: string }> = {
   tv: {
     titulo: "TV ao vivo",
-    sub: "Canais abertos, notícias, esportes e filmes no ar agora. Se um canal cair, o Vision procura o mesmo canal em outro add-on e troca sozinho.",
+    sub: "Canais abertos, esportes, notícias, filmes e muito mais, com a programação de cada canal. Se um canal cair, o Vision troca sozinho para outra fonte.",
     busca: "Buscar canal (Globo, SporTV, CNN…)",
-    vazio: "Nenhum add-on de TV ao vivo ativo. O super admin pode ativar no painel.",
+    vazio: "Nenhum canal disponível agora. Tente de novo daqui a pouco.",
     rota: "/tv",
   },
   radio: {
     titulo: "Rádio",
     sub: "Estações do Brasil e do mundo. A música continua tocando enquanto você navega pelo app.",
     busca: "Buscar estação ou gênero",
-    vazio: "Nenhum add-on de rádio ativo. O super admin pode ativar no painel.",
+    vazio: "Nenhuma estação disponível agora. Tente de novo daqui a pouco.",
     rota: "/radio",
   },
 };
@@ -76,7 +77,7 @@ function FileiraCanais({ row, secao, atual, aoTocar, aoVerTodos }: { row: Catalo
   if (row.pending) return <EsqueletoFileiras quantas={1} deitado rotulo={`Carregando ${row.name}`} className="av-fileira-esq" />;
   return (
     <Fileira className={`av-fileira av-fileira-${secao}`} aoVerTodos={aoVerTodos} rotuloVerTodos="Ver todos"
-      titulo={<>{row.name.replace(/^[^\p{L}\p{N}]+/u, "")} <small className="fileira-origem">{row.addon.name}</small></>}>
+      titulo={<>{row.name.replace(/^[^\p{L}\p{N}]+/u, "")} {veFontes() && <small className="fileira-origem">{row.addon.name}</small>}</>}>
       {row.items.map((m) => <CartaoCanal key={`${m.type}/${m.id}`} m={m} secao={secao} tocando={atual === `${m.type}/${m.id}`} aoTocar={aoTocar} />)}
     </Fileira>
   );
@@ -131,13 +132,15 @@ function PalcoTv({ canal, aoAnterior, aoProximo, aoFechar }: { canal: MetaPrevie
       case "buscando": return <><CuboCarregando tamanho="mini" /><span>Procurando as fontes de <b>{canal.name}</b>…</span></>;
       case "conectando": return (
         <><CuboCarregando tamanho="mini" />
-          <span>{fase.troca ? <>A fonte anterior não respondeu. Tentando <b>{fase.fonte}</b></> : <>Conectando em <b>{fase.fonte}</b></>}
-            <small>fonte {fase.n} de {fase.de}</small></span></>
+          <span>{veFontes()
+            ? (fase.troca ? <>A fonte anterior não respondeu. Tentando <b>{fase.fonte}</b></> : <>Conectando em <b>{fase.fonte}</b></>)
+            : (fase.troca ? <>Trocando de fonte para continuar <b>{canal.name}</b>…</> : <>Sintonizando <b>{canal.name}</b>…</>)}
+            {veFontes() && <small>fonte {fase.n} de {fase.de}</small>}</span></>
       );
       case "bloqueado": return <button type="button" className="av-botao av-botao-forte" onClick={() => void video.current?.play()}>▶ Tocar {canal.name}</button>;
       case "fora": return (
         <><span className="av-fora">📡</span>
-          <span>{canal.name} está fora do ar agora.<small>{fase.motivo}</small></span>
+          <span>{canal.name} está fora do ar agora.<small>{veFontes() ? fase.motivo : "Tente de novo em alguns minutos ou escolha outro canal."}</small></span>
           <span className="av-status-acoes">
             <button type="button" className="av-botao" onClick={() => setRodada((r) => r + 1)}>Tentar de novo</button>
             {aoProximo && <button type="button" className="av-botao" onClick={aoProximo}>Próximo canal ›</button>}
@@ -166,7 +169,8 @@ function PalcoTv({ canal, aoAnterior, aoProximo, aoFechar }: { canal: MetaPrevie
           </div>
         </div>
         {canal.description && <p className="av-palco-desc">{canal.description}</p>}
-        {fase.tipo === "tocando" && <p className="av-palco-fonte">Fonte: {fase.fonte}{fase.de > 1 ? ` · ${fase.de - 1} reserva${fase.de > 2 ? "s" : ""} prontas` : ""}</p>}
+        {fase.tipo === "tocando" && veFontes() && <p className="av-palco-fonte">Fonte: {fase.fonte}{fase.de > 1 ? ` · ${fase.de - 1} reserva${fase.de > 2 ? "s" : ""} prontas` : ""}</p>}
+        <ProgramacaoDoCanal nome={canal.name} />
         <div className="av-palco-acoes">
           {aoAnterior && <button type="button" className="av-botao" onClick={aoAnterior} title="Canal anterior (↑)">‹ Anterior</button>}
           {aoProximo && <button type="button" className="av-botao" onClick={aoProximo} title="Próximo canal (↓)">Próximo ›</button>}
@@ -189,9 +193,9 @@ function PalcoRadio() {
   const f = r.fase;
   const linha = !f ? "" :
     f.tipo === "buscando" ? "Procurando a estação…" :
-    f.tipo === "conectando" ? (f.troca ? `Trocando de fonte: ${f.fonte} (${f.n}/${f.de})` : `Conectando em ${f.fonte}…`) :
-    f.tipo === "tocando" ? `${r.pausado ? "Pausado" : "No ar"} · ${f.fonte}` :
-    f.tipo === "bloqueado" ? "Toque em ▶ para ouvir" : `Fora do ar agora — ${f.motivo}`;
+    f.tipo === "conectando" ? (veFontes() ? (f.troca ? `Trocando de fonte: ${f.fonte} (${f.n}/${f.de})` : `Conectando em ${f.fonte}…`) : f.troca ? "Trocando de fonte…" : "Sintonizando…") :
+    f.tipo === "tocando" ? (r.pausado ? "Pausado" : veFontes() ? `No ar · ${f.fonte}` : "No ar") :
+    f.tipo === "bloqueado" ? "Toque em ▶ para ouvir" : veFontes() ? `Fora do ar agora — ${f.motivo}` : "Fora do ar agora. Tente de novo em instantes.";
   const tocando = f?.tipo === "tocando" && !r.pausado;
   return (
     <section className="av-palco av-palco-radio" aria-label={`Rádio: ${m.name}`}>
@@ -234,6 +238,47 @@ export default function AoVivo({ route, secao }: { route: Route; secao: Secao })
   const radio = useRadio();
 
   useEffect(() => setTermo(termoUrl), [termoUrl]);
+  const ehTv = secao === "tv";
+  const fontes = veFontes();
+  const catSel = q.get("cat") ?? "";
+  const vendoGuia = q.get("view") === "guia";
+
+  // TV: os canais de todos os add-ons juntos, por categoria, com o que passa agora.
+  const tv = useLoad(() => (ehTv && !addonSel ? get<TvChannelsResponse>("/api/tv/channels?limit=20") : Promise.resolve(null)), [ehTv, addonSel]);
+  const tentativasTv = useRef(0);
+  useEffect(() => {
+    if (!tv.data?.pending || tentativasTv.current >= 3) return;
+    const t = window.setTimeout(() => { tentativasTv.current++; tv.reload(); }, 4000);
+    return () => window.clearTimeout(t);
+  }, [tv.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Uma categoria inteira, em grade, com "Carregar mais".
+  const [maisCat, setMaisCat] = useState<TvChannel[]>([]);
+  const [carregandoCat, setCarregandoCat] = useState(false);
+  const catPag = useLoad(async () => {
+    setMaisCat([]);
+    if (!ehTv || !catSel || addonSel || termoUrl) return null;
+    return get<TvChannelsResponse>(withQuery("/api/tv/channels", { category: catSel, limit: 60 }));
+  }, [ehTv, catSel, addonSel, termoUrl]);
+  const catAtual = catPag.data?.categories[0];
+  const canaisCat = useMemo(() => [...(catAtual?.channels ?? []), ...maisCat], [catAtual, maisCat]);
+  const carregarMaisCat = async () => {
+    if (carregandoCat) return;
+    setCarregandoCat(true);
+    try {
+      const r = await get<TvChannelsResponse>(withQuery("/api/tv/channels", { category: catSel, limit: 60, skip: canaisCat.length }));
+      setMaisCat((a) => [...a, ...(r.categories[0]?.channels ?? [])]);
+    } finally {
+      setCarregandoCat(false);
+    }
+  };
+  const categoriasTv = tv.data?.categories ?? [];
+  const nomeCat = categoriasTv.find((c) => c.id === catSel)?.name ?? catAtual?.name ?? "";
+  // A grade de programação: os canais que têm guia (da categoria, ou de todas).
+  const canaisGuia = useMemo(
+    () => (catSel ? canaisCat : categoriasTv.flatMap((c) => c.channels)).filter((c) => c.now || c.next).slice(0, 80),
+    [catSel, canaisCat, categoriasTv],
+  );
   const ir = useCallback((p: Record<string, string | undefined>) => replaceRoute(withQuery(textos.rota, p)), [textos.rota]);
 
   const catalogs = useLoad(() => get<{ catalogs: CatalogInfo[] }>(withQuery("/api/catalogs", { section: secao })), [secao]);
@@ -253,7 +298,7 @@ export default function AoVivo({ route, secao }: { route: Route; secao: Secao })
   const generoEfetivo = genero || (generoObrigatorio ? catalogo?.genres?.[0] ?? "" : "");
 
   // Destaques: até 2 catálogos de cada add-on, em fileiras.
-  const destaques = useBoard(!addonSel && !termoUrl ? { section: secao, perAddon: secao === "tv" ? 2 : 3, limit: 40 } : null);
+  const destaques = useBoard(!ehTv && !addonSel && !termoUrl ? { section: secao, perAddon: 3, limit: 40 } : null);
   const fileiras = visiveis(destaques.rows ?? []);
 
   // Um catálogo, em grade, com "Carregar mais".
@@ -292,8 +337,10 @@ export default function AoVivo({ route, secao }: { route: Route; secao: Secao })
   const naTela = useMemo<MetaPreview[]>(() => {
     if (termoUrl) return busca.data?.merged ?? [];
     if (addonSel) return itensGrade;
+    if (ehTv && catSel) return canaisCat;
+    if (ehTv) return categoriasTv.flatMap((c) => c.channels);
     return fileiras.flatMap((r) => r.items);
-  }, [termoUrl, busca.data, addonSel, itensGrade, fileiras]);
+  }, [termoUrl, busca.data, addonSel, itensGrade, fileiras, ehTv, catSel, canaisCat, categoriasTv]);
 
   const atual = secao === "tv" ? (canal ? `${canal.type}/${canal.id}` : "") : (radio.estacao ? `${radio.estacao.type}/${radio.estacao.id}` : "");
   const indice = naTela.findIndex((m) => `${m.type}/${m.id}` === atual);
@@ -344,7 +391,10 @@ export default function AoVivo({ route, secao }: { route: Route; secao: Secao })
               <span className="av-capa-selo"><i /> {secao === "tv" ? "Ao vivo" : "Rádio"}</span>
               <h1>{textos.titulo}</h1>
               <p>{textos.sub}</p>
-              {catalogs.data && porAddon.size > 0 && <small>{porAddon.size} add-ons · {totalCanais} listas de {secao === "tv" ? "canais" : "estações"}</small>}
+              {ehTv && tv.data && tv.data.total > 0 && (
+                <small>{tv.data.total.toLocaleString("pt-BR")} canais{tv.data.guide?.channels ? ` · programação de ${tv.data.guide.channels} canais` : ""}{fontes ? ` · ${porAddon.size} add-ons` : ""}</small>
+              )}
+              {!ehTv && fontes && catalogs.data && porAddon.size > 0 && <small>{porAddon.size} add-ons · {totalCanais} listas de estações</small>}
             </header>
           )}
 
@@ -354,12 +404,22 @@ export default function AoVivo({ route, secao }: { route: Route; secao: Secao })
           <input type="search" value={termo} onChange={(e) => setTermo(e.target.value)} placeholder={textos.busca} aria-label={textos.busca} enterKeyHint="search" />
           {termoUrl && <button type="button" onClick={() => { setTermo(""); ir({}); }} aria-label="Limpar a busca">×</button>}
         </form>
-        <div className="av-pilulas" role="group" aria-label="Add-ons">
-          <button type="button" className={!addonSel && !termoUrl ? "on" : ""} onClick={() => ir({})}>Destaques</button>
-          {Array.from(porAddon.entries()).map(([k, a]) => (
+        <div className="av-pilulas" role="group" aria-label={ehTv ? "Categorias" : "Listas"}>
+          <button type="button" className={!addonSel && !termoUrl && !catSel && !vendoGuia ? "on" : ""} onClick={() => ir({})}>Destaques</button>
+          {ehTv && (
+            <button type="button" className={vendoGuia && !addonSel ? "on" : ""} onClick={() => ir({ view: "guia", cat: catSel || undefined })}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2.5" /><path d="M3 9h18M8 2.5v3M16 2.5v3M7 13h4M7 17h7" /></svg>
+              Guia de programação
+            </button>
+          )}
+          {ehTv && categoriasTv.map((c) => (
+            <button key={c.id} type="button" className={catSel === c.id && !addonSel ? "on" : ""} onClick={() => ir({ cat: c.id, view: vendoGuia ? "guia" : undefined })}>{c.name}</button>
+          ))}
+          {(!ehTv || fontes) && ehTv && porAddon.size > 0 && <span className="vs-pilula-divisor" aria-hidden="true" />}
+          {(!ehTv || fontes) && Array.from(porAddon.entries()).map(([k, a]) => (
             <button key={k} type="button" className={addonSel === k ? "on" : ""} onClick={() => ir({ addon: k })} title={`${a.catalogos.length} lista(s)`}>
-              {a.logo && <img src={a.logo} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
-              {a.nome}
+              {fontes && a.logo && <img src={a.logo} alt="" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+              {fontes ? a.nome : a.catalogos[0]?.name.replace(/^[^\p{L}\p{N}]+/u, "") || a.nome}
             </button>
           ))}
         </div>
@@ -367,7 +427,43 @@ export default function AoVivo({ route, secao }: { route: Route; secao: Secao })
 
       <div className="av-conteudo">
         {catalogs.error && <ErrorBox error={catalogs.error} onRetry={catalogs.reload} />}
-        {catalogs.data && porAddon.size === 0 && <div className="tela-vazio"><h2>Nada por aqui ainda</h2><p>{textos.vazio}</p></div>}
+        {!ehTv && catalogs.data && porAddon.size === 0 && <div className="tela-vazio"><h2>Nada por aqui ainda</h2><p>{textos.vazio}</p></div>}
+
+        {/* TV: destaques por categoria, uma categoria inteira ou a grade de programação */}
+        {ehTv && !termoUrl && !addonSel && (
+          <>
+            {tv.loading && !tv.data && <EsqueletoFileiras quantas={3} deitado rotulo="Carregando os canais" />}
+            {tv.error && <ErrorBox error={tv.error} onRetry={tv.reload} />}
+            {tv.data && tv.data.total === 0 && <div className="tela-vazio"><h2>Nada por aqui ainda</h2><p>{textos.vazio}</p></div>}
+            {vendoGuia && tv.data && (
+              <>
+                <h2 className="av-titulo">Guia de programação{nomeCat ? ` · ${nomeCat}` : ""}</h2>
+                {catSel && catPag.loading
+                  ? <EsqueletoGrade quantos={6} formato="deitado" rotulo="Carregando os canais" />
+                  : <GradeProgramacao canais={canaisGuia} tocando={atual} aoTocar={tocar} />}
+              </>
+            )}
+            {!vendoGuia && catSel && (
+              <>
+                <h2 className="av-titulo">{nomeCat}{catAtual ? <small className="fileira-origem"> {catAtual.count.toLocaleString("pt-BR")} canais</small> : null}</h2>
+                {catPag.loading && <EsqueletoGrade quantos={12} formato="deitado" rotulo="Carregando os canais" />}
+                {catPag.error && <ErrorBox error={catPag.error} onRetry={catPag.reload} />}
+                <div className="av-grade-canais">
+                  {canaisCat.map((c) => <CartaoCanalTv key={`${c.type}/${c.id}`} c={c} tocando={atual === `${c.type}/${c.id}`} aoTocar={tocar} />)}
+                </div>
+                {catAtual && canaisCat.length < catAtual.count && (
+                  <div className="av-mais"><button type="button" className="av-botao" onClick={() => void carregarMaisCat()} disabled={carregandoCat}>{carregandoCat ? "Carregando…" : "Carregar mais"}</button></div>
+                )}
+              </>
+            )}
+            {!vendoGuia && !catSel && categoriasTv.map((c) => (
+              <Fileira key={c.id} className="av-fileira av-fileira-tv gt-fileira" aoVerTodos={() => ir({ cat: c.id })} rotuloVerTodos="Ver todos"
+                titulo={<>{c.name} <small className="fileira-origem">{c.count.toLocaleString("pt-BR")} canais</small></>}>
+                {c.channels.map((ch) => <CartaoCanalTv key={`${ch.type}/${ch.id}`} c={ch} tocando={atual === `${ch.type}/${ch.id}`} aoTocar={tocar} />)}
+              </Fileira>
+            ))}
+          </>
+        )}
 
         {/* Busca */}
         {termoUrl && (
@@ -382,8 +478,8 @@ export default function AoVivo({ route, secao }: { route: Route; secao: Secao })
           </>
         )}
 
-        {/* Destaques */}
-        {!termoUrl && !addonSel && (
+        {/* Destaques (rádio) */}
+        {!ehTv && !termoUrl && !addonSel && (
           <>
             {ouvidas.length > 0 && (
               <Fileira className={`av-fileira av-fileira-${secao}`} titulo="Ouvidas por último">
@@ -396,14 +492,14 @@ export default function AoVivo({ route, secao }: { route: Route; secao: Secao })
               <FileiraCanais key={chaveCatalogo(row)} row={row} secao={secao} atual={atual} aoTocar={tocar}
                 aoVerTodos={() => ir({ addon: row.addon.key, catalog: chaveCatalogo(row) })} />
             ))}
-            {destaques.rows && fileiras.length === 0 && porAddon.size > 0 && <p className="av-aviso">Os add-ons ainda estão respondendo. Escolha um deles nas pílulas acima.</p>}
+            {destaques.rows && fileiras.length === 0 && porAddon.size > 0 && <p className="av-aviso">As estações ainda estão carregando. Escolha uma lista nas opções acima.</p>}
           </>
         )}
 
         {/* Um add-on: suas listas, os gêneros e a grade */}
         {!termoUrl && addonSel && (
           <>
-            {catalogs.data && !addon && <p className="av-aviso">Esse add-on não está mais ativo.</p>}
+            {catalogs.data && !addon && <p className="av-aviso">{fontes ? "Esse add-on não está mais ativo." : "Esta lista não está mais disponível."}</p>}
             {addon && addon.catalogos.length > 1 && (
               <div className="av-pilulas av-pilulas-sub" role="group" aria-label="Listas">
                 {addon.catalogos.map((c) => (
@@ -422,7 +518,7 @@ export default function AoVivo({ route, secao }: { route: Route; secao: Secao })
             )}
             {pagina.loading && <EsqueletoGrade quantos={18} formato={secao === "tv" ? "deitado" : "quadrado"} rotulo="Carregando os canais" />}
             {pagina.error && <ErrorBox error={pagina.error} onRetry={pagina.reload} />}
-            {pagina.data?.row.error && <p className="av-aviso">Este add-on não respondeu agora. Tente outro nas pílulas acima — o Vision volta a tentar sozinho.</p>}
+            {pagina.data?.row.error && <p className="av-aviso">{fontes ? "Este add-on não respondeu agora. Tente outro nas pílulas acima — o Vision volta a tentar sozinho." : "Esta lista não carregou agora. Tente outra nas opções acima — o Vision volta a tentar sozinho."}</p>}
             {!pagina.loading && (
               <div className={`av-grade av-grade-${secao}`}>
                 {itensGrade.map((m) => <CartaoCanal key={`${m.type}/${m.id}`} m={m} secao={secao} tocando={atual === `${m.type}/${m.id}`} aoTocar={tocar} />)}

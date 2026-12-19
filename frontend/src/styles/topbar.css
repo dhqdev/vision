@@ -181,6 +181,22 @@ html.rolou-pagina .barra-topo-veu:not(.oculta) { opacity: 1; }
   .tela-com-barra { padding-top: env(safe-area-inset-top, 0px); }
 }
 
+/* Celular: voltar no alto de cada tela (as telas não têm barra no topo),
+   numa faixa própria para não cobrir títulos nem capas. */
+.vs-voltar-celular { display: none; }
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .vs-voltar-celular {
+    position: relative; z-index: 60; margin: 10px 0 2px 12px;
+    display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: #fff;
+    background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(14px) saturate(1.4); -webkit-backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-tap-highlight-color: transparent; transition: transform 0.12s ease, background 0.15s ease;
+  }
+  .vs-voltar-celular:active { transform: scale(0.92); background: rgba(255, 255, 255, 0.16); }
+  .vs-voltar-celular svg { width: 22px; height: 22px; margin-left: -2px; }
+}
+
+
 
 .barra-radio {
   display: flex; align-items: center; gap: 2px; max-width: 200px; padding: 2px 4px 2px 10px; border-radius: 16px;

@@ -30,6 +30,21 @@ html:has(.movie-player-overlay), body:has(.movie-player-overlay) { overflow: hid
 .vs-player-aviso.fim { top: auto; bottom: calc(120px + env(safe-area-inset-bottom, 0px)); text-align: center; }
 @keyframes vs-aviso-entra { from { opacity: 0; transform: translate(-50%, -8px); } }
 
+/* Sem internet / internet lenta: pílulas discretas no alto do vídeo. */
+.vs-player-offline, .vs-player-lento {
+  position: absolute; z-index: 31; left: 50%; top: calc(76px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; max-width: calc(100% - 32px); padding: 10px 16px; border-radius: 999px;
+  background: rgba(22, 19, 34, 0.9); border: 1px solid rgba(255, 255, 255, 0.12); color: #f1eefb; font-size: 0.88rem; font-weight: 500;
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  animation: vs-aviso-entra 0.25s ease;
+}
+.vs-player-offline svg { flex: none; width: 18px; height: 18px; color: #fca5a5; }
+.vs-player-lento { top: auto; bottom: calc(118px + env(safe-area-inset-bottom, 0px)); }
+.vs-player-lento button {
+  flex: none; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 0.84rem; color: #12101a;
+  background: var(--ovion-acento, #a78bfa);
+}
+
 /* iPhone: começou sem som (o navegador exige um toque para o som). */
 .vs-player-som {
   position: absolute; z-index: 35; left: 50%; bottom: calc(118px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);

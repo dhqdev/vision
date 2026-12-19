@@ -6,6 +6,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { User } from "../../types";
 import { BarraTopo } from "./Navegacao";
+import { BotaoVoltar } from "./Voltar";
 import type { Secao } from "./secao";
 
 interface Casca { secao: Secao; user: User }
@@ -21,6 +22,7 @@ export function Tela({ className = "", busca = true, children }: { className?: s
   return (
     <div className={`tela tela-com-barra ${className}`.trim()}>
       {casca && <BarraTopo secao={casca.secao} user={casca.user} mostrarBusca={busca} />}
+      {casca && <BotaoVoltar />}
       {children}
     </div>
   );

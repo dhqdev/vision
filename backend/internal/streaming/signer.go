@@ -6,10 +6,14 @@
 package streaming
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"net/url"
 	"strconv"
@@ -87,4 +91,45 @@ func (s *Signer) mac(path string, q url.Values) string {
 	m.Write([]byte{'\n'})
 	m.Write([]byte(v.Encode())) // Encode sorts keys: canonical form
 	return base64.RawURLEncoding.EncodeToString(m.Sum(nil)[:18])
+}
+
+// Alias is a stable, opaque name for v (an add-on key, a binge group...):
+// the client can send it back without learning what it stands for.
+func (s *Signer) Alias(v string) string {
+	m := hmac.New(sha256.New, s.key)
+	m.Write([]byte("alias\x00" + v))
+	return "f" + hex.EncodeToString(m.Sum(nil))[:12]
+}
+
+// Seal encrypts b for the client to hold and send back (AES-GCM, key derived
+// from the signer key): the client cannot read or forge it.
+func (s *Signer) Seal(b []byte) string {
+	g := s.gcm()
+	nonce := make([]byte, g.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return ""
+	}
+	return base64.RawURLEncoding.EncodeToString(g.Seal(nonce, nonce, b, []byte("vision-ref")))
+}
+
+// Open reverses Seal.
+func (s *Signer) Open(v string) ([]byte, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(v)
+	g := s.gcm()
+	if err != nil || len(raw) < g.NonceSize() {
+		return nil, ErrBadSignature
+	}
+	out, err := g.Open(nil, raw[:g.NonceSize()], raw[g.NonceSize():], []byte("vision-ref"))
+	if err != nil {
+		return nil, ErrBadSignature
+	}
+	return out, nil
+}
+
+func (s *Signer) gcm() cipher.AEAD {
+	m := hmac.New(sha256.New, s.key)
+	m.Write([]byte("seal"))
+	block, _ := aes.NewCipher(m.Sum(nil))
+	g, _ := cipher.NewGCM(block)
+	return g
 }

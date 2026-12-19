@@ -7,7 +7,7 @@
  * /api/library/continue-watching e o dismiss do Continuar assistindo.
  */
 import { useMemo, useState } from "react";
-import { enc, get, post } from "../api";
+import { enc, get, post, veFontes } from "../api";
 import { BotaoChat } from "../chat/BotaoChat";
 import { CartaoCapa, CartaoDeitado, CartaoRanking, Fileira, Heroi, HeroiCartaz, rotuloTipo, type Destaque } from "../components/Cartoes";
 import { EsqueletoFileiras } from "../components/Carregando";
@@ -143,7 +143,7 @@ export default function Home({ user }: { user: User }) {
       {noAddons && (
         <div className="tela-vazio sem-lista">
           <h2>Nenhum catálogo por aqui ainda</h2>
-          <p>Instale add-ons de catálogo (por exemplo o Cinemeta) para encher o Início de filmes e séries.</p>
+          <p>{veFontes() ? "Instale add-ons de catálogo (por exemplo o Cinemeta) para encher o Início de filmes e séries." : "O conteúdo está sendo preparado. Volte em instantes."}</p>
           {user?.superAdmin && <button type="button" className="sem-lista-acao" onClick={() => navigate("/superadmin")}>Abrir o Super Admin</button>}
         </div>
       )}
@@ -169,7 +169,7 @@ export default function Home({ user }: { user: User }) {
         </Fileira>
       )}
 
-      {board.loading && !board.rows && <EsqueletoFileiras quantas={3} deitado={deitado} rotulo="Consultando os catálogos dos add-ons" className="inicio-esqueleto" />}
+      {board.loading && !board.rows && <EsqueletoFileiras quantas={3} deitado={deitado} rotulo="Carregando os catálogos" className="inicio-esqueleto" />}
       {board.error && <div className="tela-miolo"><ErrorBox error={board.error} onRetry={board.reload} /></div>}
 
       {ranking && (
@@ -185,7 +185,7 @@ export default function Home({ user }: { user: User }) {
         : <FileiraCatalogo key={`${row.addon.key}/${row.type}/${row.id}`} row={row} deitado={deitado} />)}
 
       {board.rows && rows.length === 0 && !noAddons && (
-        <div className="tela-vazio"><h2>Nada para mostrar</h2><p>Os add-ons instalados não têm catálogos para o Início.</p></div>
+        <div className="tela-vazio"><h2>Nada para mostrar</h2><p>{veFontes() ? "Os add-ons instalados não têm catálogos para o Início." : "Ainda não há títulos por aqui. Volte em instantes."}</p></div>
       )}
     </Tela>
   );

@@ -67,7 +67,7 @@ type streamsResp struct {
 func (r streamsResp) count(title string) int {
 	n := 0
 	for _, s := range r.Streams {
-		if strings.Contains(s.Stream.Title, title) {
+		if strings.Contains(s.Stream.Title, title) || strings.Contains(s.Label, title) {
 			n++
 		}
 	}
@@ -159,7 +159,7 @@ func TestSuperAdminSystemAddons(t *testing.T) {
 	}
 	api.do("DELETE", "/api/addons/"+okAddon.Key, adm, nil, 404, nil) // not the user's to remove
 	sr := getStreams(t, api, adm, "/api/streams/movie/tt0111161")
-	if sr.count("Movie.720p") != 1 || sr.Recommended == nil || sr.Recommended.Addon.Key != okAddon.Key || !sr.Recommended.Playable {
+	if sr.count("HD · Legendado") != 1 || sr.Recommended == nil || sr.Recommended.Addon.Key == okAddon.Key || sr.Recommended.Addon.Name != "" || !sr.Recommended.Playable {
 		t.Fatalf("streams from the system add-on: %+v", sr)
 	}
 	var cats struct {
@@ -172,7 +172,7 @@ func TestSuperAdminSystemAddons(t *testing.T) {
 
 	// A personal copy of a system add-on is not queried twice.
 	api.do("POST", "/api/addons", adm, map[string]string{"transportUrl": good.URL}, 201, nil)
-	if sr = getStreams(t, api, adm, "/api/streams/movie/tt0111161"); sr.count("Movie.720p") != 1 {
+	if sr = getStreams(t, api, adm, "/api/streams/movie/tt0111161"); sr.count("HD · Legendado") != 1 {
 		t.Fatalf("system add-on queried twice: %+v", sr)
 	}
 

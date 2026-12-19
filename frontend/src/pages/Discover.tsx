@@ -10,7 +10,7 @@
  */
 import { nomeCatalogo, nomesUnicos } from "../lib/nomes";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { enc, get } from "../api";
+import { enc, get, veFontes } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
 import { EsqueletoFileiras, EsqueletoGrade } from "../components/Carregando";
 import { chaveCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
@@ -118,7 +118,7 @@ export default function Discover({ route }: { route: Route }) {
 
         <nav className="vod-sub-barra" aria-label="Catálogos">
           <form className="vod-sub-barra-acoes" onSubmit={buscar} role="search">
-            <label className="vod-sub-busca" title="Buscar em todos os add-ons">
+            <label className="vod-sub-busca" title="Buscar filmes, séries e mais">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
               <input type="search" placeholder="Buscar filmes, séries, animes…" autoComplete="off" autoCorrect="off" spellCheck={false}
                 enterKeyHint="search" aria-label="Buscar título" value={termo} onChange={(e) => setTermo(e.target.value)} />
@@ -131,7 +131,7 @@ export default function Discover({ route }: { route: Route }) {
                 <button type="button" className="vod-sub-pill vod-sub-pill-voltar" onClick={() => navigate(withQuery("/discover", secao ? { section: secao } : { type: tipo || undefined }))}>‹ {nomeSecao}</button>
                 {selected && catalogosDoTipo.map((c) => (
                   <button key={chaveCatalogo(c)} type="button" className={`vod-sub-pill${chaveCatalogo(c) === selectedKey ? " ativa" : ""}`}
-                    onClick={() => navigate(withQuery("/discover", { section: secao || undefined, catalog: chaveCatalogo(c) }))} title={`${c.name} — ${c.addon.name}`}>
+                    onClick={() => navigate(withQuery("/discover", { section: secao || undefined, catalog: chaveCatalogo(c) }))} title={veFontes() ? `${c.name} — ${c.addon.name}` : c.name}>
                     {nomes.get(c) ?? c.name}
                   </button>
                 ))}
@@ -145,7 +145,7 @@ export default function Discover({ route }: { route: Route }) {
                 ))}
                 {!secao && catalogosDoTipo.length > 0 && <span className="vs-pilula-divisor" aria-hidden="true" />}
                 {catalogosDoTipo.map((c) => (
-                  <button key={chaveCatalogo(c)} type="button" className="vod-sub-pill" title={`${c.name} — ${c.addon.name}`}
+                  <button key={chaveCatalogo(c)} type="button" className="vod-sub-pill" title={veFontes() ? `${c.name} — ${c.addon.name}` : c.name}
                     onClick={() => navigate(withQuery("/discover", { section: secao || undefined, catalog: chaveCatalogo(c) }))}>
                     {nomes.get(c) ?? c.name}
                   </button>
@@ -157,7 +157,7 @@ export default function Discover({ route }: { route: Route }) {
 
         <header className="vs-catalogo-topo">
           <h1 className="tela-titulo">{titulo}</h1>
-          {selected && <p className="tela-sub">{rotuloTipo(selected.type)} · {selected.addon.name}</p>}
+          {selected && <p className="tela-sub">{rotuloTipo(selected.type)}{veFontes() ? ` · ${selected.addon.name}` : ""}</p>}
         </header>
 
         {catalogs.loading && !catalogs.data && (modoGrade
@@ -167,18 +167,18 @@ export default function Discover({ route }: { route: Route }) {
         {catalogs.data && browsable.length === 0 && !modoGrade && (
           <div className="tela-vazio sem-lista">
             <h2>Nenhum catálogo para navegar</h2>
-            <p>Instale add-ons de catálogo para ver filmes e séries aqui.</p>
+            <p>{veFontes() ? "Instale add-ons de catálogo para ver filmes e séries aqui." : "Ainda não há títulos nesta seção. Volte em instantes."}</p>
             {user?.superAdmin && <button type="button" className="sem-lista-acao" onClick={() => { location.href = "/admin#addons"; }}>Abrir o painel do super admin</button>}
           </div>
         )}
         {modoGrade && catalogs.data && !selected && (
-          <p className="vod-aviso">Esse catálogo não existe mais (o add-on pode ter sido removido). <a href="#/discover">Ver os catálogos</a></p>
+          <p className="vod-aviso">{veFontes() ? "Esse catálogo não existe mais (o add-on pode ter sido removido)." : "Esta lista não está mais disponível."} <a href="#/discover">Ver os catálogos</a></p>
         )}
 
         {/* As fileiras do tipo */}
         {!modoGrade && (
           <div className="vod-conteudo-fileiras vs-fileiras">
-            {board.loading && !board.rows && <EsqueletoFileiras quantas={3} deitado={!celular} rotulo="Consultando os catálogos dos add-ons" />}
+            {board.loading && !board.rows && <EsqueletoFileiras quantas={3} deitado={!celular} rotulo="Carregando os catálogos" />}
             {board.error && <div className="vod-conteudo-grade"><ErrorBox error={board.error} onRetry={board.reload} /></div>}
             {rows.map((row) => row.pending
               ? <EsqueletoFileiras key={chaveCatalogo(row)} quantas={1} deitado={!celular} rotulo={`Carregando ${nomeCatalogo(row.name)}`} />

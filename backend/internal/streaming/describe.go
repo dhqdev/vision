@@ -51,6 +51,7 @@ type Info struct {
 	Cached     bool     `json:"cached,omitempty"`
 	Debrid     string   `json:"debrid,omitempty"`
 	Languages  []string `json:"languages,omitempty"`
+	Dual       bool     `json:"dual,omitempty"` // "dual áudio": two audio tracks (in Brazil, Portuguese + original)
 	Provider   string   `json:"provider,omitempty"`
 	Filename   string   `json:"filename,omitempty"`
 }
@@ -277,6 +278,7 @@ var (
 	reCodec    = regexp.MustCompile(`(?i)\b(x265|h\.?265|hevc|x264|h\.?264|avc|av1|vp9|xvid)\b`)
 	reAudio    = regexp.MustCompile(`(?i)\b(atmos|truehd|dts[- ]?hd(?:[ .]?ma)?|dts[- ]?x|dts|ddp?[ .]?5[ .]1|eac3|e-ac-3|ac3|aac|opus|flac|7\.1|5\.1|2\.0)\b`)
 	reCached   = regexp.MustCompile(`(?i)\[(RD|AD|PM|TB|DL|ED|OC|PKP|DB)\+\]|⚡|\binstant\b|\bcached\b`)
+	reDual     = regexp.MustCompile(`(?i)\bdual(?:[ .-]?[áa]udio)?\b`)
 	reDebrid   = regexp.MustCompile(`\[(RD|AD|PM|TB|DL|ED|OC|PKP|DB)[+ ]?(?:download)?\]`)
 )
 
@@ -289,10 +291,13 @@ var langWords = []struct {
 	re   *regexp.Regexp
 	lang string
 }{
-	{regexp.MustCompile(`(?i)\b(dublado|dual[ .-]?[áa]udio|pt[-_ .]?br|portugu[eê]s|nacional)\b`), "pt-BR"},
+	{regexp.MustCompile(`(?i)\b(dublado|dublagem|pt[-_ .]?br|portugu[eê]s|nacional)\b`), "pt-BR"},
 	{regexp.MustCompile(`(?i)\b(legendado)\b`), "pt-BR-sub"},
 	{regexp.MustCompile(`(?i)\b(latino|castellano|spanish|espa[ñn]ol)\b`), "es"},
 	{regexp.MustCompile(`(?i)\b(multi)\b`), "multi"},
+	{regexp.MustCompile(`(?i)\b(hindi|tamil|telugu)\b`), "hi"},
+	{regexp.MustCompile(`(?i)\b(japanese|jap)\b`), "ja"},
+	{regexp.MustCompile(`(?i)\b(korean)\b`), "ko"},
 }
 
 // ParseInfo extracts quality, size, seeders, languages... from a stream.
@@ -344,6 +349,7 @@ func ParseInfo(st stremio.Stream) Info {
 		}
 	}
 	sort.Strings(in.Languages)
+	in.Dual = reDual.MatchString(text)
 	in.Filename = st.BehaviorHints.Filename
 	return in
 }

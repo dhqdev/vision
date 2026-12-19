@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 151 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 153 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -25,7 +25,7 @@ interface tem exemplos prontos de cada tópico.
 | [Perfis](#perfis) | 5 | Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo. |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
-| [Descoberta](#descoberta) | 16 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Descoberta](#descoberta) | 18 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
 | [Biblioteca](#biblioteca) | 9 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
 | [Configurações](#configurações) | 3 | Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes. |
 | [Streaming](#streaming) | 18 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
@@ -553,6 +553,8 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 |---|---|---|---|
 | `GET` | `/api/sections` | usuário logado | Seções do app (Filmes, Séries, Anime, TV ao vivo, Rádio, Mais) com o número de catálogos e add-ons |
 | `GET` | `/api/types` | usuário logado | Tipos de conteúdo oferecidos pelos catálogos instalados |
+| `GET` | `/api/tv/channels` | usuário logado | Canais de TV ao vivo por categoria, com o que passa agora e a seguir |
+| `GET` | `/api/tv/guide` | usuário logado | Programação de canais, hora a hora (a grade do guia) |
 | `GET` | `/api/catalogs` | usuário logado | Todos os catálogos (com extras suportados, gêneros, busca, paginação) |
 | `GET` | `/api/board` | usuário logado | Primeira página de cada catálogo que não exige extras (tela inicial) |
 | `GET` | `/api/catalog/{addon}/{type}/{id}` | usuário logado | Uma página de um catálogo (Descobrir) |
@@ -590,6 +592,48 @@ Acesso: **usuário logado**
 Respostas:
 
 - `200`: OK
+
+### `GET /api/tv/channels`
+
+Canais de TV ao vivo por categoria, com o que passa agora e a seguir  
+Acesso: **usuário logado**
+
+Junta os canais de todos os add-ons de TV ativos (o mesmo canal em vários add-ons aparece uma
+vez; o player acha os outros pelo nome) e separa por categoria: canais abertos, esportes,
+notícias, filmes, séries, infantil, documentários, variedades, música, religiosos e outros.
+Os brasileiros com programação vêm primeiro. `now`/`next` vêm do guia de programação
+(o mesmo do Ovion: `guia.txt` + `epg.json` de `VISION_EPG_URL`, renovado a cada 2 horas).
+`pending` > 0: algum add-on ainda está respondendo; peça de novo em alguns segundos.
+Cada categoria traz `count` (total) e até `limit` canais; com `category`, só ela, a partir de `skip`.
+
+Parâmetros:
+
+- `category` (string, na query): valores: `abertos`, `esportes`, `noticias`, `filmes`, `series`, `infantil`, `documentarios`, `variedades`, `musica`, `religiosos`, `outros`
+- `limit` (integer, na query): padrão `24`; canais por categoria
+- `skip` (integer, na query): padrão `0`; com `category`: a partir de qual canal
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/tv/guide`
+
+Programação de canais, hora a hora (a grade do guia)  
+Acesso: **usuário logado**
+
+Da última hora até as próximas `hours` horas (padrão 24, máximo 30). `name` pode vir até 80 vezes
+(a grade inteira num pedido): `channels` traz a programação de cada um e `programs` a do primeiro.
+Canal sem guia devolve lista vazia.
+
+Parâmetros:
+
+- `name` (string, na query, obrigatório): nome do canal (repita para vários)
+- `hours` (integer, na query): padrão `24`
+
+Respostas:
+
+- `200`: OK
+- `400`: sem nome
 
 ### `GET /api/catalogs`
 
@@ -784,6 +828,19 @@ outros add-ons da seção e os streams encontrados entram no fim da lista com `f
 alternativas); `count` é o total depois dos filtros e `shown` quantas vieram. Um filme
 popular passa de 1.800 torrents, e sem `limit` a resposta tem vários MB.
 
+**Dublado ou legendado**: cada fonte de filme/série tem `audio` (`dublado` = áudio em
+português: "dublado", "nacional", PT-BR, 🇧🇷 ou "dual áudio" sem outro par de idiomas;
+`legendado` = áudio original, o player liga a legenda em português) e `label`, a linha
+que o espectador vê ("Full HD · Dublado · 2,1 GB"). `audio.dublado` e `audio.legendado`
+são os índices da melhor fonte de cada versão (-1 = nenhuma). A recomendada segue
+`?audio=` ou a preferência `audioLanguage` (`pt-BR` = dublado, `original` = legendado),
+e as alternativas ficam na mesma versão antes de trocar.
+
+**Cliente**: só o super admin vê de onde vêm os vídeos (`sources: true`). Para os outros,
+`addons` vem vazio, `routing.best` nulo, e cada fonte sai sem nome de add-on, nome do
+arquivo, rastreador ou serviço de debrid; `addon.key` é um apelido opaco que o player
+devolve em `/api/streams/report`.
+
 Parâmetros:
 
 - `type` (string, na rota, obrigatório): ex. `movie`
@@ -795,6 +852,7 @@ Parâmetros:
 - `section` (string, na query): valores: `tv`, `radio`; seção onde procurar o mesmo canal (padrão `tv`)
 - `limit` (integer, na query): padrão `0`; máximo de fontes na resposta (0 = todas)
 - `year` (integer, na query): ano do filme: arquivos que citam outro ano (a continuação num pacote) perdem pontos na escolha automática
+- `audio` (string, na query): valores: `dublado`, `legendado`; versão preferida para a escolha automática (padrão: a das preferências)
 
 Respostas:
 
@@ -805,7 +863,7 @@ Respostas:
 O player informa se a fonte tocou (alimenta o ranking automático)  
 Acesso: **usuário logado**
 
-Só add-ons do sistema entram no ranking; relatos sobre outros add-ons são aceitos e ignorados.
+Só add-ons do sistema entram no ranking; relatos sobre outros add-ons são aceitos e ignorados. `addonKey` pode ser a chave do add-on ou o apelido opaco que o cliente recebeu.
 
 Corpo (JSON):
 

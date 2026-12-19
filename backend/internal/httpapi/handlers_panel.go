@@ -38,6 +38,7 @@ type heartbeatInput struct {
 	Playing   bool            `json:"playing"`
 	Ended     bool            `json:"ended"`
 	Stream    json.RawMessage `json:"stream,omitempty"` // for the automatic Telegram archive
+	Ref       string          `json:"ref,omitempty"`    // the client's sealed stream (see StreamItem.Ref)
 }
 
 func cut(v string, n int) string {
@@ -77,6 +78,11 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if in.Ref != "" && len(in.Ref) < 64<<10 {
+		if b, err := s.Signer.Open(in.Ref); err == nil {
+			in.Stream = b
+		}
 	}
 	if s.Telegram != nil && len(in.Stream) > 0 && len(in.Stream) < 64<<10 && in.Source != "telegram" {
 		s.Telegram.AutoArchive(context.WithoutCancel(ctx), telegram.Request{

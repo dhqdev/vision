@@ -115,7 +115,7 @@ func TestAutomaticRouting(t *testing.T) {
 	// The user does not choose: the best add-on comes first, the recommended
 	// stream is picked, and the slow add-on does not hold the answer.
 	start := time.Now()
-	sr := getStreams(t, api, tok, "/api/streams/movie/tt0000001")
+	sr := getStreams(t, api, sa, "/api/streams/movie/tt0000001")
 	if took := time.Since(start); took > aggregator.StreamGrace+time.Second {
 		t.Fatalf("answer waited for the slow add-on: %v", took)
 	}
@@ -127,6 +127,13 @@ func TestAutomaticRouting(t *testing.T) {
 	}
 	if sr.Routing.Kind != "movie" || sr.Routing.Best == nil || sr.Routing.Best.Key != fastA.Key {
 		t.Fatalf("routing = %+v", sr.Routing)
+	}
+	// The client gets the same choice, but nothing that says where it comes
+	// from: no add-on list, names, or release names.
+	cv := getStreams(t, api, tok, "/api/streams/movie/tt0000001")
+	if len(cv.Addons) != 0 || cv.Routing.Best != nil || cv.Recommended == nil || cv.Recommended.Addon.Name != "" ||
+		cv.Recommended.Addon.Key == fastA.Key || cv.Recommended.Info.Resolution != 1080 || cv.Recommended.Stream.Name != cv.Recommended.Label {
+		t.Fatalf("client view = %+v / %+v", cv.Addons, cv.Recommended)
 	}
 	// The slow one finishes in the background and is measured anyway.
 	deadline := time.Now().Add(8 * time.Second)
@@ -164,13 +171,14 @@ func TestAutomaticRouting(t *testing.T) {
 		t.Fatalf("changes = %+v", v.Changes)
 	}
 	api.agg.SoftTimeout = 0
-	sr = getStreams(t, api, tok, "/api/streams/movie/tt0000099")
+	sr = getStreams(t, api, sa, "/api/streams/movie/tt0000099")
 	if sr.Addons[0].Addon.Key != slowA.Key || !sr.Addons[0].Best || !sr.Addons[1].Skipped || sr.Recommended == nil || sr.Recommended.Addon.Key != slowA.Key {
 		t.Fatalf("after the switch: %+v / %+v", sr.Addons, sr.Recommended)
 	}
 
-	// Playback reports.
-	api.do("POST", "/api/streams/report", tok, map[string]any{"addonKey": slowA.Key, "type": "movie", "ok": true}, 204, nil)
+	// Playback reports: the client sends back the opaque key it was given.
+	cv = getStreams(t, api, tok, "/api/streams/movie/tt0000099")
+	api.do("POST", "/api/streams/report", tok, map[string]any{"addonKey": cv.Recommended.Addon.Key, "type": "movie", "ok": true}, 204, nil)
 	api.do("POST", "/api/streams/report", tok, map[string]any{"addonKey": "nao-existe", "type": "movie", "ok": false}, 204, nil)
 	api.do("POST", "/api/streams/report", tok, map[string]any{"type": "movie"}, 400, nil)
 	api.do("GET", "/api/superadmin/routing", sa, nil, 200, &v)

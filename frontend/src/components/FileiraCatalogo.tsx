@@ -2,6 +2,7 @@
  * Uma fileira de um catálogo de add-on (a mesma linha do /api/board): cartões
  * deitados no computador e no tablet, capas em pé no celular.
  */
+import { veFontes } from "../api";
 import { abrirFicha, assistir } from "../lib/abrir";
 import { navigate, withQuery } from "../router";
 import type { CatalogRow, MetaPreview } from "../types";
@@ -25,12 +26,12 @@ export function FileiraCatalogo({ row, deitado, comTipo = true, verMais = true }
   return (
     <Fileira
       className={deitado ? "fileira-deitada" : ""}
-      titulo={<>{nomeCatalogo(row.name)} <small className="fileira-origem">{comTipo ? `${rotuloTipo(row.type)} · ` : ""}{row.addon.name}</small></>}
+      titulo={<>{nomeCatalogo(row.name)} {(comTipo || veFontes()) && <small className="fileira-origem">{[comTipo ? rotuloTipo(row.type) : "", veFontes() ? row.addon.name : ""].filter(Boolean).join(" · ")}</small>}</>}
       aoVerTodos={row.error || !verMais ? undefined : () => navigate(withQuery("/discover", { section: row.section && ["movie", "series", "anime"].includes(row.section) ? row.section : undefined, catalog: chaveCatalogo(row) }))}
       rotuloVerTodos="Ver mais"
     >
       {row.error
-        ? <p className="fileira-erro">O add-on {row.addon.name} não respondeu: {row.error}</p>
+        ? <p className="fileira-erro">{veFontes() ? `O add-on ${row.addon.name} não respondeu: ${row.error}` : "Esta lista não carregou agora. Tente de novo daqui a pouco."}</p>
         : row.items.map((m) => <CartaoDoCatalogo key={`${m.type}/${m.id}`} m={m} deitado={deitado} />)}
     </Fileira>
   );

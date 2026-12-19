@@ -56,6 +56,8 @@ services:
       - VISION_WARM_INTERVAL=10m
       # Ficha em português (sinopse, elenco, trailer). Vazio usa a chave reserva:
       - VISION_TMDB_KEY=
+      # Guia de programação da TV ao vivo (o mesmo do Ovion); "off" desliga.
+      - VISION_EPG_URL=https://canais-saimo.pages.dev/
       # --- Streaming ---
       - VISION_TORRENT_ENABLED=true
       - VISION_TORRENT_PORT=42069

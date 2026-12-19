@@ -32,7 +32,7 @@ export default function Login() {
       if (effectiveMode === "register") {
         const r = await post<RegisterResult>("/api/auth/register", { email, password, name });
         const failed = Object.keys(r.defaultAddons?.failed ?? {});
-        if (failed.length) sessionStorage.setItem("vision.notice", `Alguns add-ons padrão não puderam ser instalados: ${failed.join(", ")}`);
+        if (failed.length) sessionStorage.setItem("vision.notice", "Alguns catálogos ainda estão sendo preparados. Se algo faltar, volte em instantes.");
         setSession(r);
       } else {
         setSession(await post<TokenPair>("/api/auth/login", { email, password }));

@@ -246,8 +246,12 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	addon, attempts := any(res.Addon), any(res.Attempts)
+	if !seesSources(r) {
+		addon, attempts = nil, nil // clients never see which add-on answered
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"meta": res.Meta, "addon": res.Addon, "attempts": res.Attempts, "libraryItem": item, "details": <-details,
+		"meta": res.Meta, "addon": addon, "attempts": attempts, "libraryItem": item, "details": <-details,
 	})
 }
 
@@ -336,7 +340,15 @@ type StreamItem struct {
 	// Fallback: the same channel/station found in another add-on (used when
 	// the original sources stop working).
 	Fallback *FallbackOf `json:"fallback,omitempty"`
-	order    int
+	// Audio: "dublado" (Portuguese audio) or "legendado" (original audio,
+	// Portuguese subtitles); empty for live channels.
+	Audio string `json:"audio,omitempty"`
+	// Label: what the viewer sees for this source ("Full HD · Dublado").
+	Label string `json:"label"`
+	// Ref: the original stream, sealed (clients only, who get a clean stream):
+	// the player sends it back so the automatic Telegram archive still works.
+	Ref   string `json:"ref,omitempty"`
+	order int
 }
 
 // FallbackOf is the item of another add-on a fallback stream belongs to.
@@ -386,6 +398,11 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		hideP2P = queryBool(r, "hideP2P")
 	}
 	quality := q.Get("quality") // exact resolution filter: 4K, 1080p, 720p, 480p
+	live := isLiveType(typ)
+	wantAudio := ""
+	if !live {
+		wantAudio = preferredAudio(r, settings.AudioLanguage)
+	}
 	results, err := s.Agg.Streams(r.Context(), list, typ, id)
 	if err != nil && !errors.Is(err, aggregator.ErrNoAddon) {
 		s.fail(w, r, err)
@@ -471,7 +488,15 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 			fallbacks++
 		}
 	}
-	// The automatic choice: the best-scored stream that plays in the browser.
+	for i := range items {
+		if k := items[i].Playback.Kind; items[i].Audio == "" && !live && k != streaming.KindYouTube && k != streaming.KindExternal {
+			items[i].Audio = audioOf(items[i].Info, items[i].Addon.ID)
+		}
+		items[i].Label = streamLabel(items[i], live)
+	}
+	// The automatic choice: the best-scored stream that plays in the browser,
+	// in the audio version the viewer prefers (dubbed or subtitled) when
+	// there is one.
 	var recommended *StreamItem
 	alternatives := []int{}
 	best := -1
@@ -483,30 +508,57 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 			best = i
 		}
 	}
+	if wantAudio != "" {
+		if b := bestOf(items, wantAudio); b >= 0 {
+			best = b
+		}
+	}
 	if best >= 0 {
-		recommended = &items[best]
 		ranked := make([]int, 0, len(items))
 		for i := range items {
 			if i != best && items[i].Playable {
 				ranked = append(ranked, i)
 			}
 		}
-		sort.SliceStable(ranked, func(a, b int) bool { return items[ranked[a]].Score > items[ranked[b]].Score })
+		// Fallbacks keep the same audio first: a dubbed film should not
+		// switch to the original audio just because one source failed.
+		same := items[best].Audio
+		sort.SliceStable(ranked, func(a, b int) bool {
+			sa, sb := items[ranked[a]].Audio == same, items[ranked[b]].Audio == same
+			if sa != sb {
+				return sa
+			}
+			return items[ranked[a]].Score > items[ranked[b]].Score
+		})
 		alternatives = ranked[:min(len(ranked), 8)]
 	}
-	// ?limit=: only the first N sources go back (plus the recommended one and
-	// its alternatives). A popular film has 1,800+ torrents, ~5 MB of JSON
-	// that the phone would download just to show the first few.
+	dubbed, subbed := -1, -1
+	if !live {
+		dubbed, subbed = bestOf(items, audioDubbed), bestOf(items, audioSubbed)
+	}
+	// ?limit=: only the first N sources go back (plus the recommended one,
+	// its alternatives and the best of each audio version). A popular film
+	// has 1,800+ torrents, ~5 MB of JSON that the phone would download just
+	// to show the first few.
 	count := len(items)
 	if limit := queryInt(r, "limit", 0, 0, 1000); limit > 0 && len(items) > limit {
-		items, best, alternatives = trimStreams(items, limit, best, alternatives)
-		if best >= 0 {
-			recommended = &items[best]
+		extra := append(append([]int{}, alternatives...), dubbed, subbed)
+		items, best, extra = trimStreams(items, limit, best, extra)
+		alternatives, dubbed, subbed = extra[:len(extra)-2], extra[len(extra)-2], extra[len(extra)-1]
+	}
+	sources := seesSources(r)
+	if !sources {
+		for i := range items {
+			items[i] = s.clientItem(items[i])
 		}
+		summaries = []addonSummary{}
+	}
+	if best >= 0 {
+		recommended = &items[best]
 	}
 	var leaderRef *routing.Ref
 	for _, res := range results {
-		if res.Addon.Key == leader {
+		if sources && res.Addon.Key == leader {
 			leaderRef = &routing.Ref{Key: res.Addon.Key, Name: res.Addon.Name, Logo: res.Addon.Logo}
 		}
 	}
@@ -516,6 +568,8 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		"recommended": recommended, "recommendedIndex": best, "alternatives": alternatives,
 		"routing": map[string]any{"kind": kind, "best": leaderRef},
 		"noAddon": errors.Is(err, aggregator.ErrNoAddon), "fallbacks": fallbacks,
+		"audio":   map[string]any{"dublado": dubbed, "legendado": subbed, "preferred": wantAudio},
+		"sources": sources,
 	})
 }
 
@@ -530,7 +584,9 @@ func trimStreams(items []StreamItem, limit, best int, alternatives []int) ([]Str
 		keep[best] = true
 	}
 	for _, a := range alternatives {
-		keep[a] = true
+		if a >= 0 {
+			keep[a] = true
+		}
 	}
 	pos := make([]int, len(items))
 	out := make([]StreamItem, 0, limit+len(alternatives)+1)
@@ -543,7 +599,10 @@ func trimStreams(items []StreamItem, limit, best int, alternatives []int) ([]Str
 	}
 	alts := make([]int, len(alternatives))
 	for i, a := range alternatives {
-		alts[i] = pos[a]
+		alts[i] = -1
+		if a >= 0 {
+			alts[i] = pos[a]
+		}
 	}
 	if best >= 0 {
 		best = pos[best]
@@ -866,12 +925,21 @@ func (s *Server) handleSubtitles(w http.ResponseWriter, r *http.Request) {
 		langs = strings.Split(l, ",")
 	}
 	aggregator.SortSubtitles(res.Subtitles, langs)
+	sources := seesSources(r)
 	out := make([]SubtitleItem, 0, len(res.Subtitles))
 	for _, sub := range res.Subtitles {
 		addon := sub.Addon
-		out = append(out, s.subtitleItem(sub.Subtitle, &addon, settings.SubtitleOffsetMs))
+		it := s.subtitleItem(sub.Subtitle, &addon, settings.SubtitleOffsetMs)
+		if !sources {
+			it.Addon, it.Label = nil, ""
+		}
+		out = append(out, it)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"subtitles": out, "attempts": res.Attempts, "preferredLanguages": langs})
+	var attempts any = res.Attempts
+	if !sources {
+		attempts = nil
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"subtitles": out, "attempts": attempts, "preferredLanguages": langs})
 }
 
 // metaInputFromPath fills type/id from the URL.
@@ -896,12 +964,9 @@ func (s *Server) handleStreamReport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	for _, a := range list {
-		if a.Key == in.AddonKey && a.System {
-			s.Router.Observe(routing.Ref{Key: a.Key, Name: a.Manifest.Name, Logo: a.Manifest.Logo}, in.Type,
-				routing.Outcome{Source: routing.SourcePlayback, Played: in.OK})
-			break
-		}
+	if a, ok := s.addonKeyOf(list, in.AddonKey); ok && a.System {
+		s.Router.Observe(routing.Ref{Key: a.Key, Name: a.Manifest.Name, Logo: a.Manifest.Logo}, in.Type,
+			routing.Outcome{Source: routing.SourcePlayback, Played: in.OK})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

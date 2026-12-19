@@ -10,11 +10,17 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
 - Telas rápidas: catálogos servidos do cache mesmo vencidos (e atualizados em segundo plano), falhas lembradas por 90 s, Início com prazo de 3 s (`pending`) e pré-carregamento a cada 10 min — o Início caiu de ~15 s para menos de 0,1 s.
 - Seções Filmes, Séries, Anime, TV ao vivo e Rádio (`GET /api/sections`, `section=` no board, catálogos e busca); o super admin pode fixar a seção de um add-on.
 - 18 add-ons novos testados de ponta a ponta (TV ao vivo, rádio, anime, mais fontes) instalados também em instalações antigas; FrostStream no endereço novo.
 - TV ao vivo com troca automática: o mesmo canal é procurado nos outros add-ons (`name=` em `/api/streams`).
 - Ficha em português pelo TMDB (`/api/details`, `details` em `/api/meta`): sinopse, elenco com fotos, trailer, logo, classificação indicativa, onde assistir.
+
+### Novidades
+
+- telas rápidas, seções (Filmes, Séries, Anime, TV ao vivo, Rádio) e ficha TMDB (f151098)
 
 ## [0.3.1] - 2026-12-19
 
@@ -90,7 +96,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/dhqdev/vision/releases/tag/v0.4.0
 [0.3.1]: https://github.com/dhqdev/vision/releases/tag/v0.3.1
 [0.3.0]: https://github.com/dhqdev/vision/releases/tag/v0.3.0
 [0.2.0]: https://github.com/dhqdev/vision/releases/tag/v0.2.0

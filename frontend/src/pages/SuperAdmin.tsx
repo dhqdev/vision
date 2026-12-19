@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { carregarSecoes } from "../lib/secoes";
 import { del, enc, errorMessage, get, patch, post, put } from "../api";
 import { Empty, ErrorBox, Spinner, Toast, useLoad } from "../components/ui";
 import type { AddonHealth, RegistryCategory, RegistryCheck, RegistryHealth, RoutingEntry, RoutingView, SystemAddon, SystemSummary } from "../types";
@@ -179,6 +180,19 @@ function SystemAddons({ onToast, version }: { onToast: (m: string) => void; vers
                         <div className="muted small" title={a.transportUrl}>
                           {host(a.transportUrl)} · {a.types.join(", ")} · {a.resources.join(", ")}
                         </div>
+                        <label className="small vs-sa-secao" title="Em que aba do app os catálogos deste add-on aparecem">
+                          Seção:{" "}
+                          <select value={a.section ?? ""} disabled={busy !== null}
+                            onChange={(e) => act(a.key, async () => { await patch(`/api/superadmin/addons/${enc(a.key)}`, { section: e.target.value }); void carregarSecoes(true); }, "Seção atualizada para todos")}>
+                            <option value="">Automática (pelo tipo)</option>
+                            <option value="movie">Filmes</option>
+                            <option value="series">Séries</option>
+                            <option value="anime">Anime</option>
+                            <option value="tv">TV ao vivo</option>
+                            <option value="radio">Rádio</option>
+                            <option value="other">Mais (fora das abas)</option>
+                          </select>
+                        </label>
                         {a.note && <div className="small">📝 {a.note}</div>}
                         {a.health.error && <div className="bad-text small">{a.health.error}</div>}
                       </div>
@@ -217,7 +231,7 @@ function SystemAddons({ onToast, version }: { onToast: (m: string) => void; vers
                       <button
                         className="btn small"
                         disabled={busy !== null}
-                        onClick={() => act(a.key, () => patch(`/api/superadmin/addons/${enc(a.key)}`, { enabled: !a.enabled }), a.enabled ? "Desativado para todos" : "Ativado para todos")}
+                        onClick={() => act(a.key, async () => { await patch(`/api/superadmin/addons/${enc(a.key)}`, { enabled: !a.enabled }); void carregarSecoes(true); }, a.enabled ? "Desativado para todos" : "Ativado para todos")}
                       >
                         {a.enabled ? "Desativar" : "Ativar"}
                       </button>
@@ -364,6 +378,7 @@ function CatalogCheck({ onToast, labels, onSystemChange }: { onToast: (m: string
                   <th>Add-on</th>
                   <th>Status</th>
                   <th>Resposta</th>
+                  <th title="O teste real do stremio-addons.net: manifesto, itens do catálogo e streams tocáveis">stremio-addons.net</th>
                   <th>Categorias</th>
                   <th />
                 </tr>
@@ -394,6 +409,20 @@ function CatalogCheck({ onToast, labels, onSystemChange }: { onToast: (m: string
                       {it.error && <div className="muted small clamp">{it.error}</div>}
                     </td>
                     <td className="nowrap">{it.latencyMs > 0 ? `${it.latencyMs} ms` : "—"}</td>
+                    <td className="small">
+                      {it.site ? (
+                        <a href={it.site.page} target="_blank" rel="noreferrer" title={(it.site.checks ?? []).map((c) => `${c.ok ? "✓" : "✗"} ${c.condition}`).join("\n")}>
+                          <span className={`tag ${it.site.health === "up" ? "good" : it.site.health === "down" ? "bad" : ""}`}>
+                            {it.site.health === "up" ? "no ar" : it.site.health === "down" ? "fora" : "?"}
+                            {it.site.uptimeWeek !== undefined && it.site.uptimeWeek !== null ? ` · ${Math.round(it.site.uptimeWeek)}% 7d` : ""}
+                          </span>
+                          {(it.site.checks ?? []).filter((c) => c.condition.startsWith("stream") || c.condition.startsWith("catalog")).slice(0, 2).map((c) => (
+                            <div key={c.condition} className={`clamp ${c.ok ? "muted" : "bad-text"}`}>{c.ok ? "✓" : "✗"} {c.condition.replace(/^stream: /, "streams: ").replace(/^catalog: /, "catálogo: ")}</div>
+                          ))}
+                        </a>
+                      ) : <span className="muted">—</span>}
+                      {it.stars ? <div className="muted">★ {it.stars}</div> : null}
+                    </td>
                     <td className="small">{it.categories.map((c) => labels[c] ?? c).join(" · ")}</td>
                     <td className="right">
                       {it.homepage && (

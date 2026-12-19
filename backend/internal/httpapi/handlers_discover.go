@@ -66,6 +66,9 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := queryInt(r, "limit", 20, 1, 100)
+	if n := queryInt(r, "perAddon", 0, 0, 50); n > 0 {
+		list = aggregator.FirstCatalogs(list, sectionParam(r), n)
+	}
 	rows := s.Agg.Board(r.Context(), list, r.URL.Query().Get("type"), sectionParam(r), limit)
 	pending := 0
 	for _, row := range rows {

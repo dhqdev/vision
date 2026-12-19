@@ -659,6 +659,7 @@ func (s *Service) SeedSystem(ctx context.Context, entries []string) {
 		s.log.Warn("mark system add-ons seeded", "err", err)
 	}
 	_ = s.store.SetState(ctx, stateSeededV2, now) // a fresh install already has the whole list
+	_ = s.store.SetState(ctx, stateRetiredV3, now)
 	s.log.Info("default system add-ons installed", "count", added)
 }
 
@@ -681,6 +682,46 @@ var movedURLs = map[string]string{
 	"https://froststream.cloutteam.com/manifest.json": "https://froststream.cc/manifest.json",
 }
 
+// stateRetiredV3 marks the one-time switch-off of the first-wave defaults that
+// the end-to-end tests found broken without a personal configuration.
+const stateRetiredV3 = "system_addons_retired_v3"
+
+// retiredInV3: tested in 2026-12 — catalogs failing (TMDB Alternatives HTTP 500,
+// FrostStream 403 "not authenticated"), 0 streams without configuration
+// (MediaFusion, CineTorrent) or offline (FenixFlix 503). They stay installed,
+// switched off with a note: the super admin turns them back on after
+// configuring them.
+var retiredInV3 = map[string]string{
+	"tmdb-alternatives": "catálogos respondendo HTTP 500",
+	"froststream":       "precisa de login/configuração (catálogo 403, nenhum stream tocável)",
+	"mediafusion":       "sem streams sem a configuração pessoal (debrid)",
+	"cinetorrent":       "nenhum stream nos testes",
+	"fenixflix":         "fora do ar (HTTP 503)",
+}
+
+func (s *Service) retireBroken(ctx context.Context, rows []store.SystemAddon) {
+	if _, err := s.store.GetState(ctx, stateRetiredV3); err == nil {
+		return
+	}
+	n := 0
+	for _, r := range rows {
+		why, ok := retiredInV3[r.RegistryID]
+		if !ok || !r.Enabled {
+			continue
+		}
+		note := "Desativado na atualização: " + why + ". Ative de novo depois de configurar."
+		if err := s.store.UpdateSystemAddon(ctx, r.Key, false, note); err == nil {
+			n++
+		}
+	}
+	if err := s.store.SetState(ctx, stateRetiredV3, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		s.log.Warn("mark system add-ons v3 retired", "err", err)
+	}
+	if n > 0 {
+		s.log.Info("broken default add-ons switched off (they need configuration or are offline)", "count", n)
+	}
+}
+
 // UpgradeSystem applies, once, the second wave of default add-ons to an
 // install seeded before it, and follows add-ons that moved.
 func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
@@ -697,6 +738,10 @@ func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
 			}
 		}
 	}
+	if fresh, err := s.store.ListSystemAddons(ctx); err == nil {
+		rows = fresh // a moved add-on has a new key
+	}
+	s.retireBroken(ctx, rows)
 	if _, err := s.store.GetState(ctx, stateSeededV2); err == nil {
 		return
 	}
@@ -779,6 +824,10 @@ type RegistryHealth struct {
 	Configurable          bool     `json:"configurable"`
 	ConfigurationRequired bool     `json:"configurationRequired"`
 	SelfHosted            bool     `json:"selfHosted"`
+	// Site: the real status check of stremio-addons.net (manifest reachable,
+	// N catalog items, N playable streams), when the add-on is listed there.
+	Site  *SiteStatus `json:"site,omitempty"`
+	Stars int         `json:"stars,omitempty"`
 }
 
 // RegistryCheck is a pass over the whole catalog (curated + community list).
@@ -813,7 +862,7 @@ func (s *Service) StartRegistryCheck() bool {
 		items[i] = RegistryHealth{
 			ID: e.ID, Name: e.Name, TransportURL: e.TransportURL, Homepage: e.Homepage, Categories: e.Categories, Source: src,
 			Types: e.Types, Resources: e.Resources, Configurable: e.Configurable,
-			ConfigurationRequired: e.ConfigurationRequired, SelfHosted: e.SelfHosted,
+			ConfigurationRequired: e.ConfigurationRequired, SelfHosted: e.SelfHosted, Site: e.SiteStatus, Stars: e.Stars,
 		}
 	}
 	s.regCheck = &RegistryCheck{Running: true, StartedAt: &now, Total: len(items), Items: items, ByCategory: map[string][2]int{}}

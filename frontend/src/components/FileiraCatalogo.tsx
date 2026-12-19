@@ -25,7 +25,7 @@ export function FileiraCatalogo({ row, deitado, comTipo = true, verMais = true }
     <Fileira
       className={deitado ? "fileira-deitada" : ""}
       titulo={<>{row.name} <small className="fileira-origem">{comTipo ? `${rotuloTipo(row.type)} · ` : ""}{row.addon.name}</small></>}
-      aoVerTodos={row.error || !verMais ? undefined : () => navigate(withQuery("/discover", { catalog: chaveCatalogo(row) }))}
+      aoVerTodos={row.error || !verMais ? undefined : () => navigate(withQuery("/discover", { section: row.section && ["movie", "series", "anime"].includes(row.section) ? row.section : undefined, catalog: chaveCatalogo(row) }))}
       rotuloVerTodos="Ver mais"
     >
       {row.error

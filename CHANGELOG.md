@@ -10,6 +10,17 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Telas TV ao vivo e Rádio: canal tocando na própria página (zapping com anterior/próximo, PageUp/PageDown), busca, add-ons, gêneros e "Carregar mais"; se a fonte cair, o mesmo canal é procurado em outro add-on sozinho.
+- Rádio que continua tocando ao trocar de tela (mini player, controles do sistema, estações ouvidas por último).
+- TV ao vivo tocando de verdade no Chrome/Edge: hls.js sempre que houver MSE (o HLS "nativo" de alguns Chromium falhava); HLS nativo só como reserva.
+- Player com modo ao vivo (selo AO VIVO, sem barra de progresso) e nova tentativa pelo servidor antes de trocar de fonte.
+- Ficha com dados do TMDB em português: logo, classificação indicativa, elenco com fotos, direção, onde assistir e episódios com nome e sinopse.
+- Cliente só vê as telas de conteúdo (Início, Filmes, Séries, Anime, TV ao vivo, Rádio, Minha lista); add-ons e console ficam com a administração.
+- Super Admin: seção de cada add-on do sistema e status real do stremio-addons.net (saúde, uptime, verificações de catálogo e stream, estrelas).
+- Catálogo da comunidade com 507 add-ons e o status real de cada um no stremio-addons.net.
+- Add-ons quebrados nos testes (TMDB Alternatives, FrostStream, MediaFusion, CineTorrent, FenixFlix) desligados uma vez na atualização; o super admin pode religar.
+- `perAddon=` em `/api/board`: destaques com poucas listas de cada add-on.
+
 ## [0.4.0] - 2026-12-19
 
 - Telas rápidas: catálogos servidos do cache mesmo vencidos (e atualizados em segundo plano), falhas lembradas por 90 s, Início com prazo de 3 s (`pending`) e pré-carregamento a cada 10 min — o Início caiu de ~15 s para menos de 0,1 s.

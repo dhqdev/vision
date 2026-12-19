@@ -510,6 +510,7 @@ Parâmetros:
 - `type` (string, na query)
 - `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `radio`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)
 - `limit` (integer, na query): padrão `20`; itens por linha
+- `perAddon` (integer, na query): no máximo N catálogos de cada add-on (destaques da TV ao vivo)
 
 Respostas:
 

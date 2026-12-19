@@ -81,6 +81,12 @@ function PlayerView({ state }: { state: PlayState }) {
     [state.type, state.videoId],
   );
   const [mode, setMode] = useState<"direct" | "transcode">("direct");
+  /** A fonte direta falhou: tenta a mesma pelo servidor do Vision (cabeçalhos, CORS, http) antes de trocar. */
+  const [viaServidor, setViaServidor] = useState(false);
+  const podeViaServidor = (pb.kind === "hls" || pb.kind === "http") && !!pb.proxyUrl && pb.proxyUrl !== pb.url;
+  /** Canal ou estação ao vivo: sem barra de tempo, sem pular, sem progresso salvo. */
+  const [infinito, setInfinito] = useState(false);
+  const aoVivo = ["tv", "channel", "events", "radio", "music"].includes(state.type) || infinito;
   const [transcodeStart, setTranscodeStart] = useState(0);
   const [probeDuration, setProbeDuration] = useState(0);
   const [probeWarning, setProbeWarning] = useState<string | null>(null);
@@ -121,6 +127,11 @@ function PlayerView({ state }: { state: PlayState }) {
   const fallback = useCallback(
     (why: string) => {
       if (failed.current || started.current) return;
+      if (podeViaServidor && !viaServidor && mode === "direct") {
+        setMessage(`${why} Tentando a mesma fonte pelo servidor do Vision…`);
+        setViaServidor(true);
+        return;
+      }
       failed.current = true;
       reportPlayback(false);
       const alts = state.alternatives ?? [];
@@ -135,7 +146,7 @@ function PlayerView({ state }: { state: PlayState }) {
         window.location.reload();
       }, 1200);
     },
-    [state, reportPlayback],
+    [state, reportPlayback, podeViaServidor, viaServidor, mode],
   );
 
   function onStarted() {
@@ -150,12 +161,12 @@ function PlayerView({ state }: { state: PlayState }) {
   // A stream that never starts counts as a failure (torrents get longer to find peers).
   useEffect(() => {
     if (pb.kind === "youtube") return;
-    const limit = pb.kind === "torrent" ? 90_000 : 30_000;
+    const limit = pb.kind === "torrent" ? 90_000 : aoVivo ? 20_000 : 30_000;
     const t = setTimeout(() => {
       if (!started.current && !(videoRef.current && videoRef.current.currentTime > 0)) fallback("A fonte não começou a tocar.");
     }, limit);
     return () => clearTimeout(t);
-  }, [pb.kind, fallback]);
+  }, [pb.kind, fallback, viaServidor]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Choose the initial mode once settings are known.
   useEffect(() => {
@@ -171,25 +182,30 @@ function PlayerView({ state }: { state: PlayState }) {
   const src = useMemo(() => {
     if (pb.kind === "youtube") return "";
     if (mode === "transcode" && pb.transcodeUrl) return mediaUrl(pb.transcodeUrl) + (transcodeStart > 0 ? `&t=${Math.floor(transcodeStart)}` : "");
-    return mediaUrl(pb.url);
-  }, [pb, mode, transcodeStart]);
+    return mediaUrl(viaServidor && pb.proxyUrl ? pb.proxyUrl : pb.url);
+  }, [pb, mode, transcodeStart, viaServidor]);
 
   // Attach the source (hls.js for HLS when the browser lacks native support).
   useEffect(() => {
     const video = videoRef.current;
     if (!video || !src) return;
     setMessage(null);
-    if (pb.kind === "hls" && mode === "direct" && !video.canPlayType("application/vnd.apple.mpegurl")) {
-      // hls.js is loaded on demand so the main bundle stays small.
+    if (pb.kind === "hls" && mode === "direct") {
+      // hls.js (carregado sob demanda) sempre que houver MSE: o HLS nativo de alguns
+      // Chromium diz "maybe" e falha. Nativo só como reserva (iPhone sem MSE).
       let destroyed = false;
       let destroy = () => {};
       import("hls.js").then(({ default: Hls }) => {
         if (destroyed) return;
         if (!Hls.isSupported()) {
-          setMessage("Este navegador não suporta HLS.");
+          if (video.canPlayType("application/vnd.apple.mpegurl")) {
+            video.src = src;
+            video.load();
+            destroy = () => { video.removeAttribute("src"); video.load(); };
+          } else setMessage("Este navegador não suporta HLS.");
           return;
         }
-        const hls = new Hls();
+        const hls = new Hls(aoVivo ? { liveDurationInfinity: true, lowLatencyMode: true } : {});
         hls.loadSource(src);
         hls.attachMedia(video);
         hls.on(Hls.Events.ERROR, (_e, data) => {
@@ -269,7 +285,8 @@ function PlayerView({ state }: { state: PlayState }) {
 
   function onLoadedMetadata() {
     const v = videoRef.current;
-    if (!v || resumeApplied.current || !resumeAt) return;
+    if (v && v.duration === Infinity) setInfinito(true);
+    if (!v || aoVivo || resumeApplied.current || !resumeAt) return;
     resumeApplied.current = true;
     if (mode === "direct") v.currentTime = resumeAt;
     else if (transcodeStart === 0) setTranscodeStart(resumeAt);
@@ -277,7 +294,9 @@ function PlayerView({ state }: { state: PlayState }) {
   }
 
   function onError() {
-    if (mode === "direct" && pb.transcodeUrl) {
+    if (mode === "direct" && podeViaServidor && !viaServidor && !started.current) {
+      fallback("A fonte não abriu direto no navegador.");
+    } else if (mode === "direct" && pb.transcodeUrl && !aoVivo) {
       setMessage("O navegador não conseguiu reproduzir este formato. Tentando com transcodificação (ffmpeg)…");
       setTranscodeStart(position());
       setMode("transcode");
@@ -553,7 +572,7 @@ function PlayerView({ state }: { state: PlayState }) {
               <div className="top-actions" />
             </div>
 
-            {toque && !ePlayerYoutube && (
+            {toque && !ePlayerYoutube && !aoVivo && (
               <div className="controles-centro">
                 <button className="centro-btn" onClick={(e) => { e.stopPropagation(); pular(-SKIP); mostrarControles(); }} aria-label={`Voltar ${SKIP} segundos`}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -578,7 +597,7 @@ function PlayerView({ state }: { state: PlayState }) {
 
             {!ePlayerYoutube && (
               <div className="controls-bottom" onClick={(e) => e.stopPropagation()}>
-                <div
+                {aoVivo ? <div className="vs-player-aovivo"><span><i /> AO VIVO</span></div> : <div
                   ref={barraRef}
                   className={`progress-container${arrastando !== null ? " arrastando" : ""}`}
                   role="slider"
@@ -603,7 +622,7 @@ function PlayerView({ state }: { state: PlayState }) {
                   <div className="progress-buffered" style={{ width: `${mode === "direct" ? carregado : 0}%` }} />
                   <div className="progress-played" style={{ width: `${porcento}%` }} />
                   <div className="progress-thumb" style={{ left: `${porcento}%` }} />
-                </div>
+                </div>}
 
                 <div className="controls-row">
                   <div className="controls-left">
@@ -614,7 +633,7 @@ function PlayerView({ state }: { state: PlayState }) {
                     </button>
                     {!toque && (
                       <>
-                        <button className="control-btn" onClick={() => pular(-SKIP)} title={`Voltar ${SKIP}s (←)`}>
+                        {!aoVivo && <><button className="control-btn" onClick={() => pular(-SKIP)} title={`Voltar ${SKIP}s (←)`}>
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" /><path d="M4.5 3.8v3.4h3.4" />
                             <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{SKIP}</text>
@@ -625,7 +644,7 @@ function PlayerView({ state }: { state: PlayState }) {
                             <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 3.8v3.4h-3.4" />
                             <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{SKIP}</text>
                           </svg>
-                        </button>
+                        </button></>}
                         <div className="volume-control">
                           <button className="control-btn" onClick={() => setMudo((m) => !m)} title="Mudo (M)">
                             {mudo || volume === 0
@@ -638,7 +657,7 @@ function PlayerView({ state }: { state: PlayState }) {
                       </>
                     )}
                     <div className="time-resolution-display">
-                      <span className="time-display">{tempo(mostrado)} / {tempo(total)}</span>
+                      {aoVivo ? <span className="time-display vs-tempo-aovivo">Ao vivo · {state.item.addon.name}</span> : <span className="time-display">{tempo(mostrado)} / {tempo(total)}</span>}
                       {(state.item.info.quality || mode === "transcode") && (
                         <span className="video-resolution">{[state.item.info.quality, mode === "transcode" ? "transcodificado" : ""].filter(Boolean).join(" · ")}</span>
                       )}

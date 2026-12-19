@@ -144,7 +144,50 @@ export interface CatalogRow {
   hasMore: boolean;
   error?: string;
   durationMs: number;
+  section?: string;
+  /** O add-on ainda não respondeu: a linha continua carregando no servidor (peça de novo). */
+  pending?: boolean;
 }
+
+/** Uma seção do app (Filmes, Séries, Anime, TV ao vivo, Rádio, Mais). */
+export interface SectionInfo {
+  id: string;
+  name: string;
+  live: boolean;
+  catalogs: number;
+  addons: number;
+}
+
+/** Ficha do TMDB em português (o servidor guarda a chave). */
+export interface TmdbPerson { id: number; name: string; role?: string; photo?: string }
+export interface TmdbDetails {
+  tmdbId: number;
+  imdbId?: string;
+  type: string;
+  title: string;
+  originalTitle?: string;
+  overview?: string;
+  tagline?: string;
+  runtime?: number;
+  certification?: string;
+  rating?: number;
+  votes?: number;
+  year?: string;
+  released?: string;
+  genres?: string[];
+  signature?: string[];
+  writers?: string[];
+  studio?: string;
+  cast?: TmdbPerson[];
+  poster?: string;
+  backdrop?: string;
+  logo?: string;
+  trailer?: string;
+  seasons?: number;
+  providers?: { name: string; logo?: string; kind?: string }[];
+  providersLink?: string;
+}
+export interface TmdbEpisode { season: number; episode: number; name?: string; overview?: string; still?: string; released?: string; runtime?: number; rating?: number }
 
 export interface CatalogInfo {
   addon: AddonRef;
@@ -157,6 +200,7 @@ export interface CatalogInfo {
   supportsSkip: boolean;
   supportsGenre: boolean;
   boardEligible: boolean;
+  section?: string;
 }
 
 export interface Stream {
@@ -220,6 +264,8 @@ export interface StreamItem {
   playable?: boolean;
   score?: number;
   subtitles?: SubtitleItem[];
+  /** O mesmo canal achado em outro add-on (troca automática da TV ao vivo). */
+  fallback?: { type: string; id: string; name: string; score: number };
 }
 
 export interface StreamsResponse {
@@ -340,6 +386,8 @@ export interface SystemAddon {
   protected: boolean;
   enabled: boolean;
   position: number;
+  /** Seção do app fixada pelo super admin ("" = automática). */
+  section?: string;
   addedAt: string;
   updatedAt: string;
   health: AddonHealth;
@@ -385,6 +433,18 @@ export interface RegistryHealth {
   configurable: boolean;
   configurationRequired: boolean;
   selfHosted: boolean;
+  /** O teste real do stremio-addons.net (manifesto, itens do catálogo, streams tocáveis). */
+  site?: {
+    health: "up" | "down" | "unknown";
+    uptimeDay?: number;
+    uptimeWeek?: number;
+    uptimeMonth?: number;
+    responseTimeMs?: number;
+    checkedAt?: string;
+    checks?: { condition: string; ok: boolean }[];
+    page?: string;
+  };
+  stars?: number;
 }
 
 export interface RegistryCheck {

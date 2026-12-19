@@ -16,7 +16,7 @@ import { EsqueletoTexto } from "../components/Carregando";
 import { useEhCelular } from "../components/tela";
 import { marcarNaLista } from "../lib/biblioteca";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
-import type { AddonRef, LibraryItem, Meta, StreamItem, StreamsResponse, Video } from "../types";
+import type { AddonRef, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
 import "../styles/vod.css";
 import "../styles/ficha-vs.css";
 
@@ -44,8 +44,19 @@ function episodeLabel(v: Video) {
   return v.title ?? v.name ?? v.id;
 }
 
+const AO_VIVO = new Set(["tv", "channel", "events", "radio", "music"]);
 const TIPO: Record<string, string> = { movie: "FILME", series: "SÉRIE", anime: "ANIME", channel: "CANAL", tv: "TV" };
 const rotaDaFicha = (type: string, id: string, video?: string) => withQuery(href("detail", type, id).slice(1), { video });
+
+/** "136" → "2h 16min". */
+const duracao = (min?: number) => (!min ? "" : min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}min` : ""}`);
+
+/** Classificação indicativa do Brasil, com a cor oficial. */
+function Classificacao({ valor }: { valor: string }) {
+  const v = valor.toUpperCase().replace(/ANOS?/, "").trim();
+  const classe = v === "L" || v === "LIVRE" ? "livre" : `c${v.replace(/\D/g, "")}`;
+  return <span className={`vs-classificacao ${classe}`} title={v === "L" || v === "LIVRE" ? "Livre para todos os públicos" : `Não recomendado para menores de ${v} anos`}>{v === "LIVRE" ? "L" : v}</span>;
+}
 
 export default function Detail({ route }: { route: Route }) {
   const [, type, id] = route.parts;
@@ -58,10 +69,12 @@ export default function Detail({ route }: { route: Route }) {
   const [tocarAo, setTocarAo] = useState<string | null>(null);
 
   const meta = useLoad(
-    () => get<{ meta: Meta; addon: AddonRef; libraryItem: LibraryItem | null }>(`/api/meta/${enc(type)}/${enc(id)}`),
+    () => get<{ meta: Meta; addon: AddonRef; libraryItem: LibraryItem | null; details?: TmdbDetails }>(`/api/meta/${enc(type)}/${enc(id)}`),
     [type, id],
   );
   const m = meta.data?.meta;
+  /** A ficha do TMDB em português (sinopse, elenco com fotos, trailer, logo), quando há. */
+  const d = meta.data?.details;
   const lib = meta.data?.libraryItem;
   const inLibrary = !!lib && !lib.removed;
 
@@ -225,8 +238,20 @@ export default function Detail({ route }: { route: Route }) {
     void copyText(url).then((ok) => ok && setToast("Link copiado"));
   };
 
-  const fundo = m?.background || null;
-  const capa = m?.poster || null;
+  const fundo = d?.backdrop || m?.background || null;
+  const capa = d?.poster || m?.poster || null;
+  const titulo = d?.title || m?.name || "";
+  const logo = d?.logo || m?.logo;
+  const sinopse = d?.overview || m?.description;
+  const generos = d?.genres?.length ? d.genres : m?.genres;
+  const trailer = d?.trailer || m?.trailers?.[0]?.source;
+
+  // Os nomes e as sinopses dos episódios em português (TMDB), por temporada.
+  const temporadaTmdb = useLoad(async () => {
+    if (!d || !isSeries || !activeSeason) return null;
+    return get<{ episodes: TmdbEpisode[] }>(`/api/details/series/${enc(id)}/season/${activeSeason}`).catch(() => null);
+  }, [d?.tmdbId, isSeries, activeSeason, id]);
+  const epPt = useMemo(() => new Map((temporadaTmdb.data?.episodes ?? []).map((e) => [e.episode, e])), [temporadaTmdb.data]);
   const assistiuFilme = !!lib && lib.state.timesWatched > 0;
   const episodiosDaTemporada = videos.filter((v) => (v.season ?? 0) === activeSeason);
   const trilha = useRef<HTMLDivElement>(null);
@@ -269,23 +294,26 @@ export default function Detail({ route }: { route: Route }) {
 
           <div className="vod-ficha-hero-corpo">
             <div className="vod-ficha-hero-capa">
-              {capa ? <img src={capa} alt="" decoding="async" referrerPolicy="no-referrer" /> : <span className="vod-poster-letra-grande">{m.name.charAt(0)}</span>}
+              {capa ? <img src={capa} alt="" decoding="async" referrerPolicy="no-referrer" /> : <span className="vod-poster-letra-grande">{titulo.charAt(0)}</span>}
             </div>
             <div className="vod-ficha-hero-detalhes">
               <span className="vod-ficha-tag-tipo">{TIPO[type] ?? type.toUpperCase()}</span>
-              {m.logo
-                ? <h2 className="vod-ficha-titulo vs-ficha-logo"><img src={m.logo} alt={m.name} referrerPolicy="no-referrer" onError={(e) => { const h = e.currentTarget.parentElement; if (h) { h.classList.remove("vs-ficha-logo"); h.textContent = m.name; } }} /></h2>
-                : <h2 className="vod-ficha-titulo">{m.name}</h2>}
+              {logo
+                ? <h2 className="vod-ficha-titulo vs-ficha-logo"><img src={logo} alt={titulo} referrerPolicy="no-referrer" onError={(e) => { const h = e.currentTarget.parentElement; if (h) { h.classList.remove("vs-ficha-logo"); h.textContent = titulo; } }} /></h2>
+                : <h2 className="vod-ficha-titulo">{titulo}</h2>}
+              {d?.originalTitle && d.originalTitle !== titulo && <p className="vs-ficha-original">{d.originalTitle}</p>}
 
               <div className="vod-ficha-selos">
-                {m.imdbRating && Number(m.imdbRating) > 0 ? <span className="vod-selo-nota">★ {m.imdbRating}</span> : null}
-                {m.releaseInfo && <span className="vod-selo">{m.releaseInfo}</span>}
-                {m.runtime && <span className="vod-selo">{m.runtime}</span>}
+                {d?.certification && <Classificacao valor={d.certification} />}
+                {m.imdbRating && Number(m.imdbRating) > 0 ? <span className="vod-selo-nota">★ {m.imdbRating}</span>
+                  : d?.rating ? <span className="vod-selo-nota" title={`${d.votes ?? 0} votos no TMDB`}>★ {d.rating.toFixed(1)}</span> : null}
+                {(m.releaseInfo || d?.year) && <span className="vod-selo">{m.releaseInfo || d?.year}</span>}
+                {(m.runtime || d?.runtime) && <span className="vod-selo">{d?.runtime ? duracao(d.runtime) : m.runtime}</span>}
                 {isSeries && seasons.filter((s) => s !== 0).length > 0 && (
                   <span className="vod-selo">{seasons.filter((s) => s !== 0).length} temporada{seasons.filter((s) => s !== 0).length > 1 ? "s" : ""}</span>
                 )}
               </div>
-              {m.genres && m.genres.length > 0 && <p className="vod-ficha-generos-linha">{m.genres.join("  ·  ")}</p>}
+              {generos && generos.length > 0 && <p className="vod-ficha-generos-linha">{generos.join("  ·  ")}</p>}
 
               <div className="vod-ficha-botoes">
                 <button className="vod-btn-assistir" onClick={assistir} disabled={isSeries && !partida}>
@@ -319,8 +347,8 @@ export default function Detail({ route }: { route: Route }) {
                       <span className="vod-acao-icone-rotulo">{assistiuFilme ? "Assistido" : "Já vi"}</span>
                     </button>
                   )}
-                  {m.trailers?.[0] && (
-                    <a className="vod-acao-icone" href={`https://www.youtube.com/watch?v=${enc(m.trailers[0].source)}`} target="_blank" rel="noreferrer" title="Trailer">
+                  {trailer && (
+                    <a className="vod-acao-icone" href={`https://www.youtube.com/watch?v=${enc(trailer)}`} target="_blank" rel="noreferrer" title="Trailer">
                       <span className="vod-acao-icone-bola">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="m10 9 5 3-5 3z" /></svg>
                       </span>
@@ -336,12 +364,24 @@ export default function Detail({ route }: { route: Route }) {
                 </div>
               </div>
 
-              {m.description && <p className="vod-ficha-sinopse">{m.description}</p>}
-              {(m.director?.length || meta.data?.addon) && (
-                <dl className="vod-ficha-creditos">
-                  {m.director && m.director.length > 0 && (<><dt>Direção</dt><dd>{m.director.join(", ")}</dd></>)}
-                  {meta.data?.addon && (<><dt>Dados de</dt><dd>{meta.data.addon.name}</dd></>)}
-                </dl>
+              {d?.tagline && <p className="vs-ficha-frase">“{d.tagline}”</p>}
+              {sinopse && <p className="vod-ficha-sinopse">{sinopse}</p>}
+              <dl className="vod-ficha-creditos">
+                {d?.signature?.length ? (<><dt>{isSeries ? "Criação" : "Direção"}</dt><dd>{d.signature.join(", ")}</dd></>)
+                  : m.director && m.director.length > 0 ? (<><dt>Direção</dt><dd>{m.director.join(", ")}</dd></>) : null}
+                {d?.writers && d.writers.length > 0 && (<><dt>Roteiro</dt><dd>{d.writers.slice(0, 4).join(", ")}</dd></>)}
+                {d?.studio && (<><dt>{isSeries ? "Canal" : "Estúdio"}</dt><dd>{d.studio}</dd></>)}
+                {meta.data?.addon && (<><dt>Dados de</dt><dd>{meta.data.addon.name}{d ? " e TMDB" : ""}</dd></>)}
+              </dl>
+              {d?.providers && d.providers.length > 0 && (
+                <div className="vs-onde-assistir">
+                  <span>Também em</span>
+                  {d.providers.slice(0, 6).map((p) => (
+                    <a key={p.name + p.kind} href={d.providersLink || "#"} target="_blank" rel="noreferrer" title={`${p.name}${p.kind === "rent" ? " (aluguel)" : p.kind === "buy" ? " (compra)" : ""}`}>
+                      {p.logo ? <img src={p.logo} alt={p.name} referrerPolicy="no-referrer" /> : p.name}
+                    </a>
+                  ))}
+                </div>
               )}
             </div>
           </div>
@@ -374,6 +414,7 @@ export default function Detail({ route }: { route: Route }) {
               <div className="vod-episodios-trilha" ref={trilha}
                 onWheel={(e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
                 {episodiosDaTemporada.map((v) => {
+                  const pt = v.episode !== undefined ? epPt.get(v.episode) : undefined;
                   const assistido = watched.has(v.id);
                   const destaque = partida?.v.id === v.id;
                   const escolhido = v.id === videoId;
@@ -382,7 +423,7 @@ export default function Detail({ route }: { route: Route }) {
                   return (
                     <button key={v.id} type="button" className={`vod-ep-card${destaque ? " destaque" : ""}${escolhido ? " no-player" : ""}`} onClick={() => escolherEpisodio(v, true)}>
                       <div className="vod-ep-thumb">
-                        {v.thumbnail ? <img src={v.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                        {v.thumbnail || pt?.still ? <img src={v.thumbnail || pt?.still} alt="" loading="lazy" referrerPolicy="no-referrer" />
                           : <>{fundo && <img className="vod-ep-thumb-reserva" src={fundo} alt="" loading="lazy" referrerPolicy="no-referrer" />}<span className="vod-ep-numero-grande">{v.episode ?? "•"}</span></>}
                         {destaque && <span className="vod-ep-badge continuar">{partida?.comecado ? "▶ Continuar" : "▶ Comece aqui"}</span>}
                         {assistido && <span className="vod-ep-badge assistido">✓ Assistido</span>}
@@ -400,9 +441,9 @@ export default function Detail({ route }: { route: Route }) {
                         </div>
                       </div>
                       <div className="vod-ep-info">
-                        <h4 className="vod-ep-titulo">{v.episode !== undefined ? `${v.episode}. ` : ""}{v.title || v.name || `Episódio ${v.episode ?? ""}`}</h4>
-                        <span className="vod-ep-meta">{v.released ? new Date(v.released).toLocaleDateString("pt-BR") : ""}</span>
-                        {v.overview && <p className="vod-ep-sinopse">{v.overview}</p>}
+                        <h4 className="vod-ep-titulo">{v.episode !== undefined ? `${v.episode}. ` : ""}{pt?.name || v.title || v.name || `Episódio ${v.episode ?? ""}`}</h4>
+                        <span className="vod-ep-meta">{[v.released ? new Date(v.released).toLocaleDateString("pt-BR") : "", pt?.runtime ? `${pt.runtime} min` : ""].filter(Boolean).join(" · ")}</span>
+                        {(pt?.overview || v.overview) && <p className="vod-ep-sinopse">{pt?.overview || v.overview}</p>}
                       </div>
                     </button>
                   );
@@ -431,7 +472,22 @@ export default function Detail({ route }: { route: Route }) {
             )}
           </div>
 
-          {m.cast && m.cast.length > 0 && (
+          {d?.cast && d.cast.length > 0 ? (
+            <div className="vod-ficha-elenco">
+              <h3>Elenco</h3>
+              <ul>
+                {d.cast.slice(0, 18).map((p) => (
+                  <li key={p.id}>
+                    <button onClick={() => navigate(withQuery("/search", { q: p.name }))} title={`Buscar ${p.name} nos add-ons`}>
+                      {p.photo ? <img className="vs-elenco-foto" src={p.photo} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="vod-ficha-sem-foto">{p.name.charAt(0)}</span>}
+                      <strong>{p.name}</strong>
+                      {p.role && <small className="vs-elenco-papel">{p.role}</small>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : m.cast && m.cast.length > 0 && (
             <div className="vod-ficha-elenco">
               <h3>Elenco</h3>
               <ul>
@@ -455,7 +511,7 @@ export default function Detail({ route }: { route: Route }) {
     <>
       {createPortal(
         <div className="vod-modal-backdrop" onMouseDown={fechar}>
-          <section ref={janela} className="vod-modal-janela" role="dialog" aria-modal="true" aria-label={m?.name ?? "Ficha"}
+          <section ref={janela} className="vod-modal-janela" role="dialog" aria-modal="true" aria-label={titulo || "Ficha"}
             onMouseDown={(e) => e.stopPropagation()} onTouchStart={aoTocar} onTouchMove={aoArrastar} onTouchEnd={aoSoltar} onTouchCancel={aoSoltar}>
             <div className="vod-modal-alca" aria-hidden="true"><i /></div>
             {corpo}
@@ -500,7 +556,11 @@ function Streams({
   const [hideP2P, setHideP2P] = useState<string>("");
   const [showAll, setShowAll] = useState(false);
   const streams = useLoad(
-    () => get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, { sort, quality, hideP2P })),
+    () => get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, {
+      sort, quality, hideP2P,
+      // Canal ao vivo: o servidor junta o mesmo canal achado nos outros add-ons (troca automática).
+      ...(AO_VIVO.has(type) ? { name: title.slice(0, 120), section: type === "radio" || type === "music" ? "radio" : "tv" } : {}),
+    })),
     [type, videoId, sort, quality, hideP2P],
   );
   const data = streams.data;

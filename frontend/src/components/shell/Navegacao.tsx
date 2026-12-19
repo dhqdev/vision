@@ -12,8 +12,10 @@ import { BotaoChat } from "../../chat/BotaoChat";
 import { useChat } from "../../chat/estado";
 import { MarcaVision } from "../Marca";
 import {
-  IconeAddons, IconeAjustes, IconeCodigo, IconeEscudo, IconeFilmes, IconeInicio, IconeInicioCheio, IconeLista, IconeMensagens, IconeSair, IconeSeries,
+  IconeAddons, IconeAjustes, IconeAnime, IconeAoVivo, IconeCodigo, IconeEscudo, IconeFilmes, IconeInicio, IconeInicioCheio, IconeLista, IconeMensagens,
+  IconeRadio, IconeSair, IconeSeries,
 } from "../Icones";
+import { temSecao, useSecoes } from "../../lib/secoes";
 import { trocarTela } from "../tela";
 import { BuscaUniversal } from "./Busca";
 import type { Secao } from "./secao";
@@ -21,16 +23,26 @@ import "../../styles/topbar.css";
 import "../../styles/mobile-nav.css";
 import "../../styles/shell.css";
 
-interface Aba { secao: Exclude<Secao, null>; rota: string; rotulo: string; icone: ReactNode }
+interface Aba { secao: Exclude<Secao, null>; rota: string; rotulo: string; curto?: string; icone: ReactNode; precisa?: string }
 
+/** As abas do app: as seções de conteúdo (só as que têm catálogos) e a Minha lista. */
 const ABAS: Aba[] = [
   { secao: "inicio", rota: "/", rotulo: "Início", icone: <IconeInicio /> },
-  { secao: "filmes", rota: "/discover?type=movie", rotulo: "Filmes", icone: <IconeFilmes /> },
-  { secao: "series", rota: "/discover?type=series", rotulo: "Séries", icone: <IconeSeries /> },
-  { secao: "lista", rota: "/library", rotulo: "Minha lista", icone: <IconeLista /> },
-  { secao: "addons", rota: "/addons", rotulo: "Add-ons", icone: <IconeAddons /> },
-  { secao: "ajustes", rota: "/ajustes", rotulo: "Ajustes", icone: <IconeAjustes /> },
+  { secao: "filmes", rota: "/discover?section=movie", rotulo: "Filmes", icone: <IconeFilmes />, precisa: "movie" },
+  { secao: "series", rota: "/discover?section=series", rotulo: "Séries", icone: <IconeSeries />, precisa: "series" },
+  { secao: "anime", rota: "/discover?section=anime", rotulo: "Anime", icone: <IconeAnime />, precisa: "anime" },
+  { secao: "tv", rota: "/tv", rotulo: "TV ao vivo", curto: "TV", icone: <IconeAoVivo />, precisa: "tv" },
+  { secao: "radio", rota: "/radio", rotulo: "Rádio", icone: <IconeRadio />, precisa: "radio" },
+  { secao: "lista", rota: "/library", rotulo: "Minha lista", curto: "Lista", icone: <IconeLista /> },
 ];
+
+/** Quem administra vê os atalhos do sistema; o cliente vê só o conteúdo. */
+export const administra = (u: User) => u.role === "admin" || !!u.superAdmin;
+
+function useAbas(): Aba[] {
+  const secoes = useSecoes();
+  return ABAS.filter((a) => !a.precisa || temSecao(secoes, a.precisa));
+}
 
 const relogio = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
@@ -94,11 +106,11 @@ function MenuPerfil({ user, aoFechar }: { user: User; aoFechar: () => void }) {
       </div>
       <button role="menuitem" onClick={() => ir("/ajustes")}><IconeAjustes /> Ajustes</button>
       <button role="menuitem" onClick={() => ir("/settings")}><IconeFilmes /> Reprodução e idiomas</button>
-      <button role="menuitem" onClick={() => ir("/addons")}><IconeAddons /> Add-ons</button>
+      {administra(user) && <button role="menuitem" onClick={() => ir("/addons")}><IconeAddons /> Meus add-ons</button>}
       {user.role === "admin" && <button role="menuitem" onClick={() => ir("/messages")}><IconeMensagens /> Mensagens dos usuários</button>}
       {user.role === "admin" && <button role="menuitem" onClick={() => ir("/admin")}><IconeEscudo /> Administração</button>}
       {user.superAdmin && <button role="menuitem" onClick={() => ir("/superadmin")}><IconeEscudo /> Super Admin</button>}
-      <button role="menuitem" onClick={() => ir("/console")}><IconeCodigo /> Console da API</button>
+      {administra(user) && <button role="menuitem" onClick={() => ir("/console")}><IconeCodigo /> Console da API</button>}
       <hr />
       <button role="menuitem" className="perigo" onClick={() => { aoFechar(); void logout(); }}><IconeSair /> Sair</button>
     </div>
@@ -152,7 +164,8 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
     return () => { ro.disconnect(); mo.disconnect(); window.removeEventListener("resize", pedir); if (quadro) cancelAnimationFrame(quadro); };
   }, []);
 
-  const indiceAtual = ABAS.findIndex((a) => a.secao === secao);
+  const abas = useAbas();
+  const indiceAtual = abas.findIndex((a) => a.secao === secao);
 
   return (
     <>
@@ -164,7 +177,7 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
         </button>
 
         <nav className="barra-abas" aria-label="Seções">
-          {ABAS.map((a, n) => (
+          {abas.map((a, n) => (
             <button
               key={a.rota}
               className={a.secao === secao ? "on" : ""}
@@ -197,17 +210,14 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
   );
 });
 
-const ITENS_CELULAR: { secao: Exclude<Secao, null>; rota: string; rotulo: string; icone: ReactNode }[] = [
-  { secao: "inicio", rota: "/", rotulo: "Início", icone: <IconeInicioCheio /> },
-  { secao: "filmes", rota: "/discover?type=movie", rotulo: "Filmes", icone: <IconeFilmes /> },
-  { secao: "series", rota: "/discover?type=series", rotulo: "Séries", icone: <IconeSeries /> },
-  { secao: "lista", rota: "/library", rotulo: "Minha lista", icone: <IconeLista /> },
-  { secao: "ajustes", rota: "/ajustes", rotulo: "Ajustes", icone: <IconeAjustes /> },
-];
+/** No celular: Início, as seções e a Minha lista (Ajustes fica no avatar do Início). */
+const ICONE_CELULAR: Partial<Record<Exclude<Secao, null>, ReactNode>> = { inicio: <IconeInicioCheio /> };
 
 /** A barra de baixo do celular, a mesma em todas as telas — como nos apps. */
 export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }) {
   const chat = useChat();
+  const abas = useAbas();
+  const ITENS_CELULAR = abas.map((a) => ({ ...a, icone: ICONE_CELULAR[a.secao] ?? a.icone }));
   const indiceDaRota = ITENS_CELULAR.findIndex((i) => i.secao === secao);
   const chaveRota = route.path + "?" + route.query.toString();
   const [pedido, setPedido] = useState<{ para: number; de: string } | null>(null);
@@ -246,8 +256,8 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
               }}
             >
               {item.icone}
-              {/* Mensagem nova: um ponto nos Ajustes (onde fica "Falar com o suporte"). */}
-              {item.secao === "ajustes" && chat.naoLidas > 0 && <span className="ch-ponto" aria-hidden="true" />}
+              {/* Mensagem nova: um ponto no Início (o avatar de lá abre os Ajustes, com "Falar com o suporte"). */}
+              {item.secao === "inicio" && chat.naoLidas > 0 && <span className="ch-ponto" aria-hidden="true" />}
             </button>
           );
         })}

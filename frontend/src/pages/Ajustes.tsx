@@ -71,8 +71,10 @@ export default function Ajustes({ user }: { user: User }) {
           <nav className="ajc-grade" aria-label="Assistir">
             <Cartao destaque icone={<IconeAjustes />} titulo="Reprodução e idiomas"
               sobre="Legendas, áudio, qualidade preferida, ordem das fontes e próximo episódio" aoAbrir={() => navigate("/settings")} />
-            <Cartao icone={<IconeAddons />} titulo="Add-ons" sobre="Instalar, ordenar e configurar os add-ons de catálogos, fontes e legendas"
-              aoAbrir={() => navigate("/addons")} />
+            {(admin || user.superAdmin) && (
+              <Cartao icone={<IconeAddons />} titulo="Meus add-ons" sobre="Add-ons pessoais além dos do sistema (catálogos, fontes e legendas)"
+                aoAbrir={() => navigate("/addons")} />
+            )}
             <Cartao icone={<IconeLista />} titulo="Minha lista" sobre="Os títulos guardados, o Continuar assistindo e o histórico"
               aoAbrir={() => navigate("/library")} />
           </nav>
@@ -114,12 +116,14 @@ export default function Ajustes({ user }: { user: User }) {
           </section>
         )}
 
-        <section className="ajc-secao" aria-labelledby="ajc-secao-dev">
-          <h2 className="ajc-secao-titulo" id="ajc-secao-dev">Para desenvolvedores</h2>
-          <nav className="ajc-grade" aria-label="Para desenvolvedores">
-            <Cartao icone={<IconeCodigo />} titulo="Console da API" sobre="Testar as rotas do Vision direto do navegador" aoAbrir={() => navigate("/console")} />
-          </nav>
-        </section>
+        {(admin || user.superAdmin) && (
+          <section className="ajc-secao" aria-labelledby="ajc-secao-dev">
+            <h2 className="ajc-secao-titulo" id="ajc-secao-dev">Para desenvolvedores</h2>
+            <nav className="ajc-grade" aria-label="Para desenvolvedores">
+              <Cartao icone={<IconeCodigo />} titulo="Console da API" sobre="Testar as rotas do Vision direto do navegador" aoAbrir={() => navigate("/console")} />
+            </nav>
+          </section>
+        )}
 
         <p className="vs-ajustes-rodape">
           Vision web {__APP_VERSION__} · compatível com add-ons do Stremio ·{" "}

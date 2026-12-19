@@ -74,6 +74,13 @@ func TestSectionsAndFilters(t *testing.T) {
 	if n := len(Catalogs(list, "", SectionTV)); n != 2 {
 		t.Errorf("tv catalogs = %d", n)
 	}
+	first := FirstCatalogs(list, SectionTV, 1)
+	if len(first) != 1 || len(first[0].Manifest.Catalogs) != 1 || first[0].Manifest.Catalogs[0].ID != "p" {
+		t.Errorf("first catalogs = %+v", first)
+	}
+	if len(list[2].Manifest.Catalogs) != 2 {
+		t.Error("FirstCatalogs changed the list given")
+	}
 }
 
 func TestChannelSimilarity(t *testing.T) {

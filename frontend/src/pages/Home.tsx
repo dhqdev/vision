@@ -20,9 +20,10 @@ import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
 import { abrirFicha, assistir } from "../lib/abrir";
+import { useBoard, visiveis } from "../lib/board";
 import { alternarNaLista, naLista, useBiblioteca } from "../lib/biblioteca";
-import { navigate, withQuery } from "../router";
-import type { CatalogRow, LibraryItem, MetaPreview, User } from "../types";
+import { navigate } from "../router";
+import type { CatalogRow, LibraryItem, MetaPreview, TmdbDetails, User } from "../types";
 
 /** "tt123:1:4" → "T1 · E4" (o episódio em que parou). */
 export function rotuloEpisodio(item: { id: string; state: { videoId?: string } }): string | null {
@@ -68,21 +69,28 @@ export default function Home({ user }: { user: User }) {
   const celular = useEhCelular();
   useBiblioteca();
   const types = useLoad(() => get<{ types: string[] }>("/api/types"), []);
-  const board = useLoad(() => get<{ rows: CatalogRow[] }>(withQuery("/api/board", { section: "home", limit: 20 })), []);
+  const board = useBoard({ section: "home", limit: 20 });
   const cw = useLoad(() => get<{ items: LibraryItem[] }>("/api/library/continue-watching?limit=20"), []);
   const [tirados, setTirados] = useState<Set<string>>(new Set());
 
   const noAddons = types.data && types.data.types.length === 0;
-  const rows = useMemo(() => (board.data?.rows ?? []).filter((r) => r.error || r.items.length), [board.data]);
-  const destaque = useMemo(() => escolherDestaque(rows), [rows]);
+  const rows = useMemo(() => visiveis(board.rows ?? []), [board.rows]);
+  const prontas = useMemo(() => rows.filter((r) => !r.pending), [rows]);
+  const destaque = useMemo(() => escolherDestaque(prontas), [prontas]);
+  // O destaque em português (título, sinopse, fundo e logo do TMDB); sem TMDB, fica o do add-on.
+  const ficha = useLoad(async () => {
+    if (!destaque || (destaque.type !== "movie" && destaque.type !== "series")) return null;
+    return get<TmdbDetails>(`/api/details/${enc(destaque.type)}/${enc(destaque.id)}`).catch(() => null);
+  }, [destaque?.type, destaque?.id]);
+  const pt = ficha.data;
   const continuar = (cw.data?.items ?? []).filter((it) => !tirados.has(`${it.type}/${it.id}`));
 
   const heroi: Destaque | null = destaque && {
-    titulo: destaque.name,
-    selos: [rotuloTipo(destaque.type), destaque.releaseInfo, destaque.imdbRating ? `★ ${destaque.imdbRating}` : ""].filter(Boolean) as string[],
-    sinopse: destaque.description,
-    fundo: destaque.background,
-    capa: destaque.poster,
+    titulo: pt?.title || destaque.name,
+    selos: [rotuloTipo(destaque.type), destaque.releaseInfo || pt?.year, pt?.certification ? `${pt.certification === "L" ? "Livre" : pt.certification + " anos"}` : "", destaque.imdbRating ? `★ ${destaque.imdbRating}` : ""].filter(Boolean) as string[],
+    sinopse: pt?.overview || destaque.description,
+    fundo: pt?.backdrop || destaque.background,
+    capa: pt?.poster || destaque.poster,
   };
   const naMinhaLista = destaque ? naLista(destaque.type, destaque.id) : false;
   const acoes = destaque && (
@@ -101,7 +109,7 @@ export default function Home({ user }: { user: User }) {
       )}
     </>
   );
-  const linhaCartaz = destaque ? [rotuloTipo(destaque.type), ...(destaque.genres?.length ? destaque.genres.slice(0, 3) : destaque.releaseInfo ? [destaque.releaseInfo] : [])] : [];
+  const linhaCartaz = destaque ? [rotuloTipo(destaque.type), ...(pt?.genres?.length ? pt.genres.slice(0, 3) : destaque.genres?.length ? destaque.genres.slice(0, 3) : destaque.releaseInfo ? [destaque.releaseInfo] : [])] : [];
 
   const dispensar = async (it: LibraryItem) => {
     setTirados((s) => new Set(s).add(`${it.type}/${it.id}`));
@@ -114,21 +122,21 @@ export default function Home({ user }: { user: User }) {
 
   const deitado = !celular;
   const classeDeitada = deitado ? " fileira-deitada" : "";
-  const ranking = rows.find((r) => !r.error && r.items.length >= 5);
+  const ranking = prontas.find((r) => r.items.length >= 5);
 
   return (
     <Tela className="tela-inicio">
       {celular && <TopoCelular user={user} />}
       {celular
-        ? <HeroiCartaz item={heroi} logo={destaque?.logo} linha={linhaCartaz} acoes={acoes}
+        ? <HeroiCartaz item={heroi} logo={pt?.logo || destaque?.logo} linha={linhaCartaz} acoes={acoes}
             aoAbrir={() => { if (destaque) abrirFicha(destaque.type, destaque.id); }} />
-        : <Heroi item={heroi} logo={destaque?.logo} acoes={acoes} />}
+        : <Heroi item={heroi} logo={pt?.logo || destaque?.logo} acoes={acoes} />}
 
       {noAddons && (
         <div className="tela-vazio sem-lista">
           <h2>Nenhum catálogo por aqui ainda</h2>
           <p>Instale add-ons de catálogo (por exemplo o Cinemeta) para encher o Início de filmes e séries.</p>
-          <button type="button" className="sem-lista-acao" onClick={() => navigate("/addons")}>Abrir os add-ons</button>
+          {user?.superAdmin && <button type="button" className="sem-lista-acao" onClick={() => navigate("/superadmin")}>Abrir o Super Admin</button>}
         </div>
       )}
 
@@ -153,7 +161,7 @@ export default function Home({ user }: { user: User }) {
         </Fileira>
       )}
 
-      {board.loading && !board.data && <EsqueletoFileiras quantas={3} deitado={deitado} rotulo="Consultando os catálogos dos add-ons" className="inicio-esqueleto" />}
+      {board.loading && !board.rows && <EsqueletoFileiras quantas={3} deitado={deitado} rotulo="Consultando os catálogos dos add-ons" className="inicio-esqueleto" />}
       {board.error && <div className="tela-miolo"><ErrorBox error={board.error} onRetry={board.reload} /></div>}
 
       {ranking && (
@@ -164,9 +172,11 @@ export default function Home({ user }: { user: User }) {
         </Fileira>
       )}
 
-      {rows.map((row) => <FileiraCatalogo key={`${row.addon.key}/${row.type}/${row.id}`} row={row} deitado={deitado} />)}
+      {rows.map((row) => row.pending
+        ? <EsqueletoFileiras key={`${row.addon.key}/${row.type}/${row.id}`} quantas={1} deitado={deitado} rotulo={`Carregando ${row.name}`} />
+        : <FileiraCatalogo key={`${row.addon.key}/${row.type}/${row.id}`} row={row} deitado={deitado} />)}
 
-      {board.data && rows.length === 0 && !noAddons && (
+      {board.rows && rows.length === 0 && !noAddons && (
         <div className="tela-vazio"><h2>Nada para mostrar</h2><p>Os add-ons instalados não têm catálogos para o Início.</p></div>
       )}
     </Tela>

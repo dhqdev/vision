@@ -1,0 +1,154 @@
+/**
+ * Toca um canal (TV) ou uma estação (rádio) com troca automática: tenta a
+ * melhor fonte; se ela não começar em alguns segundos (ou der erro), tenta a
+ * mesma pelo servidor do Vision (cabeçalhos, CORS, http→https) e depois as
+ * próximas — inclusive o mesmo canal achado em outros add-ons (`fallback`).
+ * Cada resultado vai para o ranking automático dos add-ons.
+ */
+import { enc, get, mediaUrl, post } from "../api";
+import { withQuery } from "../router";
+import type { MetaPreview, StreamItem, StreamsResponse } from "../types";
+
+export interface Tentativa { item: StreamItem; url: string; hls: boolean; viaServidor: boolean }
+
+export type Fase =
+  | { tipo: "buscando" }
+  | { tipo: "conectando"; n: number; de: number; fonte: string; troca: boolean }
+  | { tipo: "tocando"; fonte: string; n: number; de: number }
+  | { tipo: "bloqueado" } // o navegador pediu um toque para tocar com som
+  | { tipo: "fora"; motivo: string };
+
+const tocaNoNavegador = (s: StreamItem) => (s.playback.kind === "hls" || s.playback.kind === "http") && !!s.playback.url;
+
+/** A ordem das tentativas: a recomendada, as alternativas, o resto que toca no navegador. */
+export function tentativasDe(r: StreamsResponse, maximo = 12): Tentativa[] {
+  const ordem: StreamItem[] = [];
+  const pegar = (s?: StreamItem | null) => { if (s && tocaNoNavegador(s) && !ordem.includes(s)) ordem.push(s); };
+  pegar(r.recommended ? r.streams[r.recommendedIndex ?? -1] ?? r.recommended : null);
+  (r.alternatives ?? []).forEach((i) => pegar(r.streams[i]));
+  r.streams.forEach((s) => pegar(s));
+  const out: Tentativa[] = [];
+  const vistos = new Set<string>();
+  for (const s of ordem) {
+    const pb = s.playback;
+    const hls = pb.kind === "hls";
+    for (const [url, viaServidor] of [[pb.url!, pb.url === pb.proxyUrl], [pb.proxyUrl ?? "", true]] as const) {
+      if (!url || vistos.has(url)) continue;
+      vistos.add(url);
+      out.push({ item: s, url: mediaUrl(url), hls, viaServidor });
+    }
+    if (out.length >= maximo) break;
+  }
+  return out.slice(0, maximo);
+}
+
+/** As fontes de um canal, procurando o mesmo canal nos outros add-ons da seção. */
+export function buscarFontes(m: MetaPreview, secao: "tv" | "radio") {
+  const path = `/api/streams/${enc(m.type)}/${enc(m.id)}`;
+  return get<StreamsResponse>(withQuery(path, { name: m.name.slice(0, 120), section: secao, hideP2P: true }));
+}
+
+const relatar = (s: StreamItem, tipo: string, ok: boolean) => {
+  if (s.addon.key) void post("/api/streams/report", { addonKey: s.addon.key, type: s.fallback?.type ?? tipo, ok }).catch(() => undefined);
+};
+
+export const nomeDaFonte = (s: StreamItem) => s.addon.name + (s.stream.name && s.stream.name !== s.addon.name ? ` · ${s.stream.name.split("\n")[0]}` : "");
+
+/**
+ * Liga as tentativas ao elemento de mídia. Devolve a função que para tudo.
+ * `espera`: quanto cada fonte tem para começar a tocar.
+ */
+export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tentativa[], aoMudar: (f: Fase) => void, espera = 15000): () => void {
+  let parado = false;
+  let n = -1;
+  let timer = 0;
+  let soltar = () => {};
+  let comecou = false;
+
+  const limpar = () => {
+    window.clearTimeout(timer);
+    el.removeEventListener("playing", aoTocar);
+    el.removeEventListener("error", aoErro);
+    soltar();
+    soltar = () => {};
+  };
+  const proxima = () => {
+    if (parado) return;
+    limpar();
+    // Uma fonte só conta como falha quando todas as suas formas (direta, pelo servidor) falharam.
+    const t = tentativas[n];
+    if (t && !comecou && tentativas[n + 1]?.item !== t.item) relatar(t.item, tipo, false);
+    n++;
+    if (n >= tentativas.length) {
+      el.removeAttribute("src");
+      el.load();
+      aoMudar({ tipo: "fora", motivo: tentativas.length ? "Nenhuma das fontes respondeu agora." : "Nenhuma fonte deste canal toca no navegador." });
+      return;
+    }
+    iniciar(tentativas[n]);
+  };
+  function aoTocar() {
+    if (parado) return;
+    window.clearTimeout(timer);
+    const t = tentativas[n];
+    aoMudar({ tipo: "tocando", fonte: nomeDaFonte(t.item), n: n + 1, de: tentativas.length });
+    if (!comecou) { comecou = true; relatar(t.item, tipo, true); }
+  }
+  function aoErro() { if (!parado) proxima(); }
+
+  const iniciar = (t: Tentativa) => {
+    comecou = false;
+    aoMudar({ tipo: "conectando", n: n + 1, de: tentativas.length, fonte: nomeDaFonte(t.item), troca: n > 0 });
+    el.addEventListener("playing", aoTocar);
+    el.addEventListener("error", aoErro);
+    timer = window.setTimeout(proxima, espera);
+    const tocar = () => {
+      el.play().catch((e: unknown) => {
+        if (parado) return;
+        if (e instanceof DOMException && e.name === "NotAllowedError") {
+          window.clearTimeout(timer);
+          aoMudar({ tipo: "bloqueado" });
+        }
+      });
+    };
+    if (t.hls) {
+      let desfeito = false;
+      let hlsDestroy = () => {};
+      soltar = () => { desfeito = true; hlsDestroy(); };
+      import("hls.js").then(({ default: Hls }) => {
+        if (desfeito || parado) return;
+        if (!Hls.isSupported()) {
+          // Sem MSE (iPhone antigo): HLS nativo, se houver.
+          if (!el.canPlayType("application/vnd.apple.mpegurl")) { proxima(); return; }
+          el.src = t.url;
+          tocar();
+          return;
+        }
+        const hls = new Hls({ lowLatencyMode: true, liveDurationInfinity: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2, fragLoadingMaxRetry: 2 });
+        hlsDestroy = () => hls.destroy();
+        hls.on(Hls.Events.ERROR, (_e, d) => {
+          if (!d.fatal || parado) return;
+          // Já tocando: tenta se recuperar antes de trocar de fonte.
+          if (el.currentTime > 0 && d.type === Hls.ErrorTypes.NETWORK_ERROR) { hls.startLoad(); return; }
+          if (el.currentTime > 0 && d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+          proxima();
+        });
+        hls.loadSource(t.url);
+        hls.attachMedia(el);
+        tocar();
+      }).catch(() => proxima());
+    } else {
+      el.src = t.url;
+      tocar();
+    }
+  };
+
+  proxima();
+  return () => {
+    parado = true;
+    limpar();
+    el.pause();
+    el.removeAttribute("src");
+    el.load();
+  };
+}

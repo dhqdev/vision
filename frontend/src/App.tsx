@@ -3,7 +3,8 @@ import { currentUser, onAuthChange } from "./api";
 import { RaizChat } from "./chat/RaizChat";
 import { PreviaCartao } from "./components/Cartoes";
 import { CuboCarregando } from "./components/Carregando";
-import { NavegacaoMobile } from "./components/shell/Navegacao";
+import { MiniRadio } from "./components/MiniRadio";
+import { administra, NavegacaoMobile } from "./components/shell/Navegacao";
 import { secaoDa } from "./components/shell/secao";
 import { ContextoCasca, Tela } from "./components/shell/Tela";
 import { telaTrocou } from "./components/tela";
@@ -11,6 +12,7 @@ import { Toast } from "./components/ui";
 import { carregarBiblioteca, esquecerBiblioteca } from "./lib/biblioteca";
 import Addons from "./pages/Addons";
 import Admin from "./pages/Admin";
+import AoVivo from "./pages/AoVivo";
 import Ajustes from "./pages/Ajustes";
 import Console from "./pages/Console";
 import Detail from "./pages/Detail";
@@ -54,6 +56,10 @@ function telaDa(route: Route, user: User): ReactNode {
       return <Home user={user} />;
     case "discover":
       return <Discover route={route} />;
+    case "tv":
+      return <AoVivo key="tv" route={route} secao="tv" />;
+    case "radio":
+      return <AoVivo key="radio" route={route} secao="radio" />;
     case "search":
       return <Search route={route} />;
     case "library":
@@ -61,11 +67,11 @@ function telaDa(route: Route, user: User): ReactNode {
     case "ajustes":
       return <Ajustes user={user} />;
     case "addons":
-      return <Miolo><Addons /></Miolo>;
+      return administra(user) ? <Miolo><Addons /></Miolo> : <Restrito texto="Os add-ons são cuidados pela administração: todo o conteúdo já está nas abas Filmes, Séries, Anime, TV ao vivo e Rádio." />;
     case "settings":
       return <Miolo><SettingsPage /></Miolo>;
     case "console":
-      return <Miolo><Console /></Miolo>;
+      return administra(user) ? <Miolo><Console /></Miolo> : <Restrito texto="O console da API fica com a administração." />;
     case "admin":
       return user.role === "admin" ? <Miolo><Admin /></Miolo> : <Restrito texto="Só administradores abrem esta tela." />;
     case "superadmin":
@@ -140,6 +146,7 @@ export default function App() {
         {route.parts[0] === "detail" && <Detail key={route.parts.join("/")} route={route} />}
         {noPlayer && <Player />}
         {!noPlayer && <NavegacaoMobile secao={secao} route={fundo ?? route} />}
+        <MiniRadio escondido={fundo?.parts[0] === "radio"} />
         <PreviaCartao />
         <RaizChat />
         <Toast message={notice} onDone={() => setNotice(null)} />

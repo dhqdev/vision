@@ -71,3 +71,14 @@ html:has(.movie-player-overlay), body:has(.movie-player-overlay) { overflow: hid
   }
   .vs-player-aviso { top: calc(70px + env(safe-area-inset-top, 0px)); }
 }
+
+/* Ao vivo: no lugar da barra de tempo, o selo vermelho pulsando. */
+.vs-player-aovivo { display: flex; align-items: center; height: 18px; margin: 0 0 6px; }
+.vs-player-aovivo span {
+  display: inline-flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 999px;
+  font-size: 0.72rem; font-weight: 800; letter-spacing: 0.12em; color: #fff; background: rgba(255, 59, 92, 0.92);
+}
+.vs-player-aovivo i { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: vs-aovivo-pulso 1.6s ease-in-out infinite; }
+@keyframes vs-aovivo-pulso { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+.vs-tempo-aovivo { color: rgba(255, 255, 255, 0.75); }
+@media (prefers-reduced-motion: reduce) { .vs-player-aovivo i { animation: none; } }

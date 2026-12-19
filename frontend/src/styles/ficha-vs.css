@@ -159,3 +159,25 @@ html.ficha-aberta, html.ficha-aberta body { overflow: hidden; }
   .vod-ficha-icones .vod-acao-icone-rotulo { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .vod-acao-icone.ativo .vod-acao-icone-bola svg { animation: none; } }
+
+/* ═════════ Ficha com o TMDB: classificação, título original, frase, onde assistir ═════════ */
+.vs-classificacao {
+  display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px;
+  border-radius: 7px; font-size: 0.86rem; font-weight: 900; color: #fff; letter-spacing: 0;
+  background: #555; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.vs-classificacao.livre { background: #0c9447; }
+.vs-classificacao.c10 { background: #0f7dc2; }
+.vs-classificacao.c12 { background: #f8c411; color: #111; }
+.vs-classificacao.c14 { background: #e67824; }
+.vs-classificacao.c16 { background: #db2827; }
+.vs-classificacao.c18 { background: #1d1815; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+.vs-ficha-original { margin: -4px 0 10px; font-size: 0.9rem; color: rgba(255, 255, 255, 0.55); font-style: italic; }
+.vs-ficha-frase { margin: 0.6rem 0 0.2rem; font-size: 0.98rem; font-weight: 600; color: rgba(255, 255, 255, 0.85); font-style: italic; }
+.vs-onde-assistir { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 0.9rem; }
+.vs-onde-assistir > span { font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); margin-right: 2px; }
+.vs-onde-assistir a { display: grid; place-items: center; height: 36px; min-width: 36px; border-radius: 10px; overflow: hidden; font-size: 0.78rem; font-weight: 600; color: #fff; background: rgba(255, 255, 255, 0.08); transition: transform 0.15s; }
+.vs-onde-assistir a:hover { transform: translateY(-2px); }
+.vs-onde-assistir img { width: 36px; height: 36px; object-fit: cover; }
+.vod-ficha-elenco .vs-elenco-foto { object-fit: cover; }
+.vod-ficha-elenco .vs-elenco-papel { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

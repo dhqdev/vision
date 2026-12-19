@@ -315,3 +315,26 @@ func (g *Aggregator) StreamsOf(ctx context.Context, a addons.Installed, typ, id 
 	observe(g.Router, a, routing.Kind(typ), routing.SourceRequest, time.Since(t0), err, out)
 	return out, err
 }
+
+// FirstCatalogs keeps, of each add-on, only its first n board catalogs of the
+// section (the live TV highlights: one add-on with 80 catalogs does not fill
+// the screen). The add-ons are copied; the list given is not changed.
+func FirstCatalogs(list []addons.Installed, section string, n int) []addons.Installed {
+	out := make([]addons.Installed, 0, len(list))
+	for _, a := range list {
+		var keep []stremio.Catalog
+		for _, c := range a.Manifest.Catalogs {
+			if len(keep) < n && inSection(a, c, section) && c.IsExtraSupported(nil) {
+				keep = append(keep, c)
+			}
+		}
+		if len(keep) == 0 {
+			continue
+		}
+		m := *a.Manifest
+		m.Catalogs = keep
+		a.Manifest = &m
+		out = append(out, a)
+	}
+	return out
+}

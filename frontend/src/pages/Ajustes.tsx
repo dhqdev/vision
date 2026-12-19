@@ -3,7 +3,7 @@
  * que levam para as telas do Vision (reprodução e idiomas, add-ons, suporte,
  * administração). Nada de perfis, assinatura ou TV: só o que o Vision tem.
  */
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { API_BASE, logout } from "../api";
 import { BALAO, SeloChat } from "../chat/BotaoChat";
 import { abrirChat, useChat } from "../chat/estado";
@@ -12,6 +12,7 @@ import { Avatar } from "../components/shell/Navegacao";
 import { Tela } from "../components/shell/Tela";
 import { Toast } from "../components/ui";
 import { ehIos, instalarApp, jaInstalado, usePodeInstalar } from "../lib/instalar";
+import { abrirPerfis, assinar as assinarPerfis, ativo, versaoAtual as versaoDosPerfis } from "../perfis/perfis";
 import { navigate } from "../router";
 import type { User } from "../types";
 import "../styles/ajustes.css";
@@ -42,6 +43,8 @@ export default function Ajustes({ user }: { user: User }) {
   const admin = user.role === "admin";
   const papel = user.superAdmin ? "Super admin" : admin ? "Administrador" : "Conta Vision";
   const mostrarInstalar = !jaInstalado() && (podeInstalar || ehIos());
+  useSyncExternalStore(assinarPerfis, versaoDosPerfis);
+  const perfil = ativo();
 
   return (
     <Tela className="tela-ajustes-vs">
@@ -53,13 +56,14 @@ export default function Ajustes({ user }: { user: User }) {
           <span className="ajc-perfil-divisor" aria-hidden="true" />
           <div className="ajc-perfil-texto">
             <small>Quem está assistindo</small>
-            <strong>{user.name || user.email}</strong>
+            <strong>{perfil.name || user.name || user.email}{perfil.kids ? " · Kids" : ""}</strong>
             <span className="vs-ajc-email">{user.email}</span>
             <span className="ajc-selo">{papel}</span>
           </div>
           <div className="ajc-perfil-lado">
             <span className="ajc-estado on"><i /> Conectado</span>
             <div className="ajc-perfil-botoes">
+              <button type="button" className="ajc-botao" onClick={() => abrirPerfis("escolher")}>Trocar de perfil</button>
               <button type="button" className="ajc-botao" onClick={() => navigate("/settings")}><IconeAjustes /> Preferências</button>
               <button type="button" className="ajc-botao ajc-sair" onClick={() => void logout()} title="Sair" aria-label="Sair da conta"><IconeSair /></button>
             </div>
@@ -77,6 +81,8 @@ export default function Ajustes({ user }: { user: User }) {
             )}
             <Cartao icone={<IconeLista />} titulo="Minha lista" sobre="Os títulos guardados, o Continuar assistindo e o histórico"
               aoAbrir={() => navigate("/library")} />
+            <Cartao icone={<IconeAjustes />} titulo="Perfis" sobre="Até 10 perfis na conta, cada um com a própria lista; Kids com faixa etária e PIN"
+              aoAbrir={() => abrirPerfis("gerenciar")} />
           </nav>
         </section>
 

@@ -566,3 +566,78 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	}
 	return last
 }
+
+// TrendingItem is a title of the week's trending list (the profile picker's backdrop).
+type TrendingItem struct {
+	Title    string   `json:"title"`
+	Type     string   `json:"type"` // movie or series
+	Year     string   `json:"year,omitempty"`
+	Backdrop string   `json:"backdrop"`
+	Poster   string   `json:"poster"`
+	Overview string   `json:"overview,omitempty"`
+	Genres   []string `json:"genres,omitempty"`
+	Position int      `json:"position"`
+}
+
+// genreNames: TMDB genre ids (movies and TV) in Portuguese.
+var genreNames = map[int]string{
+	28: "Ação", 12: "Aventura", 16: "Animação", 35: "Comédia", 80: "Crime", 99: "Documentário", 18: "Drama",
+	10751: "Família", 14: "Fantasia", 36: "História", 27: "Terror", 10402: "Música", 9648: "Mistério",
+	10749: "Romance", 878: "Ficção científica", 10770: "Filme de TV", 53: "Suspense", 10752: "Guerra",
+	37: "Faroeste", 10759: "Ação e aventura", 10762: "Infantil", 10763: "Jornalismo", 10764: "Reality",
+	10765: "Ficção e fantasia", 10766: "Novela", 10767: "Talk show", 10768: "Guerra e política",
+}
+
+// Trending returns the week's trending movies and series (pt-BR), cached for 6 hours.
+func (c *Client) Trending(ctx context.Context) ([]TrendingItem, error) {
+	v, err := c.cached(ctx, "trending:week", 6*time.Hour, func(ctx context.Context) (any, error) {
+		var raw struct {
+			Results []struct {
+				MediaType    string `json:"media_type"`
+				Title        string `json:"title"`
+				Name         string `json:"name"`
+				ReleaseDate  string `json:"release_date"`
+				FirstAirDate string `json:"first_air_date"`
+				Backdrop     string `json:"backdrop_path"`
+				Poster       string `json:"poster_path"`
+				Overview     string `json:"overview"`
+				GenreIDs     []int  `json:"genre_ids"`
+				Adult        bool   `json:"adult"`
+			} `json:"results"`
+		}
+		if err := c.get(ctx, "trending/all/week", url.Values{"language": {"pt-BR"}}, &raw); err != nil {
+			return nil, err
+		}
+		out := []TrendingItem{}
+		for _, x := range raw.Results {
+			if (x.MediaType != "movie" && x.MediaType != "tv") || x.Backdrop == "" || x.Poster == "" || x.Adult {
+				continue
+			}
+			it := TrendingItem{
+				Title: firstNonEmpty(x.Title, x.Name), Type: "movie",
+				Backdrop: image("w1280", x.Backdrop), Poster: image("w780", x.Poster),
+				Overview: x.Overview, Position: len(out) + 1,
+			}
+			if x.MediaType == "tv" {
+				it.Type = "series"
+			}
+			if d := firstNonEmpty(x.ReleaseDate, x.FirstAirDate); len(d) >= 4 {
+				it.Year = d[:4]
+			}
+			for _, g := range x.GenreIDs {
+				if n, ok := genreNames[g]; ok && len(it.Genres) < 3 {
+					it.Genres = append(it.Genres, n)
+				}
+			}
+			out = append(out, it)
+			if len(out) == 20 {
+				break
+			}
+		}
+		return out, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.([]TrendingItem), nil
+}

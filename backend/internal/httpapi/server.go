@@ -94,6 +94,13 @@ func (s *Server) routes() {
 	m.Handle("PUT /api/me/password", s.authed(s.handleChangePassword))
 	m.Handle("DELETE /api/me", s.authed(s.handleDeleteMe))
 
+	// Profiles of the account (each with its own library, progress and settings)
+	m.Handle("GET /api/profiles", s.authed(s.handleListProfiles))
+	m.Handle("POST /api/profiles", s.authed(s.handleCreateProfile))
+	m.Handle("PATCH /api/profiles/{id}", s.authed(s.handlePatchProfile))
+	m.Handle("DELETE /api/profiles/{id}", s.authed(s.handleDeleteProfile))
+	m.Handle("POST /api/profiles/{id}/unlock", s.limited(s.authLimit, s.authed(s.handleUnlockProfile)))
+
 	// Add-ons
 	m.Handle("GET /api/addons", s.authed(s.handleListAddons))
 	m.Handle("POST /api/addons", s.authed(s.handleInstallAddon))
@@ -138,6 +145,7 @@ func (s *Server) routes() {
 	m.Handle("POST /api/search/history", s.authed(s.handleAddSearchHistory))
 	m.Handle("DELETE /api/search/history", s.authed(s.handleClearSearchHistory))
 	m.Handle("GET /api/meta/{type}/{id}", s.authed(s.handleMeta))
+	m.Handle("GET /api/trending", s.authed(s.handleTrending))
 	m.Handle("GET /api/details/{type}/{id}", s.authed(s.handleDetails))
 	m.Handle("GET /api/details/{type}/{id}/season/{season}", s.authed(s.handleSeasonDetails))
 	m.Handle("GET /api/streams/{type}/{id}", s.authed(s.handleStreams))
@@ -349,7 +357,7 @@ func (s *Server) cors(next http.Handler) http.Handler {
 		}
 		if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range, X-Request-Id, X-File-Name, X-Duration-Ms, X-Width, X-Height")
+			w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Range, X-Request-Id, X-Vision-Profile, X-File-Name, X-Duration-Ms, X-Width, X-Height")
 			w.Header().Set("Access-Control-Max-Age", "600")
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -412,6 +420,7 @@ func (s *Server) authed(h http.HandlerFunc) http.Handler {
 			writeError(w, r, http.StatusTooManyRequests, "rate_limited", "too many requests")
 			return
 		}
+		s.withProfile(r, p)
 		h(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
 	})
 }

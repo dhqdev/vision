@@ -46,6 +46,12 @@ func fakeTMDB(t *testing.T) (*httptest.Server, *atomic.Int32) {
 				          "posters":[{"file_path":"/poster-pt.jpg","iso_639_1":"pt","vote_average":3},
 				                     {"file_path":"/poster-clean.jpg","iso_639_1":null,"vote_average":2}]},
 				"watch/providers":{"results":{"BR":{"link":"https://example.org/w","flatrate":[{"provider_name":"Max","logo_path":"/max.png"}]}}}}`))
+		case "/trending/all/week":
+			_, _ = w.Write([]byte(`{"results":[
+				{"media_type":"person","name":"Alguém","backdrop_path":"/x.jpg","poster_path":"/x.jpg"},
+				{"media_type":"movie","title":"Matrix","release_date":"1999-03-31","backdrop_path":"/b.jpg","poster_path":"/p.jpg","genre_ids":[28,878,999]},
+				{"media_type":"tv","name":"Breaking Bad","first_air_date":"2008-01-20","backdrop_path":"/bb.jpg","poster_path":"/bp.jpg","genre_ids":[18]},
+				{"media_type":"movie","title":"Sem imagem","backdrop_path":"","poster_path":"/p.jpg"}]}`))
 		case "/tv/1396/season/1":
 			_, _ = w.Write([]byte(`{"episodes":[{"season_number":1,"episode_number":1,"name":"Piloto","overview":"Walter...","runtime":58}]}`))
 		default:
@@ -133,5 +139,25 @@ func TestAllKeysRefusedAndDisabled(t *testing.T) {
 	}
 	if _, err := New(srv.Client(), nil).Details(context.Background(), "movie", "tt0133093"); !errors.Is(err, ErrDisabled) {
 		t.Errorf("no keys: %v", err)
+	}
+}
+
+func TestTrending(t *testing.T) {
+	srv, calls := fakeTMDB(t)
+	c := New(srv.Client(), []string{"good"})
+	items, err := c.Trending(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[0].Title != "Matrix" || items[0].Type != "movie" || items[0].Year != "1999" || items[0].Position != 1 ||
+		len(items[0].Genres) != 2 || items[0].Genres[0] != "Ação" || items[0].Backdrop != img+"w1280/b.jpg" || items[0].Poster != img+"w780/p.jpg" {
+		t.Fatalf("items[0] = %+v (%d items)", items[0], len(items))
+	}
+	if items[1].Type != "series" || items[1].Year != "2008" || items[1].Position != 2 {
+		t.Fatalf("items[1] = %+v", items[1])
+	}
+	n := calls.Load()
+	if _, err := c.Trending(context.Background()); err != nil || calls.Load() != n {
+		t.Fatalf("second call should come from the cache (err %v)", err)
 	}
 }

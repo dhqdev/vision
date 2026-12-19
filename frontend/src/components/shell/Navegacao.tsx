@@ -3,7 +3,7 @@
  * (notebook e tablet), com abas, busca, mensagens, perfil e relógio; e a
  * barra de baixo do celular, só com ícones e a pílula que desliza.
  */
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { logout } from "../../api";
 import { navigate, type Route } from "../../router";
@@ -18,6 +18,7 @@ import {
 import { temSecao, useSecoes } from "../../lib/secoes";
 import { trocarTela } from "../tela";
 import { BuscaUniversal } from "./Busca";
+import { abrirPerfis, assinar as assinarPerfis, ativo, avatarUrl, versaoAtual as versaoDosPerfis } from "../../perfis/perfis";
 import type { Secao } from "./secao";
 import "../../styles/topbar.css";
 import "../../styles/mobile-nav.css";
@@ -69,12 +70,16 @@ function useFaixaAoRolar() {
   }, []);
 }
 
-const iniciais = (u: User) => (u.name || u.email || "?").trim().charAt(0).toUpperCase();
+const iniciais = (nome: string) => (nome || "?").trim().charAt(0).toUpperCase();
 
+/** O avatar do perfil ativo (o desenho escolhido, ou a inicial do nome). */
 export function Avatar({ user, tamanho = 34 }: { user: User; tamanho?: number }) {
+  useSyncExternalStore(assinarPerfis, versaoDosPerfis);
+  const p = ativo();
+  const url = avatarUrl(p.avatar);
   return (
-    <span className="vs-avatar" style={{ width: tamanho, height: tamanho, fontSize: Math.round(tamanho * 0.42) }} aria-hidden="true">
-      {iniciais(user)}
+    <span className={`vs-avatar${url ? " com-desenho" : ""}`} style={{ width: tamanho, height: tamanho, fontSize: Math.round(tamanho * 0.42) }} aria-hidden="true">
+      {url ? <img src={url} alt="" width={tamanho} height={tamanho} draggable={false} /> : iniciais(p.name || user.name || user.email)}
     </span>
   );
 }
@@ -102,8 +107,11 @@ function MenuPerfil({ user, aoFechar }: { user: User; aoFechar: () => void }) {
     <div className="vs-menu-perfil" ref={caixa} role="menu">
       <div className="vs-menu-conta">
         <Avatar user={user} tamanho={40} />
-        <span><strong>{user.name || user.email.split("@")[0]}</strong><small>{user.email}</small></span>
+        <span><strong>{ativo().name || user.name || user.email.split("@")[0]}{ativo().kids ? " · Kids" : ""}</strong><small>{user.email}</small></span>
       </div>
+      <button role="menuitem" onClick={() => { aoFechar(); abrirPerfis("escolher"); }}><IconePerfis /> Trocar de perfil</button>
+      <button role="menuitem" onClick={() => { aoFechar(); abrirPerfis("gerenciar"); }}><IconeLapisPerfil /> Gerenciar perfis</button>
+      <hr />
       <button role="menuitem" onClick={() => ir("/ajustes")}><IconeAjustes /> Ajustes</button>
       <button role="menuitem" onClick={() => ir("/settings")}><IconeFilmes /> Reprodução e idiomas</button>
       {administra(user) && <button role="menuitem" onClick={() => ir("/addons")}><IconeAddons /> Meus add-ons</button>}
@@ -263,5 +271,21 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
         })}
       </nav>
     </>
+  );
+}
+
+function IconePerfis() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" /><circle cx="17" cy="9" r="2.4" /><path d="M16 14.2c2.4-.3 4.1 1.2 4.6 4" />
+    </svg>
+  );
+}
+
+function IconeLapisPerfil() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z" /><path d="m13.5 6.5 4 4" />
+    </svg>
   );
 }

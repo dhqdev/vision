@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 103 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 109 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -22,9 +22,10 @@ interface tem exemplos prontos de cada tópico.
 |---|---|---|
 | [Sistema](#sistema) | 6 | Saúde do servidor, versão, recursos habilitados e esta documentação. |
 | [Autenticação](#autenticação) | 8 | Cadastro, login, renovação de tokens e a conta do usuário. |
+| [Perfis](#perfis) | 5 | Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo. |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
-| [Descoberta](#descoberta) | 15 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Descoberta](#descoberta) | 16 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
 | [Biblioteca](#biblioteca) | 8 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
 | [Configurações](#configurações) | 3 | Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes. |
 | [Streaming](#streaming) | 13 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
@@ -221,6 +222,94 @@ Corpo (JSON):
 Respostas:
 
 - `200`: Novo par de tokens
+
+## Perfis
+
+Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo.
+
+| Método | Rota | Acesso | O que faz |
+|---|---|---|---|
+| `GET` | `/api/profiles` | usuário logado | Perfis da conta (o principal primeiro) |
+| `POST` | `/api/profiles` | usuário logado | Cria um perfil |
+| `PATCH` | `/api/profiles/{id}` | usuário logado | Altera nome, avatar, Kids, faixa etária ou PIN (`pin: ""` remove) |
+| `DELETE` | `/api/profiles/{id}` | usuário logado | Exclui o perfil e tudo dele (o principal só sai com a conta) |
+| `POST` | `/api/profiles/{id}/unlock` | público | Confere o PIN do perfil (antes de entrar ou editar) |
+
+### `GET /api/profiles`
+
+Perfis da conta (o principal primeiro)  
+Acesso: **usuário logado**
+
+Respostas:
+
+- `200`: `{profiles, max, current}`; `current` é o perfil desta chamada
+
+### `POST /api/profiles`
+
+Cria um perfil  
+Acesso: **usuário logado**
+
+Corpo (JSON):
+
+- objeto `ProfileInput`
+
+Respostas:
+
+- `201`: `{profile}`
+- `400`: erro no formato padrão
+- `409`: A conta já tem 10 perfis (`too_many_profiles`)
+
+### `PATCH /api/profiles/{id}`
+
+Altera nome, avatar, Kids, faixa etária ou PIN (`pin: ""` remove)  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Corpo (JSON):
+
+- objeto `ProfileInput`
+
+Respostas:
+
+- `200`: `{profile}`
+- `400`: erro no formato padrão
+- `404`: erro no formato padrão
+
+### `DELETE /api/profiles/{id}`
+
+Exclui o perfil e tudo dele (o principal só sai com a conta)  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Respostas:
+
+- `204`: OK
+- `404`: erro no formato padrão
+- `409`: Perfil principal (`main_profile`)
+
+### `POST /api/profiles/{id}/unlock`
+
+Confere o PIN do perfil (antes de entrar ou editar)  
+Acesso: **público**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Corpo (JSON):
+
+- `pin` (string): ex. `1234`
+
+Respostas:
+
+- `200`: PIN certo (ou perfil sem PIN): `{profile}`
+- `403`: PIN incorreto (`wrong_pin`)
 
 ## Add-ons
 
@@ -452,6 +541,7 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 | `POST` | `/api/search/history` | usuário logado | Grava um termo no histórico de buscas (sem buscar de novo) |
 | `DELETE` | `/api/search/history` | usuário logado | Limpa o histórico de buscas |
 | `GET` | `/api/meta/{type}/{id}` | usuário logado | Metadados (primeiro add-on da coleção que responder) + estado na biblioteca |
+| `GET` | `/api/trending` | usuário logado | Em alta na semana (TMDB, pt-BR), o fundo da escolha de perfil |
 | `GET` | `/api/details/{type}/{id}` | usuário logado | Ficha do TMDB em pt-BR (capa, fundo, logo, sinopse, elenco, trailer, onde assistir) |
 | `GET` | `/api/details/{type}/{id}/season/{season}` | usuário logado | Episódios de uma temporada pelo TMDB (títulos e sinopses em pt-BR, imagens, duração) |
 | `GET` | `/api/streams/{type}/{id}` | usuário logado | Streams de todos os add-ons, com a melhor fonte já escolhida automaticamente |
@@ -601,6 +691,16 @@ Respostas:
 
 - `200`: `{ meta, details?, library }`
 - `404`: erro no formato padrão
+
+### `GET /api/trending`
+
+Em alta na semana (TMDB, pt-BR), o fundo da escolha de perfil  
+Acesso: **usuário logado**
+
+Respostas:
+
+- `200`: `{items: [{title, type, year, backdrop, poster, overview, genres, position}]}`
+- `503`: TMDB não configurado (`tmdb_disabled`)
 
 ### `GET /api/details/{type}/{id}`
 

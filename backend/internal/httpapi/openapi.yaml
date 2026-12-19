@@ -28,6 +28,9 @@ tags:
     description: "Saúde do servidor, versão, recursos habilitados e esta documentação."
   - name: Autenticação
     description: "Cadastro, login, renovação de tokens e a conta do usuário."
+  - name: Perfis
+    description: |
+      Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo.
   - name: Add-ons
     description: "Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos."
   - name: Registro
@@ -198,6 +201,78 @@ paths:
                 password: { type: string }
       responses:
         "204": { description: OK }
+  /api/profiles:
+    get:
+      tags: [Perfis]
+      summary: Perfis da conta (o principal primeiro)
+      responses:
+        "200":
+          description: "`{profiles, max, current}`; `current` é o perfil desta chamada"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profiles: { type: array, items: { $ref: "#/components/schemas/Profile" } }
+                  max: { type: integer, example: 10 }
+                  current: { type: string }
+    post:
+      tags: [Perfis]
+      summary: Cria um perfil
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileInput" }
+      responses:
+        "201":
+          description: "`{profile}`"
+          content:
+            application/json:
+              schema: { type: object, properties: { profile: { $ref: "#/components/schemas/Profile" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { description: "A conta já tem 10 perfis (`too_many_profiles`)" }
+  /api/profiles/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Perfis]
+      summary: "Altera nome, avatar, Kids, faixa etária ou PIN (`pin: \"\"` remove)"
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileInput" }
+      responses:
+        "200":
+          description: "`{profile}`"
+          content:
+            application/json:
+              schema: { type: object, properties: { profile: { $ref: "#/components/schemas/Profile" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Perfis]
+      summary: Exclui o perfil e tudo dele (o principal só sai com a conta)
+      responses:
+        "204": { description: OK }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { description: "Perfil principal (`main_profile`)" }
+  /api/profiles/{id}/unlock:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Perfis]
+      summary: Confere o PIN do perfil (antes de entrar ou editar)
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { pin: { type: string, example: "1234" } } }
+      responses:
+        "200":
+          description: "PIN certo (ou perfil sem PIN): `{profile}`"
+          content:
+            application/json:
+              schema: { type: object, properties: { profile: { $ref: "#/components/schemas/Profile" } } }
+        "403": { description: "PIN incorreto (`wrong_pin`)" }
   /api/me/password:
     put:
       tags: [Autenticação]
@@ -466,6 +541,14 @@ paths:
       responses:
         "200": { description: "`{ meta, details?, library }`" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/trending:
+    get:
+      tags: [Descoberta]
+      summary: Em alta na semana (TMDB, pt-BR), o fundo da escolha de perfil
+      responses:
+        "200":
+          description: "`{items: [{title, type, year, backdrop, poster, overview, genres, position}]}`"
+        "503": { description: "TMDB não configurado (`tmdb_disabled`)" }
   /api/details/{type}/{id}:
     get:
       tags: [Descoberta]
@@ -1235,6 +1318,27 @@ components:
         refreshToken: { type: string }
         refreshExpiresIn: { type: integer }
         user: { $ref: "#/components/schemas/User" }
+    Profile:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, maxLength: 20 }
+        avatar: { type: string, description: "id do avatar (ex.: animais/gato)" }
+        kids: { type: boolean }
+        maxAge: { type: integer, enum: [0, 10, 12, 14, 16], description: "faixa do Kids (0 = Livre)" }
+        position: { type: integer }
+        main: { type: boolean, description: "perfil principal (id = id do usuário)" }
+        hasPin: { type: boolean }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    ProfileInput:
+      type: object
+      properties:
+        name: { type: string, maxLength: 20 }
+        avatar: { type: string }
+        kids: { type: boolean }
+        maxAge: { type: integer, enum: [0, 10, 12, 14, 16] }
+        pin: { type: string, description: "4 números; vazio remove" }
     User:
       type: object
       properties:

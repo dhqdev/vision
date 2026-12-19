@@ -23,7 +23,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, r, "sort must be lastwatched, name, added or timeswatched")
 		return
 	}
-	items, err := s.Library.List(r.Context(), principal(r).UserID, f)
+	items, err := s.Library.List(r.Context(), owner(r), f)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -32,7 +32,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleContinueWatching(w http.ResponseWriter, r *http.Request) {
-	items, err := s.Library.ContinueWatching(r.Context(), principal(r).UserID, queryInt(r, "limit", 30, 1, 200))
+	items, err := s.Library.ContinueWatching(r.Context(), owner(r), queryInt(r, "limit", 30, 1, 200))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -41,7 +41,7 @@ func (s *Server) handleContinueWatching(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleGetLibraryItem(w http.ResponseWriter, r *http.Request) {
-	it, err := s.Library.Get(r.Context(), principal(r).UserID, r.PathValue("id"))
+	it, err := s.Library.Get(r.Context(), owner(r), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -71,7 +71,7 @@ func (s *Server) handleAddLibraryItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	metaInputFromPath(r, &m)
-	it, err := s.Library.Add(r.Context(), principal(r).UserID, m)
+	it, err := s.Library.Add(r.Context(), owner(r), m)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -80,7 +80,7 @@ func (s *Server) handleAddLibraryItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleRemoveLibraryItem(w http.ResponseWriter, r *http.Request) {
-	uid, id := principal(r).UserID, r.PathValue("id")
+	uid, id := owner(r), r.PathValue("id")
 	if queryBool(r, "purge") {
 		if err := s.Library.Purge(r.Context(), uid, id); err != nil {
 			s.fail(w, r, err)
@@ -104,7 +104,7 @@ func (s *Server) handleProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	metaInputFromPath(r, &in.MetaInput)
-	res, err := s.Library.UpdateProgress(r.Context(), principal(r).UserID, in)
+	res, err := s.Library.UpdateProgress(r.Context(), owner(r), in)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -127,7 +127,7 @@ func (s *Server) handleWatched(w http.ResponseWriter, r *http.Request) {
 		watched = *in.Watched
 	}
 	metaInputFromPath(r, &in.MetaInput)
-	it, err := s.Library.MarkWatched(r.Context(), principal(r).UserID, in.MetaInput, in.VideoIDs, watched)
+	it, err := s.Library.MarkWatched(r.Context(), owner(r), in.MetaInput, in.VideoIDs, watched)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -136,7 +136,7 @@ func (s *Server) handleWatched(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDismiss(w http.ResponseWriter, r *http.Request) {
-	it, err := s.Library.Dismiss(r.Context(), principal(r).UserID, r.PathValue("id"))
+	it, err := s.Library.Dismiss(r.Context(), owner(r), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -147,7 +147,7 @@ func (s *Server) handleDismiss(w http.ResponseWriter, r *http.Request) {
 // Settings -------------------------------------------------------------------
 
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
-	st, err := s.Library.GetSettings(r.Context(), principal(r).UserID)
+	st, err := s.Library.GetSettings(r.Context(), owner(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -161,7 +161,7 @@ func (s *Server) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, r, err.Error())
 		return
 	}
-	st, err := s.Library.PatchSettings(r.Context(), principal(r).UserID, patch)
+	st, err := s.Library.PatchSettings(r.Context(), owner(r), patch)
 	if err != nil {
 		badRequest(w, r, err.Error())
 		return
@@ -170,7 +170,7 @@ func (s *Server) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleResetSettings(w http.ResponseWriter, r *http.Request) {
-	st, err := s.Library.ResetSettings(r.Context(), principal(r).UserID)
+	st, err := s.Library.ResetSettings(r.Context(), owner(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return

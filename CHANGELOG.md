@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Perfis na conta, como no OVION: "Escolha um perfil" ao entrar, com os filmes e séries em alta da semana passando atrás (TMDB, `GET /api/trending`), adicionar, gerenciar e editar perfis (nome, avatar entre 130 personagens, PIN de 4 números, apagar). Até 10 por conta.
+- Cada perfil tem a própria lista, o próprio "continuar assistindo", ajustes e histórico de busca (rotas `/api/profiles`, cabeçalho `X-Vision-Profile`). O que já existia fica no perfil principal.
+- Perfil Kids com faixa etária (Livre, 10, 12, 14, 16): catálogos, Início e busca só com gêneros da faixa, nunca terror nem TV ao vivo; sair dele pede o PIN.
+- A animação de entrada do OVION, agora escrevendo VISION: o Mochi quica no "n" e no "o", amassa o "i" e vira o pingo dele, com os enfeites e o som de cada época (Natal, Ano-novo, Carnaval...). Toca ao entrar num perfil; toque ou tecla pula.
+- Trocar de perfil pelo menu da conta (computador) e pelos Ajustes (celular).
+
 ## [0.5.1] - 2026-12-19
 
 - Celular muito mais rápido: respostas da API com gzip e catálogos só com o que a tela usa — Início de 878 KB para ~60 KB, ficha de um filme de 6 MB para ~0,5 MB (`limit=` em `/api/streams`, `shown` na resposta).

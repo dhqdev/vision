@@ -48,15 +48,28 @@ func scanUser(row interface{ Scan(...any) error }) (*User, error) {
 // CreateUser inserts a user. Email uniqueness is case-insensitive.
 func (s *Store) CreateUser(ctx context.Context, u *User) error {
 	now := nowMs()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO users (`+userCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	_, err = tx.ExecContext(ctx, `INSERT INTO users (`+userCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
 		u.ID, u.Email, u.Name, u.PasswordHash, u.Role, boolInt(u.SuperAdmin), boolInt(u.Disabled), now, now)
 	if isUniqueErr(err) {
 		return ErrConflict
 	}
-	if err == nil {
-		u.CreatedAt, u.UpdatedAt = msToTime(now), msToTime(now)
+	if err != nil {
+		return err
 	}
-	return err
+	// Every account starts with its main profile (same id as the user).
+	if err := insertProfile(ctx, tx, &Profile{ID: u.ID, UserID: u.ID, Name: MainProfileName(u.Name, u.Email), MaxAge: 12}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	u.CreatedAt, u.UpdatedAt = msToTime(now), msToTime(now)
+	return nil
 }
 
 // GetUserByID loads a user.

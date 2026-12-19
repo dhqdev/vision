@@ -114,6 +114,12 @@ export interface RawResponse {
   durationMs: number;
 }
 
+/** O perfil escolhido neste aparelho (lib/perfis.ts), enviado em todas as chamadas. */
+let perfilDaChamada: () => string | null = () => null;
+export function definirPerfilDasChamadas(f: () => string | null) {
+  perfilDaChamada = f;
+}
+
 /** Low level request used by the API console: never throws on HTTP errors. */
 export async function rawRequest(method: string, path: string, body?: string, auth = true): Promise<RawResponse> {
   const start = performance.now();
@@ -121,6 +127,8 @@ export async function rawRequest(method: string, path: string, body?: string, au
     const headers: Record<string, string> = {};
     if (body) headers["Content-Type"] = "application/json";
     if (auth && session) headers["Authorization"] = "Bearer " + session.accessToken;
+    const perfil = auth && session ? perfilDaChamada() : null;
+    if (perfil) headers["X-Vision-Profile"] = perfil;
     return fetch(API_BASE + path, { method, headers, body: body || undefined });
   };
   let res = await doFetch();

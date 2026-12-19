@@ -344,9 +344,12 @@
   .ajc-perfil-avatar .perfil-avatar { width: 64px !important; height: 64px !important; border-radius: 18px; }
   .ajc-perfil-divisor { display: none; }
   .ajc-perfil-texto strong { font-size: 1.35rem; }
-  .ajc-perfil-lado { flex-direction: row-reverse; align-items: center; justify-content: space-between; width: 100%; }
-  .ajc-perfil-botoes { gap: 8px; }
-  .ajc-botao { height: 38px; padding: 0 14px; font-size: 0.86rem; }
+  /* Celular: "Conectado" em cima e os botões numa linha que ocupa a largura toda. */
+  .ajc-perfil-lado { flex-direction: column-reverse; align-items: stretch; gap: 12px; width: 100%; }
+  .ajc-perfil-lado .ajc-estado { display: none; }
+  .ajc-perfil-botoes { gap: 8px; width: 100%; }
+  .ajc-perfil-botoes .ajc-botao:not(.ajc-sair) { flex: 1; min-width: 0; }
+  .ajc-botao { height: 40px; padding: 0 12px; font-size: 0.86rem; white-space: nowrap; }
   .ajc-sair { width: 38px; padding: 0; }
   .ajc-grade { gap: 10px; margin-top: 14px; }
   .ajc-cartao { min-height: 128px; padding: 14px; gap: 14px; border-radius: 18px; }

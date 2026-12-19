@@ -9,7 +9,10 @@ import { secaoDa } from "./components/shell/secao";
 import { ContextoCasca, Tela } from "./components/shell/Tela";
 import { telaTrocou } from "./components/tela";
 import { Toast } from "./components/ui";
+import { IntroAoEntrar } from "./intro/IntroAoEntrar";
 import { carregarBiblioteca, esquecerBiblioteca } from "./lib/biblioteca";
+import { EscolhaPerfil } from "./perfis/EscolhaPerfil";
+import { carregarPerfis } from "./perfis/perfis";
 import Addons from "./pages/Addons";
 import Admin from "./pages/Admin";
 import AoVivo from "./pages/AoVivo";
@@ -105,8 +108,10 @@ export default function App() {
 
   useEffect(() => onAuthChange(setUser), []);
   useEffect(() => {
-    if (user) void carregarBiblioteca(true);
-    else esquecerBiblioteca();
+    if (user) {
+      void carregarBiblioteca(true);
+      void carregarPerfis().catch(() => undefined);
+    } else esquecerBiblioteca();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const n = sessionStorage.getItem("vision.notice");
@@ -150,6 +155,8 @@ export default function App() {
         <PreviaCartao />
         <RaizChat />
         <Toast message={notice} onDone={() => setNotice(null)} />
+        <EscolhaPerfil key={user.id} />
+        <IntroAoEntrar />
       </div>
     </ContextoCasca.Provider>
   );

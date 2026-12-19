@@ -45,7 +45,18 @@ func (s *Server) handleSections(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sections": aggregator.Sections(list)})
+	sections := aggregator.Sections(list)
+	if principal(r).Kids {
+		// Kids: sem TV ao vivo (os canais não têm como ser conferidos).
+		kept := sections[:0]
+		for _, sec := range sections {
+			if sec.ID != aggregator.SectionTV {
+				kept = append(kept, sec)
+			}
+		}
+		sections = kept
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sections": sections})
 }
 
 func sectionParam(r *http.Request) string {
@@ -70,6 +81,9 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 		list = aggregator.FirstCatalogs(list, sectionParam(r), n)
 	}
 	rows := s.Agg.Board(r.Context(), list, r.URL.Query().Get("type"), sectionParam(r), limit)
+	if p := principal(r); p.Kids {
+		rows = aggregator.KidsRows(rows, p.MaxAge)
+	}
 	pending := 0
 	for _, row := range rows {
 		if row.Pending {
@@ -122,6 +136,9 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if p := principal(r); p.Kids {
+		row.Items = aggregator.KidsItems(row.Items, p.MaxAge)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"row": row.Slim(), "catalog": cat, "extra": extra})
 }
 
@@ -150,9 +167,12 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	limit := queryInt(r, "limit", 50, 1, 100)
 	rows := s.Agg.Search(r.Context(), list, query, r.URL.Query().Get("type"), sectionParam(r), limit)
+	if p := principal(r); p.Kids {
+		rows = aggregator.KidsRows(rows, p.MaxAge)
+	}
 	// save=false: busca ao vivo (enquanto se digita) não entra no histórico.
 	if r.URL.Query().Get("save") != "false" {
-		_ = s.Store.AddSearch(r.Context(), principal(r).UserID, query)
+		_ = s.Store.AddSearch(r.Context(), owner(r), query)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"query": query, "rows": aggregator.SlimRows(rows), "merged": stremio.Previews(aggregator.MergeSearch(rows))})
 }
@@ -172,7 +192,7 @@ func (s *Server) handleAddSearchHistory(w http.ResponseWriter, r *http.Request) 
 		badRequest(w, r, "q must have between 1 and 200 characters")
 		return
 	}
-	if err := s.Store.AddSearch(r.Context(), principal(r).UserID, q); err != nil {
+	if err := s.Store.AddSearch(r.Context(), owner(r), q); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -180,7 +200,7 @@ func (s *Server) handleAddSearchHistory(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleSearchHistory(w http.ResponseWriter, r *http.Request) {
-	items, err := s.Store.ListSearches(r.Context(), principal(r).UserID, queryInt(r, "limit", 20, 1, 50))
+	items, err := s.Store.ListSearches(r.Context(), owner(r), queryInt(r, "limit", 20, 1, 50))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -189,7 +209,7 @@ func (s *Server) handleSearchHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleClearSearchHistory(w http.ResponseWriter, r *http.Request) {
-	if err := s.Store.ClearSearches(r.Context(), principal(r).UserID); err != nil {
+	if err := s.Store.ClearSearches(r.Context(), owner(r)); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -219,7 +239,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var item *store.LibraryItem
-	if it, err := s.Library.Get(r.Context(), principal(r).UserID, id); err == nil {
+	if it, err := s.Library.Get(r.Context(), owner(r), id); err == nil {
 		item = it
 	} else if !errors.Is(err, store.ErrNotFound) {
 		s.fail(w, r, err)
@@ -257,6 +277,21 @@ func (s *Server) handleDetails(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"details": d})
+}
+
+// handleTrending returns the week's trending titles (TMDB, pt-BR): the
+// backdrop of the profile picker.
+func (s *Server) handleTrending(w http.ResponseWriter, r *http.Request) {
+	if !s.TMDB.Enabled() {
+		writeError(w, r, http.StatusServiceUnavailable, "tmdb_disabled", "TMDB is not configured (VISION_TMDB_KEY)")
+		return
+	}
+	items, err := s.TMDB.Trending(r.Context())
+	if err != nil {
+		s.tmdbFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 // handleSeasonDetails returns the Portuguese names, synopses and images of
@@ -334,7 +369,7 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	settings, err := s.Library.GetSettings(r.Context(), principal(r).UserID)
+	settings, err := s.Library.GetSettings(r.Context(), owner(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -690,7 +725,7 @@ func (s *Server) handleSubtitles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	settings, err := s.Library.GetSettings(r.Context(), principal(r).UserID)
+	settings, err := s.Library.GetSettings(r.Context(), owner(r))
 	if err != nil {
 		s.fail(w, r, err)
 		return

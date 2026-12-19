@@ -254,6 +254,23 @@ type Principal struct {
 	Role       string
 	Email      string
 	SuperAdmin bool
+	// Profile chosen on this device (X-Vision-Profile); empty is the main one.
+	ProfileID string
+	// Kids profile: only what suits up to MaxAge is shown.
+	Kids   bool
+	MaxAge int
+}
+
+// Owner is the id the library, progress, settings and searches belong to:
+// the chosen profile, or the main profile (whose id is the user's).
+func (p *Principal) Owner() string {
+	if p == nil {
+		return ""
+	}
+	if p.ProfileID != "" {
+		return p.ProfileID
+	}
+	return p.UserID
 }
 
 // IsAdmin reports whether the principal is an administrator.

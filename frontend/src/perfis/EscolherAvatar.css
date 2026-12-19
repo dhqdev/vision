@@ -1,0 +1,29 @@
+/* Abas da escolha de avatar: uma fileira de pílulas que rola de lado. */
+.av-abas {
+  display: flex;
+  overflow-x: auto;
+  margin: 12px -4px 0;
+  padding: 4px;
+  scrollbar-width: none;
+}
+.av-abas::-webkit-scrollbar { display: none; }
+.av-aba {
+  flex: none;
+  margin-right: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.8);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.15s ease;
+}
+.av-aba span { margin-left: 6px; font-weight: 400; opacity: 0.6; }
+.av-aba:hover, .av-aba:focus-visible { border-color: #fff; color: #fff; transform: scale(1.05); }
+.av-aba.on { background: #fff; border-color: #fff; color: #14112a; }
+.av-aba.on span { opacity: 0.55; }

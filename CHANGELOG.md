@@ -10,11 +10,17 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-19
+
 - Celular muito mais rápido: respostas da API com gzip e catálogos só com o que a tela usa — Início de 878 KB para ~60 KB, ficha de um filme de 6 MB para ~0,5 MB (`limit=` em `/api/streams`, `shown` na resposta).
 - Add-on fora do ar não segura mais nenhuma tela: depois da primeira falha ele é tentado de novo só em segundo plano (até 30 min), e a tela abre na hora.
 - Destaque do Início em português de verdade (a ficha do TMDB era lida no formato errado) e sem título repetido: pôster sem texto do TMDB (`posterClean`) ou imagem larga com o logo por cima.
 - iPhone: sem a faixa vazia no topo, destaque na largura da tela com os botões acima da barra de baixo, catálogos numa linha com rolagem lateral e margens iguais em todas as telas.
 - Nomes dos catálogos em português (Populares, Em alta, Lançamentos…), com o add-on quando o nome se repete.
+
+### Outras mudanças
+
+- celular rápido (gzip, catálogos enxutos, fontes limitadas) e iPhone sem quebras (747cd6e)
 
 ## [0.5.0] - 2026-12-19
 
@@ -119,7 +125,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/dhqdev/vision/releases/tag/v0.5.1
 [0.5.0]: https://github.com/dhqdev/vision/releases/tag/v0.5.0
 [0.4.0]: https://github.com/dhqdev/vision/releases/tag/v0.4.0
 [0.3.1]: https://github.com/dhqdev/vision/releases/tag/v0.3.1

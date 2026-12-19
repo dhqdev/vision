@@ -250,7 +250,6 @@ export interface AjustesTelegram {
   limitMbps: number;
   onlyIdle: boolean;
   auto: boolean;
-  autoMinutes: number;
   bot: boolean;
 }
 

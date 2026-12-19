@@ -791,7 +791,7 @@ paths:
       description: >-
         Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e
         no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático
-        do Telegram ligado, o stream enviado entra na fila depois de alguns minutos assistidos.
+        do Telegram ligado, o stream enviado entra na fila logo no primeiro aviso.
       requestBody:
         content:
           application/json:
@@ -1659,7 +1659,6 @@ paths:
                 limitMbps: { type: integer }
                 onlyIdle: { type: boolean }
                 auto: { type: boolean }
-                autoMinutes: { type: integer }
                 bot: { type: boolean }
       responses:
         "200": { description: OK }

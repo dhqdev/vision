@@ -98,6 +98,13 @@ func (s *Store) QueueTelegramFile(ctx context.Context, f *TelegramFile) (*Telegr
 	return got, err == nil, err
 }
 
+// HasTelegramFile reports whether a video already has a row (any status).
+func (s *Store) HasTelegramFile(ctx context.Context, contentID string) bool {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM telegram_files WHERE content_id = ? LIMIT 1`, contentID).Scan(&n)
+	return err == nil
+}
+
 // GetTelegramFile loads one row.
 func (s *Store) GetTelegramFile(ctx context.Context, id int64) (*TelegramFile, error) {
 	return scanTelegramFile(s.db.QueryRowContext(ctx, `SELECT `+telegramFileCols+` FROM telegram_files WHERE id = ?`, id))

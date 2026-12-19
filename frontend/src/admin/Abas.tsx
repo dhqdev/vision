@@ -568,10 +568,7 @@ export function TelegramAdmin() {
             </label>
             <label className="adm-check">
               <input type="checkbox" checked={s.auto} disabled={salvando} onChange={(e) => void ajustar({ auto: e.target.checked }, e.target.checked ? "Arquivamento automático ligado" : "Arquivamento automático desligado")} />
-              Guardar sozinho o que as pessoas assistem por mais de
-              <select value={s.autoMinutes} disabled={salvando || !s.auto} onChange={(e) => void ajustar({ autoMinutes: Number(e.target.value) }, "Tempo atualizado")} style={{ marginLeft: 6 }}>
-                {[5, 10, 20, 30, 45, 60].map((v) => <option key={v} value={v}>{v} min</option>)}
-              </select>
+              Guardar sozinho no canal tudo o que as pessoas dão play (filmes, séries e animes)
             </label>
             <label className="adm-check">
               <input type="checkbox" checked={s.bot} disabled={salvando} onChange={(e) => void ajustar({ bot: e.target.checked }, e.target.checked ? "Menu do bot ligado" : "Menu do bot desligado")} />

@@ -1037,7 +1037,7 @@ Respostas:
 Aviso do player enquanto toca (a cada ~30 s); alimenta o painel  
 Acesso: **usuário logado**
 
-Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático do Telegram ligado, o stream enviado entra na fila depois de alguns minutos assistidos.
+Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático do Telegram ligado, o stream enviado entra na fila logo no primeiro aviso.
 
 Corpo (JSON):
 
@@ -2344,7 +2344,6 @@ Corpo (JSON):
 - `limitMbps` (integer)
 - `onlyIdle` (boolean)
 - `auto` (boolean)
-- `autoMinutes` (integer)
 - `bot` (boolean)
 
 Respostas:

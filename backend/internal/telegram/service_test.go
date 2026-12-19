@@ -110,7 +110,7 @@ func newService(t *testing.T, fc *fakeClient) (*Service, *store.Store) {
 	s.watchingNow = func(context.Context) bool { return false }
 	s.botAPI = "http://127.0.0.1:1" // no bot in these tests
 	off := false
-	_, _ = s.Update(context.Background(), nil, nil, nil, nil, nil, &off)
+	_, _ = s.Update(context.Background(), nil, nil, nil, nil, &off)
 	t.Cleanup(s.Close)
 	return s, st
 }
@@ -205,7 +205,7 @@ func TestArchiveAndPlay(t *testing.T) {
 
 	// Turned off: nothing plays from Telegram.
 	off := false
-	_, _ = s.Update(ctx, &off, nil, nil, nil, nil, nil)
+	_, _ = s.Update(ctx, &off, nil, nil, nil, nil)
 	resp, _ = http.Get(srv.URL)
 	resp.Body.Close()
 	if resp.StatusCode != 503 {
@@ -319,7 +319,7 @@ func TestBotMenu(t *testing.T) {
 	defer srv.Close()
 	s.botAPI = srv.URL
 	on := true
-	_, _ = s.Update(ctx, nil, nil, nil, nil, nil, &on)
+	_, _ = s.Update(ctx, nil, nil, nil, nil, &on)
 	s.Start()
 	waitFor(t, "forward", func() bool {
 		mu.Lock()
@@ -369,5 +369,52 @@ func TestParseRangeAndChannel(t *testing.T) {
 	}
 	if got := fileName(`Filme/2: "Volta"?`); strings.ContainsAny(got, `/:"?`) || !strings.HasSuffix(got, ".mp4") || !strings.HasPrefix(got, "Filme") {
 		t.Fatalf("fileName = %q", got)
+	}
+}
+
+func TestAutoArchiveOnPlay(t *testing.T) {
+	s, st := newService(t, newFake())
+	s.Start()
+	ctx := context.Background()
+	on := true
+	if _, err := s.Update(ctx, &on, nil, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Settings().Auto {
+		t.Fatal("automatic archiving should be on by default")
+	}
+	src := json.RawMessage(`{"url":"https://example.com/broken.mp4"}`)
+	count := func() int {
+		list, err := st.ListTelegramFiles(ctx, nil, 100, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(list)
+	}
+	// Live TV is never archived.
+	s.AutoArchive(ctx, Request{ItemType: "tv", ItemID: "tv1", Title: "Canal", Source: src})
+	if n := count(); n != 0 {
+		t.Fatalf("tv archived: %d rows", n)
+	}
+	// A movie goes to the queue on the first beat, no minimum time.
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src})
+	if n := count(); n != 1 {
+		t.Fatalf("movie not queued on play: %d rows", n)
+	}
+	// It fails (broken source) and the next beats leave it alone.
+	waitFor(t, "failure", func() bool {
+		list, _ := st.ListTelegramFiles(ctx, []string{store.TelegramFailed}, 10, 0)
+		return len(list) == 1
+	})
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src})
+	if list, _ := st.ListTelegramFiles(ctx, []string{store.TelegramFailed}, 10, 0); len(list) != 1 {
+		t.Fatal("a failed title was queued again by a beat")
+	}
+	// Turned off in the panel: nothing new is queued.
+	off := false
+	_, _ = s.Update(ctx, nil, nil, nil, &off, nil)
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Outro", Source: src})
+	if n := count(); n != 1 {
+		t.Fatalf("queued with auto off: %d rows", n)
 	}
 }

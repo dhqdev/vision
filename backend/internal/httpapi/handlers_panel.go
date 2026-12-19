@@ -70,7 +70,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if vid == "" {
 		vid = in.ID
 	}
-	seconds, err := s.Store.Heartbeat(ctx, &store.PlaybackBeat{
+	_, err := s.Store.Heartbeat(ctx, &store.PlaybackBeat{
 		ID: in.SessionID, UserID: p.UserID, ProfileID: p.ProfileID, ItemType: cut(in.Type, 40), ItemID: cut(in.ID, 300),
 		VideoID: cut(vid, 300), Name: cut(in.Name, 300), Poster: cut(in.Poster, 1000), Source: cut(in.Source, 40),
 		Device: deviceName(r.UserAgent()), IP: s.clientIP(r), Position: int(in.Position), Duration: int(in.Duration), Playing: in.Playing,
@@ -87,7 +87,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if s.Telegram != nil && len(in.Stream) > 0 && len(in.Stream) < 64<<10 && in.Source != "telegram" {
 		s.Telegram.AutoArchive(context.WithoutCancel(ctx), telegram.Request{
 			ItemType: in.Type, ItemID: in.ID, VideoID: vid, Title: in.Name, Poster: in.Poster, Source: in.Stream, CreatedBy: "automático",
-		}, seconds)
+		})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

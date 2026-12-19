@@ -72,18 +72,17 @@ type Preparer func(ctx context.Context, f *store.TelegramFile, dir string) (*Pre
 
 // Settings are changed in the panel.
 type Settings struct {
-	Enabled     bool `json:"enabled"`
-	LimitMbps   int  `json:"limitMbps"`   // upload speed cap (0: no cap)
-	OnlyIdle    bool `json:"onlyIdle"`    // only sends while nobody is watching
-	Auto        bool `json:"auto"`        // archives what people watch
-	AutoMinutes int  `json:"autoMinutes"` // ... after this many minutes of a title
-	Bot         bool `json:"bot"`         // the bot menu (/start, /catalogo)
+	Enabled   bool `json:"enabled"`
+	LimitMbps int  `json:"limitMbps"` // upload speed cap (0: no cap)
+	OnlyIdle  bool `json:"onlyIdle"`  // only sends while nobody is watching
+	Auto      bool `json:"auto"`      // archives what people watch, as soon as they press play
+	Bot       bool `json:"bot"`       // the bot menu (/start, /catalogo)
 }
 
 const settingsKey = "telegram_settings"
 
 func defaultSettings() Settings {
-	return Settings{Enabled: true, OnlyIdle: true, AutoMinutes: 20, Bot: true}
+	return Settings{Enabled: true, OnlyIdle: true, Auto: true, Bot: true}
 }
 
 // Config of the service.
@@ -150,9 +149,6 @@ func New(cfg Config, st *store.Store, client Client, prepare Preparer, log *slog
 	if raw, err := st.GetState(context.Background(), settingsKey); err == nil {
 		_ = json.Unmarshal([]byte(raw), &s.settings)
 	}
-	if s.settings.AutoMinutes <= 0 {
-		s.settings.AutoMinutes = 20
-	}
 	return s
 }
 
@@ -184,7 +180,7 @@ func (s *Service) Settings() Settings {
 }
 
 // Update changes the settings (nil fields stay).
-func (s *Service) Update(ctx context.Context, enabled *bool, limit *int, onlyIdle, auto *bool, autoMinutes *int, bot *bool) (Settings, error) {
+func (s *Service) Update(ctx context.Context, enabled *bool, limit *int, onlyIdle, auto, bot *bool) (Settings, error) {
 	s.mu.Lock()
 	n := s.settings
 	if enabled != nil {
@@ -198,9 +194,6 @@ func (s *Service) Update(ctx context.Context, enabled *bool, limit *int, onlyIdl
 	}
 	if auto != nil {
 		n.Auto = *auto
-	}
-	if autoMinutes != nil {
-		n.AutoMinutes = min(max(*autoMinutes, 1), 600)
 	}
 	if bot != nil {
 		n.Bot = *bot
@@ -558,19 +551,20 @@ func fileName(title string) string {
 
 // Auto-archive -----------------------------------------------------------------
 
-// AutoArchive queues what has been watched long enough (when turned on).
-func (s *Service) AutoArchive(ctx context.Context, q Request, watchedSeconds int) {
-	if !s.Active() || len(q.Source) == 0 {
-		return
-	}
-	set := s.Settings()
-	if !set.Auto || watchedSeconds < set.AutoMinutes*60 {
+// AutoArchive queues what people watch as soon as they press play (when
+// turned on). A title already in the archive, in the queue or that failed is
+// left alone: a failure goes back to the queue only by hand ("Tentar de novo").
+func (s *Service) AutoArchive(ctx context.Context, q Request) {
+	if !s.Active() || len(q.Source) == 0 || !s.Settings().Auto {
 		return
 	}
 	if q.ItemType != "movie" && q.ItemType != "series" && q.ItemType != "anime" {
 		return // live channels and radio are not archived
 	}
-	if _, err := s.store.ArchivedFor(ctx, q.ItemType, q.VideoID); err == nil {
+	if q.VideoID == "" {
+		q.VideoID = q.ItemID
+	}
+	if s.store.HasTelegramFile(ctx, q.ItemType+":"+q.VideoID) {
 		return
 	}
 	if _, _, err := s.Enqueue(ctx, q); err != nil && !errors.Is(err, ErrDisabled) {

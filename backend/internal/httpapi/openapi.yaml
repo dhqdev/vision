@@ -791,7 +791,8 @@ paths:
       description: >-
         Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e
         no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático
-        do Telegram ligado, o stream enviado entra na fila logo no primeiro aviso.
+        do Telegram ligado, o stream enviado entra na fila quando a pessoa chega a 20 s tocados (o maior entre
+        `watched` e o tempo somado nos avisos); o envio segue até o fim mesmo que ela pare de assistir.
       requestBody:
         content:
           application/json:
@@ -809,6 +810,7 @@ paths:
                 position: { type: number }
                 duration: { type: number }
                 playing: { type: boolean }
+                watched: { type: number, description: "Segundos realmente tocados nesta reprodução (contagem do player)" }
                 ended: { type: boolean }
                 stream: { type: object, description: "Stream Stremio em uso (opcional)" }
       responses:

@@ -562,13 +562,13 @@ export function TelegramAdmin() {
           </section>
           <section className="adm-bloco adm-form" style={{ marginBottom: 16 }}>
             <h3>Como enviar</h3>
-            <label className="adm-check" title="Não divide a internet nem a CPU com quem está assistindo. Se alguém começar a assistir no meio do envio, ele para e recomeça depois.">
-              <input type="checkbox" checked={s.onlyIdle} disabled={salvando} onChange={(e) => void ajustar({ onlyIdle: e.target.checked }, e.target.checked ? "Envia só com ninguém assistindo" : "Envia a qualquer hora")} />
-              Só enviar com ninguém assistindo
+            <label className="adm-check" title="Espera ninguém estar assistindo para começar o próximo envio. Um envio que já começou vai até o fim, mesmo que alguém dê play.">
+              <input type="checkbox" checked={s.onlyIdle} disabled={salvando} onChange={(e) => void ajustar({ onlyIdle: e.target.checked }, e.target.checked ? "Começa só com ninguém assistindo" : "Começa na hora")} />
+              Só começar a enviar com ninguém assistindo
             </label>
             <label className="adm-check">
               <input type="checkbox" checked={s.auto} disabled={salvando} onChange={(e) => void ajustar({ auto: e.target.checked }, e.target.checked ? "Arquivamento automático ligado" : "Arquivamento automático desligado")} />
-              Guardar sozinho no canal tudo o que as pessoas dão play (filmes, séries e animes)
+              Guardar sozinho no canal o que as pessoas assistem por 20 s (filmes, séries e animes), mesmo se pararem depois
             </label>
             <label className="adm-check">
               <input type="checkbox" checked={s.bot} disabled={salvando} onChange={(e) => void ajustar({ bot: e.target.checked }, e.target.checked ? "Menu do bot ligado" : "Menu do bot desligado")} />

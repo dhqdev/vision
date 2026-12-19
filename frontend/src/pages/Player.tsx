@@ -516,7 +516,22 @@ function PlayerView({ state }: { state: PlayState }) {
   const sessaoAviso = useMemo(() => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/-/g, ""), []);
   const avisoRef = useRef({ position, duration });
   avisoRef.current = { position, duration };
+  // Segundos realmente tocados nesta reprodução: aos 20 s o servidor já manda o
+  // título para o canal do Telegram (e o envio continua mesmo se a pessoa sair).
+  const tocados = useRef({ total: 0, ultimo: -1, avisou: false });
+  const avisarAgora = useRef<() => void>(() => undefined);
+  const contarTocado = (t: number) => {
+    const c = tocados.current;
+    const d = t - c.ultimo;
+    if (c.ultimo >= 0 && d > 0 && d < 2) c.total += d;
+    c.ultimo = t;
+    if (!c.avisou && c.total >= 20) {
+      c.avisou = true;
+      avisarAgora.current();
+    }
+  };
   useEffect(() => {
+    tocados.current = { total: 0, ultimo: -1, avisou: false };
     const fonte = state.item.addon?.key === "vision-telegram" ? "telegram" : pb.kind;
     const corpo = (extra: Record<string, unknown>) => ({
       sessionId: sessaoAviso, type: state.type, id: state.id, videoId: state.videoId,
@@ -527,14 +542,16 @@ function PlayerView({ state }: { state: PlayState }) {
       if (!v || !started.current) return;
       void post("/api/playback/heartbeat", corpo({
         position: Math.floor(avisoRef.current.position()), duration: Math.floor(avisoRef.current.duration()),
-        playing: !v.paused && !v.ended, stream: state.item.stream, ref: state.item.ref,
+        playing: !v.paused && !v.ended, watched: Math.floor(tocados.current.total), stream: state.item.stream, ref: state.item.ref,
       })).catch(() => undefined);
     };
+    avisarAgora.current = avisar;
     const primeiro = window.setTimeout(avisar, 5000);
     const id = window.setInterval(avisar, 30_000);
     return () => {
       window.clearTimeout(primeiro);
       window.clearInterval(id);
+      avisarAgora.current = () => undefined;
       if (started.current) void post("/api/playback/heartbeat", corpo({ ended: true })).catch(() => undefined);
     };
   }, [sessaoAviso, state, pb.kind]);
@@ -1018,6 +1035,7 @@ function PlayerView({ state }: { state: PlayState }) {
                 onLoadedMetadata={() => { onLoadedMetadata(); lerFaixasNativas(); }}
                 onTimeUpdate={() => {
                   onStarted();
+                  contarTocado(videoRef.current?.currentTime ?? 0);
                   void report();
                   setAtual(position());
                 }}

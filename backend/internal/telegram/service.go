@@ -74,7 +74,7 @@ type Preparer func(ctx context.Context, f *store.TelegramFile, dir string) (*Pre
 type Settings struct {
 	Enabled   bool `json:"enabled"`
 	LimitMbps int  `json:"limitMbps"` // upload speed cap (0: no cap)
-	OnlyIdle  bool `json:"onlyIdle"`  // only sends while nobody is watching
+	OnlyIdle  bool `json:"onlyIdle"`  // only starts an upload while nobody is watching
 	Auto      bool `json:"auto"`      // archives what people watch, as soon as they press play
 	Bot       bool `json:"bot"`       // the bot menu (/start, /catalogo)
 }
@@ -82,7 +82,7 @@ type Settings struct {
 const settingsKey = "telegram_settings"
 
 func defaultSettings() Settings {
-	return Settings{Enabled: true, OnlyIdle: true, Auto: true, Bot: true}
+	return Settings{Enabled: true, Auto: true, Bot: true}
 }
 
 // Config of the service.
@@ -424,8 +424,9 @@ func (s *Service) process(parent context.Context, f *store.TelegramFile) {
 		delete(s.progress, f.ID)
 		s.mu.Unlock()
 	}()
-	// Someone starts watching (with "only while idle"): the upload stops and
-	// goes back to the queue, to start over later.
+	// Turned off in the panel: the upload stops and goes back to the queue.
+	// Someone watching never stops an upload that has started ("only while
+	// idle" only holds back the start of the next one).
 	go func() {
 		t := time.NewTicker(s.pollEvery)
 		defer t.Stop()
@@ -434,7 +435,7 @@ func (s *Service) process(parent context.Context, f *store.TelegramFile) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				if s.busyWatching(ctx) || !s.Active() {
+				if !s.Active() {
 					cancel()
 					return
 				}
@@ -445,7 +446,7 @@ func (s *Service) process(parent context.Context, f *store.TelegramFile) {
 	switch {
 	case err == nil:
 	case parent.Err() != nil || errors.Is(err, context.Canceled) && ctx.Err() != nil:
-		// paused (someone watching, turned off or shutting down): back to the queue
+		// paused (turned off or shutting down): back to the queue
 		_ = s.store.SetTelegramFileStatus(context.WithoutCancel(parent), f.ID, store.TelegramPending, "")
 	default:
 		msg := s.redact(err)
@@ -551,11 +552,15 @@ func fileName(title string) string {
 
 // Auto-archive -----------------------------------------------------------------
 
-// AutoArchive queues what people watch as soon as they press play (when
-// turned on). A title already in the archive, in the queue or that failed is
-// left alone: a failure goes back to the queue only by hand ("Tentar de novo").
-func (s *Service) AutoArchive(ctx context.Context, q Request) {
-	if !s.Active() || len(q.Source) == 0 || !s.Settings().Auto {
+// AutoAfter is how much of a title someone has to watch for it to be archived.
+const AutoAfter = 20 * time.Second
+
+// AutoArchive queues what people watch once they reach AutoAfter (when turned
+// on). From then on it does not matter whether they keep watching: the upload
+// goes on alone. A title already in the archive, in the queue or that failed
+// is left alone: a failure goes back to the queue only by hand ("Tentar de novo").
+func (s *Service) AutoArchive(ctx context.Context, q Request, watched time.Duration) {
+	if !s.Active() || len(q.Source) == 0 || !s.Settings().Auto || watched < AutoAfter {
 		return
 	}
 	if q.ItemType != "movie" && q.ItemType != "series" && q.ItemType != "anime" {

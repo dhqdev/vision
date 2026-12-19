@@ -36,6 +36,7 @@ type heartbeatInput struct {
 	Position  float64         `json:"position"`
 	Duration  float64         `json:"duration"`
 	Playing   bool            `json:"playing"`
+	Watched   float64         `json:"watched"` // seconds actually played in this session (client count)
 	Ended     bool            `json:"ended"`
 	Stream    json.RawMessage `json:"stream,omitempty"` // for the automatic Telegram archive
 	Ref       string          `json:"ref,omitempty"`    // the client's sealed stream (see StreamItem.Ref)
@@ -70,7 +71,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if vid == "" {
 		vid = in.ID
 	}
-	_, err := s.Store.Heartbeat(ctx, &store.PlaybackBeat{
+	seconds, err := s.Store.Heartbeat(ctx, &store.PlaybackBeat{
 		ID: in.SessionID, UserID: p.UserID, ProfileID: p.ProfileID, ItemType: cut(in.Type, 40), ItemID: cut(in.ID, 300),
 		VideoID: cut(vid, 300), Name: cut(in.Name, 300), Poster: cut(in.Poster, 1000), Source: cut(in.Source, 40),
 		Device: deviceName(r.UserAgent()), IP: s.clientIP(r), Position: int(in.Position), Duration: int(in.Duration), Playing: in.Playing,
@@ -87,7 +88,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if s.Telegram != nil && len(in.Stream) > 0 && len(in.Stream) < 64<<10 && in.Source != "telegram" {
 		s.Telegram.AutoArchive(context.WithoutCancel(ctx), telegram.Request{
 			ItemType: in.Type, ItemID: in.ID, VideoID: vid, Title: in.Name, Poster: in.Poster, Source: in.Stream, CreatedBy: "automático",
-		})
+		}, time.Duration(max(float64(seconds), in.Watched))*time.Second)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

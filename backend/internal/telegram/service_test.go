@@ -253,26 +253,32 @@ func TestOnlyWhileIdle(t *testing.T) {
 	fc.block = make(chan struct{})
 	s, st := newService(t, fc)
 	var mu sync.Mutex
-	watching := false
+	watching := true
 	s.watchingNow = func(context.Context) bool { mu.Lock(); defer mu.Unlock(); return watching }
+	on := true
+	_, _ = s.Update(context.Background(), nil, nil, &on, nil, nil)
 	s.Start()
 	ctx := context.Background()
 	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Filme", Source: json.RawMessage(`{"url":"x"}`)})
-	waitFor(t, "sending", func() bool { return statusOf(st, f.ID) == store.TelegramSending })
-	// Someone starts watching: the upload stops and goes back to the queue.
-	mu.Lock()
-	watching = true
-	mu.Unlock()
-	waitFor(t, "paused", func() bool { return statusOf(st, f.ID) == store.TelegramPending })
+	// Someone is watching: the upload does not start.
 	time.Sleep(80 * time.Millisecond)
 	if statusOf(st, f.ID) != store.TelegramPending {
-		t.Fatal("sent while someone watches")
+		t.Fatal("started while someone watches")
 	}
 	mu.Lock()
 	watching = false
 	mu.Unlock()
+	waitFor(t, "sending", func() bool { return statusOf(st, f.ID) == store.TelegramSending })
+	// Someone starts watching mid-upload: it is not paused, it goes on to the end.
+	mu.Lock()
+	watching = true
+	mu.Unlock()
+	time.Sleep(80 * time.Millisecond)
+	if statusOf(st, f.ID) != store.TelegramSending {
+		t.Fatal("the upload stopped because someone started watching")
+	}
 	close(fc.block)
-	waitFor(t, "sent when idle", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
+	waitFor(t, "sent", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
 }
 
 func TestBotMenu(t *testing.T) {
@@ -392,28 +398,33 @@ func TestAutoArchiveOnPlay(t *testing.T) {
 		return len(list)
 	}
 	// Live TV is never archived.
-	s.AutoArchive(ctx, Request{ItemType: "tv", ItemID: "tv1", Title: "Canal", Source: src})
+	s.AutoArchive(ctx, Request{ItemType: "tv", ItemID: "tv1", Title: "Canal", Source: src}, time.Hour)
 	if n := count(); n != 0 {
 		t.Fatalf("tv archived: %d rows", n)
 	}
-	// A movie goes to the queue on the first beat, no minimum time.
-	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src})
+	// Under 20 s of the film: not yet.
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src}, 19*time.Second)
+	if n := count(); n != 0 {
+		t.Fatalf("queued before 20 s: %d rows", n)
+	}
+	// At 20 s it goes to the queue.
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src}, AutoAfter)
 	if n := count(); n != 1 {
-		t.Fatalf("movie not queued on play: %d rows", n)
+		t.Fatalf("movie not queued at 20 s: %d rows", n)
 	}
 	// It fails (broken source) and the next beats leave it alone.
 	waitFor(t, "failure", func() bool {
 		list, _ := st.ListTelegramFiles(ctx, []string{store.TelegramFailed}, 10, 0)
 		return len(list) == 1
 	})
-	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src})
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src}, time.Hour)
 	if list, _ := st.ListTelegramFiles(ctx, []string{store.TelegramFailed}, 10, 0); len(list) != 1 {
 		t.Fatal("a failed title was queued again by a beat")
 	}
 	// Turned off in the panel: nothing new is queued.
 	off := false
 	_, _ = s.Update(ctx, nil, nil, nil, &off, nil)
-	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Outro", Source: src})
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Outro", Source: src}, time.Hour)
 	if n := count(); n != 1 {
 		t.Fatalf("queued with auto off: %d rows", n)
 	}

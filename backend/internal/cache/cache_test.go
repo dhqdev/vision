@@ -32,3 +32,24 @@ func TestLRUAndTTL(t *testing.T) {
 		t.Fatal("purge failed")
 	}
 }
+
+func TestStaleWhileRevalidate(t *testing.T) {
+	now := time.Unix(1000, 0)
+	c := New[string](4)
+	c.nowFunc = func() time.Time { return now }
+	c.SetStale("k", "v", time.Minute, time.Hour)
+	if v, fresh, ok := c.GetStale("k"); !ok || !fresh || v != "v" {
+		t.Fatalf("fresh read = %q %v %v", v, fresh, ok)
+	}
+	now = now.Add(2 * time.Minute) // past the TTL, inside the stale window
+	if _, ok := c.Get("k"); ok {
+		t.Fatal("Get must not serve a stale value")
+	}
+	if v, fresh, ok := c.GetStale("k"); !ok || fresh || v != "v" {
+		t.Fatalf("stale read = %q %v %v", v, fresh, ok)
+	}
+	now = now.Add(2 * time.Hour) // past the stale window
+	if _, _, ok := c.GetStale("k"); ok {
+		t.Fatal("value served after the stale window")
+	}
+}

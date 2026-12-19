@@ -347,6 +347,17 @@ paths:
       responses:
         "200": { description: Resultado por fonte }
 
+  /api/sections:
+    get:
+      tags: [Descoberta]
+      summary: Seções do app (Filmes, Séries, Anime, TV ao vivo, Rádio, Mais) com o número de catálogos e add-ons
+      description: |
+        Cada catálogo cai numa seção pelo tipo (`tv`/`channel`/`events` → TV ao vivo, `radio`/`music` →
+        Rádio, `anime` → Anime) e pelo add-on (Kitsu, catálogos de anime → Anime). O super admin pode
+        forçar a seção de um add-on do sistema (`PATCH /api/superadmin/addons/{key}`). Só aparecem as
+        seções que têm catálogos.
+      responses:
+        "200": { description: "`{ sections: [{ id, name, live, catalogs, addons }] }`" }
   /api/types:
     get:
       tags: [Descoberta]
@@ -359,17 +370,30 @@ paths:
       summary: Todos os catálogos (com extras suportados, gêneros, busca, paginação)
       parameters:
         - { name: type, in: query, schema: { type: string } }
+        - name: section
+          in: query
+          description: "Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)"
+          schema: { type: string, enum: [home, movie, series, anime, tv, radio, other] }
       responses:
         "200": { description: OK }
   /api/board:
     get:
       tags: [Descoberta]
       summary: Primeira página de cada catálogo que não exige extras (tela inicial)
+      description: |
+        Responde em até `VISION_BOARD_TIMEOUT` (padrão 3s): os catálogos que ainda não responderam
+        voltam com `pending: true` (sem itens) e continuam carregando em segundo plano — peça de novo
+        a linha em `/api/catalog/...` em alguns segundos. Catálogos já vistos são servidos do cache
+        mesmo vencidos (e atualizados em segundo plano), e falhas recentes não são repetidas.
       parameters:
         - { name: type, in: query, schema: { type: string } }
+        - name: section
+          in: query
+          description: "Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)"
+          schema: { type: string, enum: [home, movie, series, anime, tv, radio, other] }
         - { name: limit, in: query, description: itens por linha, schema: { type: integer, default: 20 } }
       responses:
-        "200": { description: Linhas do board }
+        "200": { description: "Linhas do board (`rows`, cada uma com `section` e `pending`) e `pending` (quantas ainda carregam)" }
   /api/catalog/{addon}/{type}/{id}:
     get:
       tags: [Descoberta]
@@ -390,6 +414,10 @@ paths:
       parameters:
         - { name: q, in: query, required: true, schema: { type: string } }
         - { name: type, in: query, schema: { type: string } }
+        - name: section
+          in: query
+          description: "Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)"
+          schema: { type: string, enum: [home, movie, series, anime, tv, radio, other] }
         - { name: limit, in: query, schema: { type: integer, default: 50 } }
         - name: save
           in: query
@@ -427,12 +455,44 @@ paths:
     get:
       tags: [Descoberta]
       summary: Metadados (primeiro add-on da coleção que responder) + estado na biblioteca
+      description: |
+        Quando o TMDB está configurado, `details` traz a ficha em português (título, sinopse, elenco
+        com fotos, direção, classificação indicativa, trailer, logo, onde assistir); fica ausente se o
+        TMDB não responder a tempo ou não conhecer o título.
       parameters:
         - { name: type, in: path, required: true, schema: { type: string, example: movie } }
         - { name: id, in: path, required: true, schema: { type: string, example: tt0111161 } }
       responses:
-        "200": { description: OK }
+        "200": { description: "`{ meta, details?, library }`" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/details/{type}/{id}:
+    get:
+      tags: [Descoberta]
+      summary: Ficha do TMDB em pt-BR (capa, fundo, logo, sinopse, elenco, trailer, onde assistir)
+      description: |
+        `id` é um id IMDb (`tt…`) ou `tmdb:N`. A chave do TMDB fica no servidor
+        (`VISION_TMDB_KEY`, com reserva em `VISION_TMDB_KEY_RESERVE`) e nunca chega ao navegador.
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string, enum: [movie, series] } }
+        - { name: id, in: path, required: true, schema: { type: string, example: tt0133093 } }
+      responses:
+        "200": { description: Details }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { description: TMDB indisponível }
+        "503": { description: TMDB desativado }
+  /api/details/{type}/{id}/season/{season}:
+    get:
+      tags: [Descoberta]
+      summary: Episódios de uma temporada pelo TMDB (títulos e sinopses em pt-BR, imagens, duração)
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string, enum: [series] } }
+        - { name: id, in: path, required: true, schema: { type: string, example: tt0903747 } }
+        - { name: season, in: path, required: true, schema: { type: integer, example: 1 } }
+      responses:
+        "200": { description: "`{ episodes: [...] }`" }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { description: TMDB indisponível }
+        "503": { description: TMDB desativado }
   /api/streams/{type}/{id}:
     get:
       tags: [Descoberta]
@@ -447,12 +507,19 @@ paths:
         45%, qualidade perto da preferida 35%, facilidade de tocar 20%) e `playable`.
         `recommended` é a melhor fonte que toca no navegador e `alternatives` os índices das
         próximas, para o player trocar sozinho se uma falhar. `routing.best` é o add-on líder do tipo.
+
+        **Canais (TV ao vivo / rádio)**: com `name` (nome do canal), o mesmo canal é procurado nos
+        outros add-ons da seção e os streams encontrados entram no fim da lista com `fallback`
+        (add-on, id e grau de semelhança do nome) — se o canal cair num add-on, o player segue em outro.
+        `fallbacks` diz quantos foram somados.
       parameters:
         - { name: type, in: path, required: true, schema: { type: string, example: movie } }
         - { name: id, in: path, required: true, schema: { type: string, example: tt0111161 } }
         - { name: sort, in: query, schema: { type: string, enum: [auto, addon, quality, seeders, size], default: auto } }
         - { name: quality, in: query, schema: { type: string, enum: [4K, 1080p, 720p, 480p] } }
         - { name: hideP2P, in: query, schema: { type: boolean } }
+        - { name: name, in: query, description: "nome do canal/estação para buscar o mesmo canal em outros add-ons", schema: { type: string, maxLength: 120 } }
+        - { name: section, in: query, description: "seção onde procurar o mesmo canal (padrão `tv`)", schema: { type: string, enum: [tv, radio] } }
       responses:
         "200": { description: OK }
   /api/streams/report:
@@ -1010,7 +1077,7 @@ paths:
         "200": { description: SystemAddon }
     patch:
       tags: [Super Admin]
-      summary: Ativa/desativa, anota ou troca a URL (add-on reconfigurado)
+      summary: Ativa/desativa, anota, troca a URL (add-on reconfigurado) ou fixa a seção do app
       requestBody:
         content:
           application/json:
@@ -1020,6 +1087,10 @@ paths:
                 enabled: { type: boolean }
                 note: { type: string }
                 transportUrl: { type: string }
+                section:
+                  type: string
+                  description: "Seção do app onde os catálogos aparecem; vazio = automático"
+                  enum: ["", movie, series, anime, tv, radio, other]
       responses:
         "200": { description: SystemAddon }
         "409": { description: Add-on protegido (Cinemeta) não pode ser desativado }

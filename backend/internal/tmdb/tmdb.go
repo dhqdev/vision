@@ -1,0 +1,566 @@
+// Package tmdb enriches titles with The Movie Database: Portuguese synopsis
+// and title, posters, wide backgrounds, logos, cast with photos, director,
+// trailer, Brazilian age rating and where to watch in Brazil.
+//
+// It is the server-side TMDB access of the Ovion app brought to Vision: the
+// keys never reach the browser, several keys can be given (when one is refused
+// or rate-limited the next one answers, and the one that worked is tried
+// first next time) and every answer is kept in memory.
+package tmdb
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"golang.org/x/sync/singleflight"
+
+	"github.com/dhqdev/vision/backend/internal/cache"
+)
+
+// Base is the TMDB API root (tests point it to a fake server).
+var Base = "https://api.themoviedb.org/3/"
+
+const img = "https://image.tmdb.org/t/p/"
+
+// ErrDisabled is returned when no key is configured.
+var ErrDisabled = errors.New("tmdb disabled")
+
+// ErrNotFound is returned when TMDB does not know the title.
+var ErrNotFound = errors.New("title not found on TMDB")
+
+// Client talks to TMDB.
+type Client struct {
+	http  *http.Client
+	keys  []string
+	pref  atomic.Int32
+	cache *cache.Cache[any]
+	group singleflight.Group
+}
+
+// New creates a client; with no keys every call returns ErrDisabled.
+func New(httpClient *http.Client, keys []string) *Client {
+	return &Client{http: httpClient, keys: keys, cache: cache.New[any](4000)}
+}
+
+// Enabled reports whether a key is configured.
+func (c *Client) Enabled() bool { return c != nil && len(c.keys) > 0 }
+
+// Person is someone in the cast.
+type Person struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Role  string `json:"role,omitempty"`
+	Photo string `json:"photo,omitempty"`
+}
+
+// Provider is an official service that has the title in Brazil.
+type Provider struct {
+	Name string `json:"name"`
+	Logo string `json:"logo,omitempty"`
+	Kind string `json:"kind"` // flatrate (subscription), rent, buy, free, ads
+}
+
+// Details is the enriched information of a movie or series.
+type Details struct {
+	TMDBID        int        `json:"tmdbId"`
+	IMDbID        string     `json:"imdbId,omitempty"`
+	Type          string     `json:"type"` // movie | series
+	Title         string     `json:"title"`
+	OriginalTitle string     `json:"originalTitle,omitempty"`
+	Overview      string     `json:"overview,omitempty"`
+	Tagline       string     `json:"tagline,omitempty"`
+	Runtime       int        `json:"runtime,omitempty"` // minutes (of an episode for series)
+	Certification string     `json:"certification,omitempty"`
+	Rating        float64    `json:"rating,omitempty"`
+	Votes         int        `json:"votes,omitempty"`
+	Year          string     `json:"year,omitempty"`
+	Released      string     `json:"released,omitempty"`
+	Genres        []string   `json:"genres"`
+	Signature     []string   `json:"signature"` // directors, or creators of a series
+	Writers       []string   `json:"writers"`
+	Studio        string     `json:"studio,omitempty"`
+	Cast          []Person   `json:"cast"`
+	Poster        string     `json:"poster,omitempty"`
+	Backdrop      string     `json:"backdrop,omitempty"`
+	Logo          string     `json:"logo,omitempty"`
+	Trailer       string     `json:"trailer,omitempty"` // YouTube id
+	Seasons       int        `json:"seasons,omitempty"`
+	Providers     []Provider `json:"providers"`
+	ProvidersLink string     `json:"providersLink,omitempty"`
+}
+
+// Episode is the Portuguese information of one episode.
+type Episode struct {
+	Season   int     `json:"season"`
+	Episode  int     `json:"episode"`
+	Name     string  `json:"name,omitempty"`
+	Overview string  `json:"overview,omitempty"`
+	Still    string  `json:"still,omitempty"`
+	Released string  `json:"released,omitempty"`
+	Runtime  int     `json:"runtime,omitempty"`
+	Rating   float64 `json:"rating,omitempty"`
+}
+
+var imdbRe = regexp.MustCompile(`^tt\d{1,12}$`)
+
+// Ref is a title as TMDB knows it.
+type Ref struct {
+	ID     int
+	Series bool
+}
+
+// Resolve turns a Stremio id ("tt0133093", "tt0903747:1:2", "tmdb:603")
+// into a TMDB id. typ is the Stremio type (movie or series).
+func (c *Client) Resolve(ctx context.Context, typ, id string) (Ref, error) {
+	if !c.Enabled() {
+		return Ref{}, ErrDisabled
+	}
+	series := typ == "series" || typ == "tv"
+	if typ != "movie" && !series {
+		return Ref{}, ErrNotFound
+	}
+	base, _, _ := strings.Cut(id, ":")
+	if strings.HasPrefix(id, "tmdb:") {
+		n, err := strconv.Atoi(strings.SplitN(strings.TrimPrefix(id, "tmdb:"), ":", 2)[0])
+		if err != nil || n <= 0 {
+			return Ref{}, ErrNotFound
+		}
+		return Ref{ID: n, Series: series}, nil
+	}
+	if !imdbRe.MatchString(base) {
+		return Ref{}, ErrNotFound
+	}
+	key := "find:" + base
+	v, err := c.cached(ctx, key, 7*24*time.Hour, func(ctx context.Context) (any, error) {
+		var r struct {
+			Movie []struct {
+				ID int `json:"id"`
+			} `json:"movie_results"`
+			TV []struct {
+				ID int `json:"id"`
+			} `json:"tv_results"`
+		}
+		if err := c.get(ctx, "find/"+base, url.Values{"external_source": {"imdb_id"}}, &r); err != nil {
+			return nil, err
+		}
+		out := map[string]int{}
+		if len(r.Movie) > 0 {
+			out["movie"] = r.Movie[0].ID
+		}
+		if len(r.TV) > 0 {
+			out["tv"] = r.TV[0].ID
+		}
+		return out, nil
+	})
+	if err != nil {
+		return Ref{}, err
+	}
+	ids := v.(map[string]int)
+	want, other := "movie", "tv"
+	if series {
+		want, other = "tv", "movie"
+	}
+	if n := ids[want]; n > 0 {
+		return Ref{ID: n, Series: series}, nil
+	}
+	if n := ids[other]; n > 0 { // the add-on and TMDB disagree on the kind: trust TMDB
+		return Ref{ID: n, Series: other == "tv"}, nil
+	}
+	return Ref{}, ErrNotFound
+}
+
+// Details returns the enriched information of a Stremio title.
+func (c *Client) Details(ctx context.Context, typ, id string) (*Details, error) {
+	ref, err := c.Resolve(ctx, typ, id)
+	if err != nil {
+		return nil, err
+	}
+	kind := "movie"
+	extras := "credits,release_dates,videos,images,watch/providers,external_ids"
+	if ref.Series {
+		kind = "tv"
+		extras = "credits,content_ratings,videos,images,watch/providers,external_ids"
+	}
+	key := fmt.Sprintf("details:%s:%d", kind, ref.ID)
+	v, err := c.cached(ctx, key, 12*time.Hour, func(ctx context.Context) (any, error) {
+		var raw detailJSON
+		q := url.Values{
+			"language": {"pt-BR"}, "append_to_response": {extras},
+			"include_image_language": {"pt,en,null"}, "include_video_language": {"pt,en"},
+		}
+		if err := c.get(ctx, fmt.Sprintf("%s/%d", kind, ref.ID), q, &raw); err != nil {
+			return nil, err
+		}
+		return raw.toDetails(ref), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*Details), nil
+}
+
+// Season returns the Portuguese names, synopses and images of a season's episodes.
+func (c *Client) Season(ctx context.Context, typ, id string, season int) ([]Episode, error) {
+	ref, err := c.Resolve(ctx, typ, id)
+	if err != nil {
+		return nil, err
+	}
+	if !ref.Series || season < 0 || season > 500 {
+		return nil, ErrNotFound
+	}
+	key := fmt.Sprintf("season:%d:%d", ref.ID, season)
+	v, err := c.cached(ctx, key, 12*time.Hour, func(ctx context.Context) (any, error) {
+		var raw struct {
+			Episodes []struct {
+				Season   int     `json:"season_number"`
+				Episode  int     `json:"episode_number"`
+				Name     string  `json:"name"`
+				Overview string  `json:"overview"`
+				Still    string  `json:"still_path"`
+				AirDate  string  `json:"air_date"`
+				Runtime  int     `json:"runtime"`
+				Vote     float64 `json:"vote_average"`
+			} `json:"episodes"`
+		}
+		if err := c.get(ctx, fmt.Sprintf("tv/%d/season/%d", ref.ID, season), url.Values{"language": {"pt-BR"}}, &raw); err != nil {
+			return nil, err
+		}
+		out := make([]Episode, 0, len(raw.Episodes))
+		for _, e := range raw.Episodes {
+			out = append(out, Episode{
+				Season: e.Season, Episode: e.Episode, Name: e.Name, Overview: e.Overview,
+				Still: image("w300", e.Still), Released: e.AirDate, Runtime: e.Runtime, Rating: round1(e.Vote),
+			})
+		}
+		return out, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.([]Episode), nil
+}
+
+type named struct {
+	Name string `json:"name"`
+}
+
+type personJSON struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Character string `json:"character"`
+	Job       string `json:"job"`
+	Profile   string `json:"profile_path"`
+}
+
+type imageJSON struct {
+	Path string  `json:"file_path"`
+	Lang string  `json:"iso_639_1"`
+	Vote float64 `json:"vote_average"`
+}
+
+type providerJSON struct {
+	Name string `json:"provider_name"`
+	Logo string `json:"logo_path"`
+}
+
+type detailJSON struct {
+	Title         string  `json:"title"`
+	Name          string  `json:"name"`
+	OriginalTitle string  `json:"original_title"`
+	OriginalName  string  `json:"original_name"`
+	Overview      string  `json:"overview"`
+	Tagline       string  `json:"tagline"`
+	Runtime       int     `json:"runtime"`
+	EpisodeRun    []int   `json:"episode_run_time"`
+	Vote          float64 `json:"vote_average"`
+	Votes         int     `json:"vote_count"`
+	ReleaseDate   string  `json:"release_date"`
+	FirstAir      string  `json:"first_air_date"`
+	Genres        []named `json:"genres"`
+	CreatedBy     []named `json:"created_by"`
+	Companies     []named `json:"production_companies"`
+	Networks      []named `json:"networks"`
+	Poster        string  `json:"poster_path"`
+	Backdrop      string  `json:"backdrop_path"`
+	Seasons       int     `json:"number_of_seasons"`
+	IMDbID        string  `json:"imdb_id"`
+	ExternalIDs   struct {
+		IMDbID string `json:"imdb_id"`
+	} `json:"external_ids"`
+	Credits struct {
+		Cast []personJSON `json:"cast"`
+		Crew []personJSON `json:"crew"`
+	} `json:"credits"`
+	Releases struct {
+		Results []struct {
+			Country string `json:"iso_3166_1"`
+			Dates   []struct {
+				Cert string `json:"certification"`
+			} `json:"release_dates"`
+		} `json:"results"`
+	} `json:"release_dates"`
+	Ratings struct {
+		Results []struct {
+			Country string `json:"iso_3166_1"`
+			Rating  string `json:"rating"`
+		} `json:"results"`
+	} `json:"content_ratings"`
+	Videos struct {
+		Results []struct {
+			Key      string `json:"key"`
+			Site     string `json:"site"`
+			Type     string `json:"type"`
+			Lang     string `json:"iso_639_1"`
+			Official bool   `json:"official"`
+		} `json:"results"`
+	} `json:"videos"`
+	Images struct {
+		Logos     []imageJSON `json:"logos"`
+		Backdrops []imageJSON `json:"backdrops"`
+		Posters   []imageJSON `json:"posters"`
+	} `json:"images"`
+	Providers struct {
+		Results map[string]struct {
+			Link     string         `json:"link"`
+			Flatrate []providerJSON `json:"flatrate"`
+			Free     []providerJSON `json:"free"`
+			Ads      []providerJSON `json:"ads"`
+			Rent     []providerJSON `json:"rent"`
+			Buy      []providerJSON `json:"buy"`
+		} `json:"results"`
+	} `json:"watch/providers"`
+}
+
+func image(size, path string) string {
+	if path == "" {
+		return ""
+	}
+	return img + size + path
+}
+
+func round1(v float64) float64 { return float64(int(v*10+0.5)) / 10 }
+
+// bestImage prefers Portuguese, then English, then images without text.
+func bestImage(list []imageJSON, langs ...string) string {
+	for _, l := range langs {
+		best, score := "", -1.0
+		for _, im := range list {
+			if im.Lang == l && im.Vote > score {
+				best, score = im.Path, im.Vote
+			}
+		}
+		if best != "" {
+			return best
+		}
+	}
+	return ""
+}
+
+func (r *detailJSON) toDetails(ref Ref) *Details {
+	d := &Details{
+		TMDBID: ref.ID, Type: "movie", Title: r.Title, OriginalTitle: r.OriginalTitle, Overview: r.Overview,
+		Tagline: r.Tagline, Runtime: r.Runtime, Rating: round1(r.Vote), Votes: r.Votes, Released: r.ReleaseDate,
+		Genres: []string{}, Signature: []string{}, Writers: []string{}, Cast: []Person{}, Providers: []Provider{},
+		Seasons: r.Seasons, IMDbID: r.IMDbID,
+	}
+	if ref.Series {
+		d.Type, d.Title, d.OriginalTitle, d.Released = "series", r.Name, r.OriginalName, r.FirstAir
+		if len(r.EpisodeRun) > 0 {
+			d.Runtime = r.EpisodeRun[0]
+		}
+	}
+	if d.IMDbID == "" {
+		d.IMDbID = r.ExternalIDs.IMDbID
+	}
+	if d.OriginalTitle == d.Title {
+		d.OriginalTitle = ""
+	}
+	if len(d.Released) >= 4 {
+		d.Year = d.Released[:4]
+	}
+	for _, g := range r.Genres {
+		d.Genres = append(d.Genres, g.Name)
+	}
+	seen := map[string]bool{}
+	for _, p := range r.Credits.Crew {
+		switch {
+		case p.Job == "Director" && len(d.Signature) < 2 && !seen["d"+p.Name]:
+			seen["d"+p.Name] = true
+			d.Signature = append(d.Signature, p.Name)
+		case (p.Job == "Screenplay" || p.Job == "Writer" || p.Job == "Story") && len(d.Writers) < 2 && !seen["w"+p.Name]:
+			seen["w"+p.Name] = true
+			d.Writers = append(d.Writers, p.Name)
+		}
+	}
+	if len(d.Signature) == 0 {
+		for _, c := range r.CreatedBy {
+			if len(d.Signature) < 2 {
+				d.Signature = append(d.Signature, c.Name)
+			}
+		}
+	}
+	if len(r.Companies) > 0 {
+		d.Studio = r.Companies[0].Name
+	} else if len(r.Networks) > 0 {
+		d.Studio = r.Networks[0].Name
+	}
+	for i, p := range r.Credits.Cast {
+		if i >= 20 {
+			break
+		}
+		d.Cast = append(d.Cast, Person{ID: p.ID, Name: p.Name, Role: p.Character, Photo: image("w276_and_h350_face", p.Profile)})
+	}
+	for _, res := range r.Releases.Results {
+		if res.Country == "BR" {
+			for _, dt := range res.Dates {
+				if dt.Cert != "" {
+					d.Certification = dt.Cert
+					break
+				}
+			}
+		}
+	}
+	for _, res := range r.Ratings.Results {
+		if res.Country == "BR" && res.Rating != "" {
+			d.Certification = res.Rating
+		}
+	}
+	// Trailer: official Portuguese first, then any Portuguese, then English.
+	best := -1
+	for _, v := range r.Videos.Results {
+		if v.Site != "YouTube" || v.Key == "" || (v.Type != "Trailer" && v.Type != "Teaser") {
+			continue
+		}
+		score := 0
+		if v.Lang == "pt" {
+			score += 4
+		}
+		if v.Type == "Trailer" {
+			score += 2
+		}
+		if v.Official {
+			score++
+		}
+		if score > best {
+			best, d.Trailer = score, v.Key
+		}
+	}
+	d.Poster = image("w500", firstNonEmpty(bestImage(r.Images.Posters, "pt"), r.Poster))
+	d.Backdrop = image("w1280", firstNonEmpty(bestImage(r.Images.Backdrops, ""), r.Backdrop))
+	d.Logo = image("w500", bestImage(r.Images.Logos, "pt", "en", ""))
+	if br, ok := r.Providers.Results["BR"]; ok {
+		d.ProvidersLink = br.Link
+		add := func(list []providerJSON, kind string) {
+			for _, p := range list {
+				dup := false
+				for _, x := range d.Providers {
+					dup = dup || x.Name == p.Name
+				}
+				if !dup {
+					d.Providers = append(d.Providers, Provider{Name: p.Name, Logo: image("w92", p.Logo), Kind: kind})
+				}
+			}
+		}
+		add(br.Flatrate, "flatrate")
+		add(br.Free, "free")
+		add(br.Ads, "ads")
+		add(br.Rent, "rent")
+		add(br.Buy, "buy")
+	}
+	return d
+}
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+type cachedErr struct{ err error }
+
+// cached runs load once per key (concurrent callers share it) and keeps the
+// answer for ttl; "not found" answers are kept for an hour.
+func (c *Client) cached(ctx context.Context, key string, ttl time.Duration, load func(context.Context) (any, error)) (any, error) {
+	if v, ok := c.cache.Get(key); ok {
+		if ce, isErr := v.(cachedErr); isErr {
+			return nil, ce.err
+		}
+		return v, nil
+	}
+	ch := c.group.DoChan(key, func() (any, error) {
+		lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
+		defer cancel()
+		v, err := load(lctx)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			c.cache.Set(key, cachedErr{err}, time.Hour)
+		case err == nil:
+			c.cache.Set(key, v, ttl)
+		}
+		return v, err
+	})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-ch:
+		return r.Val, r.Err
+	}
+}
+
+// get calls TMDB, starting with the key that answered last; a refused or
+// rate-limited key passes the call to the next one.
+func (c *Client) get(ctx context.Context, path string, q url.Values, out any) error {
+	if !c.Enabled() {
+		return ErrDisabled
+	}
+	start := int(c.pref.Load())
+	var last error = errors.New("tmdb unavailable")
+	for i := range c.keys {
+		n := (start + i) % len(c.keys)
+		qq := url.Values{}
+		for k, v := range q {
+			qq[k] = v
+		}
+		qq.Set("api_key", c.keys[n])
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, Base+path+"?"+qq.Encode(), nil)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Accept", "application/json")
+		resp, err := c.http.Do(req)
+		if err != nil {
+			last = errors.New("tmdb unreachable") // never echo the URL: it carries the key
+			continue
+		}
+		body, rerr := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+		resp.Body.Close()
+		switch {
+		case resp.StatusCode == http.StatusNotFound:
+			return ErrNotFound
+		case resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 429 || resp.StatusCode >= 500:
+			last = fmt.Errorf("tmdb answered HTTP %d", resp.StatusCode)
+			continue
+		case resp.StatusCode != http.StatusOK || rerr != nil:
+			return fmt.Errorf("tmdb answered HTTP %d", resp.StatusCode)
+		}
+		c.pref.Store(int32(n))
+		if err := json.Unmarshal(body, out); err != nil {
+			return errors.New("tmdb: invalid answer")
+		}
+		return nil
+	}
+	return last
+}

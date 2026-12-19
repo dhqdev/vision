@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/dhqdev/vision/backend/internal/addons"
+	"github.com/dhqdev/vision/backend/internal/aggregator"
 	"github.com/dhqdev/vision/backend/internal/routing"
 )
 
@@ -97,6 +98,14 @@ func (s *Server) handlePatchSystemAddon(w http.ResponseWriter, r *http.Request) 
 	if err := readJSON(r, &in); err != nil {
 		badRequest(w, r, err.Error())
 		return
+	}
+	if in.Section != nil {
+		sec := strings.TrimSpace(strings.ToLower(*in.Section))
+		if sec != "" && !aggregator.ValidSection(sec) {
+			badRequest(w, r, "section must be one of movie, series, anime, tv, radio, other (or empty for automatic)")
+			return
+		}
+		in.Section = &sec
 	}
 	a, err := s.Addons.UpdateSystem(r.Context(), r.PathValue("key"), in)
 	if err != nil {

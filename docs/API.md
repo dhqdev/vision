@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 100 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 103 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -24,7 +24,7 @@ interface tem exemplos prontos de cada tópico.
 | [Autenticação](#autenticação) | 8 | Cadastro, login, renovação de tokens e a conta do usuário. |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
-| [Descoberta](#descoberta) | 12 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Descoberta](#descoberta) | 15 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
 | [Biblioteca](#biblioteca) | 8 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
 | [Configurações](#configurações) | 3 | Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes. |
 | [Streaming](#streaming) | 13 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
@@ -442,6 +442,7 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 
 | Método | Rota | Acesso | O que faz |
 |---|---|---|---|
+| `GET` | `/api/sections` | usuário logado | Seções do app (Filmes, Séries, Anime, TV ao vivo, Rádio, Mais) com o número de catálogos e add-ons |
 | `GET` | `/api/types` | usuário logado | Tipos de conteúdo oferecidos pelos catálogos instalados |
 | `GET` | `/api/catalogs` | usuário logado | Todos os catálogos (com extras suportados, gêneros, busca, paginação) |
 | `GET` | `/api/board` | usuário logado | Primeira página de cada catálogo que não exige extras (tela inicial) |
@@ -451,9 +452,25 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 | `POST` | `/api/search/history` | usuário logado | Grava um termo no histórico de buscas (sem buscar de novo) |
 | `DELETE` | `/api/search/history` | usuário logado | Limpa o histórico de buscas |
 | `GET` | `/api/meta/{type}/{id}` | usuário logado | Metadados (primeiro add-on da coleção que responder) + estado na biblioteca |
+| `GET` | `/api/details/{type}/{id}` | usuário logado | Ficha do TMDB em pt-BR (capa, fundo, logo, sinopse, elenco, trailer, onde assistir) |
+| `GET` | `/api/details/{type}/{id}/season/{season}` | usuário logado | Episódios de uma temporada pelo TMDB (títulos e sinopses em pt-BR, imagens, duração) |
 | `GET` | `/api/streams/{type}/{id}` | usuário logado | Streams de todos os add-ons, com a melhor fonte já escolhida automaticamente |
 | `POST` | `/api/streams/report` | usuário logado | O player informa se a fonte tocou (alimenta o ranking automático) |
 | `GET` | `/api/subtitles/{type}/{id}` | usuário logado | Legendas de todos os add-ons (com vttUrl assinada), idiomas preferidos primeiro |
+
+### `GET /api/sections`
+
+Seções do app (Filmes, Séries, Anime, TV ao vivo, Rádio, Mais) com o número de catálogos e add-ons  
+Acesso: **usuário logado**
+
+Cada catálogo cai numa seção pelo tipo (`tv`/`channel`/`events` → TV ao vivo, `radio`/`music` →
+Rádio, `anime` → Anime) e pelo add-on (Kitsu, catálogos de anime → Anime). O super admin pode
+forçar a seção de um add-on do sistema (`PATCH /api/superadmin/addons/{key}`). Só aparecem as
+seções que têm catálogos.
+
+Respostas:
+
+- `200`: `{ sections: [{ id, name, live, catalogs, addons }] }`
 
 ### `GET /api/types`
 
@@ -472,6 +489,7 @@ Acesso: **usuário logado**
 Parâmetros:
 
 - `type` (string, na query)
+- `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `radio`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)
 
 Respostas:
 
@@ -482,14 +500,20 @@ Respostas:
 Primeira página de cada catálogo que não exige extras (tela inicial)  
 Acesso: **usuário logado**
 
+Responde em até `VISION_BOARD_TIMEOUT` (padrão 3s): os catálogos que ainda não responderam
+voltam com `pending: true` (sem itens) e continuam carregando em segundo plano — peça de novo
+a linha em `/api/catalog/...` em alguns segundos. Catálogos já vistos são servidos do cache
+mesmo vencidos (e atualizados em segundo plano), e falhas recentes não são repetidas.
+
 Parâmetros:
 
 - `type` (string, na query)
+- `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `radio`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)
 - `limit` (integer, na query): padrão `20`; itens por linha
 
 Respostas:
 
-- `200`: Linhas do board
+- `200`: Linhas do board (`rows`, cada uma com `section` e `pending`) e `pending` (quantas ainda carregam)
 
 ### `GET /api/catalog/{addon}/{type}/{id}`
 
@@ -518,6 +542,7 @@ Parâmetros:
 
 - `q` (string, na query, obrigatório)
 - `type` (string, na query)
+- `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `radio`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)
 - `limit` (integer, na query): padrão `50`
 - `save` (boolean, na query): padrão `True`; `false` não grava o termo no histórico (busca ao vivo, enquanto se digita)
 
@@ -562,6 +587,10 @@ Respostas:
 Metadados (primeiro add-on da coleção que responder) + estado na biblioteca  
 Acesso: **usuário logado**
 
+Quando o TMDB está configurado, `details` traz a ficha em português (título, sinopse, elenco
+com fotos, direção, classificação indicativa, trailer, logo, onde assistir); fica ausente se o
+TMDB não responder a tempo ou não conhecer o título.
+
 Parâmetros:
 
 - `type` (string, na rota, obrigatório): ex. `movie`
@@ -569,8 +598,46 @@ Parâmetros:
 
 Respostas:
 
-- `200`: OK
+- `200`: `{ meta, details?, library }`
 - `404`: erro no formato padrão
+
+### `GET /api/details/{type}/{id}`
+
+Ficha do TMDB em pt-BR (capa, fundo, logo, sinopse, elenco, trailer, onde assistir)  
+Acesso: **usuário logado**
+
+`id` é um id IMDb (`tt…`) ou `tmdb:N`. A chave do TMDB fica no servidor
+(`VISION_TMDB_KEY`, com reserva em `VISION_TMDB_KEY_RESERVE`) e nunca chega ao navegador.
+
+Parâmetros:
+
+- `type` (string, na rota, obrigatório): valores: `movie`, `series`
+- `id` (string, na rota, obrigatório): ex. `tt0133093`
+
+Respostas:
+
+- `200`: Details
+- `404`: erro no formato padrão
+- `502`: TMDB indisponível
+- `503`: TMDB desativado
+
+### `GET /api/details/{type}/{id}/season/{season}`
+
+Episódios de uma temporada pelo TMDB (títulos e sinopses em pt-BR, imagens, duração)  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `type` (string, na rota, obrigatório): valores: `series`
+- `id` (string, na rota, obrigatório): ex. `tt0903747`
+- `season` (integer, na rota, obrigatório): ex. `1`
+
+Respostas:
+
+- `200`: `{ episodes: [...] }`
+- `404`: erro no formato padrão
+- `502`: TMDB indisponível
+- `503`: TMDB desativado
 
 ### `GET /api/streams/{type}/{id}`
 
@@ -587,6 +654,11 @@ terminam em segundo plano (`pending`). Cada stream tem `score` (0–100: ranking
 `recommended` é a melhor fonte que toca no navegador e `alternatives` os índices das
 próximas, para o player trocar sozinho se uma falhar. `routing.best` é o add-on líder do tipo.
 
+**Canais (TV ao vivo / rádio)**: com `name` (nome do canal), o mesmo canal é procurado nos
+outros add-ons da seção e os streams encontrados entram no fim da lista com `fallback`
+(add-on, id e grau de semelhança do nome) — se o canal cair num add-on, o player segue em outro.
+`fallbacks` diz quantos foram somados.
+
 Parâmetros:
 
 - `type` (string, na rota, obrigatório): ex. `movie`
@@ -594,6 +666,8 @@ Parâmetros:
 - `sort` (string, na query): valores: `auto`, `addon`, `quality`, `seeders`, `size`; padrão `auto`
 - `quality` (string, na query): valores: `4K`, `1080p`, `720p`, `480p`
 - `hideP2P` (boolean, na query)
+- `name` (string, na query): nome do canal/estação para buscar o mesmo canal em outros add-ons
+- `section` (string, na query): valores: `tv`, `radio`; seção onde procurar o mesmo canal (padrão `tv`)
 
 Respostas:
 
@@ -1381,7 +1455,7 @@ Add-ons do sistema (ativos para todos), status de cada um, ranking automático d
 | `PUT` | `/api/superadmin/addons/order` | super admin | Ordem dos add-ons do sistema (o primeiro com meta responde os detalhes) |
 | `POST` | `/api/superadmin/addons/check` | super admin | Verifica todos os add-ons do sistema agora |
 | `GET` | `/api/superadmin/addons/{key}` | super admin | Um add-on do sistema |
-| `PATCH` | `/api/superadmin/addons/{key}` | super admin | Ativa/desativa, anota ou troca a URL (add-on reconfigurado) |
+| `PATCH` | `/api/superadmin/addons/{key}` | super admin | Ativa/desativa, anota, troca a URL (add-on reconfigurado) ou fixa a seção do app |
 | `DELETE` | `/api/superadmin/addons/{key}` | super admin | Remove um add-on do sistema |
 | `POST` | `/api/superadmin/addons/{key}/check` | super admin | Verifica um add-on agora |
 | `GET` | `/api/superadmin/routing` | super admin | Melhor add-on agora, por tipo de conteúdo (ranking automático) |
@@ -1455,7 +1529,7 @@ Respostas:
 
 ### `PATCH /api/superadmin/addons/{key}`
 
-Ativa/desativa, anota ou troca a URL (add-on reconfigurado)  
+Ativa/desativa, anota, troca a URL (add-on reconfigurado) ou fixa a seção do app  
 Acesso: **super admin**
 
 Parâmetros:
@@ -1467,6 +1541,7 @@ Corpo (JSON):
 - `enabled` (boolean)
 - `note` (string)
 - `transportUrl` (string)
+- `section` (string): valores: ``, `movie`, `series`, `anime`, `tv`, `radio`, `other`; Seção do app onde os catálogos aparecem; vazio = automático
 
 Respostas:
 

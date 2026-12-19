@@ -151,15 +151,22 @@ No primeiro boot o Vision instala sozinho, para **todos os usuários**:
 
 | Add-on | Para quê |
 |---|---|
-| Cinemeta *(protegido)* | catálogos e detalhes (oficial) |
-| The Movie Database (TMDB) e TMDB Alternatives | catálogos/metadados em português |
+| Cinemeta *(protegido)*, The Movie Database (TMDB), Streaming Catalogs | catálogos de filmes e séries (Netflix, Prime, Disney+…), em português |
+| Anime Kitsu, Anime Catalogs | a seção **Anime** |
 | OpenSubtitles v3 | legendas (oficial) |
-| WatchHub | onde assistir legalmente (oficial) |
-| Public Domain Movies | filmes de domínio público (oficial) |
-| Brazuca Torrents, CineTorrent | streams brasileiros (P2P) |
-| Torrentio | streams (P2P; com debrid se configurado) |
-| MediaFusion (ElfHosted) | filmes, séries e TV ao vivo |
-| FenixFlix, FrostStream | filmes, séries e canais ao vivo |
+| Torrentio, Comet, Peerflix, TorrentsDB, Brazuca Torrents | streams de filmes, séries e animes (P2P; com debrid se configurado) |
+| Public Domain Movies, Iracemaflix | filmes livres e nacionais |
+| Pluto TV, Tvvio, TVPlay, GuiRepo TV, NTC TV, IPTV (iptv-org), StremTV, All IPTV, Nuvio Live Sports | a seção **TV ao vivo** (canais brasileiros e do mundo, esportes) |
+| Radios (SHOUTcast), BadRadio | a seção **Rádio** |
+
+Cada catálogo cai numa seção do app — **Filmes, Séries, Anime, TV ao vivo e
+Rádio** — pelo tipo e pelo add-on (`GET /api/sections`); o super admin pode
+fixar a seção de um add-on no painel. Na TV ao vivo e no Rádio, se um canal
+cair, o player procura **o mesmo canal em outro add-on** e troca sozinho.
+
+Todos foram testados de ponta a ponta (manifesto → catálogo → detalhes →
+stream tocando) e cruzados com o status real do stremio-addons.net. Instalações
+antigas recebem os novos add-ons uma única vez, na atualização.
 
 A lista sai de `VISION_SYSTEM_ADDONS` (ids do catálogo ou URLs) e é aplicada só
 uma vez: depois quem manda é o painel **Super Admin**. Ficaram de fora o
@@ -260,6 +267,10 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_ADDON_CHECK_INTERVAL` | `10m` | verificação automática dos add-ons do sistema (`0` desliga) |
 | `VISION_DEFAULT_ADDONS` | — | add-ons pessoais instalados em novas contas |
 | `VISION_ADDON_TIMEOUT` | `15s` | timeout por chamada a add-on |
+| `VISION_BOARD_TIMEOUT` | `3s` | o Início e as seções respondem até aqui; catálogos lentos chegam depois (`pending`) |
+| `VISION_WARM_INTERVAL` | `10m` | pré-carrega os catálogos dos add-ons do sistema em segundo plano (`0` desliga) |
+| `VISION_TMDB_KEY` | — | chave(s) da API do TMDB, separadas por vírgula (ficha em português: sinopse, elenco, trailer, logo); `off` desliga o TMDB |
+| `VISION_TMDB_KEY_RESERVE` | chave do Ovion | chave reserva, usada quando as outras falham (limite, chave revogada) |
 | `VISION_STREAM_SOFT_TIMEOUT` | `4s` | espera máxima pelos streams antes de responder (sai 1,5 s após as primeiras fontes; `0` espera todos) |
 | `VISION_REGISTRY_SOURCES` | coleções do Stremio | listas da comunidade |
 | `VISION_REGISTRY_SYNC_INTERVAL` | `12h` | `0` desativa a sincronização |

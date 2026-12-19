@@ -30,6 +30,11 @@ type Aggregator struct {
 
 	// Router ranks the system add-ons per kind of content (nil: collection order).
 	Router *routing.Tracker
+	// BoardTimeout: the home screen and the section rows answer after this,
+	// with the catalogs that are still loading marked Pending (they keep
+	// loading in the background and come from the cache on the next request).
+	// 0 waits for every catalog.
+	BoardTimeout time.Duration
 	// SoftTimeout: once it has passed and some add-on already returned
 	// streams, answer without waiting for the slower ones (they finish in the
 	// background, feeding the ranking and the cache). 0 waits for all.
@@ -63,6 +68,10 @@ type CatalogRow struct {
 	HasMore    bool                  `json:"hasMore"`
 	Error      string                `json:"error,omitempty"`
 	DurationMs int64                 `json:"durationMs"`
+	Section    string                `json:"section"`
+	// Pending: the add-on had not answered within the board deadline; the row
+	// keeps loading in the background (ask again for it).
+	Pending bool `json:"pending,omitempty"`
 }
 
 // CatalogInfo describes an available catalog (for Discover filters).
@@ -77,17 +86,19 @@ type CatalogInfo struct {
 	SupportsSkip   bool                `json:"supportsSkip"`
 	SupportsGenre  bool                `json:"supportsGenre"`
 	BoardEligible  bool                `json:"boardEligible"`
+	Section        string              `json:"section"`
 }
 
-// Catalogs lists every catalog of the given add-ons.
-func Catalogs(list []addons.Installed, typ string) []CatalogInfo {
+// Catalogs lists every catalog of the given add-ons (optionally of one type
+// and/or one section).
+func Catalogs(list []addons.Installed, typ, section string) []CatalogInfo {
 	out := []CatalogInfo{}
 	for _, a := range list {
 		for _, c := range a.Manifest.Catalogs {
-			if typ != "" && c.Type != typ {
+			if (typ != "" && c.Type != typ) || !inSection(a, c, section) {
 				continue
 			}
-			info := CatalogInfo{Addon: refOf(a), Type: c.Type, ID: c.ID, Name: catalogName(a, c), Extra: c.Extra}
+			info := CatalogInfo{Addon: refOf(a), Type: c.Type, ID: c.ID, Name: catalogName(a, c), Extra: c.Extra, Section: SectionOf(a, c)}
 			if info.Extra == nil {
 				info.Extra = []stremio.ExtraProp{}
 			}
@@ -138,31 +149,46 @@ type catalogJob struct {
 }
 
 // Board returns the first page of every catalog that can be shown without
-// extra arguments (Stremio's Board), optionally filtered by type.
-func (g *Aggregator) Board(ctx context.Context, list []addons.Installed, typ string, limit int) []CatalogRow {
+// extra arguments (Stremio's Board), optionally filtered by type and section.
+func (g *Aggregator) Board(ctx context.Context, list []addons.Installed, typ, section string, limit int) []CatalogRow {
 	var jobs []catalogJob
 	for _, a := range list {
 		for _, c := range a.Manifest.Catalogs {
-			if (typ == "" || c.Type == typ) && c.IsExtraSupported(nil) {
+			if (typ == "" || c.Type == typ) && inSection(a, c, section) && c.IsExtraSupported(nil) {
 				jobs = append(jobs, catalogJob{addon: a, catalog: c})
 			}
 		}
 	}
-	return g.runCatalogs(ctx, jobs, limit)
+	return g.runCatalogs(ctx, jobs, limit, g.BoardTimeout)
+}
+
+// WarmBoard loads every board catalog into the cache (no deadline, nothing
+// returned): the background job that keeps the screens instant.
+func (g *Aggregator) WarmBoard(ctx context.Context, list []addons.Installed) int {
+	var jobs []catalogJob
+	for _, a := range list {
+		for _, c := range a.Manifest.Catalogs {
+			if c.IsExtraSupported(nil) {
+				jobs = append(jobs, catalogJob{addon: a, catalog: c})
+			}
+		}
+	}
+	g.runCatalogs(ctx, jobs, 1, 0)
+	return len(jobs)
 }
 
 // Search queries every catalog supporting the "search" extra.
-func (g *Aggregator) Search(ctx context.Context, list []addons.Installed, query, typ string, limit int) []CatalogRow {
+func (g *Aggregator) Search(ctx context.Context, list []addons.Installed, query, typ, section string, limit int) []CatalogRow {
 	extra := []stremio.ExtraValue{{Name: "search", Value: query}}
 	var jobs []catalogJob
 	for _, a := range list {
 		for _, c := range a.Manifest.Catalogs {
-			if (typ == "" || c.Type == typ) && c.IsExtraSupported(extra) {
+			if (typ == "" || c.Type == typ) && inSection(a, c, section) && c.IsExtraSupported(extra) {
 				jobs = append(jobs, catalogJob{addon: a, catalog: c, extra: extra})
 			}
 		}
 	}
-	return g.runCatalogs(ctx, jobs, limit)
+	return g.runCatalogs(ctx, jobs, limit, 2*g.BoardTimeout)
 }
 
 // ErrUnsupported is returned when the add-on does not provide the resource.
@@ -180,28 +206,34 @@ func (g *Aggregator) Catalog(ctx context.Context, a addons.Installed, typ, id st
 			cat = c
 		}
 	}
-	rows := g.runCatalogs(ctx, []catalogJob{{addon: a, catalog: cat, extra: extra}}, 0)
+	rows := g.runCatalogs(ctx, []catalogJob{{addon: a, catalog: cat, extra: extra}}, 0, 0)
 	return rows[0], nil
 }
 
-func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit int) []CatalogRow {
+func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit int, deadline time.Duration) []CatalogRow {
 	rows := make([]CatalogRow, len(jobs))
+	done := make([]bool, len(jobs))
+	var mu sync.Mutex
 	sem := make(chan struct{}, g.concurrency)
 	var wg sync.WaitGroup
+	start := time.Now()
 	for i, j := range jobs {
+		rows[i] = CatalogRow{Addon: refOf(j.addon), Type: j.catalog.Type, ID: j.catalog.ID, Name: catalogName(j.addon, j.catalog), Items: []stremio.MetaPreview{}, Section: SectionOf(j.addon, j.catalog)}
 		wg.Add(1)
 		go func(i int, j catalogJob) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			start := time.Now()
-			row := CatalogRow{Addon: refOf(j.addon), Type: j.catalog.Type, ID: j.catalog.ID, Name: catalogName(j.addon, j.catalog), Items: []stremio.MetaPreview{}}
-			cctx, cancel := context.WithTimeout(ctx, g.timeout)
+			t0 := time.Now()
+			// Detached from the request: a catalog that misses the deadline
+			// still lands in the cache for the next visit.
+			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
 			defer cancel()
 			var resp stremio.CatalogResponse
 			err := g.client.Get(cctx, j.addon.TransportURL, stremio.ResourcePath{
 				Resource: stremio.ResourceCatalog, Type: j.catalog.Type, ID: j.catalog.ID, Extra: j.extra}, &resp)
-			row.DurationMs = time.Since(start).Milliseconds()
+			row := CatalogRow{Addon: refOf(j.addon), Type: j.catalog.Type, ID: j.catalog.ID, Name: catalogName(j.addon, j.catalog), Items: []stremio.MetaPreview{}, Section: SectionOf(j.addon, j.catalog)}
+			row.DurationMs = time.Since(t0).Milliseconds()
 			if err != nil {
 				row.Error = errText(err)
 			} else {
@@ -212,11 +244,35 @@ func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit i
 				}
 				row.Items = items
 			}
-			rows[i] = row
+			mu.Lock()
+			rows[i], done[i] = row, true
+			mu.Unlock()
 		}(i, j)
 	}
-	wg.Wait()
-	return rows
+	all := make(chan struct{})
+	go func() { wg.Wait(); close(all) }()
+	var timeout <-chan time.Time
+	if deadline > 0 {
+		t := time.NewTimer(deadline)
+		defer t.Stop()
+		timeout = t.C
+	}
+	select {
+	case <-all:
+	case <-timeout:
+	case <-ctx.Done():
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	out := make([]CatalogRow, len(rows))
+	for i := range rows {
+		out[i] = rows[i]
+		if !done[i] {
+			out[i].Pending = true
+			out[i].DurationMs = time.Since(start).Milliseconds()
+		}
+	}
+	return out
 }
 
 // cleanMetas drops invalid entries and duplicate ids.

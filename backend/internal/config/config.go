@@ -12,6 +12,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +52,9 @@ type Config struct {
 	SystemAddons         []string // system add-ons installed on first boot (registry ids or URLs)
 	AddonCheckInterval   time.Duration
 	StreamSoftTimeout    time.Duration // answer with the streams found so far after this (0 waits for every add-on)
+	BoardTimeout         time.Duration // home/section rows answer after this; slower catalogs come as "pending" (0 waits for all)
+	WarmInterval         time.Duration // pre-loads the catalogs of the system add-ons into the cache (0 disables)
+	TMDBKeys             []string      // TMDB API keys (server side only): posters, pt-BR synopsis, cast, trailers
 	RegistrySources      []string
 	RegistrySyncInterval time.Duration
 	CacheMaxEntries      int
@@ -80,18 +84,53 @@ var DefaultAddonIDs = []string{}
 // details pages, so Cinemeta comes first. The super admin changes the list in
 // the panel afterwards.
 var DefaultSystemAddons = []string{
+	// catalogs and details
 	"cinemeta",
 	"tmdb",
-	"tmdb-alternatives",
+	"streaming-catalogs",
+	"anime-kitsu",
+	"anime-catalogs",
 	"opensubtitles-v3",
-	"watchhub",
-	"public-domain-movies",
-	"brazuca-torrents",
+	// movies and series (several sources: when one fails the next one answers)
 	"torrentio",
-	"cinetorrent",
-	"mediafusion",
-	"fenixflix",
-	"froststream",
+	"comet",
+	"peerflix",
+	"torrentsdb",
+	"brazuca-torrents",
+	"public-domain-movies",
+	// live TV
+	"pluto-tv",
+	"tvvio",
+	"tvplay",
+	"guirepo-tv",
+	"ntc-tv",
+	"iptv-org",
+	"stremtv-us",
+	"all-iptv",
+	"nuvio-live-sports",
+	"iracemaflix",
+	// radio
+	"radios",
+	"badradio",
+}
+
+// DefaultTMDBKey is the reserve TMDB key (the same one the Ovion app uses):
+// used after the keys of VISION_TMDB_KEY, or alone when none is set.
+// VISION_TMDB_KEY=off disables TMDB.
+const DefaultTMDBKey = "15d2ea6d0dc1d476efbca3eba2b9bbfb"
+
+func tmdbKeys() []string {
+	raw := strings.TrimSpace(env("VISION_TMDB_KEY", ""))
+	if strings.EqualFold(raw, "off") || raw == "0" || strings.EqualFold(raw, "false") {
+		return nil
+	}
+	keys := []string{}
+	for _, k := range strings.Split(raw+","+env("VISION_TMDB_KEY_RESERVE", DefaultTMDBKey), ",") {
+		if k = strings.TrimSpace(k); k != "" && !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	return keys
 }
 
 // DefaultRegistrySources are the community add-on collections Stremio itself uses.
@@ -127,6 +166,7 @@ func Load() (*Config, error) {
 		SystemAddons:         envList("VISION_SYSTEM_ADDONS", DefaultSystemAddons),
 		RegistrySources:      envList("VISION_REGISTRY_SOURCES", DefaultRegistrySources),
 		CacheMaxEntries:      envInt("VISION_CACHE_MAX_ENTRIES", 5000),
+		TMDBKeys:             tmdbKeys(),
 
 		TorrentEnabled:   envBool("VISION_TORRENT_ENABLED", true),
 		TorrentPort:      envInt("VISION_TORRENT_PORT", 42069),
@@ -153,6 +193,8 @@ func Load() (*Config, error) {
 		{&c.RegistrySyncInterval, "VISION_REGISTRY_SYNC_INTERVAL", "12h", true},
 		{&c.AddonCheckInterval, "VISION_ADDON_CHECK_INTERVAL", "10m", true},
 		{&c.StreamSoftTimeout, "VISION_STREAM_SOFT_TIMEOUT", "4s", true},
+		{&c.BoardTimeout, "VISION_BOARD_TIMEOUT", "3s", true},
+		{&c.WarmInterval, "VISION_WARM_INTERVAL", "10m", true},
 		{&c.TorrentIdleTimeout, "VISION_TORRENT_IDLE_TIMEOUT", "5m", false},
 		{&c.TorrentMetaTimeout, "VISION_TORRENT_META_TIMEOUT", "60s", false},
 	}

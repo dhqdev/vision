@@ -28,6 +28,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
+	"github.com/dhqdev/vision/backend/internal/tmdb"
 	"github.com/dhqdev/vision/backend/internal/version"
 )
 
@@ -150,7 +151,7 @@ func run() error {
 	}
 	addonSvc.SetRouter(router)
 	agg := aggregator.New(client, cfg.AddonTimeout, log.With("component", "aggregator"))
-	agg.Router, agg.SoftTimeout = router, cfg.StreamSoftTimeout
+	agg.Router, agg.SoftTimeout, agg.BoardTimeout = router, cfg.StreamSoftTimeout, cfg.BoardTimeout
 	routingCtx, stopRouting := context.WithCancel(ctx)
 	routingDone := make(chan struct{})
 	go func() {
@@ -164,8 +165,10 @@ func run() error {
 
 	go func() {
 		addonSvc.SeedSystem(ctx, cfg.SystemAddons)
+		addonSvc.UpgradeSystem(ctx, cfg.SystemAddons)
 		addonSvc.RunHealthChecks(ctx, cfg.AddonCheckInterval)
 	}()
+	go warmCatalogs(ctx, cfg.WarmInterval, addonSvc, agg, log)
 
 	handler := httpapi.New(httpapi.Deps{
 		Config: cfg, Store: st, Auth: authSvc, Addons: addonSvc, Router: router,
@@ -173,7 +176,8 @@ func run() error {
 		Library: library.New(st), Client: client, Signer: signer, Torrents: torrents,
 		Proxy:      streaming.NewProxy(mediaHTTP, signer),
 		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
-		Transcoder: transcoder, Log: log, StartedAt: time.Now(),
+		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys),
+		Log: log, StartedAt: time.Now(),
 	})
 
 	go backgroundJobs(ctx, cfg, st, addonSvc, log)
@@ -209,6 +213,30 @@ func run() error {
 }
 
 const routingState = "routing_stats"
+
+// warmCatalogs keeps the catalogs of the system add-ons (what every user's
+// home and section screens show) in the cache, so screens open at once.
+func warmCatalogs(ctx context.Context, every time.Duration, addonSvc *addons.Service, agg *aggregator.Aggregator, log *slog.Logger) {
+	if every <= 0 {
+		return
+	}
+	t := time.NewTimer(20 * time.Second) // after the first add-on manifests are in
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			list, err := addonSvc.SystemEnabled(ctx)
+			if err == nil {
+				start := time.Now()
+				rows := agg.WarmBoard(ctx, list)
+				log.Debug("catalogs warmed", "rows", rows, "took", time.Since(start).Round(time.Millisecond))
+			}
+			t.Reset(every)
+		}
+	}
+}
 
 // saveRouting persists the add-on ranking every 2 minutes and on shutdown.
 func saveRouting(ctx context.Context, st *store.Store, r *routing.Tracker, log *slog.Logger) {

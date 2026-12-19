@@ -41,14 +41,20 @@ services:
       # false = só o admin entra; mude para true para outras pessoas criarem conta
       - VISION_ALLOW_REGISTRATION=false
       # --- Add-ons ---
-      # Os add-ons do sistema (Cinemeta, TMDB, Torrentio, Brazuca, MediaFusion,
-      # FenixFlix, FrostStream...) são instalados sozinhos no primeiro boot e
-      # valem para todos. Status verificado automaticamente (0 desliga):
+      # Os add-ons do sistema (Cinemeta, TMDB, Torrentio, Comet, Kitsu, Pluto TV,
+      # IPTV, rádios...) são instalados sozinhos no primeiro boot e valem para
+      # todos. Status verificado automaticamente (0 desliga):
       - VISION_ADDON_CHECK_INTERVAL=10m
       # O sistema escolhe sozinho o add-on mais rápido e melhor para cada tipo
       # (filme, série, TV ao vivo, rádio...). Espera máxima pelos streams antes
       # de responder; a resposta sai 1,5 s depois das primeiras fontes:
       - VISION_STREAM_SOFT_TIMEOUT=4s
+      # O Início responde em até 3 s (catálogos lentos chegam depois) e os
+      # catálogos ficam pré-carregados a cada 10 min:
+      - VISION_BOARD_TIMEOUT=3s
+      - VISION_WARM_INTERVAL=10m
+      # Ficha em português (sinopse, elenco, trailer). Vazio usa a chave reserva:
+      - VISION_TMDB_KEY=
       # --- Streaming ---
       - VISION_TORRENT_ENABLED=true
       - VISION_TORRENT_PORT=42069

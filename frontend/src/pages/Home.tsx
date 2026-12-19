@@ -68,7 +68,7 @@ export default function Home({ user }: { user: User }) {
   const celular = useEhCelular();
   useBiblioteca();
   const types = useLoad(() => get<{ types: string[] }>("/api/types"), []);
-  const board = useLoad(() => get<{ rows: CatalogRow[] }>(withQuery("/api/board", { limit: 20 })), []);
+  const board = useLoad(() => get<{ rows: CatalogRow[] }>(withQuery("/api/board", { section: "home", limit: 20 })), []);
   const cw = useLoad(() => get<{ items: LibraryItem[] }>("/api/library/continue-watching?limit=20"), []);
   const [tirados, setTirados] = useState<Set<string>>(new Set());
 

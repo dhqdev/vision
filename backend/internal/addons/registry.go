@@ -29,6 +29,28 @@ type RegistryEntry struct {
 	SelfHosted            bool     `json:"selfHosted"`
 	Notes                 string   `json:"notes,omitempty"`
 	SourceURL             string   `json:"sourceUrl,omitempty"` // where the entry was found (community list issue, repository...)
+	Stars                 int      `json:"stars,omitempty"`     // stars on stremio-addons.net
+	// SiteStatus is the latest real check of stremio-addons.net (manifest,
+	// catalog, meta and "N playable streams of M") when the catalog was built.
+	SiteStatus *SiteStatus `json:"siteStatus,omitempty"`
+}
+
+// SiteStatus is the status page of an add-on on stremio-addons.net.
+type SiteStatus struct {
+	Health         string      `json:"health"` // up | down | unknown
+	UptimeDay      *float64    `json:"uptimeDay,omitempty"`
+	UptimeWeek     *float64    `json:"uptimeWeek,omitempty"`
+	UptimeMonth    *float64    `json:"uptimeMonth,omitempty"`
+	ResponseTimeMs *int        `json:"responseTimeMs,omitempty"`
+	CheckedAt      string      `json:"checkedAt,omitempty"`
+	Checks         []SiteCheck `json:"checks,omitempty"`
+	Page           string      `json:"page,omitempty"`
+}
+
+// SiteCheck is one condition of a stremio-addons.net check.
+type SiteCheck struct {
+	Condition string `json:"condition"`
+	OK        bool   `json:"ok"`
 }
 
 // Categories.
@@ -102,8 +124,10 @@ func init() {
 				add(CatSeries)
 			case "anime":
 				add(CatAnime)
-			case "tv", "channel":
+			case "tv", "channel", "events":
 				add(CatTV)
+			case "radio", "music":
+				add(CatRadios)
 			}
 		}
 		if contains(e.Resources, "subtitles") {
@@ -294,11 +318,115 @@ var Curated = []RegistryEntry{
 	},
 	{
 		ID: "froststream", Name: "FrostStream", Popularity: 32,
-		Description:  "Streams HTTP de filmes e séries (com.froststream).",
-		TransportURL: "https://froststream.cloutteam.com/manifest.json",
-		Categories:   []string{CatStreams},
-		Types:        []string{"movie", "series"}, Resources: []string{"stream"},
-		Notes: "Listado no stremio-addons.net (v2.4.0). Há relatos conflitantes sobre os streams: acompanhe o teste de streams no painel do super admin.",
+		Description:  "Filmes, séries e canais ao vivo em português.",
+		TransportURL: "https://froststream.cc/manifest.json",
+		Categories:   []string{CatStreams, CatBrazil},
+		Types:        []string{"movie", "series", "tv"}, Resources: []string{"catalog", "meta", "stream"},
+		Configurable: true,
+		Notes:        "Mudou de froststream.cloutteam.com para froststream.cc. Sem configurar devolve só avisos: gere a URL na página /configure dele.",
+	},
+
+	// Live TV (tested: catalog → meta → stream, HLS) --------------------------------
+	{
+		ID: "pluto-tv", Name: "Pluto TV", Popularity: 35,
+		Description:  "Canais gratuitos e legais da Pluto TV ao vivo (filmes, séries, notícias, infantil), com busca.",
+		TransportURL: "https://dev.nebulawp.org/stremio/pluto-tv-addon/manifest.json",
+		Categories:   []string{CatTV},
+		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+	},
+	{
+		ID: "iptv-org", Name: "IPTV (iptv-org)", Popularity: 36,
+		Description:  "Milhares de canais abertos do mundo todo da lista pública iptv-org, com gêneros e busca.",
+		TransportURL: "https://ip-tv.hatip.dev/manifest.json",
+		Categories:   []string{CatTV},
+		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+	},
+	{
+		ID: "stremtv-us", Name: "StremTV US", Popularity: 37,
+		Description:  "Canais de TV dos EUA (globetv.app), com gêneros e busca.",
+		TransportURL: "https://stremtv.vercel.app/manifest.json",
+		Categories:   []string{CatTV},
+		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+	},
+	{
+		ID: "all-iptv", Name: "All IPTV", Popularity: 38,
+		Description:  "Mais de 12 mil canais IPTV em várias línguas, separados por categoria.",
+		TransportURL: "https://fun.lnpx.workers.dev/manifest.json",
+		Categories:   []string{CatTV, CatMusic},
+		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+	},
+	{
+		ID: "ntc-tv", Name: "NTC TV", Popularity: 39,
+		Description:  "TV ao vivo brasileira: esportes, notícias, entretenimento e canais abertos.",
+		TransportURL: "https://ntcstudios.com.br/ntctv/manifest.json",
+		Categories:   []string{CatTV, CatBrazil},
+		Types:        []string{"tv", "channel"}, Resources: []string{"catalog", "meta", "stream"},
+		Languages: []string{"pt-BR"},
+	},
+	{
+		ID: "tvplay", Name: "TVPlay", Popularity: 40,
+		Description:  "Canais brasileiros ao vivo (filmes e séries, variedades, notícias, esportes, abertos, infantis).",
+		TransportURL: "https://c69e439124f3-tvplay.baby-beamup.club/manifest.json",
+		Categories:   []string{CatTV, CatBrazil},
+		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+		Languages: []string{"pt-BR"},
+	},
+	{
+		ID: "tvvio", Name: "Tvvio", Popularity: 41,
+		Description:  "Canais brasileiros ao vivo com guia de programação, separados por categoria.",
+		TransportURL: "https://tvvio.megaembed-frost.workers.dev/manifest.json",
+		Categories:   []string{CatTV, CatBrazil},
+		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+		Languages: []string{"pt-BR"},
+	},
+	{
+		ID: "guirepo-tv", Name: "GuiRepo TV & Esportes BR", Popularity: 42,
+		Description:  "Canais abertos e fechados do Brasil e agenda esportiva ao vivo, com várias fontes por canal.",
+		TransportURL: "https://guirepo-tv-addon.guirepo.workers.dev/manifest.json",
+		Categories:   []string{CatTV, CatBrazil},
+		Types:        []string{"channel"}, Resources: []string{"catalog", "meta", "stream"},
+		Languages: []string{"pt-BR"},
+	},
+	{
+		ID: "nuvio-live-sports", Name: "Nuvio Live Sports", Popularity: 43,
+		Description:  "Esportes ao vivo (futebol, NBA, F1...) e canais de esporte 24/7.",
+		TransportURL: "https://nuviosports.xyz/manifest.json",
+		Categories:   []string{CatTV},
+		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+	},
+	{
+		ID: "iracemaflix", Name: "Iracemaflix", Popularity: 44,
+		Description:  "Filmes, séries, canais de TV e eventos ao vivo dublados em português.",
+		TransportURL: "https://iracemaflix-addon.eu.cc/manifest.json",
+		Categories:   []string{CatTV, CatBrazil, CatStreams},
+		Types:        []string{"movie", "series", "tv"}, Resources: []string{"catalog", "meta", "stream"},
+		Languages: []string{"pt-BR"},
+		Notes:     "Catálogos grandes (5 mil títulos) e streams lentos (~15 s): o cache e o prazo das fileiras seguram as telas.",
+	},
+
+	// Radio ---------------------------------------------------------------------
+	{
+		ID: "radios", Name: "Radios (SHOUTcast)", Popularity: 45,
+		Description:  "Mais de 93 mil rádios do SHOUTcast, com gêneros e busca.",
+		TransportURL: "https://1fe84bc728af-stremio-radios.baby-beamup.club/manifest.json",
+		Categories:   []string{CatRadios, CatMusic},
+		Types:        []string{"music"}, Resources: []string{"catalog", "meta", "stream"},
+	},
+	{
+		ID: "badradio", Name: "badradio", Popularity: 46,
+		Description:  "Rádio 24/7 de phonk, trap e hip-hop com a música que está tocando.",
+		TransportURL: "https://b89262c192b0-badradio-stremio-addon.baby-beamup.club/manifest.json",
+		Categories:   []string{CatRadios, CatMusic},
+		Types:        []string{"channel"}, Resources: []string{"catalog", "meta", "stream"},
+	},
+	{
+		ID: "radio-br", Name: "Rádios do Brasil", Popularity: 47,
+		Description:  "Estações de rádio brasileiras com busca e rádios em destaque.",
+		TransportURL: "https://radiobr-nuvio.onrender.com/manifest.json",
+		Categories:   []string{CatRadios, CatBrazil},
+		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+		Languages: []string{"pt-BR"},
+		Notes:     "Hospedado no Render: o catálogo respondeu HTTP 500 no teste de 19/12/2026. Acompanhe o status no painel.",
 	},
 
 	// Catalogs & metadata -------------------------------------------------------

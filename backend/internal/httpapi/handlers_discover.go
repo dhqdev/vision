@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"math"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dhqdev/vision/backend/internal/addons"
 	"github.com/dhqdev/vision/backend/internal/aggregator"
@@ -16,6 +18,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
+	"github.com/dhqdev/vision/backend/internal/tmdb"
 )
 
 func (s *Server) enabledAddons(w http.ResponseWriter, r *http.Request) ([]addons.Installed, bool) {
@@ -35,12 +38,26 @@ func (s *Server) handleTypes(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"types": aggregator.Types(list)})
 }
 
+// handleSections lists the sections of the app (Filmes, Séries, Anime, TV ao
+// vivo, Rádio...) that have catalogs: the client navigation.
+func (s *Server) handleSections(w http.ResponseWriter, r *http.Request) {
+	list, ok := s.enabledAddons(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sections": aggregator.Sections(list)})
+}
+
+func sectionParam(r *http.Request) string {
+	return strings.ToLower(strings.TrimSpace(r.URL.Query().Get("section")))
+}
+
 func (s *Server) handleCatalogs(w http.ResponseWriter, r *http.Request) {
 	list, ok := s.enabledAddons(w, r)
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"catalogs": aggregator.Catalogs(list, r.URL.Query().Get("type"))})
+	writeJSON(w, http.StatusOK, map[string]any{"catalogs": aggregator.Catalogs(list, r.URL.Query().Get("type"), sectionParam(r))})
 }
 
 func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
@@ -49,8 +66,14 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := queryInt(r, "limit", 20, 1, 100)
-	rows := s.Agg.Board(r.Context(), list, r.URL.Query().Get("type"), limit)
-	writeJSON(w, http.StatusOK, map[string]any{"rows": rows})
+	rows := s.Agg.Board(r.Context(), list, r.URL.Query().Get("type"), sectionParam(r), limit)
+	pending := 0
+	for _, row := range rows {
+		if row.Pending {
+			pending++
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rows": rows, "pending": pending})
 }
 
 func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
@@ -123,7 +146,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit := queryInt(r, "limit", 50, 1, 100)
-	rows := s.Agg.Search(r.Context(), list, query, r.URL.Query().Get("type"), limit)
+	rows := s.Agg.Search(r.Context(), list, query, r.URL.Query().Get("type"), sectionParam(r), limit)
 	// save=false: busca ao vivo (enquanto se digita) não entra no histórico.
 	if r.URL.Query().Get("save") != "false" {
 		_ = s.Store.AddSearch(r.Context(), principal(r).UserID, query)
@@ -176,6 +199,10 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	typ, id := r.PathValue("type"), r.PathValue("id")
+	// TMDB (pt-BR synopsis, cast, logo...) in parallel with the add-ons; it
+	// never delays the answer by more than a short budget.
+	details := make(chan *tmdb.Details, 1)
+	go func() { details <- s.tmdbDetails(r.Context(), typ, id, 2500*time.Millisecond) }()
 	res, err := s.Agg.Meta(r.Context(), list, typ, id)
 	if err != nil {
 		if res != nil && len(res.Attempts) > 0 {
@@ -196,8 +223,65 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"meta": res.Meta, "addon": res.Addon, "attempts": res.Attempts, "libraryItem": item,
+		"meta": res.Meta, "addon": res.Addon, "attempts": res.Attempts, "libraryItem": item, "details": <-details,
 	})
+}
+
+// tmdbDetails returns the TMDB details of a movie/series, or nil (disabled,
+// unknown title, or slower than budget: the next request gets it from memory).
+func (s *Server) tmdbDetails(ctx context.Context, typ, id string, budget time.Duration) *tmdb.Details {
+	if !s.TMDB.Enabled() || (typ != "movie" && typ != "series") {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	d, err := s.TMDB.Details(ctx, typ, id)
+	if err != nil {
+		return nil
+	}
+	return d
+}
+
+// handleDetails returns what TMDB knows about a movie or series in Portuguese.
+func (s *Server) handleDetails(w http.ResponseWriter, r *http.Request) {
+	if !s.TMDB.Enabled() {
+		writeError(w, r, http.StatusServiceUnavailable, "tmdb_disabled", "TMDB is not configured (VISION_TMDB_KEY)")
+		return
+	}
+	d, err := s.TMDB.Details(r.Context(), r.PathValue("type"), r.PathValue("id"))
+	if err != nil {
+		s.tmdbFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"details": d})
+}
+
+// handleSeasonDetails returns the Portuguese names, synopses and images of
+// the episodes of a season.
+func (s *Server) handleSeasonDetails(w http.ResponseWriter, r *http.Request) {
+	if !s.TMDB.Enabled() {
+		writeError(w, r, http.StatusServiceUnavailable, "tmdb_disabled", "TMDB is not configured (VISION_TMDB_KEY)")
+		return
+	}
+	season, err := strconv.Atoi(r.PathValue("season"))
+	if err != nil || season < 0 {
+		badRequest(w, r, "season must be a number")
+		return
+	}
+	eps, err := s.TMDB.Season(r.Context(), r.PathValue("type"), r.PathValue("id"), season)
+	if err != nil {
+		s.tmdbFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"season": season, "episodes": eps})
+}
+
+func (s *Server) tmdbFail(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, tmdb.ErrNotFound) {
+		writeError(w, r, http.StatusNotFound, "not_found", "title not found on TMDB")
+		return
+	}
+	writeError(w, r, http.StatusBadGateway, "tmdb_unavailable", "TMDB did not answer")
 }
 
 // StreamItem is a stream with its origin and playback description.
@@ -210,7 +294,18 @@ type StreamItem struct {
 	Playable  bool                `json:"playable"` // can start in the web player
 	Score     float64             `json:"score"`    // automatic choice: add-on ranking + quality + how easily it plays
 	Subtitles []SubtitleItem      `json:"subtitles,omitempty"`
-	order     int
+	// Fallback: the same channel/station found in another add-on (used when
+	// the original sources stop working).
+	Fallback *FallbackOf `json:"fallback,omitempty"`
+	order    int
+}
+
+// FallbackOf is the item of another add-on a fallback stream belongs to.
+type FallbackOf struct {
+	Type  string  `json:"type"`
+	ID    string  `json:"id"`
+	Name  string  `json:"name"`
+	Score float64 `json:"score"`
 }
 
 // SubtitleItem is a subtitle with a signed, browser-ready WebVTT URL.
@@ -304,6 +399,24 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sortStreams(items, sortBy, settings.PreferredQuality)
+	// Live channels and radio stations: the same channel in other add-ons, as
+	// fallback sources after the original ones (?name= is the channel name).
+	fallbacks := 0
+	if name := strings.TrimSpace(q.Get("name")); name != "" && len(name) <= 120 {
+		section := sectionParam(r)
+		if !aggregator.IsLiveSection(section) {
+			section = aggregator.SectionTV
+		}
+		for _, fb := range s.channelFallbacks(r, list, section, typ, id, name, opts) {
+			if hideP2P && fb.P2P {
+				continue
+			}
+			order++
+			fb.order = order
+			items = append(items, fb)
+			fallbacks++
+		}
+	}
 	// The automatic choice: the best-scored stream that plays in the browser.
 	var recommended *StreamItem
 	alternatives := []int{}
@@ -338,8 +451,59 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		"addons": summaries, "total": total, "count": len(items), "streams": items,
 		"recommended": recommended, "recommendedIndex": best, "alternatives": alternatives,
 		"routing": map[string]any{"kind": kind, "best": leaderRef},
-		"noAddon": errors.Is(err, aggregator.ErrNoAddon),
+		"noAddon": errors.Is(err, aggregator.ErrNoAddon), "fallbacks": fallbacks,
 	})
+}
+
+// channelFallbacks finds the channel in the other add-ons of the section and
+// returns their streams, scored below the original ones.
+func (s *Server) channelFallbacks(r *http.Request, list []addons.Installed, section, typ, id, name string, opts streaming.DescribeOptions) []StreamItem {
+	matches := s.Agg.SameChannel(r.Context(), list, section, name, "", 5)
+	type res struct {
+		m       aggregator.ChannelMatch
+		streams []stremio.Stream
+	}
+	out := make([]res, 0, len(matches))
+	ch := make(chan res, len(matches))
+	n := 0
+	for _, m := range matches {
+		if m.Meta.ID == id {
+			continue // the item being played
+		}
+		n++
+		go func(m aggregator.ChannelMatch) {
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			defer cancel()
+			st, _ := s.Agg.StreamsOf(ctx, m.Addon, m.Meta.Type, m.Meta.ID)
+			ch <- res{m, st}
+		}(m)
+	}
+	for range n {
+		out = append(out, <-ch)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].m.Score > out[j].m.Score })
+	items := []StreamItem{}
+	for _, x := range out {
+		addon := aggregator.AddonRef{Key: x.m.Addon.Key, ID: x.m.Addon.Manifest.ID, Name: x.m.Addon.Manifest.Name, Logo: x.m.Addon.Manifest.Logo}
+		score, _ := s.Router.Score(routing.Kind(x.m.Meta.Type), x.m.Addon.Key)
+		for i, st := range x.streams {
+			if i >= 3 {
+				break
+			}
+			o := opts
+			o.VideoID = x.m.Meta.ID
+			pb := s.Signer.Describe(st, o)
+			it := StreamItem{
+				Addon: addon, Stream: st, Playback: pb, Info: streaming.ParseInfo(st), P2P: pb.Kind == streaming.KindTorrent,
+				Playable: playable(pb), Fallback: &FallbackOf{Type: x.m.Meta.Type, ID: x.m.Meta.ID, Name: x.m.Meta.Name, Score: x.m.Score},
+			}
+			// Below any original source: 0.5 of the usual score, the best name match first.
+			it.Score = math.Round(autoScore(it, score, 0)*0.5*x.m.Score*10) / 10
+			items = append(items, it)
+		}
+	}
+	_ = typ
+	return items
 }
 
 // playable tells whether the web player can start the stream.

@@ -11,7 +11,8 @@ import (
 type entry[V any] struct {
 	key     string
 	value   V
-	expires time.Time
+	expires time.Time // the value is served by Get until then
+	stale   time.Time // GetStale still serves it (marked stale) until then
 }
 
 // Cache is an LRU cache whose entries also expire after a TTL.
@@ -39,33 +40,64 @@ func (c *Cache[V]) Get(key string) (V, bool) {
 	defer c.mu.Unlock()
 	if el, ok := c.items[key]; ok {
 		e := el.Value.(*entry[V])
-		if c.nowFunc().Before(e.expires) {
+		now := c.nowFunc()
+		if now.Before(e.expires) {
 			c.ll.MoveToFront(el)
 			c.hits.Add(1)
 			return e.value, true
 		}
-		c.removeElement(el)
+		if !now.Before(e.stale) {
+			c.removeElement(el)
+		}
 	}
 	c.misses.Add(1)
 	var zero V
 	return zero, false
 }
 
+// GetStale returns the value even after its TTL, while it is inside the stale
+// window given to SetStale; fresh tells whether the TTL has not passed yet.
+// It is the "stale-while-revalidate" read: serve now, refresh in background.
+func (c *Cache[V]) GetStale(key string) (value V, fresh, ok bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, found := c.items[key]; found {
+		e := el.Value.(*entry[V])
+		now := c.nowFunc()
+		if now.Before(e.stale) || now.Before(e.expires) {
+			c.ll.MoveToFront(el)
+			c.hits.Add(1)
+			return e.value, now.Before(e.expires), true
+		}
+		c.removeElement(el)
+	}
+	c.misses.Add(1)
+	var zero V
+	return zero, false, false
+}
+
 // Set stores a value for ttl. A non-positive ttl is ignored.
 func (c *Cache[V]) Set(key string, value V, ttl time.Duration) {
+	c.SetStale(key, value, ttl, 0)
+}
+
+// SetStale stores a value that is fresh for ttl and can still be served by
+// GetStale for staleFor after that.
+func (c *Cache[V]) SetStale(key string, value V, ttl, staleFor time.Duration) {
 	if ttl <= 0 {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	exp := c.nowFunc().Add(ttl)
+	st := exp.Add(max(staleFor, 0))
 	if el, ok := c.items[key]; ok {
 		e := el.Value.(*entry[V])
-		e.value, e.expires = value, exp
+		e.value, e.expires, e.stale = value, exp, st
 		c.ll.MoveToFront(el)
 		return
 	}
-	c.items[key] = c.ll.PushFront(&entry[V]{key: key, value: value, expires: exp})
+	c.items[key] = c.ll.PushFront(&entry[V]{key: key, value: value, expires: exp, stale: st})
 	for c.ll.Len() > c.max {
 		c.removeElement(c.ll.Back())
 	}

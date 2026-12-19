@@ -21,6 +21,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
+	"github.com/dhqdev/vision/backend/internal/tmdb"
 )
 
 // Deps are the services used by the handlers.
@@ -38,6 +39,7 @@ type Deps struct {
 	Proxy      *streaming.Proxy
 	Subtitles  *streaming.SubtitleConverter
 	Transcoder *streaming.Transcoder // nil when ffmpeg is unavailable
+	TMDB       *tmdb.Client          // posters, pt-BR synopsis, cast (nil or no key: disabled)
 	Log        *slog.Logger
 	StartedAt  time.Time
 }
@@ -125,6 +127,7 @@ func (s *Server) routes() {
 	m.Handle("POST /api/registry/sync", s.admin(s.handleRegistrySync))
 
 	// Discovery (aggregated over the user's add-ons)
+	m.Handle("GET /api/sections", s.authed(s.handleSections))
 	m.Handle("GET /api/types", s.authed(s.handleTypes))
 	m.Handle("GET /api/catalogs", s.authed(s.handleCatalogs))
 	m.Handle("GET /api/board", s.authed(s.handleBoard))
@@ -134,6 +137,8 @@ func (s *Server) routes() {
 	m.Handle("POST /api/search/history", s.authed(s.handleAddSearchHistory))
 	m.Handle("DELETE /api/search/history", s.authed(s.handleClearSearchHistory))
 	m.Handle("GET /api/meta/{type}/{id}", s.authed(s.handleMeta))
+	m.Handle("GET /api/details/{type}/{id}", s.authed(s.handleDetails))
+	m.Handle("GET /api/details/{type}/{id}/season/{season}", s.authed(s.handleSeasonDetails))
 	m.Handle("GET /api/streams/{type}/{id}", s.authed(s.handleStreams))
 	m.Handle("POST /api/streams/report", s.authed(s.handleStreamReport))
 	m.Handle("GET /api/subtitles/{type}/{id}", s.authed(s.handleSubtitles))

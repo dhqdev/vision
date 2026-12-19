@@ -75,6 +75,7 @@ type SystemAddon struct {
 	Protected    bool              `json:"protected"`
 	Enabled      bool              `json:"enabled"`
 	Position     int               `json:"position"`
+	Section      string            `json:"section"` // forced app section ("" = automatic)
 	AddedAt      time.Time         `json:"addedAt"`
 	UpdatedAt    time.Time         `json:"updatedAt"`
 	Health       Health            `json:"health"`
@@ -98,6 +99,9 @@ type SystemPatch struct {
 	Enabled      *bool   `json:"enabled"`
 	Note         *string `json:"note"`
 	TransportURL *string `json:"transportUrl"`
+	// Section forces the app section (movie, series, anime, tv, radio, other);
+	// "" goes back to automatic. The HTTP layer validates the value.
+	Section *string `json:"section"`
 }
 
 func healthOf(a store.SystemAddon) Health {
@@ -136,7 +140,7 @@ func parseStoredManifest(raw string) *stremio.Manifest {
 func toSystemAddon(a store.SystemAddon) SystemAddon {
 	out := SystemAddon{
 		Key: a.Key, TransportURL: a.TransportURL, RegistryID: a.RegistryID, Note: a.Note,
-		Enabled: a.Enabled, Position: a.Position, AddedAt: a.AddedAt, UpdatedAt: a.UpdatedAt,
+		Enabled: a.Enabled, Position: a.Position, Section: a.Section, AddedAt: a.AddedAt, UpdatedAt: a.UpdatedAt,
 		Types: []string{}, Resources: []string{}, Health: healthOf(a),
 	}
 	e, curated := CuratedByID(a.RegistryID)
@@ -212,6 +216,11 @@ func (s *Service) PublicSystem(ctx context.Context) ([]PublicSystemAddon, error)
 	return out, nil
 }
 
+// SystemEnabled returns the enabled system add-ons (what every user gets).
+func (s *Service) SystemEnabled(ctx context.Context) ([]Installed, error) {
+	return s.systemInstalled(ctx)
+}
+
 // systemInstalled returns the enabled system add-ons that have a valid
 // manifest, converted to the collection format used by the aggregator.
 func (s *Service) systemInstalled(ctx context.Context) ([]Installed, error) {
@@ -231,7 +240,7 @@ func (s *Service) systemInstalled(ctx context.Context) ([]Installed, error) {
 		e, _ := CuratedByID(r.RegistryID)
 		out = append(out, Installed{
 			Key: r.Key, TransportURL: r.TransportURL, Manifest: m, RegistryID: r.RegistryID,
-			Official: e.Official, Protected: true, Enabled: true, Position: r.Position, System: true,
+			Official: e.Official, Protected: true, Enabled: true, Position: r.Position, System: true, Section: r.Section,
 			InstalledAt: r.AddedAt, UpdatedAt: r.UpdatedAt,
 		})
 	}
@@ -344,6 +353,11 @@ func (s *Service) UpdateSystem(ctx context.Context, key string, p SystemPatch) (
 	}
 	if err := s.store.UpdateSystemAddon(ctx, key, enabled, note); err != nil {
 		return nil, err
+	}
+	if p.Section != nil && *p.Section != cur.Section {
+		if err := s.store.SetSystemAddonSection(ctx, key, *p.Section); err != nil {
+			return nil, err
+		}
 	}
 	if p.TransportURL != nil {
 		return s.CheckSystem(ctx, key)
@@ -640,10 +654,83 @@ func (s *Service) SeedSystem(ctx context.Context, entries []string) {
 		}
 		added++
 	}
-	if err := s.store.SetState(ctx, stateSeeded, time.Now().UTC().Format(time.RFC3339)); err != nil {
+	now := time.Now().UTC().Format(time.RFC3339)
+	if err := s.store.SetState(ctx, stateSeeded, now); err != nil {
 		s.log.Warn("mark system add-ons seeded", "err", err)
 	}
+	_ = s.store.SetState(ctx, stateSeededV2, now) // a fresh install already has the whole list
 	s.log.Info("default system add-ons installed", "count", added)
+}
+
+// stateSeededV2 marks the second wave of default system add-ons (live TV,
+// radio, anime and more stream sources) as applied on an existing install.
+const stateSeededV2 = "system_addons_seeded_v2"
+
+// seededInV2 are the defaults added in the second wave: installs that were
+// seeded before get them once (the ones the super admin removes later do not
+// come back).
+var seededInV2 = map[string]bool{
+	"streaming-catalogs": true, "anime-kitsu": true, "anime-catalogs": true, "comet": true, "peerflix": true,
+	"torrentsdb": true, "pluto-tv": true, "tvvio": true, "tvplay": true, "guirepo-tv": true, "ntc-tv": true,
+	"iptv-org": true, "stremtv-us": true, "all-iptv": true, "nuvio-live-sports": true, "iracemaflix": true,
+	"radios": true, "badradio": true,
+}
+
+// movedURLs are add-ons that changed address: the system entry follows.
+var movedURLs = map[string]string{
+	"https://froststream.cloutteam.com/manifest.json": "https://froststream.cc/manifest.json",
+}
+
+// UpgradeSystem applies, once, the second wave of default add-ons to an
+// install seeded before it, and follows add-ons that moved.
+func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
+	rows, err := s.store.ListSystemAddons(ctx)
+	if err != nil {
+		return
+	}
+	for _, r := range rows {
+		if to, ok := movedURLs[r.TransportURL]; ok {
+			if _, err := s.UpdateSystem(ctx, r.Key, SystemPatch{TransportURL: &to}); err != nil {
+				s.log.Warn("moved add-on not updated (will retry next boot)", "from", stremio.RedactURL(r.TransportURL), "err", err)
+			} else {
+				s.log.Info("system add-on moved to its new address", "to", to)
+			}
+		}
+	}
+	if _, err := s.store.GetState(ctx, stateSeededV2); err == nil {
+		return
+	}
+	have := map[string]bool{}
+	for _, r := range rows {
+		have[r.RegistryID], have[r.TransportURL] = true, true
+	}
+	added := 0
+	for _, e := range entries {
+		e = strings.TrimSpace(e)
+		if !seededInV2[e] || have[e] {
+			continue
+		}
+		u, id, err := resolveSource("", e)
+		if err != nil || have[u] {
+			continue
+		}
+		manifest, ferr := s.fetchManifestRaw(ctx, u)
+		a := &store.SystemAddon{Key: KeyFor(u), TransportURL: u, Manifest: manifest, RegistryID: id, Enabled: true}
+		if err := s.store.InsertSystemAddon(ctx, a); err != nil && !errors.Is(err, store.ErrConflict) {
+			s.log.Warn("new default system add-on", "url", stremio.RedactURL(u), "err", err)
+			continue
+		}
+		if ferr != nil {
+			s.log.Warn("new default system add-on added without manifest (will retry)", "url", stremio.RedactURL(u), "err", ferr)
+		}
+		added++
+	}
+	if err := s.store.SetState(ctx, stateSeededV2, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		s.log.Warn("mark system add-ons v2 seeded", "err", err)
+	}
+	if added > 0 {
+		s.log.Info("new default system add-ons installed (live TV, radio, anime, more sources)", "count", added)
+	}
 }
 
 // RunHealthChecks checks every system add-on now and then every interval,

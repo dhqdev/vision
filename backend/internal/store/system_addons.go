@@ -15,6 +15,7 @@ type SystemAddon struct {
 	Manifest     string // raw manifest JSON; empty until a valid one was fetched
 	RegistryID   string
 	Note         string
+	Section      string // forced app section ("" = automatic)
 	Enabled      bool
 	Position     int
 	AddedAt      time.Time
@@ -47,7 +48,7 @@ type SystemAddonCheck struct {
 
 const systemCols = `addon_key, transport_url, manifest, registry_id, note, enabled, position, added_at, updated_at,
 	check_at, check_status, check_latency_ms, check_error, stream_status, stream_count, stream_latency_ms,
-	last_ok_at, checks_total, checks_ok`
+	last_ok_at, checks_total, checks_ok, section`
 
 func scanSystemAddon(row interface{ Scan(...any) error }) (*SystemAddon, error) {
 	var a SystemAddon
@@ -56,7 +57,7 @@ func scanSystemAddon(row interface{ Scan(...any) error }) (*SystemAddon, error) 
 	var checkAt, lastOK sql.NullInt64
 	err := row.Scan(&a.Key, &a.TransportURL, &a.Manifest, &a.RegistryID, &a.Note, &enabled, &a.Position, &added, &updated,
 		&checkAt, &a.CheckStatus, &a.CheckLatencyMs, &a.CheckError, &a.StreamStatus, &a.StreamCount, &a.StreamLatencyMs,
-		&lastOK, &a.ChecksTotal, &a.ChecksOK)
+		&lastOK, &a.ChecksTotal, &a.ChecksOK, &a.Section)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -202,4 +203,16 @@ func (s *Store) SetState(ctx context.Context, key, value string) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO app_state (key, value) VALUES (?, ?)
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
 	return err
+}
+
+// SetSystemAddonSection forces (or, with "", clears) the app section of a system add-on.
+func (s *Store) SetSystemAddonSection(ctx context.Context, key, section string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE system_addons SET section = ?, updated_at = ? WHERE addon_key = ?`, section, nowMs(), key)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

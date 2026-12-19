@@ -42,21 +42,53 @@ func (e *AddonError) Error() string {
 type Client struct {
 	http    *http.Client
 	cache   *cache.Cache[[]byte]
+	failed  *cache.Cache[error] // recent failures of catalogs/meta: answered at once for a short while
 	group   singleflight.Group
 	timeout time.Duration
 	maxBody int64
 }
 
+// FailureTTL is how long a failed catalog/meta request (timeout, 5xx, offline
+// add-on) is answered from memory instead of waiting for the add-on again.
+const FailureTTL = 90 * time.Second
+
 // NewClient creates a client. httpClient should already enforce the SSRF policy.
 func NewClient(httpClient *http.Client, c *cache.Cache[[]byte], timeout time.Duration) *Client {
-	return &Client{http: httpClient, cache: c, timeout: timeout, maxBody: 16 << 20}
+	return &Client{http: httpClient, cache: c, failed: cache.New[error](2000), timeout: timeout, maxBody: 16 << 20}
+}
+
+// staleFor is how long, after its TTL, a response can still be served while a
+// fresh copy is fetched in the background (catalogs and metadata barely change).
+func staleFor(resource string) time.Duration {
+	switch resource {
+	case ResourceCatalog, ResourceAddonCatalog:
+		return 24 * time.Hour
+	case ResourceMeta:
+		return 72 * time.Hour
+	case ResourceSubtitles:
+		return 6 * time.Hour
+	}
+	return 0 // streams: always fresh (links expire)
+}
+
+// rememberFailure tells whether an error is worth answering from memory for a
+// while: the add-on is slow, down or broken (not a cancelled request).
+func rememberFailure(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, netguard.ErrBlocked) {
+		return false
+	}
+	var ae *AddonError
+	if errors.As(err, &ae) {
+		return ae.Status == 0 || ae.Status >= 500 || ae.Status == http.StatusTooManyRequests
+	}
+	return errors.Is(err, ErrNotFound)
 }
 
 // CacheStats exposes cache counters.
 func (c *Client) CacheStats() cache.Stats { return c.cache.Stats() }
 
 // PurgeCache drops every cached response.
-func (c *Client) PurgeCache() { c.cache.Purge() }
+func (c *Client) PurgeCache() { c.cache.Purge(); c.failed.Purge() }
 
 // FetchManifest downloads and lints a manifest (never cached).
 func (c *Client) FetchManifest(ctx context.Context, transportURL string) (*Manifest, []byte, LintResult, error) {
@@ -99,22 +131,26 @@ func (c *Client) Send(ctx context.Context, transportURL string, p ResourcePath) 
 }
 
 // GetURL fetches an absolute URL through the cache and singleflight group.
+//
+// Catalogs, metadata and subtitles are "stale-while-revalidate": once a
+// response is past its TTL it is still answered at once while a fresh copy is
+// fetched in the background, so screens never wait for an add-on they already
+// heard from. Their failures are also remembered for FailureTTL, so an
+// offline add-on does not make every screen wait for the timeout.
 func (c *Client) GetURL(ctx context.Context, u, resource string) ([]byte, error) {
-	if b, ok := c.cache.Get(u); ok {
+	if b, fresh, ok := c.cache.GetStale(u); ok {
+		if !fresh {
+			c.group.DoChan(u, func() (any, error) { return c.load(context.Background(), u, resource) })
+		}
 		return b, nil
 	}
-	ch := c.group.DoChan(u, func() (any, error) {
-		// Detach from the first caller's cancellation so coalesced callers are not
-		// failed by someone else's disconnect, but keep a hard timeout.
-		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.timeout)
-		defer cancel()
-		body, hdr, err := c.fetch(fctx, u)
-		if err != nil {
+	swr := staleFor(resource) > 0
+	if swr {
+		if err, ok := c.failed.Get(u); ok {
 			return nil, err
 		}
-		c.cache.Set(u, body, cacheTTL(resource, hdr.Get("Cache-Control")))
-		return body, nil
-	})
+	}
+	ch := c.group.DoChan(u, func() (any, error) { return c.load(ctx, u, resource) })
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()
@@ -124,6 +160,35 @@ func (c *Client) GetURL(ctx context.Context, u, resource string) ([]byte, error)
 		}
 		return r.Val.([]byte), nil
 	}
+}
+
+// load fetches u and stores the answer (or, for cacheable resources, the failure).
+func (c *Client) load(ctx context.Context, u, resource string) ([]byte, error) {
+	// Detach from the first caller's cancellation so coalesced callers are not
+	// failed by someone else's disconnect, but keep a hard timeout.
+	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.timeout)
+	defer cancel()
+	body, hdr, err := c.fetch(fctx, u)
+	if err != nil {
+		if staleFor(resource) > 0 && rememberFailure(err) {
+			c.failed.Set(u, err, FailureTTL)
+		}
+		return nil, err
+	}
+	c.failed.Delete(u)
+	c.cache.SetStale(u, body, cacheTTL(resource, hdr.Get("Cache-Control")), staleFor(resource))
+	return body, nil
+}
+
+// Warm fetches a resource into the cache without waiting for the answer to be
+// used (background pre-loading of the home screen catalogs).
+func (c *Client) Warm(ctx context.Context, transportURL string, p ResourcePath) error {
+	u, err := BuildURL(transportURL, p)
+	if err != nil {
+		return err
+	}
+	_, err = c.GetURL(ctx, u, p.Resource)
+	return err
 }
 
 func (c *Client) fetch(ctx context.Context, u string) ([]byte, http.Header, error) {

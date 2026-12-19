@@ -41,7 +41,8 @@ type Installed struct {
 	Enabled      bool              `json:"enabled"`
 	Position     int               `json:"position"`
 	ConfigureURL string            `json:"configureUrl,omitempty"`
-	System       bool              `json:"system,omitempty"` // managed by the super admin, active for everyone
+	System       bool              `json:"system,omitempty"`  // managed by the super admin, active for everyone
+	Section      string            `json:"section,omitempty"` // app section forced by the super admin ("" = automatic)
 	InstalledAt  time.Time         `json:"installedAt"`
 	UpdatedAt    time.Time         `json:"updatedAt"`
 }

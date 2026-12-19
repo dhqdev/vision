@@ -10,6 +10,10 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Engrenagem do player igual à do Ovion, com abas: Qualidade (trocar entre 4K, Full HD e HD continuando do mesmo ponto, e nitidez), Áudio (dublado ou legendado e as faixas de áudio do arquivo), Legendas (idioma por extenso, sincronia, tamanho, cor, fundo e posição), Velocidade, Imagem (proporção, cores e brilho), Reprodução (nivelar volume, realçar vozes e próximo episódio sozinho) e Avançar e voltar (5 s a 1 min). No computador abre em duas colunas; no celular, uma folha com voltar entre as abas.
+- Som e imagem melhores no próprio aparelho, sem pesar o servidor: compressor que sobe diálogos baixos e segura explosões, equalizador que destaca as vozes, realce de nitidez e cores vivas ou de cinema. Os ajustes ficam guardados no aparelho.
+- A legenda sobe quando a barra de controles aparece, em vez de ficar atrás dela.
+
 ## [0.9.0] - 2026-12-19
 
 - Cliente não vê mais add-ons, sites nem nomes de arquivo: a ficha mostra só "Assistir", a versão (Dublado ou Legendado) e a qualidade ("Full HD · Dublado · 3,5 GB"). O servidor esconde a origem (chave apelidada e fonte lacrada com AES-GCM) e só o super admin vê as fontes como antes.

@@ -13,7 +13,6 @@
 html:has(.movie-player-overlay), body:has(.movie-player-overlay) { overflow: hidden; }
 
 /* Tamanho da legenda dos Ajustes (Reprodução e idiomas). */
-.movie-video::cue { font-size: calc(1.25em * var(--cue-escala, 1)); }
 
 .vs-player-youtube { border: 0; background: #000; }
 .player-controls.so-topo { background: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), transparent 18%); pointer-events: none; }
@@ -112,3 +111,19 @@ html:has(.movie-player-overlay), body:has(.movie-player-overlay) { overflow: hid
 @keyframes vs-aovivo-pulso { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 .vs-tempo-aovivo { color: rgba(255, 255, 255, 0.75); }
 @media (prefers-reduced-motion: reduce) { .vs-player-aovivo i { animation: none; } }
+
+/* Proporção escolhida nos ajustes (Imagem). */
+video.movie-video.tela-ajustar { object-fit: contain; }
+video.movie-video.tela-zoom { object-fit: cover; max-width: none; max-height: none; }
+video.movie-video.tela-esticar { object-fit: fill; max-width: none; max-height: none; }
+video.movie-video.tela-16x9,
+video.movie-video.tela-4x3 { object-fit: fill; width: auto; height: 100%; max-width: 100%; margin: 0 auto; display: block; }
+video.movie-video.tela-16x9 { aspect-ratio: 16 / 9; }
+video.movie-video.tela-4x3 { aspect-ratio: 4 / 3; }
+
+/* Legenda sobe quando a barra de controles aparece (não fica atrás dela). */
+.movie-video::-webkit-media-text-track-container { transition: transform 0.25s ease; }
+.movie-player.com-controles .movie-video::-webkit-media-text-track-container { transform: translateY(-96px); }
+@media (max-width: 768px) {
+  .movie-player.com-controles .movie-video::-webkit-media-text-track-container { transform: translateY(-110px); }
+}

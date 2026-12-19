@@ -9,13 +9,16 @@
  * progresso a cada 10 s na biblioteca, próximo episódio, legendas dos add-ons.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { absoluteUrl, currentUser, enc, get, mediaUrl, post } from "../api";
+import { absoluteUrl, currentUser, enc, get, mediaUrl, patch, post } from "../api";
 import { relatarErro } from "../lib/erros";
 import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
 import { CuboCarregando } from "../components/Carregando";
 import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
-import type { LibraryItem, Settings, StreamsResponse, SubtitleItem } from "../types";
+import type { LibraryItem, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
+import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha } from "../components/AjustesDoPlayer";
+import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
+import { somMelhor } from "../lib/somMelhor";
 import { alternativesFor, startPlayback, type PlayState } from "./Detail";
 import "../styles/player.css";
 import "../styles/player-vs.css";
@@ -94,13 +97,19 @@ export default function Player() {
   return <PlayerView key={state.videoId + (state.item.playback.url ?? "")} state={state} />;
 }
 
-const SKIP = 10;
+/** A qualidade como a pessoa lê, pela resolução da fonte. */
+const nomeQualidade = (r?: number) => (!r ? "" : r >= 2000 ? "4K" : r >= 1000 ? "Full HD" : r >= 700 ? "HD" : "SD");
+const VERSAO: Record<string, string> = { dublado: "Dublado", legendado: "Legendado" };
+const SOBRE_VERSAO: Record<string, string> = { dublado: "Áudio em português", legendado: "Áudio original com legenda em português" };
 
 /** Idioma de uma legenda como a pessoa lê (por, pob, pt-BR → Português). */
 const IDIOMAS: Record<string, string> = {
   pob: "Português (Brasil)", "pt-br": "Português (Brasil)", ptbr: "Português (Brasil)", por: "Português", pt: "Português",
   eng: "Inglês", en: "Inglês", spa: "Espanhol", es: "Espanhol", fre: "Francês", fra: "Francês", fr: "Francês",
   ger: "Alemão", deu: "Alemão", de: "Alemão", ita: "Italiano", it: "Italiano", jpn: "Japonês", ja: "Japonês",
+  kor: "Coreano", ko: "Coreano", chi: "Chinês", zho: "Chinês", zh: "Chinês", rus: "Russo", ru: "Russo",
+  ara: "Árabe", ar: "Árabe", hin: "Hindi", hi: "Hindi", tur: "Turco", tr: "Turco", pol: "Polonês", pl: "Polonês",
+  dut: "Holandês", nld: "Holandês", nl: "Holandês", "es-419": "Espanhol (América Latina)", spl: "Espanhol (América Latina)",
 };
 const nomeDoIdioma = (l: string) => IDIOMAS[l.toLowerCase()] ?? l;
 const ehPortugues = (l: string) => /^(pob|por|pt|pt[-_]?br|portugu)/i.test(l);
@@ -173,6 +182,19 @@ function PlayerView({ state }: { state: PlayState }) {
   const [offline, setOffline] = useState(() => navigator.onLine === false);
   const toque = useMemo(ehToque, []);
   const esconder = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Ajustes do player guardados no aparelho (legenda, pulo, imagem, som).
+  const [prefs, setPrefs] = useState<AjustesPlayer>(lerAjustes);
+  useEffect(() => aoMudarAjustes(() => setPrefs(lerAjustes())), []);
+  const pulo = prefs.pulo;
+  const [velocidadeVideo, setVelocidadeVideo] = useState(1);
+  const [atrasoLegenda, setAtrasoLegenda] = useState(0);
+  /** Qualidades do HLS (canais ao vivo com várias resoluções), pelo hls.js. */
+  const hlsRef = useRef<{ currentLevel: number; levels: { height: number }[]; audioTrack: number; audioTracks: { name: string; lang?: string }[] } | null>(null);
+  const [niveis, setNiveis] = useState<number[]>([]);
+  const [nivel, setNivel] = useState(-1);
+  const [faixasAudio, setFaixasAudio] = useState<Escolha[]>([]);
+  const [faixaAudio, setFaixaAudio] = useState("");
 
   // Tells the server whether this add-on's stream played: it feeds the
   // automatic ranking of the add-ons.
@@ -388,10 +410,19 @@ function PlayerView({ state }: { state: PlayState }) {
         const hls = new Hls(aoVivo ? { liveDurationInfinity: true, lowLatencyMode: true } : {});
         hls.loadSource(src);
         hls.attachMedia(video);
+        hlsRef.current = hls;
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          setNiveis(hls.levels.map((l) => l.height || 0));
+          setNivel(-1);
+        });
+        hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+          setFaixasAudio(hls.audioTracks.map((t, i) => ({ id: String(i), titulo: t.name || (t.lang ? nomeDoIdioma(t.lang) : `Áudio ${i + 1}`) })));
+          setFaixaAudio(String(hls.audioTrack));
+        });
         hls.on(Hls.Events.ERROR, (_e, data) => {
           if (data.fatal) fallback(fontes ? `Erro no canal/stream (${data.details}).` : "O canal parou de responder.");
         });
-        destroy = () => hls.destroy();
+        destroy = () => { hlsRef.current = null; hls.destroy(); };
       });
       return () => {
         destroyed = true;
@@ -660,28 +691,166 @@ function PlayerView({ state }: { state: PlayState }) {
   }
 
   const allSubs: SubtitleItem[] = useMemo(() => [...(state.item.subtitles ?? []), ...(subs.data?.subtitles ?? [])], [state.item.subtitles, subs.data]);
-  const rotuloLegenda = (s: SubtitleItem, i: number) =>
-    fontes ? `${s.lang}${s.addon ? " · " + s.addon.name : ""} #${i + 1}` : `${nomeDoIdioma(s.lang)} ${i + 1}`;
+  /**
+   * As legendas como a pessoa lê: o idioma por extenso, português primeiro, e
+   * um número só quando o idioma repete ("Português 2"). O super admin vê o add-on.
+   */
+  const legendas = useMemo(() => {
+    const preferidos = (settings.data?.subtitleLanguages ?? []).map((l) => l.toLowerCase());
+    const peso = (l: string) => {
+      if (/^(pob|pt[-_]?br|ptbr)$/i.test(l)) return 0;
+      if (ehPortugues(l)) return 1;
+      const i = preferidos.indexOf(l.toLowerCase());
+      return i >= 0 ? 2 + i : 50;
+    };
+    const ordenadas = allSubs.map((s, i) => ({ s, i })).sort((a, b) => peso(a.s.lang) - peso(b.s.lang) || a.i - b.i);
+    const vistos: Record<string, number> = {};
+    return ordenadas.map(({ s, i }) => {
+      const nome = nomeDoIdioma(s.lang);
+      const n = (vistos[nome] = (vistos[nome] ?? 0) + 1);
+      const titulo = n > 1 ? `${nome} ${n}` : nome;
+      return { s, i, id: `${titulo}#${i}`, titulo, detalhe: fontes ? [s.addon?.name, s.lang].filter(Boolean).join(" · ") : undefined };
+    });
+  }, [allSubs, settings.data, fontes]);
 
   // Legendado: liga sozinho a primeira legenda em português (uma vez; depois
   // vale o que a pessoa escolher nos ajustes).
   const legendaAuto = useRef(false);
   useEffect(() => {
-    if (legendaAuto.current || state.item.audio !== "legendado" || allSubs.length === 0) return;
-    const i = allSubs.findIndex((s) => ehPortugues(s.lang));
-    if (i < 0) return;
+    if (legendaAuto.current || state.item.audio !== "legendado" || legendas.length === 0) return;
+    const l = legendas.find((x) => ehPortugues(x.s.lang));
+    if (!l) return;
     legendaAuto.current = true;
-    setSubtitle(rotuloLegenda(allSubs[i], i));
-  }, [allSubs, state.item.audio]); // eslint-disable-line react-hooks/exhaustive-deps
+    setSubtitle(l.id);
+  }, [legendas, state.item.audio]);
 
-  // Show the chosen subtitle track.
-  useEffect(() => {
+  // Mostra a legenda escolhida, no tempo (sincronia) e na altura escolhidos.
+  const temposOriginais = useRef(new WeakMap<TextTrackCue, [number, number]>());
+  const ajustarFalas = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
-    for (const track of Array.from(v.textTracks)) track.mode = track.label === subtitle ? "showing" : "disabled";
-  }, [subtitle, allSubs]);
+    const linha = linhaDaLegenda(prefs.legenda.posicao);
+    for (const track of Array.from(v.textTracks)) {
+      track.mode = track.label === subtitle && subtitle ? "showing" : "disabled";
+      if (track.mode !== "showing" || !track.cues) continue;
+      for (const c of Array.from(track.cues)) {
+        let base = temposOriginais.current.get(c);
+        if (!base) { base = [c.startTime, c.endTime]; temposOriginais.current.set(c, base); }
+        const ini = Math.max(0, base[0] + atrasoLegenda);
+        if (c.startTime !== ini) { c.startTime = ini; c.endTime = Math.max(ini + 0.1, base[1] + atrasoLegenda); }
+        const vtt = c as VTTCue;
+        if ("line" in vtt) { vtt.snapToLines = true; vtt.line = linha; }
+      }
+    }
+  }, [subtitle, atrasoLegenda, prefs.legenda.posicao]);
+  useEffect(() => { ajustarFalas(); }, [ajustarFalas, allSubs]);
 
   const subtitleSize = settings.data?.subtitleSize ?? 100;
+  useEffect(() => { aplicarCssDaLegenda(prefs.legenda, subtitleSize / 100); }, [prefs.legenda, subtitleSize]);
+
+  // Velocidade (não vale para o ao vivo).
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v) v.playbackRate = aoVivo ? 1 : velocidadeVideo;
+  }, [velocidadeVideo, aoVivo, src]);
+
+  // Som: nivelar volume e realçar vozes (no aparelho, Web Audio).
+  useEffect(() => { somMelhor.ajustar(prefs.nivelar, prefs.vozes); }, [prefs.nivelar, prefs.vozes]);
+  const ligarSom = useCallback(() => { if (prefs.nivelar || prefs.vozes) somMelhor.ligar(videoRef.current, apple); }, [prefs.nivelar, prefs.vozes, apple]);
+
+  // Faixas de áudio do próprio arquivo (Safari mostra as do MP4/HLS nativo).
+  const lerFaixasNativas = useCallback(() => {
+    const v = videoRef.current as (HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { label: string; language: string; enabled: boolean } } }) | null;
+    const at = v?.audioTracks;
+    if (!at || hlsRef.current || at.length < 2) return;
+    const lista: Escolha[] = [];
+    let ligada = "0";
+    for (let i = 0; i < at.length; i++) {
+      lista.push({ id: String(i), titulo: at[i].label || (at[i].language ? nomeDoIdioma(at[i].language) : `Áudio ${i + 1}`) });
+      if (at[i].enabled) ligada = String(i);
+    }
+    setFaixasAudio(lista);
+    setFaixaAudio(ligada);
+  }, []);
+  const escolherFaixa = (id: string) => {
+    const i = Number(id);
+    if (hlsRef.current) hlsRef.current.audioTrack = i;
+    else {
+      const at = (videoRef.current as (HTMLVideoElement & { audioTracks?: { length: number; [i: number]: { enabled: boolean } } }) | null)?.audioTracks;
+      if (at) for (let k = 0; k < at.length; k++) at[k].enabled = k === i;
+    }
+    setFaixaAudio(id);
+  };
+
+  /** Troca para outra fonte (qualidade ou versão), continuando do mesmo ponto. */
+  const trocarPara = async (item: StreamItem) => {
+    await report(true);
+    startPlayback({ ...state, item, alternatives: [state.item, ...(state.alternatives ?? []).filter((x) => x !== item)] });
+    window.location.reload();
+  };
+  const alternativas = state.alternatives ?? [];
+  const tocavel = (x: StreamItem) => ["http", "hls"].includes(x.playback.kind) || (x.playback.kind === "torrent" && !!x.playback.url);
+  // Qualidades: no HLS com níveis, os níveis; senão, a melhor fonte de cada qualidade na mesma versão.
+  const qualidades: Escolha[] = (() => {
+    if (niveis.length > 1) {
+      const vistos = new Set<number>();
+      const lista: Escolha[] = [{ id: "-1", titulo: "Automática", detalhe: "Ajusta à sua internet" }];
+      niveis.forEach((h, i) => { if (h && !vistos.has(h)) { vistos.add(h); lista.push({ id: String(i), titulo: `${nomeQualidade(h) || h + "p"} · ${h}p` }); } });
+      return lista;
+    }
+    const atualQ = nomeQualidade(state.item.info.resolution);
+    const lista: Escolha[] = [{ id: "atual", titulo: atualQ || "Original", detalhe: fontes ? [state.item.addon.name, state.item.label].filter(Boolean).join(" · ") : state.item.label?.split(" · ").slice(1).join(" · ") }];
+    if (aoVivo) return lista;
+    const vistas = new Set([atualQ]);
+    alternativas.forEach((x, i) => {
+      const q = nomeQualidade(x.info.resolution);
+      if (!q || vistas.has(q) || !tocavel(x) || (state.item.audio && x.audio !== state.item.audio)) return;
+      vistas.add(q);
+      lista.push({ id: `alt${i}`, titulo: q, detalhe: fontes ? [x.addon.name, x.label].filter(Boolean).join(" · ") : x.label?.split(" · ").slice(1).join(" · ") });
+    });
+    const ordem = ["4K", "Full HD", "HD", "SD"];
+    return lista.sort((a, b) => ordem.indexOf(a.titulo) - ordem.indexOf(b.titulo));
+  })();
+  const qualidadeAtual = niveis.length > 1 ? String(nivel) : "atual";
+  const escolherQualidade = (id: string) => {
+    if (niveis.length > 1) {
+      if (hlsRef.current) hlsRef.current.currentLevel = Number(id);
+      setNivel(Number(id));
+      return;
+    }
+    if (id === "atual") return;
+    const x = alternativas[Number(id.slice(3))];
+    if (x) void trocarPara(x);
+  };
+  // Versões: dublado e legendado, quando há as duas.
+  const versoes: Escolha[] = (() => {
+    if (!state.item.audio) return [];
+    const lista: Escolha[] = [{ id: state.item.audio, titulo: VERSAO[state.item.audio] ?? state.item.audio, detalhe: SOBRE_VERSAO[state.item.audio] }];
+    for (const v of ["dublado", "legendado"]) {
+      if (v === state.item.audio) continue;
+      if (alternativas.some((x) => x.audio === v && tocavel(x))) lista.push({ id: v, titulo: VERSAO[v], detalhe: SOBRE_VERSAO[v] });
+    }
+    return lista.length > 1 ? lista.sort((a, b) => (a.id === "dublado" ? -1 : b.id === "dublado" ? 1 : 0)) : [];
+  })();
+  const escolherVersao = (v: string) => {
+    if (v === state.item.audio) return;
+    const x = alternativas.find((a) => a.audio === v && tocavel(a));
+    void patch("/api/settings", { audioLanguage: v === "dublado" ? "pt-BR" : "original" }).catch(() => undefined);
+    if (x) void trocarPara(x);
+  };
+  const mudarAjustes = (parcial: Partial<AjustesPlayer>) => {
+    const novo = gravarAjustes(parcial);
+    setPrefs(novo);
+    // Ligou o som melhor: o toque agora deixa o navegador ligar o Web Audio.
+    if ((parcial.nivelar || parcial.vozes) && (novo.nivelar || novo.vozes)) {
+      somMelhor.ajustar(novo.nivelar, novo.vozes);
+      somMelhor.ligar(videoRef.current, apple);
+    }
+  };
+  const mudarProximoAutomatico = (v: boolean) => {
+    if (settings.data) settings.setData({ ...settings.data, autoplayNextEpisode: v });
+    void patch("/api/settings", { autoplayNextEpisode: v }).catch(() => undefined);
+  };
 
   /* ───────────── controles (só interface) ───────────── */
 
@@ -770,8 +939,8 @@ function PlayerView({ state }: { state: PlayState }) {
       const alvo = e.target as HTMLElement | null;
       if (alvo && /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName)) return;
       if (e.key === " " || e.key === "k" || e.key === "K") { e.preventDefault(); alternarPlay(); }
-      else if (e.key === "ArrowLeft") { e.preventDefault(); pular(-SKIP); }
-      else if (e.key === "ArrowRight") { e.preventDefault(); pular(SKIP); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); pular(-pulo); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); pular(pulo); }
       else if (e.key === "m" || e.key === "M") setMudo((m) => !m);
       else if (e.key === "f" || e.key === "F") alternarTelaCheia();
       else if (e.key === "Escape" && !document.fullscreenElement) { if (ajustes) setAjustes(false); else sair(); }
@@ -780,7 +949,7 @@ function PlayerView({ state }: { state: PlayState }) {
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  }, [alternarPlay, pular, alternarTelaCheia, sair, ajustes, mostrarControles]);
+  }, [alternarPlay, pular, pulo, alternarTelaCheia, sair, ajustes, mostrarControles]);
 
   // Arrastar a barra de progresso (mouse e dedo).
   const fracaoDe = (x: number) => {
@@ -826,25 +995,27 @@ function PlayerView({ state }: { state: PlayState }) {
       <div className="movie-player-container">
         <div
           ref={raiz}
-          className={`movie-player${telaCheia ? " fullscreen" : ""}${controles || carregando ? "" : " hide-cursor"}${toque ? " toque" : ""}`}
+          className={`movie-player${telaCheia ? " fullscreen" : ""}${controles || carregando ? " com-controles" : " hide-cursor"}${toque ? " toque" : ""}`}
           onPointerMove={(e) => { if (e.pointerType === "mouse") mostrarControles(); }}
+          onPointerDown={ligarSom}
           onClick={ePlayerYoutube ? undefined : aoClicarTela}
         >
+          <FiltrosDeNitidez />
           <div className="video-container">
             {ePlayerYoutube ? (
               <iframe className="movie-video vs-player-youtube" src={pb.embedUrl} allow="autoplay; encrypted-media; fullscreen" allowFullScreen title={state.name} />
             ) : (
               <video
                 ref={videoRef}
-                className="movie-video"
+                className={`movie-video tela-${prefs.modoTela.replace(":", "x")}`}
                 autoPlay
                 playsInline
                 // Only ask for CORS when the media comes from the Vision API (tracks
                 // need it when the API is on another origin); third-party CDNs
                 // usually send no CORS headers and would refuse to play.
                 crossOrigin={isApiUrl(src) ? "anonymous" : undefined}
-                style={{ ["--cue-escala" as string]: String(subtitleSize / 100) }}
-                onLoadedMetadata={onLoadedMetadata}
+                style={{ filter: filtroDaImagem(prefs, !apple) }}
+                onLoadedMetadata={() => { onLoadedMetadata(); lerFaixasNativas(); }}
                 onTimeUpdate={() => {
                   onStarted();
                   void report();
@@ -863,8 +1034,8 @@ function PlayerView({ state }: { state: PlayState }) {
                 onError={onError}
                 onEnded={onEnded}
               >
-                {allSubs.map((s, i) => (
-                  <track key={i} kind="subtitles" src={mediaUrl(s.vttUrl)} srcLang={s.lang} label={rotuloLegenda(s, i)} />
+                {legendas.map((l) => (
+                  <track key={l.id} kind="subtitles" src={mediaUrl(l.s.vttUrl)} srcLang={l.s.lang} label={l.id} onLoad={ajustarFalas} />
                 ))}
               </video>
             )}
@@ -880,7 +1051,7 @@ function PlayerView({ state }: { state: PlayState }) {
                     style={sinal.tipo === "volta" ? { transform: "scaleX(-1)" } : undefined}><path d="M5 6l6 6-6 6M12 6l6 6-6 6" /></svg>
                 )}
               </span>
-              {(sinal.tipo === "volta" || sinal.tipo === "avanca") && <span className="player-sinal-texto">{SKIP} s</span>}
+              {(sinal.tipo === "volta" || sinal.tipo === "avanca") && <span className="player-sinal-texto">{pulo} s</span>}
             </div>
           )}
 
@@ -965,10 +1136,10 @@ function PlayerView({ state }: { state: PlayState }) {
 
             {toque && !ePlayerYoutube && !aoVivo && (
               <div className="controles-centro">
-                <button className="centro-btn" onClick={(e) => { e.stopPropagation(); pular(-SKIP); mostrarControles(); }} aria-label={`Voltar ${SKIP} segundos`}>
+                <button className="centro-btn" onClick={(e) => { e.stopPropagation(); pular(-pulo); mostrarControles(); }} aria-label={`Voltar ${pulo} segundos`}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" /><path d="M4.5 3.8v3.4h3.4" />
-                    <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{SKIP}</text>
+                    <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{pulo}</text>
                   </svg>
                 </button>
                 <button className={`centro-btn centro-play${carregando ? " carregando" : ""}`} onClick={(e) => { e.stopPropagation(); alternarPlay(); mostrarControles(); }}
@@ -977,10 +1148,10 @@ function PlayerView({ state }: { state: PlayState }) {
                     ? <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1" /><rect x="14" y="4.5" width="4" height="15" rx="1" /></svg>
                     : <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 4.9v14.2a.9.9 0 0 0 1.4.8l11-7.1a.9.9 0 0 0 0-1.6l-11-7.1a.9.9 0 0 0-1.4.8z" /></svg>}
                 </button>
-                <button className="centro-btn" onClick={(e) => { e.stopPropagation(); pular(SKIP); mostrarControles(); }} aria-label={`Avançar ${SKIP} segundos`}>
+                <button className="centro-btn" onClick={(e) => { e.stopPropagation(); pular(pulo); mostrarControles(); }} aria-label={`Avançar ${pulo} segundos`}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 3.8v3.4h-3.4" />
-                    <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{SKIP}</text>
+                    <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{pulo}</text>
                   </svg>
                 </button>
               </div>
@@ -1024,16 +1195,16 @@ function PlayerView({ state }: { state: PlayState }) {
                     </button>
                     {!toque && (
                       <>
-                        {!aoVivo && <><button className="control-btn" onClick={() => pular(-SKIP)} title={`Voltar ${SKIP}s (←)`}>
+                        {!aoVivo && <><button className="control-btn" onClick={() => pular(-pulo)} title={`Voltar ${pulo}s (←)`}>
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" /><path d="M4.5 3.8v3.4h3.4" />
-                            <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{SKIP}</text>
+                            <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{pulo}</text>
                           </svg>
                         </button>
-                        <button className="control-btn" onClick={() => pular(SKIP)} title={`Avançar ${SKIP}s (→)`}>
+                        <button className="control-btn" onClick={() => pular(pulo)} title={`Avançar ${pulo}s (→)`}>
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 3.8v3.4h-3.4" />
-                            <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{SKIP}</text>
+                            <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{pulo}</text>
                           </svg>
                         </button></>}
                         <div className="volume-control">
@@ -1062,7 +1233,7 @@ function PlayerView({ state }: { state: PlayState }) {
                       </button>
                     )}
                     <button className={`control-btn ajustes-btn${ajustes ? " active" : ""}`} onClick={() => setAjustes((v) => !v)}
-                      title="Ajustes do vídeo: legendas, reprodução e link" aria-label="Ajustes do vídeo" aria-expanded={ajustes}>
+                      title="Ajustes do vídeo: qualidade, áudio, legendas, imagem e som" aria-label="Ajustes do vídeo" aria-expanded={ajustes}>
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <circle cx="12" cy="12" r="3" />
                         <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z" />
@@ -1081,61 +1252,60 @@ function PlayerView({ state }: { state: PlayState }) {
           </div>
 
           {ajustes && (
-            <div className="vs-player-ajustes" role="dialog" aria-label="Ajustes do vídeo" onClick={(e) => e.stopPropagation()}>
-              <header>
-                <strong>Ajustes do vídeo</strong>
-                <button onClick={() => setAjustes(false)} aria-label="Fechar">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18M6 6l12 12" /></svg>
-                </button>
-              </header>
-              <section>
-                <h4>Legendas</h4>
-                <div className="vs-player-opcoes">
-                  <button className={subtitle === "" ? "on" : ""} onClick={() => setSubtitle("")}>Desligadas</button>
-                  {allSubs.map((s, i) => {
-                    const label = rotuloLegenda(s, i);
-                    return <button key={i} className={subtitle === label ? "on" : ""} onClick={() => setSubtitle(label)}>{label}</button>;
-                  })}
-                </div>
-                {subs.loading && <small>Procurando legendas…</small>}
-                {!subs.loading && allSubs.length === 0 && <small>Nenhuma legenda encontrada para este título.</small>}
-              </section>
-              {fontes && pb.transcodeUrl && pb.kind !== "hls" && (
-                <section>
-                  <h4>Reprodução</h4>
-                  <div className="vs-player-opcoes">
-                    <button className={mode === "direct" ? "on" : ""} onClick={() => { if (mode !== "direct") { setTranscodeStart(0); setMode("direct"); } }}>Direta</button>
-                    <button className={mode === "transcode" ? "on" : ""} onClick={() => { if (mode !== "transcode") { setTranscodeStart(position()); setMode("transcode"); } }}>Transcodificada (ffmpeg)</button>
-                  </div>
-                  <small>Use a transcodificação quando o vídeo não aparece ou fica sem som neste navegador.</small>
-                </section>
-              )}
-              {fontes ? (
-                <section>
-                  <h4>Fonte</h4>
-                  <p className="vs-player-fonte">
+            <AjustesDoPlayer
+              aoFechar={() => setAjustes(false)}
+              aoVivo={aoVivo}
+              resolucao={videoRef.current?.videoHeight ? `${videoRef.current.videoHeight}p` : null}
+              qualidades={qualidades}
+              qualidade={qualidadeAtual}
+              aoEscolherQualidade={escolherQualidade}
+              versoes={versoes}
+              versao={state.item.audio ?? ""}
+              aoEscolherVersao={escolherVersao}
+              faixas={faixasAudio}
+              faixa={faixaAudio}
+              aoEscolherFaixa={escolherFaixa}
+              legendas={legendas}
+              legenda={subtitle}
+              aoEscolherLegenda={setSubtitle}
+              procurandoLegendas={subs.loading}
+              atrasoLegenda={atrasoLegenda}
+              aoMudarAtrasoLegenda={setAtrasoLegenda}
+              velocidade={velocidadeVideo}
+              aoMudarVelocidade={setVelocidadeVideo}
+              ajustes={prefs}
+              aoMudarAjustes={mudarAjustes}
+              somDisponivel={somMelhor.podeTratar(videoRef.current, apple)}
+              proximo={state.next?.label ?? null}
+              proximoAutomatico={!!settings.data?.autoplayNextEpisode}
+              aoMudarProximoAutomatico={mudarProximoAutomatico}
+              aoTocarProximo={() => void playNext()}
+              extraSuperAdmin={fontes ? (
+                <>
+                  {pb.transcodeUrl && pb.kind !== "hls" && (
+                    <>
+                      <h4 className="pa-sub">Modo (só super admin)</h4>
+                      <div className="pa-chips">
+                        <button type="button" className={`pa-chip${mode === "direct" ? " ativa" : ""}`} onClick={() => { if (mode !== "direct") { setTranscodeStart(0); setMode("direct"); } }}>Direta</button>
+                        <button type="button" className={`pa-chip${mode === "transcode" ? " ativa" : ""}`} onClick={() => { if (mode !== "transcode") { setTranscodeStart(position()); setMode("transcode"); } }}>Transcodificada (ffmpeg)</button>
+                      </div>
+                      <p className="pa-aviso">Use a transcodificação quando o vídeo não aparece ou fica sem som neste navegador.</p>
+                    </>
+                  )}
+                  <h4 className="pa-sub">Fonte (só super admin)</h4>
+                  <p className="pa-aviso pa-aviso-topo">
                     {state.item.addon.name}{state.item.info.quality ? ` · ${state.item.info.quality}` : ""}{state.item.p2p ? " · P2P" : ""} · {pb.kind}
+                    {pb.kind === "torrent" && ` · ${pb.infoHash}`}
                   </p>
-                  {pb.kind === "torrent" && <small>Torrent {pb.infoHash}: o servidor baixa as partes sob demanda. A primeira reprodução pode demorar enquanto encontra peers.</small>}
-                  <div className="vs-player-opcoes">
-                    {pb.url && (
-                      <button onClick={async () => (await copyText(absoluteUrl(pb.url))) && setToast("Link copiado — abra no VLC/mpv")}>Copiar link (VLC)</button>
-                    )}
-                    {state.next && <button onClick={playNext}>Próximo: {state.next.label}</button>}
-                  </div>
-                </section>
-              ) : (
-                <section>
-                  <h4>Vídeo</h4>
-                  {state.item.label && <p className="vs-player-fonte">{state.item.label}</p>}
-                  <div className="vs-player-opcoes">
-                    {maisLeve && <button onClick={usarMaisLeve}>Usar uma versão mais leve</button>}
-                    {state.next && <button onClick={playNext}>Próximo: {state.next.label}</button>}
-                  </div>
-                  {maisLeve && <small>Se o vídeo trava, uma versão mais leve carrega mais rápido em internet lenta.</small>}
-                </section>
-              )}
-            </div>
+                  {pb.url && (
+                    <div className="pa-chips">
+                      <button type="button" className="pa-chip" onClick={async () => (await copyText(absoluteUrl(pb.url))) && setToast("Link copiado — abra no VLC/mpv")}>Copiar link (VLC)</button>
+                    </div>
+                  )}
+                  {mode === "transcode" && probeWarning && <p className="pa-aviso">{probeWarning}</p>}
+                </>
+              ) : undefined}
+            />
           )}
         </div>
       </div>

@@ -10,11 +10,17 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-19
+
 - Perfis na conta, como no OVION: "Escolha um perfil" ao entrar, com os filmes e séries em alta da semana passando atrás (TMDB, `GET /api/trending`), adicionar, gerenciar e editar perfis (nome, avatar entre 130 personagens, PIN de 4 números, apagar). Até 10 por conta.
 - Cada perfil tem a própria lista, o próprio "continuar assistindo", ajustes e histórico de busca (rotas `/api/profiles`, cabeçalho `X-Vision-Profile`). O que já existia fica no perfil principal.
 - Perfil Kids com faixa etária (Livre, 10, 12, 14, 16): catálogos, Início e busca só com gêneros da faixa, nunca terror nem TV ao vivo; sair dele pede o PIN.
 - A animação de entrada do OVION, agora escrevendo VISION: o Mochi quica no "n" e no "o", amassa o "i" e vira o pingo dele, com os enfeites e o som de cada época (Natal, Ano-novo, Carnaval...). Toca ao entrar num perfil; toque ou tecla pula.
 - Trocar de perfil pelo menu da conta (computador) e pelos Ajustes (celular).
+
+### Novidades
+
+- perfis na conta (escolha com filmes em alta, Kids com PIN) e a intro do Mochi escrevendo VISION (c474dc1)
 
 ## [0.5.1] - 2026-12-19
 
@@ -131,7 +137,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/dhqdev/vision/releases/tag/v0.6.0
 [0.5.1]: https://github.com/dhqdev/vision/releases/tag/v0.5.1
 [0.5.0]: https://github.com/dhqdev/vision/releases/tag/v0.5.0
 [0.4.0]: https://github.com/dhqdev/vision/releases/tag/v0.4.0

@@ -1650,7 +1650,7 @@ paths:
         "200": { description: OK }
     patch:
       tags: [Telegram]
-      summary: "Ajustes: ligado, limite de velocidade, só sem ninguém assistindo, automático, menu do bot"
+      summary: "Ajustes: ligado, limite de velocidade, automático, menu do bot"
       requestBody:
         content:
           application/json:
@@ -1659,7 +1659,6 @@ paths:
               properties:
                 enabled: { type: boolean }
                 limitMbps: { type: integer }
-                onlyIdle: { type: boolean }
                 auto: { type: boolean }
                 bot: { type: boolean }
       responses:

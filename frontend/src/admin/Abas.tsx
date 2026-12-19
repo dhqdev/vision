@@ -374,7 +374,7 @@ function QuadroTelegram({ d }: { d: PainelTelegram }) {
       legenda: d.bytesStored ? `${tamanho(d.bytesStored)} guardados` : "Tocam direto do Telegram",
       itens: d.archived, vazio: "Nada no canal ainda.", extra: (x) => tamanho(x.sizeBytes) },
     { chave: "fila", cor: "amarelo", nome: "Na fila", total: d.pending, alvo: "tg-andamento",
-      legenda: !d.settings.enabled ? "Parado: Telegram desligado" : d.settings.onlyIdle && d.watching ? "Esperando ninguém assistir" : "Esperando a vez",
+      legenda: !d.settings.enabled ? "Parado: Telegram desligado" : "Esperando a vez",
       itens: fila, vazio: "Ninguém na fila." },
     { chave: "enviando", cor: "azul", nome: "Enviando agora", total: d.sending, alvo: "tg-andamento",
       legenda: d.settings.limitMbps ? `Até ${d.settings.limitMbps} Mbps` : "Sem limite de velocidade",
@@ -562,10 +562,6 @@ export function TelegramAdmin() {
           </section>
           <section className="adm-bloco adm-form" style={{ marginBottom: 16 }}>
             <h3>Como enviar</h3>
-            <label className="adm-check" title="Espera ninguém estar assistindo para começar o próximo envio. Um envio que já começou vai até o fim, mesmo que alguém dê play.">
-              <input type="checkbox" checked={s.onlyIdle} disabled={salvando} onChange={(e) => void ajustar({ onlyIdle: e.target.checked }, e.target.checked ? "Começa só com ninguém assistindo" : "Começa na hora")} />
-              Só começar a enviar com ninguém assistindo
-            </label>
             <label className="adm-check">
               <input type="checkbox" checked={s.auto} disabled={salvando} onChange={(e) => void ajustar({ auto: e.target.checked }, e.target.checked ? "Arquivamento automático ligado" : "Arquivamento automático desligado")} />
               Guardar sozinho no canal o que as pessoas assistem por 20 s (filmes, séries e animes), mesmo se pararem depois
@@ -594,7 +590,7 @@ export function TelegramAdmin() {
                     <div key={x.id} className="adm-lista-item" style={{ display: "block", padding: "10px 0" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
                         <strong>{rotuloTg(x)}</strong>
-                        <small className="adm-fraco">{naFila ? (!s.enabled ? "Parado" : s.onlyIdle && d.watching ? "Esperando ninguém estar assistindo" : "Na fila")
+                        <small className="adm-fraco">{naFila ? (!s.enabled ? "Parado" : "Na fila")
                           : x.sentBytes > 0 ? `${tamanho(x.sentBytes)} de ${tamanho(x.sizeBytes)} · ${pct}%` : FASE[x.phase ?? ""] ?? "Preparando…"}</small>
                       </div>
                       <div className="adm-medidor" style={{ marginTop: 8 }}><i style={{ width: `${naFila ? 0 : pct}%` }} /></div>

@@ -44,7 +44,6 @@ func (s *Server) handleTelegramSettings(w http.ResponseWriter, r *http.Request) 
 	var in struct {
 		Enabled   *bool `json:"enabled"`
 		LimitMbps *int  `json:"limitMbps"`
-		OnlyIdle  *bool `json:"onlyIdle"`
 		Auto      *bool `json:"auto"`
 		Bot       *bool `json:"bot"`
 	}
@@ -52,7 +51,7 @@ func (s *Server) handleTelegramSettings(w http.ResponseWriter, r *http.Request) 
 		badRequest(w, r, err.Error())
 		return
 	}
-	if _, err := s.Telegram.Update(r.Context(), in.Enabled, in.LimitMbps, in.OnlyIdle, in.Auto, in.Bot); err != nil {
+	if _, err := s.Telegram.Update(r.Context(), in.Enabled, in.LimitMbps, in.Auto, in.Bot); err != nil {
 		s.fail(w, r, err)
 		return
 	}

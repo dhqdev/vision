@@ -74,7 +74,6 @@ type Preparer func(ctx context.Context, f *store.TelegramFile, dir string) (*Pre
 type Settings struct {
 	Enabled   bool `json:"enabled"`
 	LimitMbps int  `json:"limitMbps"` // upload speed cap (0: no cap)
-	OnlyIdle  bool `json:"onlyIdle"`  // only starts an upload while nobody is watching
 	Auto      bool `json:"auto"`      // archives what people watch, as soon as they press play
 	Bot       bool `json:"bot"`       // the bot menu (/start, /catalogo)
 }
@@ -116,13 +115,11 @@ type Service struct {
 	progress    map[int64]*progress
 	cancelCur   context.CancelFunc
 	curID       int64
-	lastWatch   time.Time
 	botStatus   string
 	botOffset   int64
 	stop        context.CancelFunc
 	done        chan struct{}
 	wake        chan struct{}
-	idleSlack   time.Duration
 	pollEvery   time.Duration
 	watchingNow func(ctx context.Context) bool
 }
@@ -140,7 +137,7 @@ func New(cfg Config, st *store.Store, client Client, prepare Preparer, log *slog
 		http:     &http.Client{Timeout: 60 * time.Second},
 		botAPI:   "https://api.telegram.org",
 		settings: defaultSettings(), progress: map[int64]*progress{},
-		wake: make(chan struct{}, 1), idleSlack: 20 * time.Second, pollEvery: 5 * time.Second,
+		wake: make(chan struct{}, 1), pollEvery: 5 * time.Second,
 	}
 	s.watchingNow = func(ctx context.Context) bool {
 		list, err := st.WatchingNow(ctx)
@@ -180,7 +177,7 @@ func (s *Service) Settings() Settings {
 }
 
 // Update changes the settings (nil fields stay).
-func (s *Service) Update(ctx context.Context, enabled *bool, limit *int, onlyIdle, auto, bot *bool) (Settings, error) {
+func (s *Service) Update(ctx context.Context, enabled *bool, limit *int, auto, bot *bool) (Settings, error) {
 	s.mu.Lock()
 	n := s.settings
 	if enabled != nil {
@@ -188,9 +185,6 @@ func (s *Service) Update(ctx context.Context, enabled *bool, limit *int, onlyIdl
 	}
 	if limit != nil {
 		n.LimitMbps = min(max(*limit, 0), 1000)
-	}
-	if onlyIdle != nil {
-		n.OnlyIdle = *onlyIdle
 	}
 	if auto != nil {
 		n.Auto = *auto
@@ -369,29 +363,9 @@ func (s *Service) Remove(ctx context.Context, id int64) error {
 	return s.store.DeleteTelegramFile(ctx, id)
 }
 
-func (s *Service) busyWatching(ctx context.Context) bool {
-	s.mu.Lock()
-	onlyIdle := s.settings.OnlyIdle
-	s.mu.Unlock()
-	if !onlyIdle {
-		return false
-	}
-	now := time.Now()
-	if s.watchingNow(ctx) {
-		s.mu.Lock()
-		s.lastWatch = now
-		s.mu.Unlock()
-		return true
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	// Right after a film is closed the connections are still winding down.
-	return !s.lastWatch.IsZero() && now.Sub(s.lastWatch) < s.idleSlack
-}
-
 func (s *Service) queue(ctx context.Context) {
 	for {
-		if s.Active() && !s.busyWatching(ctx) {
+		if s.Active() {
 			f, err := s.store.ClaimNextTelegramFile(ctx)
 			if err == nil {
 				s.process(ctx, f)
@@ -425,8 +399,7 @@ func (s *Service) process(parent context.Context, f *store.TelegramFile) {
 		s.mu.Unlock()
 	}()
 	// Turned off in the panel: the upload stops and goes back to the queue.
-	// Someone watching never stops an upload that has started ("only while
-	// idle" only holds back the start of the next one).
+	// Someone watching never holds back or stops an upload.
 	go func() {
 		t := time.NewTicker(s.pollEvery)
 		defer t.Stop()

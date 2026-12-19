@@ -248,7 +248,6 @@ export interface Atualizacao {
 export interface AjustesTelegram {
   enabled: boolean;
   limitMbps: number;
-  onlyIdle: boolean;
   auto: boolean;
   bot: boolean;
 }

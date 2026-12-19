@@ -106,11 +106,11 @@ func newService(t *testing.T, fc *fakeClient) (*Service, *store.Store) {
 	}
 	cfg := Config{BotToken: "SECRET:TOKEN", ChannelID: "-1001234", MaxBytes: 1 << 20, TempDir: t.TempDir(), Configured: true}
 	s := New(cfg, st, fc, prepare, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	s.pollEvery, s.idleSlack = 20*time.Millisecond, 0
+	s.pollEvery = 20 * time.Millisecond
 	s.watchingNow = func(context.Context) bool { return false }
 	s.botAPI = "http://127.0.0.1:1" // no bot in these tests
 	off := false
-	_, _ = s.Update(context.Background(), nil, nil, nil, nil, &off)
+	_, _ = s.Update(context.Background(), nil, nil, nil, &off)
 	t.Cleanup(s.Close)
 	return s, st
 }
@@ -205,7 +205,7 @@ func TestArchiveAndPlay(t *testing.T) {
 
 	// Turned off: nothing plays from Telegram.
 	off := false
-	_, _ = s.Update(ctx, &off, nil, nil, nil, nil)
+	_, _ = s.Update(ctx, &off, nil, nil, nil)
 	resp, _ = http.Get(srv.URL)
 	resp.Body.Close()
 	if resp.StatusCode != 503 {
@@ -248,34 +248,19 @@ func TestFailureIsRedactedAndRetried(t *testing.T) {
 	waitFor(t, "second try", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
 }
 
-func TestOnlyWhileIdle(t *testing.T) {
+func TestSendsWhileSomeoneWatches(t *testing.T) {
 	fc := newFake()
 	fc.block = make(chan struct{})
 	s, st := newService(t, fc)
-	var mu sync.Mutex
-	watching := true
-	s.watchingNow = func(context.Context) bool { mu.Lock(); defer mu.Unlock(); return watching }
-	on := true
-	_, _ = s.Update(context.Background(), nil, nil, &on, nil, nil)
+	s.watchingNow = func(context.Context) bool { return true }
 	s.Start()
 	ctx := context.Background()
 	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Filme", Source: json.RawMessage(`{"url":"x"}`)})
-	// Someone is watching: the upload does not start.
-	time.Sleep(80 * time.Millisecond)
-	if statusOf(st, f.ID) != store.TelegramPending {
-		t.Fatal("started while someone watches")
-	}
-	mu.Lock()
-	watching = false
-	mu.Unlock()
+	// Someone is watching: the upload starts anyway and is not paused.
 	waitFor(t, "sending", func() bool { return statusOf(st, f.ID) == store.TelegramSending })
-	// Someone starts watching mid-upload: it is not paused, it goes on to the end.
-	mu.Lock()
-	watching = true
-	mu.Unlock()
 	time.Sleep(80 * time.Millisecond)
 	if statusOf(st, f.ID) != store.TelegramSending {
-		t.Fatal("the upload stopped because someone started watching")
+		t.Fatal("the upload stopped because someone is watching")
 	}
 	close(fc.block)
 	waitFor(t, "sent", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
@@ -325,7 +310,7 @@ func TestBotMenu(t *testing.T) {
 	defer srv.Close()
 	s.botAPI = srv.URL
 	on := true
-	_, _ = s.Update(ctx, nil, nil, nil, nil, &on)
+	_, _ = s.Update(ctx, nil, nil, nil, &on)
 	s.Start()
 	waitFor(t, "forward", func() bool {
 		mu.Lock()
@@ -383,7 +368,7 @@ func TestAutoArchiveOnPlay(t *testing.T) {
 	s.Start()
 	ctx := context.Background()
 	on := true
-	if _, err := s.Update(ctx, &on, nil, nil, nil, nil); err != nil {
+	if _, err := s.Update(ctx, &on, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Settings().Auto {
@@ -423,7 +408,7 @@ func TestAutoArchiveOnPlay(t *testing.T) {
 	}
 	// Turned off in the panel: nothing new is queued.
 	off := false
-	_, _ = s.Update(ctx, nil, nil, nil, &off, nil)
+	_, _ = s.Update(ctx, nil, nil, &off, nil)
 	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Outro", Source: src}, time.Hour)
 	if n := count(); n != 1 {
 		t.Fatalf("queued with auto off: %d rows", n)

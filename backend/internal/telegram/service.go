@@ -46,6 +46,9 @@ type Video struct {
 	Duration float64
 	Thumb    []byte
 	Progress func(sent int64)
+	// Piece of a video sent in parts that is not the first: it goes as a
+	// plain file (only the first one carries the video details).
+	Piece bool
 }
 
 // Client talks to Telegram (MTProto in production, a fake in tests).
@@ -74,14 +77,16 @@ type Preparer func(ctx context.Context, f *store.TelegramFile, dir string) (*Pre
 type Settings struct {
 	Enabled   bool `json:"enabled"`
 	LimitMbps int  `json:"limitMbps"` // upload speed cap (0: no cap)
-	Auto      bool `json:"auto"`      // archives what people watch, as soon as they press play
-	Bot       bool `json:"bot"`       // the bot menu (/start, /catalogo)
+	// Upload speed cap while someone is watching (0: no cap).
+	WatchLimitMbps int  `json:"watchLimitMbps"`
+	Auto           bool `json:"auto"` // archives what people watch, as soon as they press play
+	Bot            bool `json:"bot"`  // the bot menu (/start, /catalogo)
 }
 
 const settingsKey = "telegram_settings"
 
 func defaultSettings() Settings {
-	return Settings{Enabled: true, Auto: true, Bot: true}
+	return Settings{Enabled: true, Auto: true, Bot: true, WatchLimitMbps: 20}
 }
 
 // Config of the service.
@@ -114,6 +119,8 @@ type Service struct {
 	settings    Settings
 	progress    map[int64]*progress
 	cancelCur   context.CancelFunc
+	watchVal    bool
+	watchAt     time.Time
 	curID       int64
 	botStatus   string
 	botOffset   int64
@@ -177,7 +184,7 @@ func (s *Service) Settings() Settings {
 }
 
 // Update changes the settings (nil fields stay).
-func (s *Service) Update(ctx context.Context, enabled *bool, limit *int, auto, bot *bool) (Settings, error) {
+func (s *Service) Update(ctx context.Context, enabled *bool, limit, watchLimit *int, auto, bot *bool) (Settings, error) {
 	s.mu.Lock()
 	n := s.settings
 	if enabled != nil {
@@ -185,6 +192,9 @@ func (s *Service) Update(ctx context.Context, enabled *bool, limit *int, auto, b
 	}
 	if limit != nil {
 		n.LimitMbps = min(max(*limit, 0), 1000)
+	}
+	if watchLimit != nil {
+		n.WatchLimitMbps = min(max(*watchLimit, 0), 1000)
 	}
 	if auto != nil {
 		n.Auto = *auto
@@ -355,10 +365,8 @@ func (s *Service) Remove(ctx context.Context, id int64) error {
 		s.cancelCur()
 	}
 	s.mu.Unlock()
-	if c := s.cl(); f.MessageID > 0 && s.Configured() && c != nil {
-		if err := c.Delete(ctx, f.MessageID); err != nil {
-			s.log.Warn("telegram: não deu para apagar a mensagem do canal", "id", id, "err", s.redact(err))
-		}
+	if c := s.cl(); s.Configured() && c != nil {
+		s.deleteParts(ctx, f.Pieces())
 	}
 	return s.store.DeleteTelegramFile(ctx, id)
 }
@@ -442,44 +450,98 @@ func (s *Service) send(ctx context.Context, f *store.TelegramFile) error {
 	if err != nil {
 		return err
 	}
-	if st.Size() > s.conf().MaxBytes {
-		return fmt.Errorf("o vídeo ficou com %d MB; o Telegram aceita até %d MB por bot", st.Size()>>20, s.conf().MaxBytes>>20)
-	}
 	if p.Width <= 0 || p.Height <= 0 {
 		return errors.New("não deu para ler a largura e a altura do vídeo")
 	}
-	_ = s.store.SetTelegramFileSize(ctx, f.ID, st.Size())
+	total := st.Size()
+	_ = s.store.SetTelegramFileSize(ctx, f.ID, total)
 	file, err := os.Open(p.Path)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
-	s.setProgress(f.ID, "enviando", 0, st.Size())
-	body := &throttled{r: file, limit: func() int64 {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		return int64(s.settings.LimitMbps) * 125_000
-	}, start: time.Now()}
-	msgID, err := s.cl().Upload(ctx, Video{
-		Name: fileName(f.Title), Caption: f.Title, Body: body, Size: st.Size(),
-		Width: p.Width, Height: p.Height, Duration: p.Duration, Thumb: p.Thumb,
-		Progress: func(sent int64) { s.setProgress(f.ID, "enviando", sent, st.Size()) },
-	})
-	if err != nil {
-		return err
+	// Bigger than the Telegram limit: in parts of up to MaxBytes, one message
+	// each, joined again when played (nothing is compressed).
+	partSize := s.conf().MaxBytes
+	if partSize <= 0 {
+		partSize = total
 	}
-	old := f.MessageID
-	if err := s.store.FinishTelegramFile(context.WithoutCancel(ctx), f.ID, msgID, st.Size(), p.Width, p.Height, int(p.Duration)); err != nil {
+	n := int((total + partSize - 1) / partSize)
+	s.setProgress(f.ID, "enviando", 0, total)
+	var parts []store.TelegramPart
+	for i := 0; i < n; i++ {
+		off := int64(i) * partSize
+		size := min(partSize, total-off)
+		name, caption := fileName(f.Title), f.Title
+		if n > 1 {
+			name += fmt.Sprintf(".%03d", i+1)
+			caption += fmt.Sprintf(" · parte %d de %d", i+1, n)
+		}
+		msgID, err := s.cl().Upload(ctx, Video{
+			Name: name, Caption: caption, Body: s.throttle(io.NewSectionReader(file, off, size)), Size: size,
+			Width: p.Width, Height: p.Height, Duration: p.Duration, Thumb: p.Thumb, Piece: i > 0,
+			Progress: func(sent int64) { s.setProgress(f.ID, "enviando", off+sent, total) },
+		})
+		if err != nil {
+			// Half a video is no use: the parts already sent go away.
+			s.deleteParts(context.WithoutCancel(ctx), parts)
+			return err
+		}
+		parts = append(parts, store.TelegramPart{MessageID: msgID, Size: size})
+	}
+	old := f.Pieces()
+	if err := s.store.FinishTelegramFile(context.WithoutCancel(ctx), f.ID, parts, p.Width, p.Height, int(p.Duration)); err != nil {
 		return err
 	}
 	// Re-sent: the old video stays until the new one is there, then goes.
-	if old > 0 && old != msgID {
-		if err := s.cl().Delete(context.WithoutCancel(ctx), old); err != nil {
-			s.log.Warn("telegram: não deu para apagar o vídeo antigo", "message", old, "err", s.redact(err))
+	if len(old) > 0 && old[0].MessageID != parts[0].MessageID {
+		s.deleteParts(context.WithoutCancel(ctx), old)
+	}
+	s.log.Info("telegram: vídeo arquivado", "id", f.ID, "title", f.Title, "bytes", total, "parts", n)
+	return nil
+}
+
+// deleteParts removes the messages of a video from the channel.
+func (s *Service) deleteParts(ctx context.Context, parts []store.TelegramPart) {
+	for _, p := range parts {
+		if err := s.cl().Delete(ctx, p.MessageID); err != nil {
+			s.log.Warn("telegram: não deu para apagar a mensagem do canal", "message", p.MessageID, "err", s.redact(err))
 		}
 	}
-	s.log.Info("telegram: vídeo arquivado", "id", f.ID, "title", f.Title, "bytes", st.Size())
-	return nil
+}
+
+// throttle caps the upload speed: the panel's limit always, and the "while
+// someone watches" one when there is someone watching (so the upload does
+// not take the bandwidth of who is watching).
+func (s *Service) throttle(r io.Reader) io.Reader {
+	return &throttled{r: r, limit: s.uploadLimit, start: time.Now()}
+}
+
+// uploadLimit is the current cap in bytes per second (0: none).
+func (s *Service) uploadLimit() int64 {
+	set := s.Settings()
+	limit := set.LimitMbps
+	if set.WatchLimitMbps > 0 && s.watchingCached() && (limit == 0 || set.WatchLimitMbps < limit) {
+		limit = set.WatchLimitMbps
+	}
+	return int64(limit) * 125_000
+}
+
+// watchingCached asks whether someone is watching at most every few seconds
+// (the upload asks on every chunk).
+func (s *Service) watchingCached() bool {
+	s.mu.Lock()
+	if time.Since(s.watchAt) < 5*time.Second {
+		w := s.watchVal
+		s.mu.Unlock()
+		return w
+	}
+	s.mu.Unlock()
+	w := s.watchingNow(context.Background())
+	s.mu.Lock()
+	s.watchVal, s.watchAt = w, time.Now()
+	s.mu.Unlock()
+	return w
 }
 
 func (s *Service) setProgress(id int64, phase string, sent, total int64) {
@@ -497,12 +559,18 @@ type throttled struct {
 	limit func() int64
 	start time.Time
 	read  int64
+	last  int64
 }
 
 func (t *throttled) Read(p []byte) (int, error) {
 	n, err := t.r.Read(p)
 	t.read += int64(n)
-	if l := t.limit(); l > 0 {
+	l := t.limit()
+	if l != t.last {
+		// The cap changed (someone started or stopped watching): count anew.
+		t.start, t.read, t.last = time.Now(), int64(n), l
+	}
+	if l > 0 {
 		want := time.Duration(float64(t.read) / float64(l) * float64(time.Second))
 		if d := want - time.Since(t.start); d > 0 {
 			time.Sleep(min(d, 5*time.Second))
@@ -575,13 +643,16 @@ func (s *Service) ServeFile(w http.ResponseWriter, r *http.Request, id int64) {
 		http.Error(w, "vídeo não encontrado no arquivo do Telegram", http.StatusNotFound)
 		return
 	}
-	size := f.SizeBytes
-	if size <= 0 {
-		size, err = s.cl().Size(r.Context(), f.MessageID)
-		if err != nil {
+	parts := f.Pieces()
+	if len(parts) == 1 && parts[0].Size <= 0 {
+		if parts[0].Size, err = s.cl().Size(r.Context(), f.MessageID); err != nil {
 			s.readFailed(w, r, f, err)
 			return
 		}
+	}
+	var size int64
+	for _, p := range parts {
+		size += p.Size
 	}
 	h := w.Header()
 	h.Set("Accept-Ranges", "bytes")
@@ -605,7 +676,7 @@ func (s *Service) ServeFile(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	fw := &firstWrite{w: w, status: status}
-	if err := s.cl().Read(r.Context(), f.MessageID, start, length, fw); err != nil {
+	if err := s.readParts(r.Context(), parts, start, length, fw); err != nil {
 		if !fw.started {
 			h.Del("Content-Length")
 			h.Del("Content-Range")
@@ -616,6 +687,30 @@ func (s *Service) ServeFile(w http.ResponseWriter, r *http.Request, id int64) {
 			s.log.Warn("telegram: leitura parou no meio", "id", f.ID, "err", s.redact(err))
 		}
 	}
+}
+
+// readParts writes length bytes from offset start of the video, as if its
+// parts were one file: each part gives the stretch that falls in it.
+func (s *Service) readParts(ctx context.Context, parts []store.TelegramPart, start, length int64, w io.Writer) error {
+	var base int64
+	for _, p := range parts {
+		if length <= 0 {
+			return nil
+		}
+		if start < base+p.Size {
+			off := start - base
+			n := min(length, p.Size-off)
+			if err := s.cl().Read(ctx, p.MessageID, off, n, w); err != nil {
+				return err
+			}
+			start, length = start+n, length-n
+		}
+		base += p.Size
+	}
+	if length > 0 {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
 }
 
 func (s *Service) readFailed(w http.ResponseWriter, r *http.Request, f *store.TelegramFile, err error) {

@@ -372,12 +372,14 @@ function QuadroTelegram({ d }: { d: PainelTelegram }) {
   const cartoes: { chave: string; cor: string; nome: string; total: number; legenda: string; itens: ArquivoTelegram[]; vazio: string; alvo: string; extra?: (x: ArquivoTelegram) => string }[] = [
     { chave: "canal", cor: "verde", nome: "No canal", total: d.done, alvo: "tg-canal",
       legenda: d.bytesStored ? `${tamanho(d.bytesStored)} guardados` : "Tocam direto do Telegram",
-      itens: d.archived, vazio: "Nada no canal ainda.", extra: (x) => tamanho(x.sizeBytes) },
+      itens: d.archived, vazio: "Nada no canal ainda.", extra: (x) => tamanho(x.sizeBytes) + (x.parts?.length ? ` · ${x.parts.length} partes` : "") },
     { chave: "fila", cor: "amarelo", nome: "Na fila", total: d.pending, alvo: "tg-andamento",
       legenda: !d.settings.enabled ? "Parado: Telegram desligado" : "Esperando a vez",
       itens: fila, vazio: "Ninguém na fila." },
     { chave: "enviando", cor: "azul", nome: "Enviando agora", total: d.sending, alvo: "tg-andamento",
-      legenda: d.settings.limitMbps ? `Até ${d.settings.limitMbps} Mbps` : "Sem limite de velocidade",
+      legenda: d.watching && d.settings.watchLimitMbps && (!d.settings.limitMbps || d.settings.watchLimitMbps < d.settings.limitMbps)
+        ? `Até ${d.settings.watchLimitMbps} Mbps (alguém assistindo)`
+        : d.settings.limitMbps ? `Até ${d.settings.limitMbps} Mbps` : "Sem limite de velocidade",
       itens: enviando, vazio: "Nada sendo enviado.",
       extra: (x) => (x.sizeBytes > 0 && x.sentBytes > 0 ? `${Math.min(100, Math.round((x.sentBytes / x.sizeBytes) * 100))}%` : "preparando") },
     { chave: "erro", cor: "vermelho", nome: "Com erro", total: d.failed, alvo: "tg-falhas",
@@ -492,7 +494,7 @@ function ConexaoDoTelegram({ d, aoSalvar }: { d: PainelTelegram; aoSalvar: (d: P
               <li><strong>Token do bot:</strong> no Telegram, fale com o @BotFather, mande /newbot e copie o token. Use um bot só do Vision: dois sistemas no mesmo bot brigam pelas mensagens.</li>
               <li><strong>Canal:</strong> crie um canal privado, entre em Administradores e adicione o bot com permissão de publicar e apagar mensagens.</li>
               <li><strong>ID do canal:</strong> encaminhe uma mensagem do canal para o @userinfobot; o número começa com -100.</li>
-              <li><strong>api_id e api_hash:</strong> entre em my.telegram.org com o seu número, abra “API development tools” e crie um app (qualquer nome). Eles deixam enviar vídeos de até 2 GB.</li>
+              <li><strong>api_id e api_hash:</strong> entre em my.telegram.org com o seu número, abra “API development tools” e crie um app (qualquer nome). Eles deixam enviar vídeos grandes (até 2 GB por mensagem; os maiores vão em partes).</li>
             </ol>
             <p className="adm-fraco">Ao salvar, o Vision confere com o Telegram se o bot existe, se enxerga o canal e se é administrador. Se algo faltar, ele explica aqui o que ajustar.</p>
           </details>
@@ -575,6 +577,12 @@ export function TelegramAdmin() {
                 {[0, 100, 50, 20, 10, 5].map((v) => <option key={v} value={v}>{v === 0 ? "Sem limite" : `${v} Mbps`}</option>)}
               </select>
             </label>
+            <label className="adm-fraco" style={{ display: "flex", alignItems: "center", gap: 8 }} title="Enquanto alguém assiste, o envio continua, só que mais devagar, para não tirar a internet de quem está vendo.">Velocidade enquanto alguém assiste
+              <select value={s.watchLimitMbps} disabled={salvando} onChange={(e) => void ajustar({ watchLimitMbps: Number(e.target.value) }, "Velocidade com gente assistindo atualizada")}>
+                {[0, 50, 20, 10, 5].map((v) => <option key={v} value={v}>{v === 0 ? "Sem limite" : `${v} Mbps`}</option>)}
+              </select>
+            </label>
+            <p className="adm-fraco">Vídeo maior que 2 GB vai para o canal em partes, sem perder qualidade, e toca inteiro no app. O preparo roda com a menor prioridade do servidor, para não atrapalhar quem assiste.</p>
             <p className="adm-fraco">Para mandar um título à mão, abra a ficha dele no app (como super admin) e toque em “Guardar no Telegram” na fonte que preferir.</p>
           </section>
           <QuadroTelegram d={d} />

@@ -363,7 +363,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_UPDATE_REPO` | `dhqdev/vision` | repositório com o texto das novidades |
 | `VISION_UPDATE_WEBHOOK` | — | opcional: URL chamada para atualizar, no lugar do serviço `updater` |
 | `VISION_TELEGRAM_BOT_TOKEN` / `_CHANNEL_ID` / `_API_ID` / `_API_HASH` | — | opcional: valor inicial do Telegram (o normal é preencher na aba Telegram do painel) |
-| `VISION_TELEGRAM_MAX_SIZE` | `2000MiB` | maior arquivo enviado ao canal; um vídeo maior é recomprimido em H.264 para caber (4K vira 1080p quando precisa) |
+| `VISION_TELEGRAM_MAX_SIZE` | `2000MiB` | tamanho de cada mensagem no canal; um vídeo maior vai em partes, sem recomprimir, e o app toca as partes como um arquivo só |
 
 Imagem `vision-web` (nginx): `VISION_API_UPSTREAM` (padrão `http://api:8080`).
 

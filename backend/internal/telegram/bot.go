@@ -224,7 +224,14 @@ func (s *Service) botCallback(ctx context.Context, chat int64, data string) {
 			s.botMenu(ctx, chat, "Este vídeo não está disponível no arquivo.", [][]botButton{{{Text: "Voltar", Data: "catalogo"}}})
 			return
 		}
-		_ = s.callBot(ctx, "forwardMessage", map[string]any{"chat_id": chat, "from_chat_id": s.conf().ChannelID, "message_id": f.MessageID}, nil)
+		parts := f.Pieces()
+		if len(parts) > 1 {
+			_ = s.callBot(ctx, "sendMessage", map[string]any{"chat_id": chat,
+				"text": fmt.Sprintf("Este vídeo é grande e está em %d partes. Para assistir aqui, baixe todas e junte os arquivos na ordem (.001, .002…); no app ele toca inteiro.", len(parts))}, nil)
+		}
+		for _, p := range parts {
+			_ = s.callBot(ctx, "forwardMessage", map[string]any{"chat_id": chat, "from_chat_id": s.conf().ChannelID, "message_id": p.MessageID}, nil)
+		}
 	}
 }
 

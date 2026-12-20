@@ -256,7 +256,7 @@ func startTelegram(cfg *config.Config, st *store.Store, signer *streaming.Signer
 		if !strings.HasPrefix(src, "/api/stream/") || strings.HasPrefix(src, "/api/stream/telegram/") {
 			return nil, fmt.Errorf("esta fonte não pode ser arquivada (%s)", pb.Kind)
 		}
-		a, err := tc.PrepareArchive(ctx, src, dir, cfg.TelegramMaxBytes)
+		a, err := tc.PrepareArchive(ctx, src, dir)
 		if err != nil {
 			return nil, err
 		}

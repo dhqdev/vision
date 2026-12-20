@@ -266,7 +266,13 @@ func (m *MTProto) Upload(ctx context.Context, v Video) (int64, error) {
 			&tg.DocumentAttributeFilename{FileName: v.Name},
 		},
 	}
-	if len(v.Thumb) > 0 {
+	if v.Piece {
+		// Not the first part: a plain file (it does not play on its own).
+		media.MimeType = "application/octet-stream"
+		media.ForceFile = true
+		media.Attributes = []tg.DocumentAttributeClass{&tg.DocumentAttributeFilename{FileName: v.Name}}
+	}
+	if len(v.Thumb) > 0 && !v.Piece {
 		if th, err := uploader.NewUploader(api).FromBytes(ctx, "thumb.jpg", v.Thumb); err == nil {
 			media.Thumb = th
 		}

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 )
@@ -14,7 +15,7 @@ const (
 	TelegramDone     = "concluido"
 	TelegramFailed   = "falhou"
 	telegramFileCols = `id, content_id, item_type, item_id, video_id, title, category, season, episode, poster, source, status, error,
-		size_bytes, message_id, width, height, duration, created_by, created_at, updated_at`
+		size_bytes, message_id, width, height, duration, created_by, created_at, updated_at, parts`
 )
 
 // TelegramFile is a video archived (or queued) in the Telegram channel.
@@ -40,13 +41,34 @@ type TelegramFile struct {
 	CreatedBy string    `json:"createdBy,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// Parts of a video bigger than the Telegram limit, in order (empty: one
+	// message, MessageID with SizeBytes). MessageID is then the first part.
+	Parts []TelegramPart `json:"parts,omitempty"`
+}
+
+// TelegramPart is one message of a video sent in parts.
+type TelegramPart struct {
+	MessageID int64 `json:"messageId"`
+	Size      int64 `json:"size"`
+}
+
+// Pieces lists the messages of the video in order (one when not split).
+func (f *TelegramFile) Pieces() []TelegramPart {
+	if len(f.Parts) > 0 {
+		return f.Parts
+	}
+	if f.MessageID <= 0 {
+		return nil
+	}
+	return []TelegramPart{{MessageID: f.MessageID, Size: f.SizeBytes}}
 }
 
 func scanTelegramFile(row interface{ Scan(...any) error }) (*TelegramFile, error) {
 	var f TelegramFile
 	var c, u int64
+	var parts string
 	err := row.Scan(&f.ID, &f.ContentID, &f.ItemType, &f.ItemID, &f.VideoID, &f.Title, &f.Category, &f.Season, &f.Episode, &f.Poster, &f.Source,
-		&f.Status, &f.Error, &f.SizeBytes, &f.MessageID, &f.Width, &f.Height, &f.Duration, &f.CreatedBy, &c, &u)
+		&f.Status, &f.Error, &f.SizeBytes, &f.MessageID, &f.Width, &f.Height, &f.Duration, &f.CreatedBy, &c, &u, &parts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -54,6 +76,9 @@ func scanTelegramFile(row interface{ Scan(...any) error }) (*TelegramFile, error
 		return nil, err
 	}
 	f.CreatedAt, f.UpdatedAt = msToTime(c), msToTime(u)
+	if parts != "" {
+		_ = json.Unmarshal([]byte(parts), &f.Parts)
+	}
 	return &f, nil
 }
 
@@ -225,10 +250,23 @@ func (s *Store) ResetSendingTelegramFiles(ctx context.Context) error {
 	return err
 }
 
-// FinishTelegramFile records a successful upload.
-func (s *Store) FinishTelegramFile(ctx context.Context, id, messageID, size int64, width, height, duration int) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET status = ?, error = '', message_id = ?, size_bytes = ?, width = ?, height = ?, duration = ?, updated_at = ? WHERE id = ?`,
-		TelegramDone, messageID, size, width, height, duration, nowMs(), id)
+// FinishTelegramFile records a successful upload: the messages of the video
+// in order (more than one when it went in parts).
+func (s *Store) FinishTelegramFile(ctx context.Context, id int64, parts []TelegramPart, width, height, duration int) error {
+	if len(parts) == 0 {
+		return errors.New("upload without messages")
+	}
+	var size int64
+	for _, p := range parts {
+		size += p.Size
+	}
+	list := ""
+	if len(parts) > 1 {
+		b, _ := json.Marshal(parts)
+		list = string(b)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET status = ?, error = '', message_id = ?, size_bytes = ?, parts = ?, width = ?, height = ?, duration = ?, updated_at = ? WHERE id = ?`,
+		TelegramDone, parts[0].MessageID, size, list, width, height, duration, nowMs(), id)
 	return affected(res, err)
 }
 

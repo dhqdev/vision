@@ -1650,7 +1650,7 @@ paths:
         "200": { description: OK }
     patch:
       tags: [Telegram]
-      summary: "Ajustes: ligado, limite de velocidade, automático, menu do bot"
+      summary: "Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot"
       requestBody:
         content:
           application/json:
@@ -1659,6 +1659,7 @@ paths:
               properties:
                 enabled: { type: boolean }
                 limitMbps: { type: integer }
+                watchLimitMbps: { type: integer, description: "Limite do envio enquanto alguém assiste (0 = sem limite; padrão 20)" }
                 auto: { type: boolean }
                 bot: { type: boolean }
       responses:

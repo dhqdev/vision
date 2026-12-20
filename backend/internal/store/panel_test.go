@@ -89,7 +89,7 @@ func TestTelegramQueue(t *testing.T) {
 	if _, err := st.ClaimNextTelegramFile(ctx); err != ErrNotFound {
 		t.Fatalf("second claim = %v", err)
 	}
-	if err := st.FinishTelegramFile(ctx, c.ID, 77, 1234, 1920, 800, 5400); err != nil {
+	if err := st.FinishTelegramFile(ctx, c.ID, []TelegramPart{{MessageID: 77, Size: 1234}}, 1920, 800, 5400); err != nil {
 		t.Fatal(err)
 	}
 	a, err := st.ArchivedFor(ctx, "movie", "tt1")

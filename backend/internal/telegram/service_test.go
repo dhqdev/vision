@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -28,6 +29,8 @@ type fakeClient struct {
 	deleted []int64
 	block   chan struct{} // when set, Upload waits on it (or on ctx)
 	last    Video
+	uploads []Video
+	failAt  int // when > 0, that upload (1st, 2nd...) fails
 }
 
 func newFake() *fakeClient { return &fakeClient{msgs: map[int64][]byte{}, next: 100} }
@@ -46,6 +49,13 @@ func (f *fakeClient) Upload(ctx context.Context, v Video) (int64, error) {
 	b, err := io.ReadAll(v.Body)
 	if err != nil {
 		return 0, err
+	}
+	f.mu.Lock()
+	f.uploads = append(f.uploads, v)
+	fail := f.failAt > 0 && len(f.uploads) == f.failAt
+	f.mu.Unlock()
+	if fail {
+		return 0, errors.New("upload refused")
 	}
 	if v.Progress != nil {
 		v.Progress(int64(len(b)))
@@ -110,7 +120,7 @@ func newService(t *testing.T, fc *fakeClient) (*Service, *store.Store) {
 	s.watchingNow = func(context.Context) bool { return false }
 	s.botAPI = "http://127.0.0.1:1" // no bot in these tests
 	off := false
-	_, _ = s.Update(context.Background(), nil, nil, nil, &off)
+	_, _ = s.Update(context.Background(), nil, nil, nil, nil, &off)
 	t.Cleanup(s.Close)
 	return s, st
 }
@@ -205,7 +215,7 @@ func TestArchiveAndPlay(t *testing.T) {
 
 	// Turned off: nothing plays from Telegram.
 	off := false
-	_, _ = s.Update(ctx, &off, nil, nil, nil)
+	_, _ = s.Update(ctx, &off, nil, nil, nil, nil)
 	resp, _ = http.Get(srv.URL)
 	resp.Body.Close()
 	if resp.StatusCode != 503 {
@@ -271,7 +281,7 @@ func TestBotMenu(t *testing.T) {
 	s, st := newService(t, fc)
 	ctx := context.Background()
 	f, _, _ := st.QueueTelegramFile(ctx, &store.TelegramFile{ContentID: "movie:tt3", ItemType: "movie", ItemID: "tt3", VideoID: "tt3", Title: "Filme 3", Category: "Filmes", Source: "{}"})
-	_ = st.FinishTelegramFile(ctx, f.ID, 55, 10, 1, 1, 1)
+	_ = st.FinishTelegramFile(ctx, f.ID, []store.TelegramPart{{MessageID: 55, Size: 10}}, 1, 1, 1)
 
 	var mu sync.Mutex
 	calls := []string{}
@@ -310,7 +320,7 @@ func TestBotMenu(t *testing.T) {
 	defer srv.Close()
 	s.botAPI = srv.URL
 	on := true
-	_, _ = s.Update(ctx, nil, nil, nil, &on)
+	_, _ = s.Update(ctx, nil, nil, nil, nil, &on)
 	s.Start()
 	waitFor(t, "forward", func() bool {
 		mu.Lock()
@@ -368,7 +378,7 @@ func TestAutoArchiveOnPlay(t *testing.T) {
 	s.Start()
 	ctx := context.Background()
 	on := true
-	if _, err := s.Update(ctx, &on, nil, nil, nil); err != nil {
+	if _, err := s.Update(ctx, &on, nil, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Settings().Auto {
@@ -408,9 +418,91 @@ func TestAutoArchiveOnPlay(t *testing.T) {
 	}
 	// Turned off in the panel: nothing new is queued.
 	off := false
-	_, _ = s.Update(ctx, nil, nil, &off, nil)
+	_, _ = s.Update(ctx, nil, nil, nil, &off, nil)
 	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Outro", Source: src}, time.Hour)
 	if n := count(); n != 1 {
 		t.Fatalf("queued with auto off: %d rows", n)
+	}
+}
+
+func TestBigVideoGoesInParts(t *testing.T) {
+	fc := newFake()
+	s, st := newService(t, fc)
+	s.cm.Lock()
+	s.cfg.MaxBytes = 3000 // the 10000-byte video: 3000 + 3000 + 3000 + 1000
+	s.cm.Unlock()
+	s.Start()
+	ctx := context.Background()
+	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt7", Title: "Longo", Source: json.RawMessage(`{"url":"x"}`)})
+	waitFor(t, "upload", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
+	got, _ := st.GetTelegramFile(ctx, f.ID)
+	if len(got.Parts) != 4 || got.SizeBytes != int64(len(video)) || got.MessageID != got.Parts[0].MessageID || got.Parts[3].Size != 1000 {
+		t.Fatalf("row = %+v", got)
+	}
+	if len(fc.uploads) != 4 || fc.uploads[0].Piece || !fc.uploads[1].Piece || fc.uploads[0].Name != "Longo.mp4.001" ||
+		fc.uploads[3].Caption != "Longo · parte 4 de 4" || fc.uploads[2].Size != 3000 {
+		t.Fatalf("uploads = %+v", fc.uploads)
+	}
+	// Played as one file: a range that crosses parts comes out whole.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.ServeFile(w, r, f.ID) }))
+	defer srv.Close()
+	for _, rg := range [][2]int{{2990, 3010}, {0, 9999}, {5999, 9000}, {9990, 9999}} {
+		req, _ := http.NewRequest("GET", srv.URL, nil)
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", rg[0], rg[1]))
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != 206 || !bytes.Equal(body, video[rg[0]:rg[1]+1]) || resp.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/10000", rg[0], rg[1]) {
+			t.Fatalf("range %v = %d, %d bytes, %q", rg, resp.StatusCode, len(body), resp.Header.Get("Content-Range"))
+		}
+	}
+	// Removed: every part leaves the channel.
+	if err := s.Remove(ctx, f.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(fc.deleted) != 4 {
+		t.Fatalf("deleted = %v", fc.deleted)
+	}
+}
+
+func TestPartFailsNothingIsLeft(t *testing.T) {
+	fc := newFake()
+	fc.failAt = 3
+	s, st := newService(t, fc)
+	s.cm.Lock()
+	s.cfg.MaxBytes = 3000
+	s.cm.Unlock()
+	s.Start()
+	ctx := context.Background()
+	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt8", Title: "Falha", Source: json.RawMessage(`{"url":"x"}`)})
+	waitFor(t, "failure", func() bool { return statusOf(st, f.ID) == store.TelegramFailed })
+	// The two parts already sent are taken off the channel.
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	if len(fc.msgs) != 0 || len(fc.deleted) != 2 {
+		t.Fatalf("left in the channel: %d, deleted %v", len(fc.msgs), fc.deleted)
+	}
+}
+
+func TestSlowerWhileSomeoneWatches(t *testing.T) {
+	s, _ := newService(t, newFake())
+	ten, zero := 10, 0
+	_, _ = s.Update(context.Background(), nil, &zero, &ten, nil, nil)
+	s.watchingNow = func(context.Context) bool { return false }
+	if l := s.uploadLimit(); l != 0 {
+		t.Fatalf("nobody watching: limit %d", l)
+	}
+	s.mu.Lock()
+	s.watchAt = time.Time{}
+	s.mu.Unlock()
+	s.watchingNow = func(context.Context) bool { return true }
+	if l := s.uploadLimit(); l != 10*125_000 {
+		t.Fatalf("someone watching: limit %d", l)
+	}
+	if d := defaultSettings(); d.WatchLimitMbps != 20 {
+		t.Fatalf("default watch limit = %d", d.WatchLimitMbps)
 	}
 }

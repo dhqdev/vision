@@ -248,6 +248,7 @@ export interface Atualizacao {
 export interface AjustesTelegram {
   enabled: boolean;
   limitMbps: number;
+  watchLimitMbps: number;
   auto: boolean;
   bot: boolean;
 }
@@ -267,6 +268,7 @@ export interface ArquivoTelegram {
   error?: string;
   sizeBytes: number;
   messageId?: number;
+  parts?: { messageId: number; size: number }[];
   width?: number;
   height?: number;
   duration?: number;

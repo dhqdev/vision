@@ -10,6 +10,16 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-19
+
+### Novidades
+
+- Telegram guarda aos 20 s de filme e o envio não pausa mais (1b22745)
+
+### Correções
+
+- Telegram não espera mais ninguém parar de assistir (c7d9431)
+
 ## [0.11.0] - 2026-12-19
 
 ### Novidades
@@ -200,7 +210,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/dhqdev/vision/releases/tag/v0.12.0
 [0.11.0]: https://github.com/dhqdev/vision/releases/tag/v0.11.0
 [0.10.0]: https://github.com/dhqdev/vision/releases/tag/v0.10.0
 [0.9.0]: https://github.com/dhqdev/vision/releases/tag/v0.9.0

@@ -4,9 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -64,5 +69,62 @@ func TestDescribeTelegramArchive(t *testing.T) {
 	}
 	if pb := s.Describe(stremio.Stream{URL: TelegramPrefix + "x"}, DescribeOptions{}); pb.Kind != KindUnsupported {
 		t.Fatalf("bad id = %+v", pb)
+	}
+}
+
+func TestPrepareArchiveCompressesToFit(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	// Noise barely compresses: the copy is far over the limit below.
+	dir := t.TempDir()
+	mkv := filepath.Join(dir, "big.mkv")
+	gen := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "nullsrc=s=640x360:r=25:d=6,geq=random(1)*255:128:128",
+		"-f", "lavfi", "-i", "sine=d=6", "-c:v", "libx264", "-preset", "ultrafast", "-qp", "0", "-c:a", "ac3", "-shortest", "-y", mkv)
+	if out, err := gen.CombinedOutput(); err != nil {
+		t.Skipf("ffmpeg cannot make the test file: %v %s", err, out)
+	}
+	st, _ := os.Stat(mkv)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, mkv) }))
+	t.Cleanup(srv.Close)
+	tr := NewTranscoder("ffmpeg", "ffprobe", srv.URL, false, 2, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if tr == nil {
+		t.Skip("ffprobe not installed")
+	}
+	t.Cleanup(tr.Close)
+	limit := int64(1 << 20) // 1 MiB for 6 s: about 1.3 Mbps
+	if st.Size() < 3*limit {
+		t.Fatalf("test source too small: %d", st.Size())
+	}
+	a, err := tr.PrepareArchive(context.Background(), "/api/stream/big.mkv?exp=1&sig=a", t.TempDir(), limit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := os.Stat(a.Path)
+	if out.Size() > limit || out.Size() < limit/3 {
+		t.Fatalf("compressed to %d bytes for a limit of %d", out.Size(), limit)
+	}
+	t.Logf("compressed to %d of %d bytes (%.0f%%)", out.Size(), limit, 100*float64(out.Size())/float64(limit))
+	// 1.3 Mbps carries 720p at most: 640x360 stays as it is.
+	if a.Width != 640 || a.Height != 360 || a.Duration < 5 {
+		t.Fatalf("archive = %+v", a)
+	}
+}
+
+func TestPlanCompression(t *testing.T) {
+	gib2 := int64(2000 << 20)
+	// A 2 h 4K film in 2000 MiB: about 2.1 Mbps of video, shown at 1080p.
+	c, ok := planCompression(gib2, 7200, 3840, 2160, archiveFill)
+	if !ok || c.width != 1920 || c.height != 1080 || !strings.Contains(strings.Join(c.args, " "), "scale=-2:1080") {
+		t.Fatalf("4K plan = %+v %v", c, ok)
+	}
+	// A 1080p film that only needs a little less: keeps the size.
+	c, ok = planCompression(gib2, 3600, 1920, 1080, archiveFill)
+	if !ok || c.height != 1080 || strings.Contains(strings.Join(c.args, " "), "scale=") {
+		t.Fatalf("1080p plan = %+v %v", c, ok)
+	}
+	// Not even a minimum bitrate fits: refused.
+	if _, ok := planCompression(10<<10, 10, 320, 240, archiveFill); ok {
+		t.Fatal("planned a video with no room")
 	}
 }

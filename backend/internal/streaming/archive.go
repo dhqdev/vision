@@ -28,6 +28,10 @@ var ErrTooBig = errors.New("o vídeo passa do tamanho máximo do Telegram")
 // index at the start (+faststart: Telegram plays it without downloading it
 // all) inside dir. H.264 and HEVC are copied; other video is encoded to
 // H.264. The audio becomes stereo AAC unless it already is AAC.
+//
+// When the copy would pass maxBytes, the video is compressed to fit: H.264 at
+// the bitrate that fills the limit (with a margin), smaller when the bitrate
+// is too low for the resolution. ErrTooBig only when not even that fits.
 func (t *Transcoder) PrepareArchive(ctx context.Context, src, dir string, maxBytes int64) (*ArchiveFile, error) {
 	u, err := t.sourceURL(src)
 	if err != nil {
@@ -52,21 +56,121 @@ func (t *Transcoder) PrepareArchive(ctx context.Context, src, dir string, maxByt
 		return nil, errors.New("a fonte não tem faixa de vídeo")
 	}
 	out := filepath.Join(dir, "video.mp4")
+	res := &ArchiveFile{Path: out, Width: video.Width, Height: video.Height, Duration: probe.Duration}
+
+	// 1. As it is, when it should fit (or the size is unknown).
+	if !surelyTooBig(probe, maxBytes) {
+		args := []string{}
+		switch video.Codec {
+		case "h264":
+			args = append(args, "-c:v", "copy")
+		case "hevc":
+			args = append(args, "-c:v", "copy", "-tag:v", "hvc1")
+		default:
+			args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p")
+		}
+		if audioAAC {
+			args = append(args, "-c:a", "copy")
+		} else {
+			args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		}
+		err = t.writeArchive(ctx, u, out, args, maxBytes)
+		if err == nil {
+			res.Thumb = t.thumbnail(ctx, out, res, dir)
+			return res, nil
+		}
+		if !errors.Is(err, ErrTooBig) {
+			return nil, err
+		}
+	}
+
+	// 2. Too big: compressed to the limit. A file that comes out over it
+	// anyway (bitrate swings) is made again with a smaller target.
+	if maxBytes <= 0 || probe.Duration <= 0 {
+		return nil, ErrTooBig
+	}
+	fill := archiveFill
+	for try := 0; try < 3; try++ {
+		plan, ok := planCompression(maxBytes, probe.Duration, video.Width, video.Height, fill)
+		if !ok {
+			return nil, ErrTooBig
+		}
+		err = t.writeArchive(ctx, u, out, plan.args, maxBytes)
+		if err == nil {
+			res.Width, res.Height = plan.width, plan.height
+			res.Thumb = t.thumbnail(ctx, out, res, dir)
+			return res, nil
+		}
+		if !errors.Is(err, ErrTooBig) {
+			return nil, err
+		}
+		fill *= 0.85
+	}
+	return nil, ErrTooBig
+}
+
+// archiveFill is the share of the limit a compressed video aims at: the rest
+// is room for the MP4 index and for the bitrate going over the target.
+const archiveFill = 0.93
+
+// Audio of a compressed video, and the least video bitrate worth sending.
+const (
+	archiveAudioBps    = 128_000
+	archiveMinVideoBps = 150_000
+)
+
+// surelyTooBig reports whether a copy of the source would pass the limit,
+// going by its bitrate (so the copy is not even tried).
+func surelyTooBig(p *ProbeResult, maxBytes int64) bool {
+	if maxBytes <= 0 || p.Duration <= 0 || p.BitRate <= 0 {
+		return false
+	}
+	return p.Duration*float64(p.BitRate)/8 > float64(maxBytes)*1.02
+}
+
+type compression struct {
+	args          []string
+	width, height int
+}
+
+// planCompression picks the H.264 bitrate that fills fill × maxBytes over
+// duration seconds, and the height that bitrate can carry.
+func planCompression(maxBytes int64, duration float64, width, height int, fill float64) (compression, bool) {
+	total := float64(maxBytes) * 8 * fill / duration
+	videoBps := int64(total) - archiveAudioBps
+	if videoBps < archiveMinVideoBps {
+		return compression{}, false
+	}
+	// Below these bitrates a bigger picture only looks worse.
+	maxH := 2160
+	switch {
+	case videoBps < 900_000:
+		maxH = 480
+	case videoBps < 2_000_000:
+		maxH = 720
+	case videoBps < 8_000_000:
+		maxH = 1080
+	}
+	c := compression{width: width, height: height}
+	args := []string{"-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p"}
+	if height > maxH && width > 0 {
+		c.height = maxH
+		c.width = int(float64(width)*float64(maxH)/float64(height)+1) &^ 1
+		args = append(args, "-vf", "scale=-2:"+strconv.Itoa(maxH))
+	}
+	rate := strconv.FormatInt(videoBps, 10)
+	args = append(args, "-b:v", rate, "-maxrate", strconv.FormatInt(videoBps*2, 10), "-bufsize", strconv.FormatInt(videoBps*4, 10),
+		"-c:a", "aac", "-b:a", strconv.Itoa(archiveAudioBps), "-ac", "2")
+	c.args = args
+	return c, true
+}
+
+// writeArchive runs ffmpeg from u to out with the codec arguments; ErrTooBig
+// when the result passes maxBytes.
+func (t *Transcoder) writeArchive(ctx context.Context, u, out string, codec []string, maxBytes int64) error {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", u,
 		"-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1"}
-	switch video.Codec {
-	case "h264":
-		args = append(args, "-c:v", "copy")
-	case "hevc":
-		args = append(args, "-c:v", "copy", "-tag:v", "hvc1")
-	default:
-		args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p")
-	}
-	if audioAAC {
-		args = append(args, "-c:a", "copy")
-	} else {
-		args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2")
-	}
+	args = append(args, codec...)
 	if maxBytes > 0 {
 		args = append(args, "-fs", strconv.FormatInt(maxBytes+1, 10))
 	}
@@ -76,20 +180,18 @@ func (t *Transcoder) PrepareArchive(ctx context.Context, src, dir string, maxByt
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return ctx.Err()
 		}
-		return nil, fmt.Errorf("ffmpeg: %s", lastLine(stderr.String(), err))
+		return fmt.Errorf("ffmpeg: %s", lastLine(stderr.String(), err))
 	}
 	st, err := os.Stat(out)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if maxBytes > 0 && st.Size() > maxBytes {
-		return nil, ErrTooBig
+		return ErrTooBig
 	}
-	res := &ArchiveFile{Path: out, Width: video.Width, Height: video.Height, Duration: probe.Duration}
-	res.Thumb = t.thumbnail(ctx, out, res, dir)
-	return res, nil
+	return nil
 }
 
 // thumbnail grabs a frame at about 10% of the film.

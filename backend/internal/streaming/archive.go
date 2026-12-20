@@ -74,7 +74,7 @@ func (t *Transcoder) PrepareArchive(ctx context.Context, src, dir string, maxByt
 		} else {
 			args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 		}
-		err = t.writeArchive(ctx, u, out, args, maxBytes)
+		err = t.writeArchive(ctx, u, out, args, maxBytes, probe.Duration)
 		if err == nil {
 			res.Thumb = t.thumbnail(ctx, out, res, dir)
 			return res, nil
@@ -95,7 +95,7 @@ func (t *Transcoder) PrepareArchive(ctx context.Context, src, dir string, maxByt
 		if !ok {
 			return nil, ErrTooBig
 		}
-		err = t.writeArchive(ctx, u, out, plan.args, maxBytes)
+		err = t.writeArchive(ctx, u, out, plan.args, maxBytes, probe.Duration)
 		if err == nil {
 			res.Width, res.Height = plan.width, plan.height
 			res.Thumb = t.thumbnail(ctx, out, res, dir)
@@ -165,9 +165,13 @@ func planCompression(maxBytes int64, duration float64, width, height int, fill f
 	return c, true
 }
 
+// ErrCut means the MP4 came out shorter than the source.
+var ErrCut = errors.New("o vídeo saiu mais curto que o original")
+
 // writeArchive runs ffmpeg from u to out with the codec arguments; ErrTooBig
-// when the result passes maxBytes.
-func (t *Transcoder) writeArchive(ctx context.Context, u, out string, codec []string, maxBytes int64) error {
+// when the result passes maxBytes, ErrCut when it lasts less than want seconds
+// (nothing incomplete ever goes to the channel).
+func (t *Transcoder) writeArchive(ctx context.Context, u, out string, codec []string, maxBytes int64, want float64) error {
 	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", u,
 		"-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1"}
 	args = append(args, codec...)
@@ -191,7 +195,25 @@ func (t *Transcoder) writeArchive(ctx context.Context, u, out string, codec []st
 	if maxBytes > 0 && st.Size() > maxBytes {
 		return ErrTooBig
 	}
+	if want > 0 {
+		got, err := t.fileDuration(ctx, out)
+		if err != nil {
+			return err
+		}
+		if got < want-max(2, want*0.01) {
+			return fmt.Errorf("%w (%.0f de %.0f s)", ErrCut, got, want)
+		}
+	}
 	return nil
+}
+
+// fileDuration reads how long a local media file lasts.
+func (t *Transcoder) fileDuration(ctx context.Context, file string) (float64, error) {
+	out, err := exec.CommandContext(ctx, t.ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file).Output()
+	if err != nil {
+		return 0, fmt.Errorf("ffprobe: %w", err)
+	}
+	return strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
 }
 
 // thumbnail grabs a frame at about 10% of the film.

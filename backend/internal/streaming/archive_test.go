@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -105,6 +106,12 @@ func TestPrepareArchiveCompressesToFit(t *testing.T) {
 		t.Fatalf("compressed to %d bytes for a limit of %d", out.Size(), limit)
 	}
 	t.Logf("compressed to %d of %d bytes (%.0f%%)", out.Size(), limit, 100*float64(out.Size())/float64(limit))
+	// Nothing was cut: the file lasts as long as the source.
+	d, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", a.Path).Output()
+	t.Logf("source %.2f s, archive %s s", a.Duration, strings.TrimSpace(string(d)))
+	if got, _ := strconv.ParseFloat(strings.TrimSpace(string(d)), 64); err != nil || got < a.Duration-0.5 {
+		t.Fatalf("archive lasts %s s, source %.2f s (%v)", d, a.Duration, err)
+	}
 	// 1.3 Mbps carries 720p at most: 640x360 stays as it is.
 	if a.Width != 640 || a.Height != 360 || a.Duration < 5 {
 		t.Fatalf("archive = %+v", a)

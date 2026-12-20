@@ -10,6 +10,16 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-20
+
+### Novidades
+
+- vídeo maior que o limite do Telegram é comprimido para caber (6972975)
+
+### Correções
+
+- arquivo do Telegram mais curto que o original nunca vai para o canal (65e7eba)
+
 ## [0.12.0] - 2026-12-19
 
 ### Novidades
@@ -210,7 +220,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/dhqdev/vision/releases/tag/v0.13.0
 [0.12.0]: https://github.com/dhqdev/vision/releases/tag/v0.12.0
 [0.11.0]: https://github.com/dhqdev/vision/releases/tag/v0.11.0
 [0.10.0]: https://github.com/dhqdev/vision/releases/tag/v0.10.0

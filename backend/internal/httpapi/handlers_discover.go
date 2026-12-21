@@ -531,6 +531,7 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 			return items[ranked[a]].Score > items[ranked[b]].Score
 		})
 		alternatives = ranked[:min(len(ranked), 8)]
+		s.prewarm(items[best], id)
 	}
 	dubbed, subbed := -1, -1
 	if !live {

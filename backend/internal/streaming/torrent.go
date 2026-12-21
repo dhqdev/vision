@@ -76,6 +76,77 @@ type TorrentEngine struct {
 	entries map[string]*torrentEntry
 	stop    chan struct{}
 	stopped sync.Once
+	// warming holds the torrents being prepared ahead of a play (Prewarm).
+	warming map[string]bool
+}
+
+// MaxPrewarms caps how many torrents are prepared ahead of a play at once.
+const MaxPrewarms = 4
+
+// PrewarmBytes is how much of the start of the file is fetched ahead of a
+// play: enough for the player to start at once, little enough to not weigh
+// when nobody plays it (the idle janitor drops it after IdleTimeout).
+const PrewarmBytes = 12 << 20
+
+// Prewarm prepares a torrent before anybody asks for it: it fetches the
+// metadata and the first and last pieces of the chosen file in the
+// background. The page of a title asks for its streams as it opens, so by the
+// time the viewer presses play the player gets bytes at once instead of
+// waiting seconds for peers and metadata. It returns at once; a torrent that
+// is already active or being prepared, or too many at once, is skipped.
+func (e *TorrentEngine) Prewarm(ihHex string, fileIdx, season, episode int, trackers []string) {
+	ihHex = NormalizeInfoHash(ihHex)
+	if ihHex == "" {
+		return
+	}
+	e.mu.Lock()
+	if e.warming == nil {
+		e.warming = map[string]bool{}
+	}
+	en, active := e.entries[ihHex]
+	playing := active && en.readers > 0
+	if playing || e.warming[ihHex] || len(e.warming) >= MaxPrewarms {
+		e.mu.Unlock()
+		return
+	}
+	e.warming[ihHex] = true
+	e.mu.Unlock()
+	go func() {
+		defer func() {
+			e.mu.Lock()
+			delete(e.warming, ihHex)
+			e.mu.Unlock()
+		}()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			select {
+			case <-e.stop:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		en, err := e.add(ctx, ihHex, trackers)
+		if err != nil {
+			return
+		}
+		f, _, err := selectFile(en.t, fileIdx, season, episode)
+		if err != nil {
+			return
+		}
+		prioritizeEdges(f)
+		f.Torrent().DownloadPieces(f.BeginPieceIndex(), min(f.EndPieceIndex(), f.BeginPieceIndex()+piecesFor(f, PrewarmBytes)))
+		e.log.Debug("torrent prewarmed", "infoHash", ihHex, "file", f.DisplayPath())
+	}()
+}
+
+// piecesFor is how many pieces of the file hold n bytes (at least 2).
+func piecesFor(f *torrent.File, n int64) int {
+	pl := f.Torrent().Info().PieceLength
+	if pl <= 0 {
+		return 2
+	}
+	return max(2, int((n+pl-1)/pl))
 }
 
 // NewTorrentEngine starts a BitTorrent client.
@@ -250,7 +321,13 @@ func (e *TorrentEngine) ServeFile(w http.ResponseWriter, r *http.Request, ihHex 
 	defer rd.Close()
 	rd.SetContext(r.Context())
 	rd.SetResponsive()
-	rd.SetReadahead(e.cfg.Readahead)
+	// The seek-bar preview (?preview=1) reads one frame here and there: a
+	// small readahead keeps it from pulling megabytes away from the playback.
+	if r.URL.Query().Get("preview") == "1" {
+		rd.SetReadahead(1 << 20)
+	} else {
+		rd.SetReadahead(e.cfg.Readahead)
+	}
 
 	name := filepath.Base(f.DisplayPath())
 	w.Header().Set("Content-Type", ContentTypeFor(name))

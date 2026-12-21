@@ -275,3 +275,23 @@ func (s *Server) handleOpenSubHash(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"videoHash": hash, "videoSize": size, "filename": name})
 }
+
+// prewarm starts fetching the recommended torrent as soon as its title's
+// streams are listed: the page of the title asks for them as it opens, so
+// the metadata and the first megabytes are on the server before the viewer
+// presses play (Stremio's server does the same when a title is opened).
+func (s *Server) prewarm(it StreamItem, videoID string) {
+	pb := it.Playback
+	if s.Torrents == nil || pb.Kind != streaming.KindTorrent || pb.InfoHash == "" || pb.URL == "" {
+		return
+	}
+	idx := -1
+	if pb.FileIdx != nil && *pb.FileIdx >= 0 {
+		idx = *pb.FileIdx
+	}
+	season, episode := 0, 0
+	if idx < 0 {
+		season, episode = streaming.SeriesInfo(videoID)
+	}
+	s.Torrents.Prewarm(pb.InfoHash, idx, season, episode, pb.Trackers)
+}

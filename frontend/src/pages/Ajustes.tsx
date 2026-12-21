@@ -14,6 +14,7 @@ import { Toast } from "../components/ui";
 import { ehIos, instalarApp, jaInstalado, usePodeInstalar } from "../lib/instalar";
 import { GradeGeneros } from "../onboarding/GradeGeneros";
 import { definirGostos, useGostos } from "../perfis/gostos";
+import { climaDaEpoca, ligarEfeitos, useEfeitosLigados } from "../epoca/efeitos";
 import { abrirPerfis, assinar as assinarPerfis, ativo, versaoAtual as versaoDosPerfis } from "../perfis/perfis";
 import { navigate } from "../router";
 import type { User } from "../types";
@@ -51,6 +52,26 @@ function GostosDoPerfil({ nome }: { nome: string }) {
           : `Escolha do que ${nome} mais curte e o Início passa a mostrar mais desses gêneros.`}
       </p>
       <GradeGeneros escolhidos={gostos} aoAlternar={alternar} />
+    </section>
+  );
+}
+
+/** Neve no Natal, confete no Ano-Novo: dá para desligar (fica guardado neste aparelho). */
+function EfeitosDaEpoca() {
+  const ligado = useEfeitosLigados();
+  const agora = climaDaEpoca();
+  const detalhe = agora === "neve"
+    ? "Neve caindo e juntando nas barras, luzinhas e gorro de Natal"
+    : agora === "confete"
+      ? "Confete dourado na virada do ano"
+      : "Neve no Natal e confete no Ano-Novo, só nessas datas";
+  return (
+    <section className="ajc-secao" aria-labelledby="ajc-secao-aparencia">
+      <h2 className="ajc-secao-titulo" id="ajc-secao-aparencia">Aparência</h2>
+      <button type="button" className={`ajc-interruptor${ligado ? " ligado" : ""}`} role="switch" aria-checked={ligado} onClick={() => ligarEfeitos(!ligado)}>
+        <span className="ajc-interruptor-texto"><strong>Efeitos da época</strong><small>{detalhe}</small></span>
+        <span className="ajc-chave" aria-hidden="true"><i /></span>
+      </button>
     </section>
   );
 }
@@ -112,6 +133,8 @@ export default function Ajustes({ user }: { user: User }) {
         </section>
 
         <GostosDoPerfil nome={perfil.name || user.name || "este perfil"} />
+
+        <EfeitosDaEpoca />
 
         <section className="ajc-secao" aria-labelledby="ajc-secao-ajuda">
           <h2 className="ajc-secao-titulo" id="ajc-secao-ajuda">Ajuda</h2>

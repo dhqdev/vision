@@ -12,11 +12,13 @@ import { BotaoChat } from "../../chat/BotaoChat";
 import { useChat } from "../../chat/estado";
 import { MarcaVision } from "../Marca";
 import {
-  IconeAddons, IconeAjustes, IconeAnime, IconeAoVivo, IconeCodigo, IconeEscudo, IconeFilmes, IconeInicio, IconeInicioCheio, IconeLista, IconeMensagens,
+  IconeAddons, IconeAjustes, IconeAnime, IconeBusca, IconeAoVivo, IconeCodigo, IconeEscudo, IconeFilmes, IconeInicio, IconeInicioCheio, IconeLista, IconeMensagens,
   IconeRadio, IconeSair, IconeSeries,
 } from "../Icones";
 import { temSecao, useSecoes } from "../../lib/secoes";
 import { trocarTela } from "../tela";
+import { GorroNatal, Luzinhas } from "../../epoca/Ambiente";
+import { useClima } from "../../epoca/efeitos";
 import { BuscaUniversal } from "./Busca";
 import { abrirPerfis, assinar as assinarPerfis, ativo, avatarUrl, versaoAtual as versaoDosPerfis } from "../../perfis/perfis";
 import type { Secao } from "./secao";
@@ -44,8 +46,6 @@ function useAbas(): Aba[] {
   const secoes = useSecoes();
   return ABAS.filter((a) => !a.precisa || temSecao(secoes, a.precisa));
 }
-
-const relogio = () => new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 /** Liga a classe que escurece o fundo atrás da barra quando a página rolou. */
 function useFaixaAoRolar() {
@@ -128,14 +128,9 @@ function MenuPerfil({ user, aoFechar }: { user: User; aoFechar: () => void }) {
 export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = true }: { secao: Secao; user: User; mostrarBusca?: boolean }) {
   const barra = useRef<HTMLElement>(null);
   const [aperto, setAperto] = useState(0);
-  const [hora, setHora] = useState(relogio);
   const [menu, setMenu] = useState(false);
+  const clima = useClima();
   useFaixaAoRolar();
-
-  useEffect(() => {
-    const id = window.setInterval(() => setHora(relogio()), 15_000);
-    return () => window.clearInterval(id);
-  }, []);
 
   // Mede a largura que a barra pediria em cada nível de aperto e escolhe o primeiro que cabe.
   useLayoutEffect(() => {
@@ -175,42 +170,51 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
   const abas = useAbas();
   const indiceAtual = abas.findIndex((a) => a.secao === secao);
 
+  // O layout novo: a marca sozinha à esquerda; à direita o balão do suporte e a
+  // pílula com as abas, a busca e o perfil (onde a neve do Natal se acumula).
   return (
     <>
       <div className="barra-topo-veu" aria-hidden="true" />
       <header ref={barra} className={`barra-topo${aperto ? ` aperto-${aperto}` : ""}`} role="banner">
         <button className="barra-logo" onClick={(e) => { e.currentTarget.blur(); navigate("/"); }} aria-label="Vision — início">
-          <MarcaVision tamanho={30} />
+          <span className="barra-logo-marca">
+            <MarcaVision tamanho={30} />
+            {clima === "neve" && <GorroNatal />}
+          </span>
           <span>Vision</span>
         </button>
 
-        <nav className="barra-abas" aria-label="Seções">
-          {abas.map((a, n) => (
-            <button
-              key={a.rota}
-              className={a.secao === secao ? "on" : ""}
-              aria-current={a.secao === secao ? "page" : undefined}
-              aria-label={a.rotulo}
-              title={a.rotulo}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                trocarTela(() => navigate(a.rota), indiceAtual < 0 || indiceAtual === n ? 0 : n > indiceAtual ? 1 : -1);
-              }}
-            >
-              {a.icone}
-              <span>{a.rotulo}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="barra-direita">
-          {mostrarBusca && <BuscaUniversal variante="topo" />}
+        <div className="barra-lado">
           <BotaoChat />
-          <button className="barra-perfil" onClick={(e) => { e.currentTarget.blur(); setMenu((v) => !v); }}
-            title={`Conta: ${user.name || user.email}`} aria-label="Abrir o menu da conta" aria-expanded={menu}>
-            <Avatar user={user} tamanho={34} />
-          </button>
-          <time className="barra-relogio">{hora}</time>
+          <div className="barra-pilula" data-neve="topo">
+            <nav className="barra-abas" aria-label="Seções">
+              {abas.map((a, n) => (
+                <button
+                  key={a.rota}
+                  className={a.secao === secao ? "on" : ""}
+                  aria-current={a.secao === secao ? "page" : undefined}
+                  aria-label={a.rotulo}
+                  title={a.rotulo}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    trocarTela(() => navigate(a.rota), indiceAtual < 0 || indiceAtual === n ? 0 : n > indiceAtual ? 1 : -1);
+                  }}
+                >
+                  {a.icone}
+                  <span>{a.rotulo}</span>
+                </button>
+              ))}
+            </nav>
+            <span className="barra-divisor" aria-hidden="true" />
+            <div className="barra-direita">
+              {mostrarBusca && <BuscaUniversal variante="topo" />}
+              <button className="barra-perfil" onClick={(e) => { e.currentTarget.blur(); setMenu((v) => !v); }}
+                title={`Conta: ${user.name || user.email}`} aria-label="Abrir o menu da conta" aria-expanded={menu}>
+                <Avatar user={user} tamanho={32} />
+              </button>
+            </div>
+            {clima && <Luzinhas clima={clima} quantas={22} className="barra-luzinhas" />}
+          </div>
         </div>
         {menu && <MenuPerfil user={user} aoFechar={() => setMenu(false)} />}
       </header>
@@ -218,14 +222,16 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
   );
 });
 
-/** No celular: Início, as seções e a Minha lista (Ajustes fica no avatar do Início). */
+/** No celular: Início, as seções, a Minha lista e a Busca (Ajustes fica no avatar do Início). */
 const ICONE_CELULAR: Partial<Record<Exclude<Secao, null>, ReactNode>> = { inicio: <IconeInicioCheio /> };
+const BUSCA_CELULAR: Aba = { secao: "busca", rota: "/search", rotulo: "Buscar", icone: <IconeBusca /> };
 
 /** A barra de baixo do celular, a mesma em todas as telas — como nos apps. */
 export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }) {
   const chat = useChat();
   const abas = useAbas();
-  const ITENS_CELULAR = abas.map((a) => ({ ...a, icone: ICONE_CELULAR[a.secao] ?? a.icone }));
+  const clima = useClima();
+  const ITENS_CELULAR = [...abas, BUSCA_CELULAR].map((a) => ({ ...a, icone: ICONE_CELULAR[a.secao] ?? a.icone }));
   const indiceDaRota = ITENS_CELULAR.findIndex((i) => i.secao === secao);
   const chaveRota = route.path + "?" + route.query.toString();
   const [pedido, setPedido] = useState<{ para: number; de: string } | null>(null);
@@ -236,7 +242,7 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
   return (
     <>
       <div className="ilha-ovion" aria-hidden="true" />
-      <nav className="navegacao-mobile" aria-label="Seções"
+      <nav className="navegacao-mobile" aria-label="Seções" data-neve={clima ? "baixo" : undefined}
         style={{ "--itens": ITENS_CELULAR.length, "--ativo": Math.max(0, indice) } as React.CSSProperties}>
         <span className={`navegacao-mobile-indicador${indice < 0 ? " some" : ""}`} aria-hidden="true" />
         {ITENS_CELULAR.map((item, n) => {

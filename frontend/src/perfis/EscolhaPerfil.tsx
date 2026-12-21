@@ -11,9 +11,7 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { currentUser, errorMessage } from '../api';
 import { MarcaVision } from '../components/Marca';
-import { pedirIntro } from '../intro/pedir';
-import { preCarregarIntro } from '../intro/IntroAoEntrar';
-import { ehTv } from '../intro/aparelho';
+import { ehTv } from '../epoca/aparelho';
 import { onboardingDe } from '../onboarding/estado';
 import {
   AVATARES, EVENTO_ABRIR, IDADES_KIDS, MAX_NOME, apagar, assinar, ativo, avatarUrl, carregarPerfis, criar, editar, ehPrincipal,
@@ -65,7 +63,6 @@ export function EscolhaPerfil() {
   useEffect(() => {
     if (!aberto) return;
     void carregarPerfis().catch(() => { /* fica a lista guardada */ });
-    preCarregarIntro();
   }, [aberto]);
 
   /** Roda `acao` direto, ou depois do PIN do perfil `p` (Kids) ou de qualquer perfil com PIN (`qualquer`). */
@@ -127,13 +124,10 @@ export function EscolhaPerfil() {
       marcarEscolhido();
       if (p.id === atual) {
         setAberto(false);
-        // Entrando no perfil ao abrir o app: a intro toca agora.
-        if (obrigatoria) pedirIntro();
       } else {
-        // Outro perfil recarrega a página: a intro toca já (no toque, para o som poder tocar)
-        // e a troca acontece por baixo dela, no fim.
+        // Outro perfil: a escolha apaga e a página recarrega no perfil novo.
         setSaindo(p.id);
-        pedirIntro(() => entrar(p.id));
+        entrar(p.id);
       }
     };
     // Sair do Kids pede o PIN dele; entrar em perfil com PIN pede o PIN.

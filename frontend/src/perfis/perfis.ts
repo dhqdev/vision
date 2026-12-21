@@ -5,7 +5,7 @@
  * perfil está nele e manda em toda chamada (cabeçalho X-Vision-Profile).
  *
  * A escolha "Quem está assistindo?" abre uma vez por aba, ao entrar. Trocar de
- * perfil recarrega a página no perfil novo (com a intro por cima).
+ * perfil recarrega a página no perfil novo.
  */
 import { currentUser, definirPerfilDasChamadas, del, enc, get, onAuthChange, patch, post } from "../api";
 import { CATEGORIAS_AVATAR } from "./avatares.gerados";

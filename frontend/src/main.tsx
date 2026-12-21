@@ -7,6 +7,7 @@ import "./styles/base.css";
 import "./styles.css";
 import "./styles/transicao.css";
 import "./styles/telas-vs.css";
+import "./styles/layout.css";
 
 ouvirErrosDoApp();
 

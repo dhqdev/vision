@@ -1,4 +1,4 @@
-/** Que aparelho é este (para a intro: o tamanho das letras, os enfeites e o volume). */
+/** Que aparelho é este (TV, celular): ajusta o fundo da escolha de perfil e os efeitos de época. */
 
 /** Smart TV (Tizen, webOS, Android TV, Fire TV...): sem reflexo no chão e volume mais baixo. */
 export function ehTv(): boolean {

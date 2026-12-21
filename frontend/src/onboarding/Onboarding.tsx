@@ -13,7 +13,6 @@ import { createPortal } from 'react-dom';
 import { errorMessage } from '../api';
 import { MarcaVision } from '../components/Marca';
 import { useEhCelular } from '../components/tela';
-import { pedirIntro } from '../intro/pedir';
 import { AvatarPerfil } from '../perfis/EscolhaPerfil';
 import { EscolherAvatar } from '../perfis/EscolherAvatar';
 import { definirGostos, gostosDe } from '../perfis/gostos';
@@ -95,9 +94,8 @@ function Fluxo({ user, nomeInicial }: { user: User; nomeInicial: string }) {
     concluirOnboarding(user);
     marcarEscolhido();
     const p = principal();
-    // Entrando no app: a intro toca agora (e troca para o principal por baixo, se outro estava ativo).
-    if (p.id !== idAtivo()) pedirIntro(() => entrar(p.id));
-    else pedirIntro();
+    // Entrando no app (no perfil principal, se outro estava ativo).
+    if (p.id !== idAtivo()) entrar(p.id);
   };
 
   // Trava a rolagem da página por baixo.

@@ -1,0 +1,82 @@
+/* O clima da época (src/epoca/Ambiente.tsx): o canvas da neve, as luzinhas e o gorro. */
+
+.ambiente-epoca {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 905; /* acima das barras (900), abaixo de prévias, chat e janelas */
+  pointer-events: none;
+  image-rendering: pixelated;
+  animation: ambiente-entra 1.6s ease both;
+}
+@keyframes ambiente-entra { from { opacity: 0; } }
+
+/* Luzinhas: o fio em curvas e uma lâmpada de pixel no fundo de cada curva. */
+.luzinhas {
+  position: absolute;
+  display: block;
+  height: 16px;
+  pointer-events: none;
+}
+.luzinhas svg {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 10px;
+  overflow: visible;
+}
+.luzinhas path {
+  fill: none;
+  stroke: #1d3a26;
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+.luzinhas i {
+  --cor: #ff4d4d;
+  position: absolute;
+  top: 7px;
+  left: calc((var(--n) + 0.5) / var(--quantas) * 100%);
+  width: 4px;
+  height: 6px;
+  margin-left: -2px;
+  background: var(--cor);
+  box-shadow: 0 0 6px 1px var(--cor);
+  animation: luz-pisca 2.4s steps(1, end) infinite;
+  animation-delay: calc(var(--n) * -0.6s);
+}
+/* O soquete escuro em cima de cada lâmpada. */
+.luzinhas i::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 1px;
+  width: 2px;
+  height: 2px;
+  background: #24402c;
+}
+.luzinhas i:nth-of-type(4n + 2) { --cor: #3ddc84; }
+.luzinhas i:nth-of-type(4n + 3) { --cor: #ffd24d; }
+.luzinhas i:nth-of-type(4n + 4) { --cor: #4da3ff; }
+.luzinhas.clima-confete path { stroke: #4a3b1a; }
+.luzinhas.clima-confete i { --cor: #f6c453; }
+.luzinhas.clima-confete i:nth-of-type(2n) { --cor: #fff4cf; }
+@keyframes luz-pisca {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.38; box-shadow: none; }
+}
+
+/* O gorro, torto em cima da marca. */
+.gorro-natal {
+  position: absolute;
+  width: 22px;
+  height: auto;
+  pointer-events: none;
+  transform: rotate(-22deg);
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambiente-epoca { animation: none; }
+  .luzinhas i { animation: none; }
+}

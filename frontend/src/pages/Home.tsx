@@ -12,7 +12,7 @@
  * add-ons que filtram por gênero (lib/porGenero). Com gêneros escolhidos, o
  * destaque do alto também prefere um título deles.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { enc, get, post, veFontes } from "../api";
 import { BotaoChat } from "../chat/BotaoChat";
 import { CartaoCapa, CartaoDeitado, CartaoRanking, Fileira, Heroi, HeroiCartaz, rotuloTipo, type Destaque } from "../components/Cartoes";
@@ -20,7 +20,7 @@ import { EsqueletoFileiras } from "../components/Carregando";
 import { CartaoDoCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
 import { IconeInfo, IconeMais, IconeOk, IconePlay } from "../components/Icones";
 import { MarcaVision } from "../components/Marca";
-import { BuscaUniversal } from "../components/shell/Busca";
+import { useFundo } from "../components/shell/Fundo";
 import { Avatar } from "../components/shell/Navegacao";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
@@ -33,6 +33,8 @@ import { nomeCatalogo } from "../lib/nomes";
 import { titulosDoGenero, type TipoVod } from "../lib/porGenero";
 import { generoDoNome, generoPorId, type Genero } from "../onboarding/generos";
 import { useGostos } from "../perfis/gostos";
+import { GorroNatal, Luzinhas } from "../epoca/Ambiente";
+import { useClima } from "../epoca/efeitos";
 import type { CatalogRow, LibraryItem, MetaPreview, TmdbDetails, User } from "../types";
 
 /** "tt123:1:4" → "T1 · E4" (o episódio em que parou). */
@@ -60,13 +62,19 @@ function escolherDestaque(rows: CatalogRow[], preferidos: Genero[]): MetaPreview
   return candidatos[sorteio % candidatos.length];
 }
 
+/** Celular: o topo transparente por cima do cartaz (a marca, o suporte e o perfil). */
 function TopoCelular({ user }: { user: User }) {
+  const clima = useClima();
   return (
     <header className="inicio-topo">
+      {clima && <Luzinhas clima={clima} quantas={12} className="inicio-topo-luzinhas" />}
       <div className="inicio-topo-linha">
         <div className="inicio-topo-marca">
-          <MarcaVision tamanho={32} />
-          <h1>Início</h1>
+          <span className="inicio-topo-logo">
+            <MarcaVision tamanho={30} />
+            {clima === "neve" && <GorroNatal />}
+          </span>
+          <strong>Vision</strong>
         </div>
         <div className="inicio-topo-botoes">
           <BotaoChat className="inicio-topo-chat" />
@@ -75,10 +83,19 @@ function TopoCelular({ user }: { user: User }) {
           </button>
         </div>
       </div>
-      <BuscaUniversal />
     </header>
   );
 }
+
+const IconeEstrela = () => (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-2.9-5.4 2.9 1.1-6-4.5-4.2 6.1-.8z" /></svg>
+);
+const IconeCalendario = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></svg>
+);
+const IconeMascaras = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 5c3 1.3 6 1.3 9 0v6a4.5 4.5 0 0 1-9 0z" /><path d="M13 9c2.4-.9 4.8-.9 7 0v5.5a4.5 4.5 0 0 1-7.2 3.6" /><path d="M6.6 9.4h.01M10.4 9.4h.01M15.6 12.8h.01M18.4 12.8h.01" /></svg>
+);
 
 export default function Home({ user }: { user: User }) {
   const celular = useEhCelular();
@@ -117,23 +134,47 @@ export default function Home({ user }: { user: User }) {
     capaLimpa: pt?.posterClean,
   };
   const naMinhaLista = destaque ? naLista(destaque.type, destaque.id) : false;
-  const acoes = destaque && (
+  // Celular: "Assistir" em branco e, ao lado, a pílula de vidro com Minha lista e Mais informações.
+  const acoes = destaque && (celular ? (
     <>
       <button type="button" className="heroi-btn heroi-btn-play" onClick={() => assistir(destaque.type, destaque.id)}>
-        <IconePlay /> {destaque.type === "series" && !celular ? "Assistir à série" : "Assistir"}
+        <IconePlay /> Assistir
+      </button>
+      <span className="heroi-pilula-vidro">
+        <button type="button" className={naMinhaLista ? "ativo" : ""} aria-pressed={naMinhaLista}
+          aria-label={naMinhaLista ? "Tirar da Minha lista" : "Pôr na Minha lista"}
+          onClick={() => { void alternarNaLista(destaque).catch(() => undefined); }}>
+          {naMinhaLista ? <IconeOk /> : <IconeMais />}
+        </button>
+        <i aria-hidden="true" />
+        <button type="button" aria-label="Mais informações" onClick={() => abrirFicha(destaque.type, destaque.id)}>
+          <IconeInfo />
+        </button>
+      </span>
+    </>
+  ) : (
+    <>
+      <button type="button" className="heroi-btn heroi-btn-play" onClick={() => assistir(destaque.type, destaque.id)}>
+        <IconePlay /> {destaque.type === "series" ? "Assistir à série" : "Assistir"}
       </button>
       <button type="button" className={`heroi-btn heroi-btn-vidro${naMinhaLista ? " ativo" : ""}`} aria-pressed={naMinhaLista}
         onClick={() => { void alternarNaLista(destaque).catch(() => undefined); }}>
         {naMinhaLista ? <IconeOk /> : <IconeMais />} Minha lista
       </button>
-      {!celular && (
-        <button type="button" className="heroi-btn heroi-btn-vidro" onClick={() => abrirFicha(destaque.type, destaque.id)}>
-          <IconeInfo /> Mais informações
-        </button>
-      )}
+      <button type="button" className="heroi-btn heroi-btn-vidro" onClick={() => abrirFicha(destaque.type, destaque.id)}>
+        <IconeInfo /> Mais informações
+      </button>
     </>
-  );
-  const linhaCartaz = destaque ? [rotuloTipo(destaque.type), ...(pt?.genres?.length ? pt.genres.slice(0, 3) : destaque.genres?.length ? destaque.genres.slice(0, 3) : destaque.releaseInfo ? [destaque.releaseInfo] : [])] : [];
+  ));
+  // A linha do cartaz no celular: nota, ano e gênero, cada um com o ícone dele.
+  const generoCartaz = destaque ? (pt?.genres?.[0] || destaque.genres?.[0] || rotuloTipo(destaque.type)) : "";
+  const anoCartaz = destaque ? (pt?.year || destaque.releaseInfo || "") : "";
+  const linhaCartaz = destaque ? [
+    destaque.imdbRating ? <><IconeEstrela /> {destaque.imdbRating}</> : null,
+    anoCartaz ? <><IconeCalendario /> {String(anoCartaz).slice(0, 4)}</> : null,
+    generoCartaz ? <><IconeMascaras /> {generoCartaz}</> : null,
+  ].filter(Boolean) as ReactNode[] : [];
+  useFundo(heroi?.fundo || heroi?.capa);
 
   const dispensar = async (it: LibraryItem) => {
     setTirados((s) => new Set(s).add(`${it.type}/${it.id}`));

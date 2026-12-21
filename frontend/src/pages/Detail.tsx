@@ -15,6 +15,7 @@ import { Toast, copyText, formatBytes, useLoad } from "../components/ui";
 import { EsqueletoTexto } from "../components/Carregando";
 import { useEhCelular } from "../components/tela";
 import { marcarNaLista } from "../lib/biblioteca";
+import { aquecer, aquecido, urlDaFicha, urlDasFontes } from "../lib/aquecer";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
 import type { AddonRef, Audio, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
 import "../styles/vod.css";
@@ -32,11 +33,28 @@ export interface PlayState {
   /** Next best streams: the player switches to them by itself if one fails. */
   alternatives?: StreamItem[];
   next?: { videoId: string; label: string };
+  /** Onde começar (segundos), já sabido pela ficha: o vídeo não espera a biblioteca. */
+  resumeAt?: number;
+  /** Imagem larga e logo do título: a tela de abertura do player enquanto o vídeo chega. */
+  fundo?: string;
+  logo?: string;
 }
+
+/** O player já aberto troca de vídeo na hora (fonte, qualidade, próximo episódio). */
+export const EVENTO_PLAY = "vision-play";
 
 export function startPlayback(s: PlayState) {
   sessionStorage.setItem("vision.play", JSON.stringify(s));
-  navigate(`/player`);
+  if (/^#\/player(\/|\?|$)/.test(window.location.hash)) window.dispatchEvent(new Event(EVENTO_PLAY));
+  else navigate(`/player`);
+}
+
+/** Segundos onde a pessoa parou neste vídeo (0: do começo; quase no fim também recomeça). */
+export function pontoDeRetomada(lib: LibraryItem | null | undefined, videoId: string): number {
+  const st = lib?.state;
+  if (!st || st.videoId !== videoId || st.timeOffset <= 0) return 0;
+  if (st.duration > 0 && st.timeOffset / st.duration > 0.95) return 0;
+  return st.timeOffset / 1000;
 }
 
 function episodeLabel(v: Video) {
@@ -68,10 +86,12 @@ export default function Detail({ route }: { route: Route }) {
   /** Dar o play assim que as fontes deste vídeo chegarem (Assistir, episódio, ?play=1). */
   const [tocarAo, setTocarAo] = useState<string | null>(null);
 
-  const meta = useLoad(
-    () => get<{ meta: Meta; addon: AddonRef; libraryItem: LibraryItem | null; details?: TmdbDetails }>(`/api/meta/${enc(type)}/${enc(id)}`),
-    [type, id],
-  );
+  type RespostaFicha = { meta: Meta; addon: AddonRef; libraryItem: LibraryItem | null; details?: TmdbDetails };
+  const meta = useLoad(() => {
+    // As fontes já saem junto com a ficha (não esperam ela chegar).
+    aquecer(type, id, { video: videoParam || undefined });
+    return aquecido<RespostaFicha>(urlDaFicha(type, id)) ?? get<RespostaFicha>(urlDaFicha(type, id));
+  }, [type, id]);
   const m = meta.data?.meta;
   /** A ficha do TMDB em português (sinopse, elenco com fotos, trailer, logo), quando há. */
   const d = meta.data?.details;
@@ -211,6 +231,9 @@ export default function Detail({ route }: { route: Route }) {
       item,
       alternatives,
       next: isSeries ? nextOf(videoId) : undefined,
+      resumeAt: pontoDeRetomada(lib, videoId),
+      fundo: d?.backdrop || m.background || undefined,
+      logo: d?.logo || m.logo || undefined,
     });
   };
 
@@ -608,7 +631,7 @@ function Streams({
   const [showAll, setShowAll] = useState(false);
   const [versao, setVersao] = useState<Audio | null>(null);
   const streams = useLoad(
-    () => get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, {
+    () => (!sort && !quality && !hideP2P && !AO_VIVO.has(type) ? aquecido<StreamsResponse>(urlDasFontes(type, videoId, year)) : null) ?? get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, {
       sort, quality, hideP2P, year,
       // Só as melhores (mais a recomendada e as reservas): um filme popular tem
       // 1.800+ torrents, ~5 MB que o celular baixava só para mostrar a lista.

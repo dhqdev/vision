@@ -12,16 +12,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { absoluteUrl, currentUser, enc, get, mediaUrl, patch, post } from "../api";
 import { relatarErro } from "../lib/erros";
 import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
-import { CuboCarregando } from "../components/Carregando";
 import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
 import type { LibraryItem, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
 import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha } from "../components/AjustesDoPlayer";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
-import { alternativesFor, startPlayback, type PlayState } from "./Detail";
+import { alternativesFor, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
+import { BarraDeTempo, formatarTempo } from "../components/player/BarraDeTempo";
+import type { FontePrevia } from "../components/player/PreviaQuadro";
+import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
 import "../styles/player.css";
 import "../styles/player-vs.css";
+import "../styles/player-barra.css";
 
 function isApiUrl(u: string): boolean {
   if (!u) return false;
@@ -41,13 +44,7 @@ function loadState(): PlayState | null {
   }
 }
 
-const tempo = (s: number) => {
-  if (!isFinite(s) || s < 0) s = 0;
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const ss = Math.floor(s % 60);
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(ss).padStart(2, "0")}` : `${m}:${String(ss).padStart(2, "0")}`;
-};
+const tempo = formatarTempo;
 
 /**
  * Safari (iPhone, iPad, Mac; no iPhone todo navegador é Safari por dentro): só
@@ -82,7 +79,15 @@ const voltarParaFicha = (state: PlayState) =>
   withQuery(href("detail", state.type, state.id).slice(1), { video: state.type === "movie" ? undefined : state.videoId });
 
 export default function Player() {
-  const state = useMemo(loadState, []);
+  // Trocar de fonte, de qualidade ou ir para o próximo episódio remonta o
+  // player na hora, sem recarregar a página (o app inteiro já está pronto).
+  const [vez, setVez] = useState(0);
+  useEffect(() => {
+    const f = () => setVez((n) => n + 1);
+    window.addEventListener(EVENTO_PLAY, f);
+    return () => window.removeEventListener(EVENTO_PLAY, f);
+  }, []);
+  const state = useMemo(loadState, [vez]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!state) {
     return (
       <div className="movie-player-overlay">
@@ -94,7 +99,7 @@ export default function Player() {
       </div>
     );
   }
-  return <PlayerView key={state.videoId + (state.item.playback.url ?? "")} state={state} />;
+  return <PlayerView key={`${vez}:${state.videoId}:${state.item.playback.url ?? ""}`} state={state} />;
 }
 
 /** A qualidade como a pessoa lê, pela resolução da fonte. */
@@ -120,7 +125,6 @@ function PlayerView({ state }: { state: PlayState }) {
   const fontes = !!currentUser()?.superAdmin;
   const raiz = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const barraRef = useRef<HTMLDivElement>(null);
   const settings = useLoad(() => get<Settings>("/api/settings"), []);
   const library = useLoad(
     () => get<LibraryItem>(`/api/library/${enc(state.type)}/${enc(state.id)}`).catch(() => null),
@@ -174,8 +178,17 @@ function PlayerView({ state }: { state: PlayState }) {
   const [controles, setControles] = useState(true);
   const [ajustes, setAjustes] = useState(false);
   const [telaCheia, setTelaCheia] = useState(false);
-  const [arrastando, setArrastando] = useState<number | null>(null);
-  const [sinal, setSinal] = useState<{ tipo: "play" | "pause" | "volta" | "avanca"; n: number } | null>(null);
+  const [segurando, setSegurando] = useState(false);
+  /** A abertura (imagem do título + logo) cobre a tela até o primeiro quadro tocar. */
+  const [abertura, setAbertura] = useState<"sim" | "saindo" | "nao">(pb.kind === "youtube" ? "nao" : "sim");
+  const fecharAbertura = () => setAbertura((a) => (a === "sim" ? "saindo" : a));
+  useEffect(() => {
+    if (abertura !== "saindo") return;
+    const t = window.setTimeout(() => setAbertura("nao"), 520);
+    return () => window.clearTimeout(t);
+  }, [abertura]);
+  const [sinal, setSinal] = useState<{ tipo: "play" | "pause"; n: number } | null>(null);
+  const [salto, setSalto] = useState<(Salto & { em: number }) | null>(null);
   /** Internet lenta: o vídeo já tinha começado e parou para carregar. */
   const [lento, setLento] = useState(false);
   /** Sem internet (o aparelho avisa): nada de trocar de fonte, espera voltar. */
@@ -232,7 +245,6 @@ function PlayerView({ state }: { state: PlayState }) {
         : "Esta versão não respondeu. Trocando sozinho para outra…");
       setTimeout(() => {
         startPlayback({ ...state, item: alts[0], alternatives: alts.slice(1) });
-        window.location.reload();
       }, 1200);
     },
     [state, reportPlayback, podeViaServidor, viaServidor, mode, pb.kind, fontes],
@@ -322,10 +334,15 @@ function PlayerView({ state }: { state: PlayState }) {
   }, [settings.data, pb.transcodeUrl, pb.kind]);
 
   const resumeAt = useMemo(() => {
-    const st = library.data?.state;
-    if (st && st.videoId === state.videoId && st.timeOffset > 0) return st.timeOffset / 1000;
-    return 0;
-  }, [library.data, state.videoId]);
+    // A biblioteca manda quando já chegou; antes dela, vale o ponto que a ficha
+    // já sabia (o vídeo não fica esperando a biblioteca para começar).
+    if (!library.loading && library.data) {
+      const st = library.data.state;
+      if (st && st.videoId === state.videoId && st.timeOffset > 0) return st.timeOffset / 1000;
+      return 0;
+    }
+    return state.resumeAt ?? 0;
+  }, [library.loading, library.data, state.videoId, state.resumeAt]);
 
   const src = useMemo(() => {
     if (pb.kind === "youtube") return "";
@@ -338,7 +355,7 @@ function PlayerView({ state }: { state: PlayState }) {
   // no tempo troca a sessão; o servidor encerra a anterior).
   useEffect(() => {
     if (mode !== "transcode" || !usaHls || !pb.hlsUrl) return;
-    if (library.loading) return; // a posição salva decide onde começar
+    if (library.loading && state.resumeAt === undefined) return; // a posição salva decide onde começar
     if (!resumeApplied.current && resumeAt > 0 && transcodeStart === 0 && !aoVivo) {
       resumeApplied.current = true;
       setTranscodeStart(resumeAt);
@@ -668,8 +685,7 @@ function PlayerView({ state }: { state: PlayState }) {
   const usarMaisLeve = async () => {
     if (!maisLeve) return;
     await report(true); // a posição salva faz a outra versão continuar daqui
-    startPlayback({ ...state, item: maisLeve, alternatives: [state.item, ...(state.alternatives ?? []).filter((a) => a !== maisLeve)] });
-    window.location.reload();
+    startPlayback({ ...state, resumeAt: undefined, item: maisLeve, alternatives: [state.item, ...(state.alternatives ?? []).filter((a) => a !== maisLeve)] });
   };
 
   async function onEnded() {
@@ -700,8 +716,8 @@ function PlayerView({ state }: { state: PlayState }) {
         item: pick,
         alternatives: alternativesFor(r, pick),
         next: undefined,
+        resumeAt: 0,
       });
-      window.location.reload();
     } catch {
       replaceRoute(withQuery(href("detail", state.type, state.id).slice(1), { video: state.next.videoId }));
     }
@@ -802,8 +818,7 @@ function PlayerView({ state }: { state: PlayState }) {
   /** Troca para outra fonte (qualidade ou versão), continuando do mesmo ponto. */
   const trocarPara = async (item: StreamItem) => {
     await report(true);
-    startPlayback({ ...state, item, alternatives: [state.item, ...(state.alternatives ?? []).filter((x) => x !== item)] });
-    window.location.reload();
+    startPlayback({ ...state, resumeAt: position(), item, alternatives: [state.item, ...(state.alternatives ?? []).filter((x) => x !== item)] });
   };
   const alternativas = state.alternatives ?? [];
   const tocavel = (x: StreamItem) => ["http", "hls"].includes(x.playback.kind) || (x.playback.kind === "torrent" && !!x.playback.url);
@@ -882,12 +897,32 @@ function PlayerView({ state }: { state: PlayState }) {
   useEffect(() => { mostrarControles(); return () => { if (esconder.current) clearTimeout(esconder.current); }; }, [mostrarControles]);
   useEffect(() => { if (!tocando || ajustes) setControles(true); else mostrarControles(); }, [tocando, ajustes, mostrarControles]);
 
-  const avisar = (tipo: "play" | "pause" | "volta" | "avanca") => setSinal((s) => ({ tipo, n: (s?.n ?? 0) + 1 }));
+  // Play/pausa no computador: um sinal no meio. No toque o próprio botão do meio troca de ícone.
+  const avisar = (tipo: "play" | "pause") => { if (!toque) setSinal((s) => ({ tipo, n: (s?.n ?? 0) + 1 })); };
   useEffect(() => {
     if (!sinal) return;
     const t = setTimeout(() => setSinal(null), 650);
     return () => clearTimeout(t);
   }, [sinal]);
+  /** Avançar/voltar: a lateral acende e toques seguidos somam os segundos. */
+  const marcarSalto = (lado: "volta" | "avanca", s: number, origem?: { onda?: Ponto; botao?: Ponto }) => {
+    const agora = performance.now();
+    setSalto((a) => a && a.lado === lado && agora - a.em < 900
+      ? { ...a, total: a.total + s, n: a.n + 1, em: agora, onda: origem?.onda, botao: origem?.botao }
+      : { lado, total: s, n: (a?.n ?? 0) + 1, em: agora, onda: origem?.onda, botao: origem?.botao });
+  };
+  /** O centro de um botão em frações do player (para o efeito sair dele). */
+  const pontoDe = (el: HTMLElement): Ponto | undefined => {
+    const R = raiz.current?.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    if (!R || !R.width || !R.height) return undefined;
+    return { x: (r.left + r.width / 2 - R.left) / R.width, y: (r.top + r.height / 2 - R.top) / R.height };
+  };
+  useEffect(() => {
+    if (!salto) return;
+    const t = setTimeout(() => setSalto(null), 850);
+    return () => clearTimeout(t);
+  }, [salto]);
 
   const alternarPlay = useCallback(() => {
     const v = videoRef.current;
@@ -920,10 +955,10 @@ function PlayerView({ state }: { state: PlayState }) {
     setAtual(t);
   }, [duration, mode, usaHls, sessao, transcodeStart]);
 
-  const pular = useCallback((s: number) => {
+  const pular = useCallback((s: number, origem?: { onda?: Ponto; botao?: Ponto }) => {
     irPara(position() + s);
-    avisar(s < 0 ? "volta" : "avanca");
-  }, [irPara, position]);
+    marcarSalto(s < 0 ? "volta" : "avanca", Math.abs(s), origem);
+  }, [irPara, position]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const v = videoRef.current;
@@ -968,28 +1003,62 @@ function PlayerView({ state }: { state: PlayState }) {
     return () => window.removeEventListener("keydown", k);
   }, [alternarPlay, pular, pulo, alternarTelaCheia, sair, ajustes, mostrarControles]);
 
-  // Arrastar a barra de progresso (mouse e dedo).
-  const fracaoDe = (x: number) => {
-    const r = barraRef.current?.getBoundingClientRect();
-    if (!r || !r.width) return 0;
-    return Math.max(0, Math.min(1, (x - r.left) / r.width));
-  };
   const total = duration();
-  const mostrado = arrastando !== null ? arrastando * total : atual;
-  const porcento = total ? Math.min(100, (mostrado / total) * 100) : 0;
+  const mostrado = atual;
+  const ePlayerYoutube = pb.kind === "youtube" && !!pb.embedUrl;
 
-  const aoClicarTela = () => {
+  /**
+   * Toque: um toque mostra/esconde os controles; dois toques rápidos numa
+   * lateral avançam ou voltam (e, logo em seguida, cada toque a mais soma).
+   */
+  const toques = useRef<{ em: number; lado: number; timer: number; sequencia: number }>({ em: 0, lado: 0, timer: 0, sequencia: 0 });
+  const aoClicarTela = (e?: React.MouseEvent) => {
     if (ajustes) { setAjustes(false); return; }
     if (toque) {
-      if (controles) setControles(false);
-      else mostrarControles();
+      const r = raiz.current?.getBoundingClientRect();
+      const fx = e && r ? (e.clientX - r.left) / r.width : 0.5;
+      const fy = e && r ? (e.clientY - r.top) / r.height : 0.5;
+      const lado = aoVivo || ePlayerYoutube ? 0 : fx < 0.36 ? -1 : fx > 0.64 ? 1 : 0;
+      const t = toques.current;
+      const agora = performance.now();
+      const alternar = () => { if (controles) setControles(false); else mostrarControles(); };
+      if (lado && t.lado === lado && agora < t.sequencia) {
+        pular(lado * pulo, { onda: { x: fx, y: fy } });
+        t.sequencia = agora + 700;
+        return;
+      }
+      if (lado && t.lado === lado && agora - t.em < 300) {
+        window.clearTimeout(t.timer);
+        pular(lado * pulo, { onda: { x: fx, y: fy } });
+        t.sequencia = agora + 700;
+        t.em = 0;
+        return;
+      }
+      t.em = agora;
+      t.lado = lado;
+      window.clearTimeout(t.timer);
+      if (lado) t.timer = window.setTimeout(alternar, 260);
+      else alternar();
       return;
     }
     alternarPlay();
     mostrarControles();
   };
+  useEffect(() => () => window.clearTimeout(toques.current.timer), []);
 
-  const ePlayerYoutube = pb.kind === "youtube" && !!pb.embedUrl;
+  /** A miniatura da barra: a mesma fonte, num segundo vídeo mudo (o arquivo inteiro, mesmo convertendo o som). */
+  const previa = useMemo<FontePrevia | null>(() => {
+    if (aoVivo || pb.kind === "youtube") return null;
+    const base = viaServidor && pb.proxyUrl ? pb.proxyUrl : pb.url;
+    if (!base) return null;
+    if (pb.kind === "hls") return { src: mediaUrl(base), tipo: "hls", cors: isApiUrl(mediaUrl(base)) };
+    if (pb.kind !== "http" && pb.kind !== "torrent") return null;
+    // Safari não abre MKV/AVI: sem miniatura (o tempo continua aparecendo).
+    if (apple && !pb.webReady) return null;
+    const src = mediaUrl(base) + (pb.kind === "torrent" ? "&preview=1" : "");
+    return { src, tipo: "progressivo", cors: isApiUrl(src) };
+  }, [aoVivo, pb, viaServidor, apple]);
+
   const textoCarregando = (() => {
     if (!fontes) {
       if (lento) return "Sua internet está lenta. Carregando o vídeo…";
@@ -1012,10 +1081,10 @@ function PlayerView({ state }: { state: PlayState }) {
       <div className="movie-player-container">
         <div
           ref={raiz}
-          className={`movie-player${telaCheia ? " fullscreen" : ""}${controles || carregando ? " com-controles" : " hide-cursor"}${toque ? " toque" : ""}`}
+          className={`movie-player${telaCheia ? " fullscreen" : ""}${controles || carregando ? " com-controles" : " hide-cursor"}${toque ? " toque" : ""}${segurando ? " segurando-barra" : ""}`}
           onPointerMove={(e) => { if (e.pointerType === "mouse") mostrarControles(); }}
           onPointerDown={ligarSom}
-          onClick={ePlayerYoutube ? undefined : aoClicarTela}
+          onClick={ePlayerYoutube ? undefined : (e) => aoClicarTela(e)}
         >
           <FiltrosDeNitidez />
           <div className="video-container">
@@ -1046,7 +1115,7 @@ function PlayerView({ state }: { state: PlayState }) {
                 onPlay={() => setTocando(true)}
                 onPause={() => { setTocando(false); void report(true); }}
                 onWaiting={() => setCarregando(true)}
-                onPlaying={() => { setCarregando(false); setTocando(true); }}
+                onPlaying={() => { setCarregando(false); setTocando(true); fecharAbertura(); }}
                 onCanPlay={() => setCarregando(false)}
                 onVolumeChange={(e) => { setVolume(e.currentTarget.volume); setMudo(e.currentTarget.muted); }}
                 onError={onError}
@@ -1064,18 +1133,29 @@ function PlayerView({ state }: { state: PlayState }) {
               <span className="player-sinal-bola">
                 {sinal.tipo === "pause" && <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2" /><rect x="13.9" y="5" width="3.6" height="14" rx="1.2" /></svg>}
                 {sinal.tipo === "play" && <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.3v13.4a.9.9 0 0 0 1.4.8l10.4-6.7a.9.9 0 0 0 0-1.6L9.4 4.5A.9.9 0 0 0 8 5.3z" /></svg>}
-                {(sinal.tipo === "volta" || sinal.tipo === "avanca") && (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
-                    style={sinal.tipo === "volta" ? { transform: "scaleX(-1)" } : undefined}><path d="M5 6l6 6-6 6M12 6l6 6-6 6" /></svg>
-                )}
               </span>
-              {(sinal.tipo === "volta" || sinal.tipo === "avanca") && <span className="player-sinal-texto">{pulo} s</span>}
             </div>
           )}
+          {salto && <SaltoLateral salto={salto} />}
 
-          {carregando && !message && !ePlayerYoutube && (
-            <div className="player-overlay loading" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-              <CuboCarregando tamanho="tela" className="cubo-no-player" texto={textoCarregando} />
+          {abertura !== "nao" && !ePlayerYoutube && (
+            <div className={`pv-abertura${abertura === "saindo" ? " saindo" : ""}`} role="status" aria-live="polite" aria-label={textoCarregando || "Abrindo o vídeo"}>
+              {(state.fundo || state.poster) && <img className="pv-abertura-fundo" src={state.fundo || state.poster} alt="" referrerPolicy="no-referrer" decoding="async" />}
+              <div className="pv-abertura-veu" />
+              <div className="pv-abertura-miolo">
+                {state.logo
+                  ? <img className="pv-abertura-logo" src={state.logo} alt={state.name} referrerPolicy="no-referrer" decoding="async" />
+                  : <strong className="pv-abertura-nome">{state.name}</strong>}
+                {state.episodeLabel && <span className="pv-abertura-ep">{state.episodeLabel}</span>}
+                {!message && <span className="pv-abertura-linha"><i /></span>}
+                {!message && textoCarregando && <span className="pv-abertura-texto">{textoCarregando}</span>}
+              </div>
+            </div>
+          )}
+          {carregando && abertura === "nao" && !message && !ePlayerYoutube && (
+            <div className="pv-espera" role="status" aria-live="polite" aria-label={textoCarregando || "Carregando"}>
+              <span className="pv-anel" />
+              {textoCarregando && <span className="pv-espera-texto">{textoCarregando}</span>}
             </div>
           )}
 
@@ -1140,7 +1220,7 @@ function PlayerView({ state }: { state: PlayState }) {
           )}
 
           <div className={`player-controls${controles || carregando || ajustes || ePlayerYoutube ? " visible" : ""}${ePlayerYoutube ? " so-topo" : ""}`}
-            onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) aoClicarTela(); }}>
+            onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) aoClicarTela(e); }}>
             <div className="controls-top">
               <button className="control-btn back-btn" onClick={sair} title="Voltar (Esc)" aria-label="Voltar">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M19 12H5M12 19l-7-7 7-7" /></svg>
@@ -1154,55 +1234,27 @@ function PlayerView({ state }: { state: PlayState }) {
 
             {toque && !ePlayerYoutube && !aoVivo && (
               <div className="controles-centro">
-                <button className="centro-btn" onClick={(e) => { e.stopPropagation(); pular(-pulo); mostrarControles(); }} aria-label={`Voltar ${pulo} segundos`}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" /><path d="M4.5 3.8v3.4h3.4" />
-                    <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{pulo}</text>
-                  </svg>
+                <button className="centro-btn" onClick={(e) => { e.stopPropagation(); girarIcone(e.currentTarget, -1); pular(-pulo, { botao: pontoDe(e.currentTarget) }); mostrarControles(); }} aria-label={`Voltar ${pulo} segundos`}>
+                  <IconePulo sentido={-1} segundos={pulo} />
                 </button>
                 <button className={`centro-btn centro-play${carregando ? " carregando" : ""}`} onClick={(e) => { e.stopPropagation(); alternarPlay(); mostrarControles(); }}
                   aria-label={tocando ? "Pausar" : "Reproduzir"}>
                   {tocando
-                    ? <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1" /><rect x="14" y="4.5" width="4" height="15" rx="1" /></svg>
-                    : <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 4.9v14.2a.9.9 0 0 0 1.4.8l11-7.1a.9.9 0 0 0 0-1.6l-11-7.1a.9.9 0 0 0-1.4.8z" /></svg>}
+                    ? <svg key="pausa" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4" height="15" rx="1" /><rect x="14" y="4.5" width="4" height="15" rx="1" /></svg>
+                    : <svg key="play" viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 4.9v14.2a.9.9 0 0 0 1.4.8l11-7.1a.9.9 0 0 0 0-1.6l-11-7.1a.9.9 0 0 0-1.4.8z" /></svg>}
                 </button>
-                <button className="centro-btn" onClick={(e) => { e.stopPropagation(); pular(pulo); mostrarControles(); }} aria-label={`Avançar ${pulo} segundos`}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 3.8v3.4h-3.4" />
-                    <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{pulo}</text>
-                  </svg>
+                <button className="centro-btn" onClick={(e) => { e.stopPropagation(); girarIcone(e.currentTarget, 1); pular(pulo, { botao: pontoDe(e.currentTarget) }); mostrarControles(); }} aria-label={`Avançar ${pulo} segundos`}>
+                  <IconePulo sentido={1} segundos={pulo} />
                 </button>
               </div>
             )}
 
             {!ePlayerYoutube && (
               <div className="controls-bottom" onClick={(e) => e.stopPropagation()}>
-                {aoVivo ? <div className="vs-player-aovivo"><span><i /> AO VIVO</span></div> : <div
-                  ref={barraRef}
-                  className={`progress-container${arrastando !== null ? " arrastando" : ""}`}
-                  role="slider"
-                  aria-label="Progresso"
-                  tabIndex={0}
-                  aria-valuemin={0}
-                  aria-valuemax={Math.round(total)}
-                  aria-valuenow={Math.round(mostrado)}
-                  onPointerDown={(e) => {
-                    if (!total) return;
-                    e.currentTarget.setPointerCapture(e.pointerId);
-                    setArrastando(fracaoDe(e.clientX));
-                  }}
-                  onPointerMove={(e) => { if (arrastando !== null) setArrastando(fracaoDe(e.clientX)); }}
-                  onPointerUp={(e) => {
-                    if (arrastando === null) return;
-                    irPara(fracaoDe(e.clientX) * total);
-                    setArrastando(null);
-                  }}
-                  onPointerCancel={() => setArrastando(null)}
-                >
-                  <div className="progress-buffered" style={{ width: `${mode === "direct" ? carregado : 0}%` }} />
-                  <div className="progress-played" style={{ width: `${porcento}%` }} />
-                  <div className="progress-thumb" style={{ left: `${porcento}%` }} />
-                </div>}
+                {aoVivo ? <div className="vs-player-aovivo"><span><i /> AO VIVO</span></div> : (
+                  <BarraDeTempo total={total} atual={atual} carregado={mode === "direct" ? carregado : 0}
+                    aoIrPara={irPara} aoSegurar={(sim) => { setSegurando(sim); if (sim) mostrarControles(); }} previa={previa} />
+                )}
 
                 <div className="controls-row">
                   <div className="controls-left">
@@ -1213,17 +1265,11 @@ function PlayerView({ state }: { state: PlayState }) {
                     </button>
                     {!toque && (
                       <>
-                        {!aoVivo && <><button className="control-btn" onClick={() => pular(-pulo)} title={`Voltar ${pulo}s (←)`}>
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" /><path d="M4.5 3.8v3.4h3.4" />
-                            <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{pulo}</text>
-                          </svg>
+                        {!aoVivo && <><button className="control-btn" onClick={(e) => { girarIcone(e.currentTarget, -1); pular(-pulo); }} title={`Voltar ${pulo}s (←)`}>
+                          <IconePulo sentido={-1} segundos={pulo} traco={1.6} />
                         </button>
-                        <button className="control-btn" onClick={() => pular(pulo)} title={`Avançar ${pulo}s (→)`}>
-                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" /><path d="M19.5 3.8v3.4h-3.4" />
-                            <text x="12" y="15" fontSize="6.5" fill="currentColor" stroke="none" textAnchor="middle" fontWeight="600">{pulo}</text>
-                          </svg>
+                        <button className="control-btn" onClick={(e) => { girarIcone(e.currentTarget, 1); pular(pulo); }} title={`Avançar ${pulo}s (→)`}>
+                          <IconePulo sentido={1} segundos={pulo} traco={1.6} />
                         </button></>}
                         <div className="volume-control">
                           <button className="control-btn" onClick={() => setMudo((m) => !m)} title="Mudo (M)">

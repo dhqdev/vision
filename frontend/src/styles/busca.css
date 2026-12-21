@@ -65,17 +65,23 @@
 /* Aberta no topo: fica só a barra de busca, na linha toda; logo, abas, rádio, conversa,
    perfil e relógio saem. O crescimento é animado no BuscaUniversal (posição e largura). */
 .barra-topo.buscando > .barra-logo,
-.barra-topo.buscando > .barra-abas,
+.barra-topo.buscando .barra-abas,
+.barra-topo.buscando .barra-divisor,
+.barra-topo.buscando .barra-luzinhas,
 .barra-topo.buscando .barra-radio,
 .barra-topo.buscando .barra-chat,
 .barra-topo.buscando .barra-perfil,
 .barra-topo.buscando .barra-relogio { display: none; }
-.barra-topo.buscando > .barra-direita { flex: 1; min-width: 0; }
+.barra-topo.buscando > .barra-direita,
+.barra-topo.buscando .barra-lado,
+.barra-topo.buscando .barra-pilula,
+.barra-topo.buscando .barra-direita { flex: 1; min-width: 0; }
 .barra-topo.buscando .busca-universal-lugar.bu-topo { width: 100%; height: 40px; }
 .barra-topo.buscando .busca-universal.bu-topo { height: 40px; border-radius: 20px; font-size: 0.95rem; padding-left: 14px; }
 /* Fechou: o que tinha saído volta aparecendo, enquanto o campo encolhe. */
 .barra-topo.busca-fechando > .barra-logo,
-.barra-topo.busca-fechando > .barra-abas,
+.barra-topo.busca-fechando .barra-abas,
+.barra-topo.busca-fechando .barra-divisor,
 .barra-topo.busca-fechando .barra-radio,
 .barra-topo.busca-fechando .barra-chat,
 .barra-topo.busca-fechando .barra-perfil,

@@ -1,0 +1,364 @@
+/* ==========================================================================
+   Barra de tempo com prévia do quadro, efeito de avançar/voltar e os
+   detalhes de movimento do player (BarraDeTempo, PreviaQuadro, SaltoLateral).
+   ========================================================================== */
+
+.pv-barra {
+  --pv-cor: #fff;
+  position: relative;
+  height: 22px;
+  margin: 0 0 4px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.pv-barra-trilho {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  overflow: hidden;
+  transition: height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pv-barra:hover .pv-barra-trilho,
+.pv-barra:focus-visible .pv-barra-trilho,
+.pv-barra.arrastando .pv-barra-trilho { height: 8px; }
+.pv-barra-carregado,
+.pv-barra-mira,
+.pv-barra-tocado {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.pv-barra-carregado { background: rgba(255, 255, 255, 0.24); transition: width 0.4s linear; }
+.pv-barra-mira { background: rgba(255, 255, 255, 0.32); }
+.pv-barra-tocado {
+  background: var(--pv-cor);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+}
+.pv-barra-bolinha {
+  position: absolute;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--pv-cor);
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease;
+}
+.pv-barra:hover .pv-barra-bolinha,
+.pv-barra:focus-visible .pv-barra-bolinha { transform: translate(-50%, -50%) scale(1); }
+.pv-barra.arrastando .pv-barra-bolinha {
+  transform: translate(-50%, -50%) scale(1.2);
+  box-shadow: 0 0 0 9px rgba(255, 255, 255, 0.16), 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+.pv-barra:focus-visible .pv-barra-trilho { box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5); }
+
+/* Toque: a bolinha fica sempre à vista e a área de pegar é bem maior. */
+.movie-player.toque .pv-barra { height: 30px; margin-bottom: 2px; }
+.movie-player.toque .pv-barra-bolinha { transform: translate(-50%, -50%) scale(0.85); }
+.movie-player.toque .pv-barra.arrastando .pv-barra-bolinha { transform: translate(-50%, -50%) scale(1.35); }
+
+/* A prévia: miniatura + tempo, acima do ponteiro. */
+.pv-previa {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 8px) scale(0.94);
+  transform-origin: 50% 100%;
+  transition: opacity 0.16s ease, transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.pv-previa.visivel { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.pv-barra.dedo .pv-previa { bottom: calc(100% + 34px); }
+
+.pv-previa-quadro {
+  position: relative;
+  width: 208px;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 12px;
+  background: radial-gradient(120% 120% at 50% 0%, #26232f, #0c0b10);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 20px 44px rgba(0, 0, 0, 0.65);
+}
+.pv-previa-video,
+.pv-previa-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pv-previa-video { opacity: 0; }
+.pv-previa-video.visivel { opacity: 1; }
+.pv-previa-canvas.escondido { display: none; }
+.pv-previa-quadro:not(.com-quadro) .pv-previa-canvas { opacity: 0; }
+.pv-previa-canvas { transition: opacity 0.2s ease, filter 0.2s ease; }
+.pv-previa-quadro.buscando .pv-previa-canvas { filter: brightness(0.82); }
+.pv-previa-girando {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #fff;
+  opacity: 0;
+  transition: opacity 0.2s ease 0.15s;
+  animation: pv-gira 0.8s linear infinite;
+}
+.pv-previa-quadro.buscando .pv-previa-girando,
+.pv-previa-quadro:not(.com-quadro) .pv-previa-girando { opacity: 1; }
+@keyframes pv-gira { to { transform: rotate(360deg); } }
+
+.pv-previa-tempo {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  background: rgba(10, 10, 14, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.pv-previa-tempo small { font-size: 0.78em; font-weight: 600; color: rgba(255, 255, 255, 0.68); }
+.pv-barra.dedo .pv-previa-tempo { font-size: 1rem; padding: 6px 13px; }
+
+@media (max-width: 600px) {
+  .pv-previa-quadro { width: 168px; }
+}
+@media (pointer: coarse) and (min-width: 700px) {
+  .pv-barra.dedo .pv-previa-quadro { width: 240px; }
+}
+
+/* ───────── Avançar / voltar: a lateral acende ───────── */
+.pv-salto {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  overflow: hidden;
+  pointer-events: none;
+  color: #fff;
+  animation: pv-salto-entra 0.18s ease-out;
+}
+.pv-salto-luz {
+  position: absolute;
+  top: -6%;
+  bottom: -6%;
+  width: 40%;
+  background: radial-gradient(120% 70% at var(--pv-luz-x) 50%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07) 60%, rgba(255, 255, 255, 0.04));
+}
+.pv-salto.volta .pv-salto-luz { left: 0; --pv-luz-x: 0%; border-radius: 0 50% 50% 0 / 0 50% 50% 0; }
+.pv-salto.avanca .pv-salto-luz { right: 0; --pv-luz-x: 100%; border-radius: 50% 0 0 50% / 50% 0 0 50%; }
+.pv-salto.do-botao .pv-salto-luz { opacity: 0.75; }
+.pv-salto-onda {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  margin: -48px 0 0 -48px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 70%);
+  animation: pv-onda 0.62s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.pv-salto-miolo {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transform: translate(-50%, -50%);
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5));
+}
+/* Do botão: só o contador, logo abaixo do ícone (que gira). */
+.pv-salto.do-botao .pv-salto-miolo { transform: translate(-50%, clamp(40px, 7vh, 64px)); }
+.pv-salto-setas { display: flex; gap: 3px; }
+.pv-salto.volta .pv-salto-setas { flex-direction: row-reverse; }
+.pv-salto-setas i {
+  width: 0;
+  height: 0;
+  border-top: 10px solid transparent;
+  border-bottom: 10px solid transparent;
+  border-left: 15px solid #fff;
+  opacity: 0.25;
+  animation: pv-seta 0.75s ease-in-out forwards;
+}
+.pv-salto.volta .pv-salto-setas i { border-left: 0; border-right: 15px solid #fff; }
+.pv-salto-setas i:nth-child(2) { animation-delay: 0.12s; }
+.pv-salto-setas i:nth-child(3) { animation-delay: 0.24s; }
+.pv-salto-total {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: pv-total 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.pv-salto.do-botao .pv-salto-total { background: rgba(10, 10, 14, 0.45); font-size: 0.92rem; }
+@keyframes pv-salto-entra { from { opacity: 0; } }
+@keyframes pv-onda {
+  from { transform: scale(0.3); opacity: 1; }
+  to { transform: scale(4); opacity: 0; }
+}
+@keyframes pv-seta {
+  0% { opacity: 0.25; }
+  35% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+@keyframes pv-total { from { transform: scale(0.7); opacity: 0.4; } }
+
+/* A seta dos botões de pular gira em torno do centro do círculo. */
+.pv-giro { transform-box: view-box; transform-origin: 12px 12px; }
+.pv-pulo-num { transform-box: fill-box; transform-origin: center; }
+
+/* Play/pausa do meio (toque): o ícone troca com um pulinho, sem nada por cima. */
+.centro-play svg { animation: pv-troca 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.3); }
+@keyframes pv-troca { from { transform: scale(0.6); opacity: 0.2; } }
+
+/* O sinal de play/pausa no computador: um anel que cresce e some. */
+.player-sinal .player-sinal-bola { background: rgba(10, 10, 14, 0.42); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pv-salto, .pv-salto-onda, .pv-salto-setas i, .pv-salto-total, .centro-play svg { animation: none; }
+  .pv-salto-setas i { opacity: 1; }
+}
+
+/* ───────── Abertura: a imagem do título até o vídeo tocar ───────── */
+.pv-abertura {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #050507;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+.pv-abertura.saindo { opacity: 0; }
+.pv-abertura-fundo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  animation: pv-abertura-fundo 1.2s ease forwards, pv-abertura-zoom 14s ease-out forwards;
+}
+@keyframes pv-abertura-fundo { to { opacity: 0.55; } }
+@keyframes pv-abertura-zoom { from { transform: scale(1.08); } to { transform: scale(1); } }
+.pv-abertura-veu {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(70% 60% at 50% 50%, rgba(5, 5, 7, 0.15), rgba(5, 5, 7, 0.85)),
+    linear-gradient(to bottom, rgba(5, 5, 7, 0.5), transparent 30%, transparent 60%, rgba(5, 5, 7, 0.9));
+}
+.pv-abertura-miolo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(560px, 82vw);
+  text-align: center;
+  animation: pv-sobe 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes pv-sobe { from { opacity: 0; transform: translateY(10px); } }
+.pv-abertura-logo {
+  max-width: 100%;
+  max-height: clamp(70px, 16vh, 150px);
+  object-fit: contain;
+  filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.6));
+}
+.pv-abertura-nome {
+  font-size: clamp(1.6rem, 4vw, 2.8rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: #fff;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+}
+.pv-abertura-ep { font-size: 0.95rem; font-weight: 600; color: rgba(255, 255, 255, 0.78); }
+.pv-abertura-linha {
+  position: relative;
+  width: 132px;
+  height: 3px;
+  margin-top: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.pv-abertura-linha i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  border-radius: inherit;
+  background: #fff;
+  animation: pv-linha 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes pv-linha {
+  from { left: -40%; }
+  to { left: 100%; }
+}
+.pv-abertura-texto { font-size: 0.86rem; color: rgba(255, 255, 255, 0.66); }
+
+/* Parou para carregar depois de começar: só um anel discreto no meio. */
+.pv-espera {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  pointer-events: none;
+  animation: pv-espera-entra 0.3s ease 0.15s both;
+}
+@keyframes pv-espera-entra { from { opacity: 0; } }
+.pv-anel {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, rgba(255, 255, 255, 0) 0deg, #fff 300deg, rgba(255, 255, 255, 0) 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  animation: pv-gira 0.85s linear infinite;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.5));
+}
+.pv-espera-texto {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(10, 10, 14, 0.55);
+}
+/* O play do meio some enquanto a abertura cobre a tela. */
+.movie-player:has(.pv-abertura:not(.saindo)) .controles-centro { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pv-abertura-fundo { animation: pv-abertura-fundo 0.01s forwards; }
+  .pv-abertura-linha i { animation-duration: 2.4s; }
+}

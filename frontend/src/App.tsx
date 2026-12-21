@@ -5,12 +5,15 @@ import { PreviaCartao } from "./components/Cartoes";
 import { CuboCarregando } from "./components/Carregando";
 import { MiniRadio } from "./components/MiniRadio";
 import { AvisoConexao } from "./components/shell/Conexao";
+import { BotaoTopo, FundoAmbiente } from "./components/shell/Fundo";
+import { Rodape } from "./components/shell/Rodape";
 import { administra, NavegacaoMobile } from "./components/shell/Navegacao";
 import { secaoDa } from "./components/shell/secao";
 import { ContextoCasca, Tela } from "./components/shell/Tela";
 import { telaTrocou } from "./components/tela";
 import { Toast } from "./components/ui";
-import { IntroAoEntrar } from "./intro/IntroAoEntrar";
+import { Ambiente } from "./epoca/Ambiente";
+import { useClima } from "./epoca/efeitos";
 import { carregarBiblioteca, esquecerBiblioteca } from "./lib/biblioteca";
 import { EscolhaPerfil } from "./perfis/EscolhaPerfil";
 import { Onboarding } from "./onboarding/Onboarding";
@@ -116,9 +119,13 @@ function telaDa(route: Route, user: User): ReactNode {
   }
 }
 
+/** As telas de catálogo terminam com o rodapé (e a cena de Natal, na época). */
+const COM_RODAPE = new Set(["inicio", "discover", "library", "search"]);
+
 export default function App() {
   const [user, setUser] = useState<User | null>(currentUser);
   const route = useRoute();
+  const clima = useClima();
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => onAuthChange(setUser), []);
@@ -162,7 +169,13 @@ export default function App() {
   return (
     <ContextoCasca.Provider value={{ secao, user }}>
       <div className={`app-vision${noPlayer ? " no-player" : ""}`}>
-        {fundo ? <div key={chaveTela} className="tela-raiz">{telaDa(fundo, user)}</div> : <div className="tela-raiz tela-raiz-vazia" />}
+        <FundoAmbiente />
+        {fundo ? (
+          <div key={chaveTela} className="tela-raiz">
+            {telaDa(fundo, user)}
+            {COM_RODAPE.has(chaveTela) && <Rodape />}
+          </div>
+        ) : <div className="tela-raiz tela-raiz-vazia" />}
         {route.parts[0] === "detail" && <Detail key={route.parts.join("/")} route={route} />}
         {noPlayer && <Player />}
         {!noPlayer && <NavegacaoMobile secao={secao} route={fundo ?? route} />}
@@ -172,9 +185,10 @@ export default function App() {
         <Toast message={notice} onDone={() => setNotice(null)} />
         <EscolhaPerfil key={user.id} />
         <Onboarding key={`onb-${user.id}`} user={user} />
-        <IntroAoEntrar />
         <FaixaEntrouComo user={user} />
         {!noPlayer && <AvisoConexao />}
+        {!noPlayer && <BotaoTopo />}
+        {clima && !noPlayer && <Ambiente clima={clima} />}
       </div>
     </ContextoCasca.Provider>
   );

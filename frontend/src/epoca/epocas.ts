@@ -1,8 +1,8 @@
 /**
- * Épocas do ano da intro: cada data comemorativa ganha enfeites, um acessório
- * no mascote e um som. Os enfeites aparecem um mês antes e ficam até o dia
- * (a Festa Junina vai até o fim de junho). Quando duas se cruzam, vale a que
- * chega primeiro. Fora delas, a intro usa o fundo padrão (céu de estrelas).
+ * Épocas do ano: cada data comemorativa pode ganhar um efeito discreto no app
+ * (neve no Natal, por exemplo; veja Ambiente.tsx). A época começa um mês antes
+ * e fica até o dia (a Festa Junina vai até o fim de junho). Quando duas se
+ * cruzam, vale a que chega primeiro. Fora delas, o app fica sem enfeites.
  *
  * Para ver uma época fora da data: ?epoca=natal (ou ?epoca=padrao).
  */

@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { createPortal } from "react-dom";
 import type { MetaPreview } from "../types";
 import { alternarNaLista, naLista, useBiblioteca } from "../lib/biblioteca";
+import { aquecer } from "../lib/aquecer";
 import { IconeMais, IconeOk, IconePlay, IconeSeta } from "./Icones";
 import "../styles/telas.css";
 import "../styles/cartao-deitado.css";
@@ -66,7 +67,7 @@ export function Heroi({ item, acoes, logo }: { item: Destaque | null; acoes?: Re
 export function HeroiCartaz({ item, logo, linha, acoes, aoAbrir }: {
   item: Destaque | null;
   logo?: string | null;
-  linha?: string[];
+  linha?: ReactNode[];
   acoes?: ReactNode;
   aoAbrir?: () => void;
 }) {
@@ -95,7 +96,8 @@ export function HeroiCartaz({ item, logo, linha, acoes, aoAbrir }: {
             : logo && !logoQuebrou
               ? <img key={logo} className="heroi-cartaz-logo" src={logo} alt={item.titulo} referrerPolicy="no-referrer" onError={() => setLogoQuebrou(true)} />
               : <h1>{item.titulo}</h1>}
-          {!!linha?.length && <p className="heroi-cartaz-linha">{linha.map((t, i) => <span key={t + i} className={i === 0 ? "forte" : ""}>{t}</span>)}</p>}
+          {!!linha?.length && <p className="heroi-cartaz-linha">{linha.map((t, i) => <span key={i}>{t}</span>)}</p>}
+          {item.sinopse && <p className="heroi-cartaz-sinopse">{item.sinopse}</p>}
           {acoes && <div className="heroi-cartaz-acoes" onClick={(e) => e.stopPropagation()}>{acoes}</div>}
         </div>
       </div>
@@ -223,7 +225,12 @@ const ouvintesPrevia = new Set<() => void>();
 const avisarPrevia = () => ouvintesPrevia.forEach((f) => f());
 const assinarPrevia = (f: () => void) => { ouvintesPrevia.add(f); return () => { ouvintesPrevia.delete(f); }; };
 const lerPrevia = () => previaAtual;
-function abrirPrevia(d: DadosPrevia) { previaAtual = d; avisarPrevia(); }
+function abrirPrevia(d: DadosPrevia) {
+  previaAtual = d;
+  avisarPrevia();
+  // O mouse parou no cartão: a ficha e as fontes já vão sendo pedidas.
+  aquecer(d.meta.type, d.meta.id);
+}
 export function fecharPrevia(de?: HTMLElement) {
   if (!previaAtual || (de && previaAtual.el !== de)) return;
   previaAtual = null;

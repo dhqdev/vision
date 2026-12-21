@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 153 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 158 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -25,7 +25,8 @@ interface tem exemplos prontos de cada tópico.
 | [Perfis](#perfis) | 5 | Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo. |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
-| [Descoberta](#descoberta) | 18 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Descoberta](#descoberta) | 20 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Comentários](#comentários) | 3 | Comentários embaixo de cada filme ou série, com o nome e o avatar do perfil. Perfis Kids não veem nem comentam. |
 | [Biblioteca](#biblioteca) | 9 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
 | [Configurações](#configurações) | 3 | Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes. |
 | [Streaming](#streaming) | 18 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
@@ -569,6 +570,8 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 | `GET` | `/api/streams/{type}/{id}` | usuário logado | Streams de todos os add-ons, com a melhor fonte já escolhida automaticamente |
 | `POST` | `/api/streams/report` | usuário logado | O player informa se a fonte tocou (alimenta o ranking automático) |
 | `GET` | `/api/subtitles/{type}/{id}` | usuário logado | Legendas de todos os add-ons (com vttUrl assinada), idiomas preferidos primeiro |
+| `GET` | `/api/providers` | usuário logado | Os serviços de streaming para navegar no Início (Netflix, Prime Video, Disney+, Max, Apple TV+, Globoplay, Paramount+, Crunchyroll), com logo |
+| `GET` | `/api/providers/{id}/titles` | usuário logado | Os títulos mais populares de um serviço de streaming (20 por página), com o id do IMDb que os add-ons conhecem |
 
 ### `GET /api/sections`
 
@@ -836,6 +839,12 @@ são os índices da melhor fonte de cada versão (-1 = nenhuma). A recomendada s
 `?audio=` ou a preferência `audioLanguage` (`pt-BR` = dublado, `original` = legendado),
 e as alternativas ficam na mesma versão antes de trocar.
 
+**Idiomas**: cada fonte também tem `lang`, o idioma do áudio (`pt-BR` = dublado,
+`original` = legendado, ou `en`, `es`, `fr`, `it`, `de`, `ja`, `ko`, `hi`, `ru`, `zh`, `pt`
+quando o nome da fonte cita o idioma). `languages.list` traz a melhor fonte de cada idioma
+(`lang`, `index`, `count`), português e original primeiro. `?lang=` ou uma preferência
+`audioLanguage` com um desses códigos escolhe a recomendada nesse idioma (sem ele, a original).
+
 **Cliente**: só o super admin vê de onde vêm os vídeos (`sources: true`). Para os outros,
 `addons` vem vazio, `routing.best` nulo, e cada fonte sai sem nome de add-on, nome do
 arquivo, rastreador ou serviço de debrid; `addon.key` é um apelido opaco que o player
@@ -853,6 +862,7 @@ Parâmetros:
 - `limit` (integer, na query): padrão `0`; máximo de fontes na resposta (0 = todas)
 - `year` (integer, na query): ano do filme: arquivos que citam outro ano (a continuação num pacote) perdem pontos na escolha automática
 - `audio` (string, na query): valores: `dublado`, `legendado`; versão preferida para a escolha automática (padrão: a das preferências)
+- `lang` (string, na query): valores: `en`, `es`, `fr`, `it`, `de`, `ja`, `ko`, `hi`, `ru`, `zh`, `pt`; idioma do áudio preferido para a escolha automática
 
 Respostas:
 
@@ -893,6 +903,96 @@ Parâmetros:
 Respostas:
 
 - `200`: OK
+
+### `GET /api/providers`
+
+Os serviços de streaming para navegar no Início (Netflix, Prime Video, Disney+, Max, Apple TV+, Globoplay, Paramount+, Crunchyroll), com logo  
+Acesso: **usuário logado**
+
+Do TMDB, região BR. Lista vazia sem VISION_TMDB_KEY e nos perfis Kids.
+
+Respostas:
+
+- `200`: {providers: [{id, name, logo}]}
+
+### `GET /api/providers/{id}/titles`
+
+Os títulos mais populares de um serviço de streaming (20 por página), com o id do IMDb que os add-ons conhecem  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório): id do serviço no TMDB
+- `type` (string, na query): valores: `movie`, `series`; padrão `movie`
+- `page` (integer, na query): padrão `1`
+
+Respostas:
+
+- `200`: {items: [{id, type, name, poster, background, releaseInfo, imdbRating, description}], hasMore}
+- `403`: Perfil Kids
+- `503`: TMDB não configurado
+
+## Comentários
+
+Comentários embaixo de cada filme ou série, com o nome e o avatar do perfil. Perfis Kids não veem nem comentam.
+
+| Método | Rota | Acesso | O que faz |
+|---|---|---|---|
+| `GET` | `/api/comments/{type}/{id}` | usuário logado | Comentários do título, os mais novos primeiro |
+| `POST` | `/api/comments/{type}/{id}` | usuário logado | Comentar (com o nome e o avatar do perfil) |
+| `DELETE` | `/api/comments/{id}` | usuário logado | Apagar um comentário (o próprio, ou qualquer um sendo administrador) |
+
+### `GET /api/comments/{type}/{id}`
+
+Comentários do título, os mais novos primeiro  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `type` (string, na rota, obrigatório)
+- `id` (string, na rota, obrigatório): id do título (o da série, não o do episódio)
+- `before` (integer, na query): id do comentário mais antigo já mostrado (próxima página)
+- `limit` (integer, na query): padrão `20`
+
+Respostas:
+
+- `200`: {comments: [{id, author, avatar, text, spoiler, createdAt, mine, canDelete}], hasMore, total}; num perfil Kids, lista vazia e disabled: true
+
+### `POST /api/comments/{type}/{id}`
+
+Comentar (com o nome e o avatar do perfil)  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `type` (string, na rota, obrigatório)
+- `id` (string, na rota, obrigatório): id do título (o da série, não o do episódio)
+
+Corpo (JSON):
+
+- `text` (string, obrigatório)
+- `spoiler` (boolean): o app esconde o texto até a pessoa tocar
+
+Respostas:
+
+- `201`: {comment}
+- `400`: erro no formato padrão
+- `403`: Perfil Kids
+- `429`: Um comentário a cada 15 segundos por perfil (Retry-After)
+
+### `DELETE /api/comments/{id}`
+
+Apagar um comentário (o próprio, ou qualquer um sendo administrador)  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `204`: Apagado
+- `404`: erro no formato padrão
 
 ## Biblioteca
 
@@ -1297,7 +1397,7 @@ Parâmetros:
 
 - `src` (string, na query, obrigatório)
 - `t` (number, na query): início em segundos
-- `audio` (integer, na query): índice da faixa de áudio
+- `audio` (integer, na query): índice da faixa de áudio (padrão: a faixa padrão do arquivo)
 - `exp` (integer, na query, obrigatório): expiração (unix)
 - `sig` (string, na query, obrigatório): assinatura HMAC
 

@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-21
+
+### Correções
+
+- partes do Telegram como vídeos que tocam e envio mais leve na VM (8a1c70f)
+
 ## [0.14.0] - 2026-12-20
 
 ### Novidades
@@ -226,7 +232,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/dhqdev/vision/releases/tag/v0.14.1
 [0.14.0]: https://github.com/dhqdev/vision/releases/tag/v0.14.0
 [0.13.0]: https://github.com/dhqdev/vision/releases/tag/v0.13.0
 [0.12.0]: https://github.com/dhqdev/vision/releases/tag/v0.12.0

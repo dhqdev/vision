@@ -6,6 +6,7 @@ import { navigate, useRoute } from "../router";
 import "../landing/landing-min.css";
 import "../styles/login.css";
 import type { ServerInfo, TokenPair } from "../types";
+import { marcarOnboarding } from "../onboarding/estado";
 
 interface RegisterResult extends TokenPair {
   defaultAddons?: { installed: string[]; failed: Record<string, string> };
@@ -31,6 +32,7 @@ export default function Login() {
     try {
       if (effectiveMode === "register") {
         const r = await post<RegisterResult>("/api/auth/register", { email, password, name });
+        marcarOnboarding(email, name);
         const failed = Object.keys(r.defaultAddons?.failed ?? {});
         if (failed.length) sessionStorage.setItem("vision.notice", "Alguns catálogos ainda estão sendo preparados. Se algo faltar, volte em instantes.");
         setSession(r);

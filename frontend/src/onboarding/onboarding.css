@@ -1,0 +1,416 @@
+/* Onboarding de quem acabou de criar a conta, no visual do Ovion (cópia do onboarding.css de lá). */
+/* Onboarding da conta nova: tela cheia, escura, com cartazes em alta ao fundo. */
+.onb {
+  --ciano: #4fe3d0;
+  --roxo: #8b5cf6;
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #05060d;
+  color: #fff;
+  animation: onb-entra 0.5s ease both;
+}
+@keyframes onb-entra { from { opacity: 0; } to { opacity: 1; } }
+
+/* ── parede de cartazes ── */
+.onb-parede { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.onb-parede::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(60% 45% at 50% 48%, rgba(5, 6, 13, 0.72), rgba(5, 6, 13, 0.35) 75%),
+    linear-gradient(180deg, rgba(5, 6, 13, 0.5), rgba(5, 6, 13, 0.25) 35%, rgba(5, 6, 13, 0.6) 70%, #05060d 98%);
+  transition: background 0.6s ease;
+}
+.onb-parede:not(.forte)::after { background: rgba(5, 6, 13, 0.86); }
+.onb-parede-giro {
+  position: absolute;
+  inset: -30% -20%;
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  transform: rotate(-12deg);
+  opacity: 0.9;
+}
+.onb-coluna {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: clamp(110px, 14vw, 190px);
+  flex: none;
+  animation: onb-desce var(--d, 40s) linear infinite;
+  will-change: transform;
+}
+.onb-coluna.sobe { animation-name: onb-sobe; }
+@keyframes onb-desce { from { transform: translateY(-50%); } to { transform: translateY(0); } }
+@keyframes onb-sobe { from { transform: translateY(0); } to { transform: translateY(-50%); } }
+.onb-cartaz {
+  display: block;
+  aspect-ratio: 2 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(160deg, #1b2140, #0c0f22);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.onb-cartaz img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ── topo ── */
+.onb-topo {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: max(14px, env(safe-area-inset-top)) 18px 10px;
+}
+.onb-marca { display: inline-flex; align-items: center; gap: 9px; font-weight: 800; letter-spacing: 0.16em; font-size: 15px; }
+.onb-voltar, .onb-pular {
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.75);
+  font: inherit;
+  cursor: pointer;
+  outline: none;
+}
+.onb-voltar { justify-self: start; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+.onb-voltar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.onb-voltar:hover, .onb-voltar:focus-visible { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.onb-pular { grid-column: 3; justify-self: end; font-weight: 600; font-size: 15px; padding: 8px 12px; border-radius: 999px; }
+.onb-pular:hover, .onb-pular:focus-visible { color: #fff; background: rgba(255, 255, 255, 0.08); }
+.onb-pontos { grid-column: 2; display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.onb-pontos li { width: 26px; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); transition: background 0.3s, width 0.3s; }
+.onb-pontos li.feito { background: rgba(79, 227, 208, 0.7); }
+.onb-pontos li.atual { width: 40px; background: linear-gradient(90deg, var(--ciano), var(--roxo)); }
+
+/* ── palco: cada passo entra deslizando ── */
+.onb-palco {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  padding: 8px 18px max(24px, env(safe-area-inset-bottom));
+}
+.onb-palco > section { margin: auto; width: min(560px, 100%); }
+.onb-palco.vai > section { animation: onb-vai 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.onb-palco.volta > section { animation: onb-volta 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes onb-vai { from { opacity: 0; transform: translateX(40px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes onb-volta { from { opacity: 0; transform: translateX(-40px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+.onb h1 { font-size: clamp(34px, 6vw, 56px); font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; margin: 22px 0 0; }
+.onb h2 { font-size: clamp(26px, 4.4vw, 36px); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; margin: 0; }
+.onb-sub { margin: 10px 0 0; color: rgba(255, 255, 255, 0.66); font-size: 16px; line-height: 1.5; }
+.onb-grad { background: linear-gradient(100deg, var(--ciano), #7aa8ff 50%, var(--roxo)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* ── boas-vindas e pronto ── */
+.onb-boas, .onb-pronto { text-align: center; }
+.onb-boas p, .onb-pronto > p { max-width: 440px; margin: 16px auto 0; color: rgba(255, 255, 255, 0.75); font-size: 18px; line-height: 1.5; }
+.onb-marca-grande { filter: drop-shadow(0 10px 40px rgba(79, 227, 208, 0.45)); animation: onb-marca 1.1s cubic-bezier(0.2, 0.9, 0.2, 1.2) both; }
+@keyframes onb-marca { from { opacity: 0; transform: scale(0.4) rotate(-90deg); } to { opacity: 1; transform: none; } }
+.onb-boas h1 { animation: onb-sobe-texto 0.7s 0.25s ease both; }
+.onb-boas p { animation: onb-sobe-texto 0.7s 0.4s ease both; }
+.onb-boas .onb-botao { animation: onb-sobe-texto 0.7s 0.55s ease both; margin-top: 34px; min-width: 220px; }
+@keyframes onb-sobe-texto { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+
+/* ── cartão (passos do meio) ── */
+.onb-cartao {
+  padding: 28px 26px;
+  border-radius: 28px;
+  background: rgba(16, 19, 38, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.onb-cartao > .onb-botao { width: 100%; margin-top: 26px; }
+
+.onb-botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 54px;
+  padding: 0 30px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(110deg, var(--ciano), #6aa6ff 55%, var(--roxo));
+  background-size: 160% 100%;
+  color: #04121a;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+  outline: none;
+  box-shadow: 0 12px 34px rgba(91, 140, 255, 0.35);
+  transition: transform 0.2s, box-shadow 0.2s, background-position 0.4s, opacity 0.2s;
+}
+.onb-botao:hover, .onb-botao:focus-visible { transform: translateY(-2px); background-position: 100% 0; box-shadow: 0 16px 40px rgba(139, 92, 246, 0.45); }
+.onb-botao:active { transform: scale(0.98); }
+.onb-botao:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+.onb-botao.secundario { background: rgba(255, 255, 255, 0.1); color: #fff; box-shadow: none; height: 48px; font-size: 15px; }
+.onb-botao.secundario:hover, .onb-botao.secundario:focus-visible { background: rgba(255, 255, 255, 0.16); }
+
+.onb-campo {
+  width: 100%;
+  height: 54px;
+  padding: 0 18px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.onb-campo::placeholder { color: rgba(255, 255, 255, 0.4); font-weight: 500; }
+.onb-campo:focus { border-color: var(--ciano); box-shadow: 0 0 0 4px rgba(79, 227, 208, 0.18); }
+
+/* ── perfil ── */
+.onb-perfil-preview { display: flex; align-items: center; gap: 20px; margin-top: 24px; }
+.onb-avatar-grande { flex: none; border-radius: 30%; box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); animation: onb-pulso 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.onb-avatar-grande .perfil-avatar { border-radius: 30%; }
+@keyframes onb-pulso { from { transform: scale(0.82) rotate(-4deg); } to { transform: none; } }
+.onb-avatares { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 10px; margin-top: 12px; max-height: 236px; overflow-y: auto; padding: 4px; }
+.onb-avatares button {
+  padding: 0; border: 0; border-radius: 18px; background: none; aspect-ratio: 1; cursor: pointer; outline: none;
+  box-shadow: 0 0 0 3px transparent; transition: transform 0.18s, box-shadow 0.18s, opacity 0.2s;
+  animation: onb-surge 0.4s calc(var(--k) * 18ms) ease both;
+}
+.onb-avatares img { width: 100%; height: 100%; display: block; border-radius: 18px; }
+.onb-avatares button:hover, .onb-avatares button:focus-visible { transform: scale(1.07); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6); }
+.onb-avatares button.on { box-shadow: 0 0 0 4px var(--ciano), 0 0 24px rgba(79, 227, 208, 0.5); transform: scale(1.04); }
+@keyframes onb-surge { from { opacity: 0; transform: translateY(10px) scale(0.9); } to { opacity: 1; transform: none; } }
+
+/* ── família ── */
+.onb-familia { list-style: none; display: flex; flex-wrap: wrap; gap: 16px; margin: 22px 0 0; padding: 0; }
+.onb-familia li { display: grid; justify-items: center; gap: 8px; width: 84px; animation: onb-surge 0.4s calc(var(--k) * 60ms) ease both; }
+.onb-familia-avatar { position: relative; }
+.onb-familia-avatar .perfil-avatar { border-radius: 26%; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45); }
+.onb-familia-nome { font-size: 14px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onb-tirar {
+  position: absolute; top: -7px; right: -7px; width: 26px; height: 26px; min-width: 0; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 0;
+  background: #fff; color: #111; font-size: 18px; line-height: 1; cursor: pointer; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+.onb-selo-kids {
+  position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); padding: 3px 8px; border-radius: 999px;
+  background: linear-gradient(90deg, #ffd23f, #ff7eb3); color: #2a0b1c; font-size: 10px; font-weight: 900; letter-spacing: 0.06em;
+}
+.onb-adicionar { display: grid; gap: 12px; margin-top: 22px; }
+.onb-chave { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; font-weight: 600; color: rgba(255, 255, 255, 0.85); user-select: none; }
+.onb-chave input { position: absolute; opacity: 0; pointer-events: none; }
+.onb-chave-trilho { position: relative; width: 46px; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.18); transition: background 0.2s; }
+.onb-chave-trilho::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.onb-chave.on .onb-chave-trilho { background: linear-gradient(90deg, var(--ciano), var(--roxo)); }
+.onb-chave.on .onb-chave-trilho::after { transform: translateX(18px); }
+.onb-chave input:focus-visible + .onb-chave-trilho { box-shadow: 0 0 0 3px rgba(79, 227, 208, 0.4); }
+.onb-pin { letter-spacing: 0.3em; }
+.onb-aviso { margin: 12px 0 0; color: #ffb3b3; font-size: 14px; }
+
+/* ── gostos ── */
+.onb-generos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 22px; }
+.onb-genero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 78px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--a), var(--b));
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+  opacity: 0.72;
+  filter: saturate(0.75);
+  transition: transform 0.2s, opacity 0.2s, filter 0.2s, box-shadow 0.2s;
+  animation: onb-surge 0.4s calc(var(--k) * 30ms) ease both;
+}
+.onb-genero::before { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 90% at 100% 0%, rgba(255, 255, 255, 0.28), transparent 55%); }
+.onb-genero span { position: relative; }
+.onb-genero:hover, .onb-genero:focus-visible { opacity: 0.95; transform: translateY(-2px); }
+.onb-genero.on { opacity: 1; filter: none; box-shadow: 0 0 0 3px #fff, 0 12px 30px rgba(0, 0, 0, 0.45); transform: scale(1.02); }
+.onb-genero-marca {
+  position: absolute !important; top: 10px; right: 10px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; transform: scale(0); transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.onb-genero-marca svg { width: 16px; height: 16px; fill: none; stroke: #111; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.onb-genero.on .onb-genero-marca { transform: scale(1); }
+
+/* ── pronto ── */
+.onb-check {
+  display: inline-grid; place-items: center; width: 96px; height: 96px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--ciano), var(--roxo));
+  box-shadow: 0 0 0 12px rgba(79, 227, 208, 0.12), 0 20px 60px rgba(139, 92, 246, 0.5);
+  animation: onb-marca 0.9s cubic-bezier(0.2, 0.9, 0.2, 1.3) both;
+}
+.onb-check svg { width: 52px; height: 52px; fill: none; stroke: #05101a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.onb-pronto h1 { animation: onb-sobe-texto 0.6s 0.2s ease both; }
+.onb-pronto > p { animation: onb-sobe-texto 0.6s 0.3s ease both; }
+.onb-pronto-perfis { list-style: none; display: flex; justify-content: center; flex-wrap: wrap; gap: 14px; margin: 26px 0 0; padding: 0; }
+.onb-pronto-perfis li { display: grid; justify-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: rgba(255, 255, 255, 0.8); animation: onb-surge 0.5s calc(0.4s + var(--k) * 80ms) ease both; }
+.onb-pronto-perfis .perfil-avatar { border-radius: 26%; }
+.onb-pronto .onb-botao { margin-top: 30px; min-width: 260px; animation: onb-sobe-texto 0.6s 0.75s ease both; }
+
+@media (max-width: 560px) {
+  .onb-palco { padding-left: 14px; padding-right: 14px; }
+  .onb-cartao { padding: 22px 18px; border-radius: 24px; }
+  .onb-perfil-preview { flex-direction: column; }
+  .onb-avatar-grande .perfil-avatar { width: 112px !important; height: 112px !important; }
+  .onb-generos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .onb-genero { height: 70px; font-size: 15px; }
+  .onb-boas p, .onb-pronto > p { font-size: 16px; }
+  .onb-check { width: 72px; height: 72px; box-shadow: 0 0 0 9px rgba(79, 227, 208, 0.12), 0 16px 44px rgba(139, 92, 246, 0.5); }
+  .onb-check svg { width: 40px; height: 40px; }
+  .onb-pronto h1 { margin-top: 16px; }
+  .onb-pronto-perfis { margin-top: 18px; }
+  .onb-pronto .onb-botao { margin-top: 22px; width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-coluna { animation: none; }
+  .onb *, .onb { animation-duration: 0.01ms !important; animation-delay: 0ms !important; }
+}
+
+/* ── gostos com capa (celular 2, tablet 3, notebook 4 por linha) ── */
+.onb-palco > section.onb-gostos { width: min(1000px, 100%); }
+.onb-gostos-topo { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.onb-contador {
+  flex: none; padding: 7px 14px; border-radius: 99px; font-size: 13px; font-weight: 700; white-space: nowrap;
+  color: rgba(255, 255, 255, 0.7); background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: background 0.2s, color 0.2s;
+}
+.onb-contador.ok { color: #0b0a12; background: linear-gradient(90deg, var(--ciano), var(--roxo)); border-color: transparent; }
+.onb-gostos .onb-generos { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 24px; }
+.onb-gostos .onb-genero {
+  height: auto; aspect-ratio: 16 / 10; padding: 0; border-radius: 16px; opacity: 1; filter: none;
+  font-size: 17px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.onb-gostos .onb-genero::before { display: none; }
+.onb-genero-capa {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.3s;
+  filter: saturate(0.85) brightness(0.82);
+}
+/* Degradê da cor do gênero por cima da capa, mais forte embaixo para o nome. */
+.onb-gostos .onb-genero::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent 30%, rgba(5, 6, 14, 0.88) 100%),
+    linear-gradient(135deg, color-mix(in srgb, var(--a) 55%, transparent), color-mix(in srgb, var(--b) 35%, transparent));
+  mix-blend-mode: normal;
+}
+.onb-gostos .onb-genero:not(.com-capa)::after { background: linear-gradient(180deg, transparent 40%, rgba(5, 6, 14, 0.55) 100%); }
+.onb-gostos .onb-genero-nome { position: absolute; z-index: 1; left: 14px; right: 44px; bottom: 12px; line-height: 1.15; }
+.onb-gostos .onb-genero-marca { z-index: 2; }
+.onb-gostos .onb-genero:hover .onb-genero-capa, .onb-gostos .onb-genero:focus-visible .onb-genero-capa { transform: scale(1.06); filter: saturate(1) brightness(0.95); }
+.onb-gostos .onb-genero:hover, .onb-gostos .onb-genero:focus-visible { transform: translateY(-3px); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5), 0 14px 30px rgba(0, 0, 0, 0.45); }
+.onb-gostos .onb-genero.on { transform: none; box-shadow: 0 0 0 3px #fff, 0 14px 34px rgba(0, 0, 0, 0.5); }
+.onb-gostos .onb-genero.on .onb-genero-capa { filter: saturate(1.05) brightness(1); }
+.onb-gostos > .onb-botao { position: sticky; bottom: 0; max-width: 420px; display: flex; margin: 24px auto 0; box-shadow: 0 -10px 40px rgba(5, 6, 14, 0.85), 0 12px 30px rgba(0, 0, 0, 0.5); }
+
+@media (max-width: 1000px) {
+  .onb-gostos .onb-generos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+}
+@media (max-width: 560px) {
+  .onb-gostos-topo { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .onb-gostos .onb-generos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .onb-gostos .onb-genero { font-size: 15px; border-radius: 14px; }
+  .onb-gostos .onb-genero-nome { left: 11px; bottom: 9px; }
+  .onb-gostos > .onb-botao { max-width: none; }
+}
+
+/* ── espera: só abre com as imagens baixadas ── */
+.onb-esperando { display: grid; place-items: center; }
+
+/* ── botões do passo (rodapé) ── */
+.onb-rodape { display: flex; gap: 10px; margin-top: 26px; animation: onb-rodape 0.45s 0.12s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.onb-rodape .onb-botao { flex: 1; }
+.onb-rodape .onb-rodape-voltar { flex: 0 0 auto; height: 54px; padding: 0 22px; }
+@keyframes onb-rodape { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.onb-boas .onb-rodape, .onb-pronto .onb-rodape { justify-content: center; margin-top: 34px; }
+.onb-boas .onb-rodape .onb-botao, .onb-pronto .onb-rodape .onb-botao { flex: 0 1 320px; margin-top: 0; animation: none; }
+.onb-gostos .onb-rodape { position: sticky; bottom: 0; z-index: 3; padding-top: 14px; margin-top: 12px;
+  background: linear-gradient(180deg, transparent, rgba(16, 19, 38, 0.96) 40%); }
+.onb-boas p { font-size: 20px; }
+.onb-gostos-topo h2 { flex: 1; }
+.onb-contador { font-variant-numeric: tabular-nums; }
+
+/* Família: campo + botão de adicionar na mesma linha */
+.onb-adicionar-linha { display: flex; gap: 10px; }
+.onb-adicionar-linha .onb-campo { flex: 1; }
+.onb-mais { flex: none; width: 54px; height: 54px; padding: 0; font-size: 28px; font-weight: 600; }
+
+/* Mais vida: o gênero escolhido dá um pulinho */
+.onb-genero.on { animation: onb-escolhe 0.35s cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+@keyframes onb-escolhe { 0% { transform: scale(0.94); } 100% { transform: none; } }
+.onb-cartao h2 { animation: onb-sobe-texto 0.5s 0.05s ease both; }
+.onb-pronto-perfis li { animation: onb-surge 0.45s calc(0.25s + var(--k) * 80ms) cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+
+/* Celular: os botões ficam presos embaixo, largos, e sobem junto com o teclado. */
+@media (max-width: 700px) {
+  .onb-topo .onb-voltar { visibility: hidden; }
+  .onb-palco { padding-bottom: calc(108px + var(--teclado, 0px) + env(safe-area-inset-bottom)); }
+  .onb-rodape, .onb-gostos .onb-rodape, .onb-boas .onb-rodape, .onb-pronto .onb-rodape {
+    position: fixed; left: 0; right: 0; bottom: var(--teclado, 0px); z-index: 20; margin: 0;
+    padding: 18px 16px calc(14px + env(safe-area-inset-bottom));
+    background: linear-gradient(180deg, rgba(5, 6, 13, 0), rgba(5, 6, 13, 0.92) 30%, #05060d);
+    transition: bottom 0.18s ease;
+  }
+  html.com-teclado .onb-rodape { padding-bottom: 10px; }
+  .onb-boas .onb-rodape .onb-botao, .onb-pronto .onb-rodape .onb-botao { flex: 1; }
+  .onb-rodape .onb-botao { height: 54px; margin: 0; }
+  .onb-cartao { padding: 22px 18px; }
+  .onb-perfil-preview { flex-direction: column; gap: 14px; }
+  .onb-avatares { max-height: none; overflow: visible; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .onb-boas p { font-size: 17px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onb-rodape, .onb-genero.on, .onb-cartao h2, .onb-pronto-perfis li { animation: none; }
+}
+.onb-rodape .onb-botao:disabled { opacity: 1; background: #24273d; color: rgba(255, 255, 255, 0.55); }
+
+/* ── assinatura: como pagar e liberar mais dias ── */
+.onb-etapas { list-style: none; display: grid; gap: 10px; margin: 22px 0 0; padding: 0; position: relative; }
+.onb-etapas li {
+  position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);
+  animation: onb-surge 0.45s calc(0.1s + var(--k) * 90ms) cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+.onb-etapa-icone {
+  display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; font-size: 24px;
+  color: #04121a; background: linear-gradient(135deg, var(--ciano), var(--roxo));
+  box-shadow: 0 8px 22px rgba(91, 140, 255, 0.3);
+}
+.onb-etapa-texto { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.onb-etapa-texto strong { font-size: 17px; line-height: 1.25; }
+.onb-etapa-texto span { font-size: 14px; line-height: 1.4; color: rgba(255, 255, 255, 0.66); }
+.onb-renovar {
+  display: flex; align-items: flex-start; gap: 10px; margin: 16px 0 0; padding: 12px 14px; border-radius: 14px;
+  background: rgba(79, 227, 208, 0.08); border: 1px solid rgba(79, 227, 208, 0.22);
+  color: rgba(255, 255, 255, 0.8); font-size: 14px; line-height: 1.45;
+}
+.onb-renovar > svg { flex: none; margin-top: 2px; font-size: 18px; color: var(--ciano); }
+.onb-renovar strong { color: #fff; }
+@media (max-width: 560px) {
+  .onb-etapas li { padding: 12px; gap: 12px; }
+  .onb-etapa-icone { width: 40px; height: 40px; font-size: 21px; border-radius: 12px; }
+  .onb-etapa-texto strong { font-size: 16px; }
+  .onb-etapa-texto span { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onb-etapas li { animation: none; }
+}

@@ -1,5 +1,6 @@
 /**
- * TV ao vivo e Rádio: o palco no alto (o canal tocando ali mesmo, ou a estação
+ * Rádio (e a TV ao vivo antiga; a aba TV agora abre pages/TvAoVivo.tsx, no
+ * layout do Ovion): o palco no alto (o canal tocando ali mesmo, ou a estação
  * com o equalizador), a busca e as pílulas dos add-ons, os destaques em
  * fileiras e, ao escolher um add-on, a grade dos canais com os gêneros.
  *

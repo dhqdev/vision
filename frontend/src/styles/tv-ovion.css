@@ -1,0 +1,322 @@
+/* TV ao vivo no layout do Ovion: o vídeo ocupando a tela, o painel de canais
+   de vidro ao lado, a faixa do programa no alto e a barra de controles de
+   vidro embaixo. No celular, o vídeo fica no alto e a lista rola embaixo. */
+
+.tela-tvo { min-height: 0; height: 100vh; height: 100dvh; overflow: hidden; animation: none; background: #000; }
+body:has(.tela-tvo) { overflow: hidden; }
+
+.tvo {
+  --tvo-acento: var(--ovion-acento, #a78bfa);
+  --tvo-acento-rgb: var(--ovion-acento-rgb, 167, 139, 250);
+  --tvo-vidro: rgba(14, 12, 22, 0.86);
+  position: fixed; inset: 0; z-index: 1; overflow: hidden; background: #000; color: #fff;
+}
+
+/* ───────────── O palco ───────────── */
+
+.tvo-palco { position: absolute; inset: 0; background: #000; overflow: hidden; user-select: none; }
+.tvo-palco:not(.mostrando) { cursor: none; }
+.tvo-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.tvo-veu-topo, .tvo-veu-fundo { position: absolute; left: 0; right: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s ease; z-index: 2; }
+.tvo-veu-topo { top: 0; height: 46%; background: linear-gradient(180deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.55) 45%, transparent); }
+.tvo-veu-fundo { bottom: 0; height: 30%; background: linear-gradient(0deg, rgba(0, 0, 0, 0.8), transparent); }
+.tvo-palco.mostrando .tvo-veu-topo, .tvo-palco.mostrando .tvo-veu-fundo { opacity: 1; }
+
+/* Sem canal escolhido */
+.tvo-palco.vazio {
+  display: grid; place-items: center; cursor: default;
+  background:
+    radial-gradient(circle at 70% 20%, rgba(var(--tvo-acento-rgb), 0.14), transparent 55%),
+    radial-gradient(circle at 20% 90%, rgba(79, 227, 208, 0.08), transparent 50%), #07060c;
+  transition: padding-left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tvo-palco.vazio.com-painel { padding-left: 432px; }
+.tvo-sem-canal { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 360px; padding: 24px; text-align: center; color: rgba(255, 255, 255, 0.7); }
+.tvo-sem-canal svg { width: 64px; height: 64px; color: rgba(255, 255, 255, 0.35); }
+.tvo-sem-canal h2 { margin: 6px 0 0; font-size: 1.5rem; color: #fff; letter-spacing: -0.02em; }
+.tvo-sem-canal p { margin: 0 0 6px; font-size: 0.95rem; line-height: 1.45; }
+
+/* Situação do canal (procurando, conectando, fora do ar, tocar) */
+.tvo-status {
+  position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 14px; max-width: min(560px, calc(100% - 32px)); padding: 16px 20px; border-radius: 20px;
+  background: rgba(14, 12, 22, 0.82); border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%); font-size: 0.95rem; line-height: 1.4;
+}
+.tvo-palco.com-painel .tvo-status { left: calc(50% + 216px); }
+.tvo-status > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tvo-status small { color: rgba(255, 255, 255, 0.55); font-size: 0.8rem; }
+.tvo-status.so-botao { padding: 0; background: none; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.tvo-status:has(.tvo-status-acoes) { flex-wrap: wrap; justify-content: center; text-align: center; }
+.tvo-status:has(.tvo-status-acoes) > span:not(.tvo-status-acoes) { align-items: center; }
+.tvo-status-acoes { flex-direction: row !important; flex-wrap: wrap; justify-content: center; gap: 8px !important; width: 100%; }
+.tvo-fora { font-size: 1.8rem; }
+.tvo-play-grande {
+  display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; color: #0b0a12; cursor: pointer;
+  background: #fff; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), 0 0 0 10px rgba(255, 255, 255, 0.14); transition: transform 0.15s ease;
+}
+.tvo-play-grande:hover { transform: scale(1.06); }
+.tvo-play-grande svg { width: 38px; height: 38px; margin-left: 5px; }
+
+/* Botões soltos */
+.tvo-botao {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.14); color: #fff; font-size: 0.88rem; font-weight: 600;
+  cursor: pointer; white-space: nowrap; transition: background 0.15s ease, transform 0.15s ease;
+}
+.tvo-botao:hover { background: rgba(255, 255, 255, 0.2); }
+.tvo-botao svg { width: 17px; height: 17px; }
+.tvo-botao-vidro { background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+
+/* ───────────── A faixa do programa (no alto) ───────────── */
+
+.tvo-programa {
+  position: absolute; z-index: 6; top: 0; left: 0; right: 0;
+  padding: calc(84px + env(safe-area-inset-top, 0px)) 28px 18px;
+  opacity: 0; transform: translateY(-14px); pointer-events: none;
+  transition: opacity 0.3s ease, transform 0.3s ease, padding-left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tvo-programa.visivel { opacity: 1; transform: none; pointer-events: auto; }
+.tvo-palco.com-painel .tvo-programa { padding-left: 448px; }
+.tvo-palco.cheia .tvo-programa { padding-top: 22px; }
+.tvo-programa.expandido { background: linear-gradient(180deg, rgba(0, 0, 0, 0.92), rgba(0, 0, 0, 0.75) 75%, transparent); }
+.tvo-programa-barra { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(255, 255, 255, 0.1); }
+.tvo-programa-barra i { display: block; height: 100%; background: linear-gradient(90deg, var(--tvo-acento), #4fe3d0); border-radius: 0 3px 3px 0; }
+.tvo-programa-conteudo { display: flex; align-items: flex-start; gap: 22px; }
+.tvo-programa-canal { display: flex; align-items: center; gap: 12px; flex: none; max-width: 240px; }
+.tvo-programa-canal .gt-logo { width: 56px; height: 56px; border-radius: 16px; }
+.tvo-programa-canal > span:not(.gt-logo) { display: flex; flex-direction: column; font-size: 0.95rem; font-weight: 700; line-height: 1.25; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tvo-programa-canal b { font-size: 0.8rem; font-weight: 700; color: var(--tvo-acento); font-variant-numeric: tabular-nums; }
+.tvo-programa-agora { display: flex; align-items: flex-start; gap: 14px; flex: 1; min-width: 0; }
+.tvo-selo-agora {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 5px 10px; border-radius: 999px;
+  background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.45); color: #fecaca; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em;
+}
+.tvo-selo-agora i { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; animation: tvo-pisca 1.6s ease-in-out infinite; }
+@keyframes tvo-pisca { 50% { opacity: 0.35; } }
+.tvo-programa-detalhes { min-width: 0; }
+.tvo-programa-detalhes h2 { margin: 0; font-size: clamp(1.2rem, 2vw, 1.65rem); font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); }
+.tvo-programa-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 6px 0 0; font-size: 0.86rem; color: rgba(255, 255, 255, 0.75); }
+.tvo-tag { padding: 2px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); font-size: 0.75rem; font-weight: 600; }
+.tvo-programa-desc { margin: 8px 0 0; max-width: 760px; font-size: 0.9rem; line-height: 1.45; color: rgba(255, 255, 255, 0.72); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tvo-programa.expandido .tvo-programa-desc { -webkit-line-clamp: 5; }
+.tvo-programa-seguir { margin: 6px 0 0; font-size: 0.84rem; color: rgba(255, 255, 255, 0.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvo-programa-seguir b { margin-right: 4px; color: rgba(255, 255, 255, 0.85); font-weight: 700; }
+.tvo-programa-acoes { flex: none; display: flex; gap: 8px; }
+.tvo-programa-lista { list-style: none; margin: 16px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; max-width: 1100px; }
+.tvo-programa-lista li { display: flex; gap: 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.07); }
+.tvo-programa-lista time { flex: none; font-weight: 700; color: var(--tvo-acento); font-variant-numeric: tabular-nums; font-size: 0.85rem; }
+.tvo-programa-lista div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tvo-programa-lista b { font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tvo-programa-lista small { font-size: 0.74rem; color: rgba(255, 255, 255, 0.5); }
+
+/* ───────────── A barra de controles (embaixo) ───────────── */
+
+.tvo-controles {
+  position: absolute; z-index: 7; left: 0; right: 0; bottom: 0; padding: 0 22px 20px;
+  opacity: 0; pointer-events: none; transition: opacity 0.22s ease, padding-left 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tvo-controles.visivel { opacity: 1; pointer-events: auto; }
+.tvo-palco.com-painel .tvo-controles { padding-left: 438px; }
+.tvo-barra-vidro {
+  display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 24px;
+  background: var(--tvo-vidro); border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(28px) saturate(180%); -webkit-backdrop-filter: blur(28px) saturate(180%);
+}
+.tvo-ctl {
+  position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  color: #fff; background: transparent; cursor: pointer; transition: background 0.15s ease, transform 0.15s ease;
+}
+.tvo-ctl:hover { background: rgba(255, 255, 255, 0.12); }
+.tvo-ctl:active { transform: scale(0.94); }
+.tvo-ctl svg { width: 22px; height: 22px; }
+.tvo-ctl.ativo { background: rgba(var(--tvo-acento-rgb), 0.22); color: #fff; box-shadow: inset 0 0 0 1.5px rgba(var(--tvo-acento-rgb), 0.7); }
+.tvo-pulso { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--tvo-acento); box-shadow: 0 0 0 0 rgba(var(--tvo-acento-rgb), 0.6); animation: tvo-pulso 1.8s ease-out infinite; }
+@keyframes tvo-pulso { to { box-shadow: 0 0 0 10px rgba(var(--tvo-acento-rgb), 0); } }
+.tvo-selo-vivo {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08); font-size: 0.74rem; font-weight: 800; letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.7);
+}
+.tvo-selo-vivo i { width: 8px; height: 8px; border-radius: 50%; background: #9ca3af; }
+.tvo-selo-vivo.no-ar { color: #bbf7d0; background: rgba(34, 197, 94, 0.14); }
+.tvo-selo-vivo.no-ar i { background: #22c55e; box-shadow: 0 0 10px #22c55e; animation: tvo-pisca 1.8s ease-in-out infinite; }
+.tvo-selo-fonte { flex: 0 1 auto; min-width: 0; max-width: 220px; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); font-size: 0.76rem; color: rgba(255, 255, 255, 0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvo-volume { flex: none; display: flex; align-items: center; gap: 4px; }
+.tvo-volume input { width: 96px; accent-color: #fff; cursor: pointer; }
+.tvo-espaco { flex: 1 1 8px; min-width: 0; }
+
+/* ───────────── O painel de canais ───────────── */
+
+.tvo-painel {
+  position: absolute; z-index: 10; top: calc(76px + env(safe-area-inset-top, 0px)); left: 16px; bottom: 20px; width: 400px; max-width: calc(100vw - 32px);
+  display: flex; flex-direction: column; gap: 12px; padding: 18px; box-sizing: border-box; border-radius: 26px;
+  background: var(--tvo-vidro); border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(32px) saturate(190%); -webkit-backdrop-filter: blur(32px) saturate(190%);
+  animation: tvo-painel-entra 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes tvo-painel-entra { from { opacity: 0; transform: translateX(-30px) scale(0.98); } }
+.tvo-painel-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tvo-painel-topo h2 { margin: 0; font-size: 1.75rem; font-weight: 800; letter-spacing: -0.02em; }
+.tvo-painel-topo-direita { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; }
+.tvo-painel-ativo { font-size: 1.05rem; font-weight: 700; color: var(--tvo-acento); }
+.tvo-painel-total { font-size: 1.05rem; color: rgba(255, 255, 255, 0.55); }
+.tvo-painel-fechar {
+  display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; cursor: pointer; align-self: center;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.15); transition: background 0.15s ease, transform 0.15s ease;
+}
+.tvo-painel-fechar svg { width: 13px; height: 13px; }
+.tvo-painel-fechar:hover { background: rgba(255, 255, 255, 0.2); transform: scale(1.08); }
+.tvo-painel-fechar.grande { width: 40px; height: 40px; }
+.tvo-painel-fechar.grande svg { width: 18px; height: 18px; }
+
+.tvo-painel-busca {
+  display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 40px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.06); transition: border-color 0.2s, background 0.2s;
+}
+.tvo-painel-busca:focus-within { background: rgba(255, 255, 255, 0.12); border-color: rgba(var(--tvo-acento-rgb), 0.55); }
+.tvo-painel-busca > svg { width: 17px; height: 17px; color: rgba(255, 255, 255, 0.6); flex: none; }
+.tvo-painel-busca input { flex: 1; min-width: 0; height: 100%; background: transparent; border: 0; outline: none; color: #fff; font-size: 0.9rem; }
+.tvo-painel-busca input::placeholder { color: rgba(255, 255, 255, 0.45); }
+.tvo-painel-busca input::-webkit-search-cancel-button { display: none; }
+.tvo-painel-busca button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
+.tvo-painel-busca button svg { width: 12px; height: 12px; }
+
+.tvo-painel-pilulas { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none; flex: none; }
+.tvo-painel-pilulas::-webkit-scrollbar { display: none; }
+.tvo-painel-pilulas button {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: 2px solid transparent;
+  background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 0.82rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background 0.15s ease;
+}
+.tvo-painel-pilulas button svg { width: 14px; height: 14px; }
+.tvo-painel-pilulas button:hover { background: rgba(255, 255, 255, 0.18); }
+.tvo-painel-pilulas button.ativa { background: #fff; color: #0b0a12; border-color: var(--tvo-acento); font-weight: 700; }
+
+.tvo-painel-lista {
+  flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 6px; padding-right: 4px;
+  overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+.tvo-painel-lista::-webkit-scrollbar { width: 6px; }
+.tvo-painel-lista::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 3px; }
+.tvo-painel-vazio { padding: 30px 10px; text-align: center; font-size: 0.86rem; line-height: 1.45; color: rgba(255, 255, 255, 0.6); }
+.tvo-painel-mais { padding: 6px 0; }
+.tvo-painel-rodape { flex: none; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 0.7rem; color: rgba(255, 255, 255, 0.4); }
+
+.tvo-grupo { display: flex; flex-direction: column; gap: 3px; }
+.tvo-grupo-titulo {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0;
+  padding: 10px 6px 6px; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.45);
+  background: linear-gradient(180deg, rgba(14, 12, 22, 0.98) 70%, rgba(14, 12, 22, 0));
+}
+.tvo-grupo-titulo small { font-size: 0.7rem; letter-spacing: 0.02em; font-weight: 600; color: rgba(255, 255, 255, 0.35); font-variant-numeric: tabular-nums; }
+.tvo-grupo-mais {
+  margin: 4px 0 10px; height: 36px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px dashed rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.8); font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease;
+}
+.tvo-grupo-mais:hover { background: rgba(255, 255, 255, 0.12); }
+
+.tvo-linha {
+  display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 14px; border: 2px solid transparent; cursor: pointer; outline: none;
+  transition: background 0.15s ease, border-color 0.15s ease; content-visibility: auto; contain-intrinsic-size: auto 68px;
+}
+.tvo-linha:hover, .tvo-linha:focus-visible { background: rgba(255, 255, 255, 0.07); }
+.tvo-linha:focus-visible { border-color: rgba(255, 255, 255, 0.4); }
+.tvo-linha.no-ar { background: rgba(255, 255, 255, 0.12); border-color: var(--tvo-acento); }
+.tvo-linha-numero { width: 34px; flex: none; text-align: right; font-size: 0.85rem; font-weight: 500; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.4); }
+.tvo-linha.no-ar .tvo-linha-numero { color: var(--tvo-acento); font-weight: 800; }
+.tvo-linha-icone { position: relative; flex: none; }
+.tvo-linha-icone .gt-logo { width: 50px; height: 50px; border-radius: 13px; }
+.tvo-linha-tocando {
+  position: absolute; right: -4px; bottom: -4px; display: flex; align-items: flex-end; gap: 2px; height: 16px; padding: 3px 4px; border-radius: 6px;
+  background: var(--tvo-acento); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.tvo-linha-tocando i { width: 2.5px; height: 100%; border-radius: 2px; background: #0b0a12; animation: tvo-eq 0.9s ease-in-out infinite alternate; }
+.tvo-linha-tocando i:nth-child(2) { animation-delay: -0.3s; }
+.tvo-linha-tocando i:nth-child(3) { animation-delay: -0.6s; }
+@keyframes tvo-eq { from { transform: scaleY(0.3); } to { transform: scaleY(1); } }
+.tvo-linha-tocando i { transform-origin: bottom; }
+.tvo-linha-info { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
+.tvo-linha-nome { display: flex; align-items: center; gap: 8px; font-size: 0.93rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvo-linha-selo { flex: none; padding: 1px 7px; border-radius: 999px; background: rgba(var(--tvo-acento-rgb), 0.22); color: #ede9fe; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.tvo-linha-programa, .tvo-linha-categoria { font-size: 0.78rem; color: rgba(255, 255, 255, 0.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvo-linha-horario { display: flex; align-items: center; gap: 8px; font-size: 0.68rem; color: rgba(255, 255, 255, 0.45); font-variant-numeric: tabular-nums; }
+.tvo-linha-trilho { flex: 1; max-width: 180px; height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.tvo-linha-trilho i { display: block; height: 100%; border-radius: 999px; background: var(--tvo-acento); }
+.tvo-linha-seguir { font-size: 0.72rem; color: rgba(255, 255, 255, 0.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvo-linha-seguir b { color: rgba(255, 255, 255, 0.65); font-weight: 700; margin-right: 3px; }
+.tvo-estrela { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: rgba(255, 255, 255, 0.6); cursor: pointer; opacity: 0; transition: opacity 0.15s ease, transform 0.15s ease; }
+.tvo-estrela svg { width: 18px; height: 18px; }
+.tvo-linha:hover .tvo-estrela, .tvo-linha:focus-within .tvo-estrela, .tvo-estrela.favorito { opacity: 1; }
+.tvo-estrela:hover { transform: scale(1.15); }
+@media (hover: none) { .tvo-estrela { opacity: 0.7; } }
+
+/* ───────────── O guia por cima ───────────── */
+
+.tvo-guia {
+  position: fixed; inset: 0; z-index: 1200; display: flex; flex-direction: column; gap: 14px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) clamp(14px, 3vw, 40px) calc(20px + env(safe-area-inset-bottom, 0px));
+  background: rgba(8, 7, 14, 0.94); backdrop-filter: blur(24px) saturate(150%); -webkit-backdrop-filter: blur(24px) saturate(150%);
+  color: #fff; animation: tvo-guia-entra 0.25s ease-out;
+}
+@keyframes tvo-guia-entra { from { opacity: 0; transform: translateY(12px); } }
+.tvo-guia-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.tvo-guia-topo h2 { margin: 0; font-size: clamp(1.5rem, 2.6vw, 2.1rem); font-weight: 800; letter-spacing: -0.02em; }
+.tvo-guia-topo p { margin: 4px 0 0; color: rgba(255, 255, 255, 0.55); font-size: 0.9rem; }
+.tvo-guia-topo p::first-letter { text-transform: uppercase; }
+.tvo-guia-grade { flex: 1; min-height: 0; overflow: auto; }
+.tvo-guia-grade .gt-grade-acoes .gt-hoje { display: none; }
+
+/* ───────────── Celular: o vídeo no alto e a lista embaixo ───────────── */
+
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .tvo.celular {
+    top: env(safe-area-inset-top, 0px); bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    display: flex; flex-direction: column;
+  }
+  .tvo.celular .tvo-palco { position: relative; inset: auto; flex: none; width: 100%; aspect-ratio: 16 / 9; }
+  .tvo.celular .tvo-palco.cheia { aspect-ratio: auto; }
+  .tvo.celular .tvo-palco:not(.cheia) .tvo-programa { padding: 10px 12px 8px; }
+  .tvo.celular .tvo-palco:not(.cheia) .tvo-programa-canal,
+  .tvo.celular .tvo-palco:not(.cheia) .tvo-programa-desc,
+  .tvo.celular .tvo-palco:not(.cheia) .tvo-programa-seguir,
+  .tvo.celular .tvo-palco:not(.cheia) .tvo-programa-lista,
+  .tvo.celular .tvo-palco:not(.cheia) .tvo-programa-acoes .tvo-botao[aria-expanded] { display: none; }
+  .tvo.celular .tvo-programa-conteudo { gap: 10px; align-items: center; }
+  .tvo.celular .tvo-programa-agora { align-items: center; gap: 8px; }
+  .tvo.celular .tvo-selo-agora { margin-top: 0; padding: 3px 8px; font-size: 0.62rem; }
+  .tvo.celular .tvo-programa-detalhes h2 { font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tvo.celular .tvo-programa-meta { margin-top: 2px; font-size: 0.72rem; }
+  .tvo.celular .tvo-programa-meta .tvo-tag { display: none; }
+  .tvo.celular .tvo-programa-acoes .tvo-botao { height: 30px; padding: 0 10px; font-size: 0.76rem; }
+  .tvo.celular .tvo-controles { padding: 0 8px 8px; }
+  .tvo.celular .tvo-barra-vidro { gap: 4px; padding: 4px 8px; border-radius: 18px; }
+  .tvo.celular .tvo-ctl { width: 36px; height: 36px; }
+  .tvo.celular .tvo-ctl svg { width: 20px; height: 20px; }
+  .tvo.celular .tvo-selo-vivo { padding: 4px 9px; font-size: 0.64rem; }
+  .tvo.celular .tvo-selo-fonte { display: none; }
+  .tvo.celular .tvo-status { padding: 10px 14px; font-size: 0.84rem; gap: 10px; }
+  .tvo.celular .tvo-play-grande { width: 64px; height: 64px; }
+
+  .tvo-painel.inline {
+    position: relative; inset: auto; z-index: auto; flex: 1; min-height: 0; width: auto; max-width: none;
+    padding: 14px 12px 0; gap: 10px; border-radius: 0; border: 0; box-shadow: none; animation: none;
+    background: linear-gradient(180deg, #0e0c16, #0b0a12); backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+  .tvo.tocando .tvo-painel.inline { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+  .tvo-painel.inline .tvo-painel-topo h2 { font-size: 1.5rem; }
+  .tvo-painel.inline .tvo-painel-pilulas { margin: 0 -12px; padding: 0 12px 2px; }
+  .tvo-painel.inline .tvo-painel-lista { padding-bottom: 12px; }
+  .tvo-painel.inline .tvo-grupo-titulo { background: linear-gradient(180deg, #0d0b15 70%, rgba(13, 11, 21, 0)); }
+  .tvo-painel.inline .tvo-linha-numero { width: 26px; font-size: 0.78rem; }
+  .tvo-painel.inline .tvo-linha-icone .gt-logo { width: 54px; height: 54px; }
+  .tvo-painel-rodape { display: none; }
+  /* A TV é uma aba da barra de baixo: sem o voltar por cima do vídeo. */
+  .tela-tvo .vs-voltar-celular { display: none; }
+  .tvo-guia-grade .gt-grade-caixa { margin: 0 -14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tvo-painel, .tvo-guia { animation: none; }
+  .tvo-selo-agora i, .tvo-selo-vivo.no-ar i, .tvo-pulso, .tvo-linha-tocando i { animation: none; }
+}

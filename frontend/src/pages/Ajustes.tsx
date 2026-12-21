@@ -3,7 +3,7 @@
  * que levam para as telas do Vision (reprodução e idiomas, add-ons, suporte,
  * administração). Nada de perfis, assinatura ou TV: só o que o Vision tem.
  */
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { API_BASE, logout } from "../api";
 import { BALAO, SeloChat } from "../chat/BotaoChat";
 import { abrirChat, useChat } from "../chat/estado";
@@ -12,6 +12,8 @@ import { Avatar } from "../components/shell/Navegacao";
 import { Tela } from "../components/shell/Tela";
 import { Toast } from "../components/ui";
 import { ehIos, instalarApp, jaInstalado, usePodeInstalar } from "../lib/instalar";
+import { GradeGeneros } from "../onboarding/GradeGeneros";
+import { definirGostos, useGostos } from "../perfis/gostos";
 import { abrirPerfis, assinar as assinarPerfis, ativo, versaoAtual as versaoDosPerfis } from "../perfis/perfis";
 import { navigate } from "../router";
 import type { User } from "../types";
@@ -36,6 +38,23 @@ function Cartao({ icone, titulo, sobre, aoAbrir, destaque, extra }: {
   );
 }
 
+/** Os gêneros favoritos do perfil (os mesmos do onboarding): montam o "Porque você curte ..." do Início. */
+function GostosDoPerfil({ nome }: { nome: string }) {
+  const gostos = useGostos();
+  const alternar = (id: string) => definirGostos(gostos.includes(id) ? gostos.filter((x) => x !== id) : [...gostos, id]);
+  return (
+    <section className="ajc-secao ajustes-gostos onb-gostos" id="gostos" aria-labelledby="ajc-secao-gostos">
+      <h2 className="ajc-secao-titulo" id="ajc-secao-gostos">Gêneros favoritos</h2>
+      <p className="ajustes-dica">
+        {gostos.length
+          ? `O Início de ${nome} mostra mais ${gostos.length === 1 ? "deste gênero" : "destes gêneros"}. Toque para tirar ou pôr.`
+          : `Escolha do que ${nome} mais curte e o Início passa a mostrar mais desses gêneros.`}
+      </p>
+      <GradeGeneros escolhidos={gostos} aoAlternar={alternar} />
+    </section>
+  );
+}
+
 export default function Ajustes({ user }: { user: User }) {
   const chat = useChat();
   const podeInstalar = usePodeInstalar();
@@ -45,6 +64,12 @@ export default function Ajustes({ user }: { user: User }) {
   const mostrarInstalar = !jaInstalado() && (podeInstalar || ehIos());
   useSyncExternalStore(assinarPerfis, versaoDosPerfis);
   const perfil = ativo();
+  // Vindo do convite do Início (/ajustes?secao=gostos): já desce até os gêneros.
+  useEffect(() => {
+    if (!/[?&]secao=gostos\b/.test(location.hash)) return;
+    const t = window.setTimeout(() => document.getElementById("gostos")?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    return () => window.clearTimeout(t);
+  }, []);
 
   return (
     <Tela className="tela-ajustes-vs">
@@ -85,6 +110,8 @@ export default function Ajustes({ user }: { user: User }) {
               aoAbrir={() => abrirPerfis("gerenciar")} />
           </nav>
         </section>
+
+        <GostosDoPerfil nome={perfil.name || user.name || "este perfil"} />
 
         <section className="ajc-secao" aria-labelledby="ajc-secao-ajuda">
           <h2 className="ajc-secao-titulo" id="ajc-secao-ajuda">Ajuda</h2>

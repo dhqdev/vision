@@ -5,13 +5,19 @@
  *
  * Os dados são os mesmos de antes, das mesmas rotas: /api/types, /api/board,
  * /api/library/continue-watching e o dismiss do Continuar assistindo.
+ *
+ * Sugestões como no Ovion: "Porque você curte ..." com os gêneros favoritos do
+ * perfil (escolhidos no onboarding ou nos Ajustes) e "Porque você assistiu ..."
+ * com o gênero do último título do Continuar assistindo, pelos catálogos dos
+ * add-ons que filtram por gênero (lib/porGenero). Com gêneros escolhidos, o
+ * destaque do alto também prefere um título deles.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { enc, get, post, veFontes } from "../api";
 import { BotaoChat } from "../chat/BotaoChat";
 import { CartaoCapa, CartaoDeitado, CartaoRanking, Fileira, Heroi, HeroiCartaz, rotuloTipo, type Destaque } from "../components/Cartoes";
 import { EsqueletoFileiras } from "../components/Carregando";
-import { FileiraCatalogo } from "../components/FileiraCatalogo";
+import { CartaoDoCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
 import { IconeInfo, IconeMais, IconeOk, IconePlay } from "../components/Icones";
 import { MarcaVision } from "../components/Marca";
 import { BuscaUniversal } from "../components/shell/Busca";
@@ -24,6 +30,9 @@ import { useBoard, visiveis } from "../lib/board";
 import { alternarNaLista, naLista, useBiblioteca } from "../lib/biblioteca";
 import { navigate } from "../router";
 import { nomeCatalogo } from "../lib/nomes";
+import { titulosDoGenero, type TipoVod } from "../lib/porGenero";
+import { generoDoNome, generoPorId, type Genero } from "../onboarding/generos";
+import { useGostos } from "../perfis/gostos";
 import type { CatalogRow, LibraryItem, MetaPreview, TmdbDetails, User } from "../types";
 
 /** "tt123:1:4" → "T1 · E4" (o episódio em que parou). */
@@ -34,13 +43,18 @@ export function rotuloEpisodio(item: { id: string; state: { videoId?: string } }
   return m ? `T${Number(m[1])} · E${Number(m[2])}` : null;
 }
 
+const chave = (m: { type: string; id: string }) => `${m.type}/${m.id}`;
+
 export const fracaoAssistida = (it: LibraryItem) =>
   it.state.duration > 0 ? Math.min(1, it.state.timeOffset / it.state.duration) : undefined;
 
 /** O destaque desta visita: um dos primeiros títulos com imagem larga (fica o mesmo até recarregar). */
 let sorteio: number | null = null;
-function escolherDestaque(rows: CatalogRow[]): MetaPreview | null {
-  const candidatos = rows.flatMap((r) => r.items.slice(0, 6)).filter((m) => m.background).slice(0, 8);
+function escolherDestaque(rows: CatalogRow[], preferidos: Genero[]): MetaPreview | null {
+  const todos = rows.flatMap((r) => r.items.slice(0, 6)).filter((m) => m.background);
+  // Com gêneros favoritos, o destaque sai de um título deles (se algum estiver nas primeiras fileiras).
+  const doGosto = preferidos.length ? todos.filter((m) => (m.genres ?? []).some((g) => preferidos.includes(generoDoNome(g)!))) : [];
+  const candidatos = (doGosto.length ? doGosto : todos).slice(0, 8);
   if (!candidatos.length) return rows.find((r) => r.items.length)?.items[0] ?? null;
   if (sorteio === null) sorteio = Math.floor(Math.random() * 1000);
   return candidatos[sorteio % candidatos.length];
@@ -77,7 +91,9 @@ export default function Home({ user }: { user: User }) {
   const noAddons = types.data && types.data.types.length === 0;
   const rows = useMemo(() => visiveis(board.rows ?? []), [board.rows]);
   const prontas = useMemo(() => rows.filter((r) => !r.pending), [rows]);
-  const destaque = useMemo(() => escolherDestaque(prontas), [prontas]);
+  const gostos = useGostos();
+  const generosFav = useMemo(() => gostos.map(generoPorId).filter((g): g is Genero => !!g), [gostos]);
+  const destaque = useMemo(() => escolherDestaque(prontas, generosFav), [prontas, generosFav]);
   // O destaque em português (título, sinopse, fundo e logo do TMDB); sem TMDB, fica o do add-on.
   const ficha = useLoad(async () => {
     if (!destaque) return null;
@@ -132,6 +148,51 @@ export default function Home({ user }: { user: User }) {
   const classeDeitada = deitado ? " fileira-deitada" : "";
   const ranking = prontas.find((r) => r.items.length >= 5);
 
+  // "Porque você curte ...": até 4 gêneros favoritos, cada um com os títulos dele.
+  const chaveGostos = gostos.join(",");
+  const [filasGenero, setFilasGenero] = useState<{ de: string; filas: { g: Genero; itens: MetaPreview[] }[] } | null>(null);
+  useEffect(() => {
+    const escolhidos = generosFav.slice(0, 4);
+    if (!escolhidos.length) return;
+    let vivo = true;
+    Promise.all(escolhidos.map(async (g) => ({ g, itens: await titulosDoGenero(g).catch(() => [] as MetaPreview[]) })))
+      .then((filas) => { if (vivo) setFilasGenero({ de: chaveGostos, filas }); });
+    return () => { vivo = false; };
+  }, [chaveGostos]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sem repetir o Top 10, nem o mesmo título em duas fileiras de gênero.
+  const fileirasGenero = useMemo(() => {
+    if (!filasGenero || filasGenero.de !== chaveGostos) return [];
+    const usados = new Set((ranking?.items ?? []).slice(0, 10).map(chave));
+    return filasGenero.filas.map(({ g, itens }) => {
+      const novos = itens.filter((m) => !usados.has(chave(m))).slice(0, 20);
+      novos.forEach((m) => usados.add(chave(m)));
+      return { g, itens: novos };
+    }).filter((f) => f.itens.length >= 4);
+  }, [filasGenero, chaveGostos, ranking]);
+
+  // "Porque você assistiu ...": o gênero (da ficha do TMDB) do último filme ou série do Continuar assistindo.
+  const ultimo = continuar.find((it) => it.type === "movie" || it.type === "series");
+  const [parecidos, setParecidos] = useState<{ de: string; nome: string; itens: MetaPreview[] } | null>(null);
+  useEffect(() => {
+    if (!ultimo) return;
+    let vivo = true;
+    const de = chave(ultimo);
+    (async () => {
+      const d = await get<{ details: TmdbDetails }>(`/api/details/${enc(ultimo.type)}/${enc(ultimo.id)}`).then((r) => r.details).catch(() => null);
+      const g = (d?.genres ?? []).map(generoDoNome).find((x): x is Genero => !!x);
+      if (!g) return;
+      const itens = (await titulosDoGenero(g, [ultimo.type as TipoVod]).catch(() => [] as MetaPreview[]))
+        .filter((m) => m.id !== ultimo.id && (!d?.imdbId || m.id !== d.imdbId)).slice(0, 20);
+      if (vivo && itens.length >= 4) setParecidos({ de, nome: d?.title || ultimo.name, itens });
+    })();
+    return () => { vivo = false; };
+  }, [ultimo?.type, ultimo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fileiraParecidos = parecidos && ultimo && parecidos.de === chave(ultimo) ? parecidos : null;
+
+  const fileiraDoCatalogo = (row: CatalogRow) => row.pending
+    ? <EsqueletoFileiras key={`${row.addon.key}/${row.type}/${row.id}`} quantas={1} deitado={deitado} rotulo={`Carregando ${row.name}`} />
+    : <FileiraCatalogo key={`${row.addon.key}/${row.type}/${row.id}`} row={row} deitado={deitado} />;
+
   return (
     <Tela className="tela-inicio">
       {celular && <TopoCelular user={user} />}
@@ -180,9 +241,31 @@ export default function Home({ user }: { user: User }) {
         </Fileira>
       )}
 
-      {rows.map((row) => row.pending
-        ? <EsqueletoFileiras key={`${row.addon.key}/${row.type}/${row.id}`} quantas={1} deitado={deitado} rotulo={`Carregando ${row.name}`} />
-        : <FileiraCatalogo key={`${row.addon.key}/${row.type}/${row.id}`} row={row} deitado={deitado} />)}
+      {fileirasGenero.map(({ g, itens }) => (
+        <Fileira key={g.id} titulo={`Porque você curte ${g.nome}`} className={`fileira-genero${classeDeitada}`}>
+          {itens.map((m) => <CartaoDoCatalogo key={chave(m)} m={m} deitado={deitado} />)}
+        </Fileira>
+      ))}
+
+      {!gostos.length && board.rows && rows.length > 0 && (
+        <button type="button" className="inicio-convite-gostos" onClick={() => navigate("/ajustes?secao=gostos")}>
+          <span className="inicio-convite-gostos-texto">
+            <strong>Deixe o Início com a sua cara</strong>
+            <span>Escolha os gêneros que você mais curte e a gente mostra mais deles aqui.</span>
+          </span>
+          <span className="inicio-convite-gostos-botao">Escolher gêneros</span>
+        </button>
+      )}
+
+      {rows.slice(0, 3).map(fileiraDoCatalogo)}
+
+      {fileiraParecidos && (
+        <Fileira titulo={`Porque você assistiu ${fileiraParecidos.nome}`} className={`fileira-genero${classeDeitada}`}>
+          {fileiraParecidos.itens.map((m) => <CartaoDoCatalogo key={chave(m)} m={m} deitado={deitado} />)}
+        </Fileira>
+      )}
+
+      {rows.slice(3).map(fileiraDoCatalogo)}
 
       {board.rows && rows.length === 0 && !noAddons && (
         <div className="tela-vazio"><h2>Nada para mostrar</h2><p>{veFontes() ? "Os add-ons instalados não têm catálogos para o Início." : "Ainda não há títulos por aqui. Volte em instantes."}</p></div>

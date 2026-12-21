@@ -14,6 +14,7 @@ import { MarcaVision } from '../components/Marca';
 import { pedirIntro } from '../intro/pedir';
 import { preCarregarIntro } from '../intro/IntroAoEntrar';
 import { ehTv } from '../intro/aparelho';
+import { onboardingDe } from '../onboarding/estado';
 import {
   AVATARES, EVENTO_ABRIR, IDADES_KIDS, MAX_NOME, apagar, assinar, ativo, avatarUrl, carregarPerfis, criar, editar, ehPrincipal,
   entrar, idAtivo, jaEscolheu, limitePerfis, marcarEscolhido, perfis, versaoAtual, type DadosPerfil, type Perfil,
@@ -46,7 +47,8 @@ const pedeCodigo = (p: Perfil) => p.kids && p.hasPin;
 export function EscolhaPerfil() {
   useSyncExternalStore(assinar, versaoAtual);
   // Logado: pergunta quem está assistindo ao entrar, mesmo com um perfil só.
-  const [aberto, setAberto] = useState(() => !!currentUser() && !jaEscolheu());
+  // Conta nova: o onboarding abre no lugar dela (e já entra no perfil principal no fim).
+  const [aberto, setAberto] = useState(() => !!currentUser() && !jaEscolheu() && !onboardingDe(currentUser()));
   // Perfil novo escolhido: a página recarrega nele; os botões ficam travados até lá.
   const [saindo, setSaindo] = useState<string | null>(null);
   const [modo, setModo] = useState<Modo>('escolher');

@@ -13,6 +13,7 @@ import { Toast } from "./components/ui";
 import { IntroAoEntrar } from "./intro/IntroAoEntrar";
 import { carregarBiblioteca, esquecerBiblioteca } from "./lib/biblioteca";
 import { EscolhaPerfil } from "./perfis/EscolhaPerfil";
+import { Onboarding } from "./onboarding/Onboarding";
 import { carregarPerfis } from "./perfis/perfis";
 import Addons from "./pages/Addons";
 import Admin from "./pages/Admin";
@@ -29,6 +30,7 @@ import Player from "./pages/Player";
 import Search from "./pages/Search";
 import SettingsPage from "./pages/SettingsPage";
 import SuperAdmin from "./pages/SuperAdmin";
+import TvAoVivo from "./pages/TvAoVivo";
 import { replaceRoute, sobrepoe, useRoute, type Route } from "./router";
 import type { User } from "./types";
 
@@ -73,7 +75,7 @@ function telaDa(route: Route, user: User): ReactNode {
     case "discover":
       return <Discover route={route} />;
     case "tv":
-      return <AoVivo key="tv" route={route} secao="tv" />;
+      return <TvAoVivo key="tv" route={route} />;
     case "radio":
       return <AoVivo key="radio" route={route} secao="radio" />;
     case "search":
@@ -169,6 +171,7 @@ export default function App() {
         <RaizChat />
         <Toast message={notice} onDone={() => setNotice(null)} />
         <EscolhaPerfil key={user.id} />
+        <Onboarding key={`onb-${user.id}`} user={user} />
         <IntroAoEntrar />
         <FaixaEntrouComo user={user} />
         {!noPlayer && <AvisoConexao />}

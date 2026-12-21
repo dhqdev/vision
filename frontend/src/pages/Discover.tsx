@@ -7,13 +7,17 @@
  * As chamadas são as mesmas de antes: /api/catalogs, /api/board?type= (a
  * mesma do filtro de tipo do Início) e /api/catalog/{addon}/{type}/{id} com
  * genre e skip (que andam de 100 em 100, como antes).
+ *
+ * Em Filmes e Séries, depois da primeira fileira, entram as "Porque você curte
+ * ..." dos gêneros favoritos do perfil (como no Ovion).
  */
 import { nomeCatalogo, nomesUnicos } from "../lib/nomes";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
 import { enc, get, veFontes } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
 import { EsqueletoFileiras, EsqueletoGrade } from "../components/Carregando";
 import { chaveCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
+import { FileirasDoGosto } from "../components/FileirasDoGosto";
 import { secaoDoDescobrir } from "../components/shell/secao";
 import { Tela, useCasca } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
@@ -106,6 +110,7 @@ export default function Discover({ route }: { route: Route }) {
   const larga = itens.length > 0 && itens.every((m) => m.posterShape === "landscape");
   const titulo = selected ? nomeCatalogo(selected.name) : nomeSecao;
   const nomes = nomesUnicos(catalogosDoTipo);
+  const tipoDoGosto = secao === "movie" || secao === "series" ? secao : !secao && (tipo === "movie" || tipo === "series") ? tipo : null;
 
   return (
     <Tela className="tela-catalogo">
@@ -180,9 +185,14 @@ export default function Discover({ route }: { route: Route }) {
           <div className="vod-conteudo-fileiras vs-fileiras">
             {board.loading && !board.rows && <EsqueletoFileiras quantas={3} deitado={!celular} rotulo="Carregando os catálogos" />}
             {board.error && <div className="vod-conteudo-grade"><ErrorBox error={board.error} onRetry={board.reload} /></div>}
-            {rows.map((row) => row.pending
-              ? <EsqueletoFileiras key={chaveCatalogo(row)} quantas={1} deitado={!celular} rotulo={`Carregando ${nomeCatalogo(row.name)}`} />
-              : <FileiraCatalogo key={chaveCatalogo(row)} row={row} deitado={!celular} comTipo={!secao || secao === "anime"} />)}
+            {rows.map((row, n) => (
+              <Fragment key={chaveCatalogo(row)}>
+                {row.pending
+                  ? <EsqueletoFileiras quantas={1} deitado={!celular} rotulo={`Carregando ${nomeCatalogo(row.name)}`} />
+                  : <FileiraCatalogo row={row} deitado={!celular} comTipo={!secao || secao === "anime"} />}
+                {n === 0 && tipoDoGosto && <FileirasDoGosto tipo={tipoDoGosto} deitado={!celular} />}
+              </Fragment>
+            ))}
             {!board.loading && board.rows && rows.length === 0 && browsable.length > 0 && (
               <p className="vod-aviso">Os catálogos de {nomeSecao.toLowerCase()} ainda estão respondendo. Escolha um catálogo nas pílulas acima.</p>
             )}

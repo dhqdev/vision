@@ -10,6 +10,13 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-21
+
+### Novidades
+
+- player com prévia na barra, layout novo e clima de Natal (88fb1e7)
+- vídeo começa mais rápido com o torrent aquecido ao listar as fontes (e3da05d)
+
 ## [0.15.0] - 2026-12-21
 
 ### Novidades
@@ -238,7 +245,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/dhqdev/vision/releases/tag/v0.16.0
 [0.15.0]: https://github.com/dhqdev/vision/releases/tag/v0.15.0
 [0.14.1]: https://github.com/dhqdev/vision/releases/tag/v0.14.1
 [0.14.0]: https://github.com/dhqdev/vision/releases/tag/v0.14.0

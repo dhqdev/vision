@@ -374,8 +374,8 @@ function QuadroTelegram({ d }: { d: PainelTelegram }) {
       legenda: d.bytesStored ? `${tamanho(d.bytesStored)} guardados` : "Tocam direto do Telegram",
       itens: d.archived, vazio: "Nada no canal ainda.", extra: (x) => tamanho(x.sizeBytes) + (x.parts?.length ? ` · ${x.parts.length} partes` : "") },
     { chave: "fila", cor: "amarelo", nome: "Na fila", total: d.pending, alvo: "tg-andamento",
-      legenda: !d.settings.enabled ? "Parado: Telegram desligado" : "Esperando a vez",
-      itens: fila, vazio: "Ninguém na fila." },
+      legenda: !d.settings.enabled ? "Parado: Telegram desligado" : "Um por vez, na ordem",
+      itens: fila, vazio: "Ninguém na fila.", extra: (x) => (x.position ? `${x.position}º` : "") },
     { chave: "enviando", cor: "azul", nome: "Enviando agora", total: d.sending, alvo: "tg-andamento",
       legenda: d.watching && d.settings.watchLimitMbps && (!d.settings.limitMbps || d.settings.watchLimitMbps < d.settings.limitMbps)
         ? `Até ${d.settings.watchLimitMbps} Mbps (alguém assistindo)`
@@ -582,7 +582,11 @@ export function TelegramAdmin() {
                 {[0, 50, 20, 10, 5].map((v) => <option key={v} value={v}>{v === 0 ? "Sem limite" : `${v} Mbps`}</option>)}
               </select>
             </label>
-            <p className="adm-fraco">Vídeo maior que 2 GB vai para o canal em partes, sem perder qualidade, e toca inteiro no app. O preparo roda com a menor prioridade do servidor, para não atrapalhar quem assiste.</p>
+            <label className="adm-check" title="H.264 e HEVC (quase todos os filmes) são só copiados, o que é leve. Outros formatos precisam ser convertidos, o que ocupa a CPU do servidor por horas.">
+              <input type="checkbox" checked={!!s.convert} disabled={salvando} onChange={(e) => void ajustar({ convert: e.target.checked }, e.target.checked ? "Vai converter outros formatos" : "Não converte mais outros formatos")} />
+              Converter outros formatos de vídeo (MPEG-4, VC-1, AV1…) para H.264. Pesa muito no servidor; desligado, essas fontes não vão para o canal
+            </label>
+            <p className="adm-fraco">Um vídeo por vez: o próximo só começa quando o atual termina. Vídeo maior que 2 GB vai em partes cortadas por tempo, sem perder qualidade: cada parte é um vídeo que toca sozinho no Telegram (“parte 1 de 2”), e no app o filme toca inteiro. O preparo roda com a menor prioridade do servidor, para não atrapalhar quem assiste.</p>
             <p className="adm-fraco">Para mandar um título à mão, abra a ficha dele no app (como super admin) e toque em “Guardar no Telegram” na fonte que preferir.</p>
           </section>
           <QuadroTelegram d={d} />
@@ -598,7 +602,7 @@ export function TelegramAdmin() {
                     <div key={x.id} className="adm-lista-item" style={{ display: "block", padding: "10px 0" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
                         <strong>{rotuloTg(x)}</strong>
-                        <small className="adm-fraco">{naFila ? (!s.enabled ? "Parado" : "Na fila")
+                        <small className="adm-fraco">{naFila ? (!s.enabled ? "Parado" : x.position ? `Na fila · ${x.position}º` : "Na fila")
                           : x.sentBytes > 0 ? `${tamanho(x.sentBytes)} de ${tamanho(x.sizeBytes)} · ${pct}%` : FASE[x.phase ?? ""] ?? "Preparando…"}</small>
                       </div>
                       <div className="adm-medidor" style={{ marginTop: 8 }}><i style={{ width: `${naFila ? 0 : pct}%` }} /></div>

@@ -2318,7 +2318,7 @@ Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajus
 | Método | Rota | Acesso | O que faz |
 |---|---|---|---|
 | `GET` | `/api/superadmin/telegram` | público | Arquivo do Telegram: configuração, ajustes, fila com progresso, arquivados e falhas |
-| `PATCH` | `/api/superadmin/telegram` | público | Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot |
+| `PATCH` | `/api/superadmin/telegram` | público | Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot, converter outros formatos |
 | `PUT` | `/api/superadmin/telegram/credentials` | público | Salva o bot, o canal e o api_id/api_hash digitados no painel |
 | `POST` | `/api/superadmin/telegram/check` | público | Testa a conexão com o canal |
 | `POST` | `/api/superadmin/telegram/files` | público | Põe um título na fila de envio (com o stream de onde sai) |
@@ -2336,7 +2336,7 @@ Respostas:
 
 ### `PATCH /api/superadmin/telegram`
 
-Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot  
+Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot, converter outros formatos  
 Acesso: **público**
 
 Corpo (JSON):
@@ -2346,6 +2346,7 @@ Corpo (JSON):
 - `watchLimitMbps` (integer): Limite do envio enquanto alguém assiste (0 = sem limite; padrão 20)
 - `auto` (boolean)
 - `bot` (boolean)
+- `convert` (boolean): Converte para H.264 vídeo que não é H.264 nem HEVC (pesado; padrão desligado: a fonte não é guardada)
 
 Respostas:
 

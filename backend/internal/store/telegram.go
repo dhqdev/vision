@@ -50,6 +50,21 @@ type TelegramFile struct {
 type TelegramPart struct {
 	MessageID int64 `json:"messageId"`
 	Size      int64 `json:"size"`
+	// Duration (seconds) of a part that is a video of its own, cut by time.
+	// Zero in the old parts (up to v0.14), which were pieces of one MP4.
+	Duration float64 `json:"duration,omitempty"`
+}
+
+// Joined reports a video in parts that are videos of their own: each one
+// plays in the Telegram app, and the app plays them joined.
+func (f *TelegramFile) Joined() bool {
+	return len(f.Parts) > 1 && f.Parts[0].Duration > 0
+}
+
+// LegacyParts reports a video sent in the old parts: pieces of one MP4 (only
+// the first played in the Telegram app; the others were loose files).
+func (f *TelegramFile) LegacyParts() bool {
+	return len(f.Parts) > 1 && f.Parts[0].Duration <= 0
 }
 
 // Pieces lists the messages of the video in order (one when not split).
@@ -241,6 +256,19 @@ func (s *Store) ClaimNextTelegramFile(ctx context.Context) (*TelegramFile, error
 		return nil, err
 	}
 	return s.GetTelegramFile(ctx, id)
+}
+
+// RequeueLegacyTelegramParts queues again the videos archived in the old
+// parts (pieces of one MP4, before parts became videos of their own), so they
+// are redone; it returns how many.
+func (s *Store) RequeueLegacyTelegramParts(ctx context.Context) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET status = ?, error = ?, updated_at = ?
+		WHERE status = ? AND parts != '' AND parts NOT LIKE '%"duration"%'`,
+		TelegramPending, "Refazendo em partes que tocam no Telegram.", nowMs(), TelegramDone)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 // ResetSendingTelegramFiles puts rows left "sending" (a restart mid-upload)

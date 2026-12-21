@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dhqdev/vision/backend/internal/mp4join"
 	"github.com/dhqdev/vision/backend/internal/store"
 )
 
@@ -107,12 +109,25 @@ func newService(t *testing.T, fc *fakeClient) (*Service, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	prepare := func(ctx context.Context, f *store.TelegramFile, dir string) (*Prepared, error) {
+	prepare := func(ctx context.Context, f *store.TelegramFile, dir string, o PrepareOptions) (*Prepared, error) {
 		if strings.Contains(f.Source, "broken") {
 			return nil, errors.New("ffmpeg: no video for token SECRET:TOKEN")
 		}
-		p := filepath.Join(dir, "video.mp4")
-		return &Prepared{Path: p, Width: 1920, Height: 800, Duration: 5400, Thumb: []byte("jpg")}, os.WriteFile(p, video, 0o600)
+		// "parts:N" in the source: the video comes in N parts.
+		n := 1
+		if i := strings.Index(f.Source, "parts:"); i >= 0 {
+			n, _ = strconv.Atoi(f.Source[i+6 : i+7])
+		}
+		out := &Prepared{Width: 1920, Height: 800, Duration: 5400}
+		size := len(video) / n
+		for i := 0; i < n; i++ {
+			p := filepath.Join(dir, fmt.Sprintf("parte_%03d.mp4", i))
+			if err := os.WriteFile(p, video[i*size:(i+1)*size], 0o600); err != nil {
+				return nil, err
+			}
+			out.Parts = append(out.Parts, PreparedPart{Path: p, Duration: 5400 / float64(n), Thumb: []byte("jpg")})
+		}
+		return out, nil
 	}
 	cfg := Config{BotToken: "SECRET:TOKEN", ChannelID: "-1001234", MaxBytes: 1 << 20, TempDir: t.TempDir(), Configured: true}
 	s := New(cfg, st, fc, prepare, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -120,7 +135,7 @@ func newService(t *testing.T, fc *fakeClient) (*Service, *store.Store) {
 	s.watchingNow = func(context.Context) bool { return false }
 	s.botAPI = "http://127.0.0.1:1" // no bot in these tests
 	off := false
-	_, _ = s.Update(context.Background(), nil, nil, nil, nil, &off)
+	_, _ = s.Update(context.Background(), SettingsPatch{Bot: &off})
 	t.Cleanup(s.Close)
 	return s, st
 }
@@ -215,7 +230,7 @@ func TestArchiveAndPlay(t *testing.T) {
 
 	// Turned off: nothing plays from Telegram.
 	off := false
-	_, _ = s.Update(ctx, &off, nil, nil, nil, nil)
+	_, _ = s.Update(ctx, SettingsPatch{Enabled: &off})
 	resp, _ = http.Get(srv.URL)
 	resp.Body.Close()
 	if resp.StatusCode != 503 {
@@ -320,7 +335,7 @@ func TestBotMenu(t *testing.T) {
 	defer srv.Close()
 	s.botAPI = srv.URL
 	on := true
-	_, _ = s.Update(ctx, nil, nil, nil, nil, &on)
+	_, _ = s.Update(ctx, SettingsPatch{Bot: &on})
 	s.Start()
 	waitFor(t, "forward", func() bool {
 		mu.Lock()
@@ -378,7 +393,7 @@ func TestAutoArchiveOnPlay(t *testing.T) {
 	s.Start()
 	ctx := context.Background()
 	on := true
-	if _, err := s.Update(ctx, &on, nil, nil, nil, nil); err != nil {
+	if _, err := s.Update(ctx, SettingsPatch{Enabled: &on}); err != nil {
 		t.Fatal(err)
 	}
 	if !s.Settings().Auto {
@@ -418,35 +433,92 @@ func TestAutoArchiveOnPlay(t *testing.T) {
 	}
 	// Turned off in the panel: nothing new is queued.
 	off := false
-	_, _ = s.Update(ctx, nil, nil, nil, &off, nil)
+	_, _ = s.Update(ctx, SettingsPatch{Auto: &off})
 	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Outro", Source: src}, time.Hour)
 	if n := count(); n != 1 {
 		t.Fatalf("queued with auto off: %d rows", n)
 	}
 }
 
+// mp4Parts makes a real film in parts (as the preparer does, with ffmpeg):
+// each part an MP4 that plays alone.
+func mp4Parts(t *testing.T) []string {
+	t.Helper()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	dir := t.TempDir()
+	out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+		"-f", "lavfi", "-i", "testsrc2=size=320x240:rate=24", "-f", "lavfi", "-i", "sine=frequency=300:sample_rate=48000", "-t", "12",
+		"-c:v", "libx264", "-preset", "ultrafast", "-g", "24", "-c:a", "aac", "-f", "segment", "-segment_time", "4", "-reset_timestamps", "1",
+		"-segment_format", "mp4", "-segment_format_options", "movflags=+faststart", filepath.Join(dir, "parte_%03d.mp4")).CombinedOutput()
+	if err != nil {
+		t.Fatalf("ffmpeg: %v %s", err, out)
+	}
+	paths, _ := filepath.Glob(filepath.Join(dir, "parte_*.mp4"))
+	if len(paths) < 3 {
+		t.Fatalf("parts = %v", paths)
+	}
+	return paths
+}
+
+// A video bigger than one message goes in parts that are videos of their
+// own (each plays in the Telegram app), and the app plays them as one MP4.
 func TestBigVideoGoesInParts(t *testing.T) {
+	paths := mp4Parts(t)
 	fc := newFake()
 	s, st := newService(t, fc)
-	s.cm.Lock()
-	s.cfg.MaxBytes = 3000 // the 10000-byte video: 3000 + 3000 + 3000 + 1000
-	s.cm.Unlock()
+	s.prepare = func(ctx context.Context, f *store.TelegramFile, dir string, o PrepareOptions) (*Prepared, error) {
+		out := &Prepared{Width: 320, Height: 240, Duration: 12}
+		for i, p := range paths {
+			b, _ := os.ReadFile(p)
+			q := filepath.Join(dir, fmt.Sprintf("parte_%03d.mp4", i))
+			if err := os.WriteFile(q, b, 0o600); err != nil {
+				return nil, err
+			}
+			out.Parts = append(out.Parts, PreparedPart{Path: q, Duration: 4, Thumb: []byte("jpg")})
+		}
+		return out, nil // no Joined: the first play reads the headers from the channel
+	}
 	s.Start()
 	ctx := context.Background()
 	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt7", Title: "Longo", Source: json.RawMessage(`{"url":"x"}`)})
 	waitFor(t, "upload", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
 	got, _ := st.GetTelegramFile(ctx, f.ID)
-	if len(got.Parts) != 4 || got.SizeBytes != int64(len(video)) || got.MessageID != got.Parts[0].MessageID || got.Parts[3].Size != 1000 {
+	n := len(paths)
+	if len(got.Parts) != n || !got.Joined() || got.LegacyParts() || got.MessageID != got.Parts[0].MessageID || got.Parts[1].Duration != 4 {
 		t.Fatalf("row = %+v", got)
 	}
-	if len(fc.uploads) != 4 || fc.uploads[0].Piece || !fc.uploads[1].Piece || fc.uploads[0].Name != "Longo.mp4.001" ||
-		fc.uploads[3].Caption != "Longo · parte 4 de 4" || fc.uploads[2].Size != 3000 {
-		t.Fatalf("uploads = %+v", fc.uploads)
+	for i, u := range fc.uploads {
+		if u.Name != fmt.Sprintf("Longo (parte %d de %d).mp4", i+1, n) || u.Caption != fmt.Sprintf("Longo · parte %d de %d", i+1, n) ||
+			u.Duration != 4 || u.Width != 320 || string(u.Thumb) != "jpg" {
+			t.Fatalf("upload %d = %+v", i, u)
+		}
 	}
-	// Played as one file: a range that crosses parts comes out whole.
+	// The app gets one MP4: the same bytes mp4join makes from the local parts.
+	var local []mp4join.Part
+	for _, p := range paths {
+		fh, _ := os.Open(p)
+		defer fh.Close()
+		info, _ := fh.Stat()
+		local = append(local, mp4join.Part{R: fh, Size: info.Size()})
+	}
+	l, err := mp4join.Join(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var whole bytes.Buffer
+	if err := l.ReadAt(0, l.Size, &whole, func(i int, off, n int64, w io.Writer) error {
+		_, err := io.Copy(w, io.NewSectionReader(local[i].R, off, n))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := whole.Bytes()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.ServeFile(w, r, f.ID) }))
 	defer srv.Close()
-	for _, rg := range [][2]int{{2990, 3010}, {0, 9999}, {5999, 9000}, {9990, 9999}} {
+	cross := int(len(l.Header)) + int(l.Pieces[0].Length) - 10 // crosses parts 1 and 2
+	for _, rg := range [][2]int{{0, len(want) - 1}, {cross, cross + 20}, {len(want) - 100, len(want) - 1}} {
 		req, _ := http.NewRequest("GET", srv.URL, nil)
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", rg[0], rg[1]))
 		resp, err := http.DefaultClient.Do(req)
@@ -455,7 +527,7 @@ func TestBigVideoGoesInParts(t *testing.T) {
 		}
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		if resp.StatusCode != 206 || !bytes.Equal(body, video[rg[0]:rg[1]+1]) || resp.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/10000", rg[0], rg[1]) {
+		if resp.StatusCode != 206 || !bytes.Equal(body, want[rg[0]:rg[1]+1]) || resp.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", rg[0], rg[1], len(want)) {
 			t.Fatalf("range %v = %d, %d bytes, %q", rg, resp.StatusCode, len(body), resp.Header.Get("Content-Range"))
 		}
 	}
@@ -463,7 +535,7 @@ func TestBigVideoGoesInParts(t *testing.T) {
 	if err := s.Remove(ctx, f.ID); err != nil {
 		t.Fatal(err)
 	}
-	if len(fc.deleted) != 4 {
+	if len(fc.deleted) != n {
 		t.Fatalf("deleted = %v", fc.deleted)
 	}
 }
@@ -472,12 +544,9 @@ func TestPartFailsNothingIsLeft(t *testing.T) {
 	fc := newFake()
 	fc.failAt = 3
 	s, st := newService(t, fc)
-	s.cm.Lock()
-	s.cfg.MaxBytes = 3000
-	s.cm.Unlock()
 	s.Start()
 	ctx := context.Background()
-	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt8", Title: "Falha", Source: json.RawMessage(`{"url":"x"}`)})
+	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt8", Title: "Falha", Source: json.RawMessage(`{"url":"parts:4"}`)})
 	waitFor(t, "failure", func() bool { return statusOf(st, f.ID) == store.TelegramFailed })
 	// The two parts already sent are taken off the channel.
 	fc.mu.Lock()
@@ -487,10 +556,61 @@ func TestPartFailsNothingIsLeft(t *testing.T) {
 	}
 }
 
+// A video in the old parts (pieces of one MP4, the 2nd a loose file in the
+// channel) still plays joined by bytes, and is redone on start.
+func TestOldPartsPlayAndAreRedone(t *testing.T) {
+	fc := newFake()
+	s, st := newService(t, fc)
+	ctx := context.Background()
+	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt9", Title: "Antigo", Source: json.RawMessage(`{"url":"x"}`)})
+	var parts []store.TelegramPart
+	for off := 0; off < len(video); off += 4000 {
+		end := min(off+4000, len(video))
+		fc.next++
+		fc.msgs[fc.next] = video[off:end]
+		parts = append(parts, store.TelegramPart{MessageID: fc.next, Size: int64(end - off)})
+	}
+	if _, err := st.ClaimNextTelegramFile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.FinishTelegramFile(ctx, f.ID, parts, 1920, 800, 5400); err != nil {
+		t.Fatal(err)
+	}
+	old, _ := st.GetTelegramFile(ctx, f.ID)
+	if !old.LegacyParts() || old.Joined() {
+		t.Fatalf("row = %+v", old)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.ServeFile(w, r, f.ID) }))
+	defer srv.Close()
+	req, _ := http.NewRequest("GET", srv.URL, nil)
+	req.Header.Set("Range", "bytes=3990-4010")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 206 || !bytes.Equal(body, video[3990:4011]) {
+		t.Fatalf("old parts: %d, %q", resp.StatusCode, body)
+	}
+	// On start it goes back to the queue and is sent again; the old
+	// messages leave the channel once the new one is there.
+	s.Start()
+	waitFor(t, "redo", func() bool {
+		g, _ := st.GetTelegramFile(ctx, f.ID)
+		return g.Status == store.TelegramDone && !g.LegacyParts()
+	})
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	if len(fc.deleted) != len(parts) {
+		t.Fatalf("deleted = %v", fc.deleted)
+	}
+}
+
 func TestSlowerWhileSomeoneWatches(t *testing.T) {
 	s, _ := newService(t, newFake())
 	ten, zero := 10, 0
-	_, _ = s.Update(context.Background(), nil, &zero, &ten, nil, nil)
+	_, _ = s.Update(context.Background(), SettingsPatch{LimitMbps: &zero, WatchLimitMbps: &ten})
 	s.watchingNow = func(context.Context) bool { return false }
 	if l := s.uploadLimit(); l != 0 {
 		t.Fatalf("nobody watching: limit %d", l)

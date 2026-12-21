@@ -225,7 +225,11 @@ func (s *Service) botCallback(ctx context.Context, chat int64, data string) {
 			return
 		}
 		parts := f.Pieces()
-		if len(parts) > 1 {
+		switch {
+		case f.Joined():
+			_ = s.callBot(ctx, "sendMessage", map[string]any{"chat_id": chat,
+				"text": fmt.Sprintf("Este vídeo é grande e está em %d partes: assista na ordem (parte 1, depois a 2…). No app ele toca inteiro.", len(parts))}, nil)
+		case len(parts) > 1:
 			_ = s.callBot(ctx, "sendMessage", map[string]any{"chat_id": chat,
 				"text": fmt.Sprintf("Este vídeo é grande e está em %d partes. Para assistir aqui, baixe todas e junte os arquivos na ordem (.001, .002…); no app ele toca inteiro.", len(parts))}, nil)
 		}

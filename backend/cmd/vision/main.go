@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -237,9 +238,30 @@ const routingState = "routing_stats"
 // variables only fill them in until the panel saves its own.
 func startTelegram(cfg *config.Config, st *store.Store, signer *streaming.Signer, torrents *streaming.TorrentEngine, tc *streaming.Transcoder, log *slog.Logger) *telegram.Service {
 	tcfg := telegram.Config{MaxBytes: cfg.TelegramMaxBytes, TempDir: filepath.Join(cfg.DataDir, "telegram-tmp")}
-	prepare := func(ctx context.Context, f *store.TelegramFile, dir string) (*telegram.Prepared, error) {
+	prepare := func(ctx context.Context, f *store.TelegramFile, dir string, o telegram.PrepareOptions) (*telegram.Prepared, error) {
 		if tc == nil {
 			return nil, errors.New("o ffmpeg não está instalado no servidor")
+		}
+		opts := streaming.ArchiveOptions{MaxPart: o.MaxPart, Convert: o.Convert}
+		// A video in the old parts (pieces of one MP4) is redone from the
+		// channel itself: the original source is not downloaded again.
+		if f.LegacyParts() {
+			pb := signer.Describe(stremio.Stream{URL: streaming.TelegramPrefix + strconv.FormatInt(f.ID, 10)}, streaming.DescribeOptions{})
+			if strings.HasPrefix(pb.URL, "/api/stream/telegram/") {
+				a, err := tc.PrepareArchive(ctx, pb.URL, dir, opts)
+				if err == nil {
+					return archivePrepared(a), nil
+				}
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				log.Warn("telegram: não deu para refazer a partir do canal; usando a fonte original", "id", f.ID, "err", err)
+				// Start the original source in a clean folder.
+				_ = os.RemoveAll(dir)
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					return nil, err
+				}
+			}
 		}
 		var stream stremio.Stream
 		if err := json.Unmarshal([]byte(f.Source), &stream); err != nil {
@@ -256,11 +278,11 @@ func startTelegram(cfg *config.Config, st *store.Store, signer *streaming.Signer
 		if !strings.HasPrefix(src, "/api/stream/") || strings.HasPrefix(src, "/api/stream/telegram/") {
 			return nil, fmt.Errorf("esta fonte não pode ser arquivada (%s)", pb.Kind)
 		}
-		a, err := tc.PrepareArchive(ctx, src, dir)
+		a, err := tc.PrepareArchive(ctx, src, dir, opts)
 		if err != nil {
 			return nil, err
 		}
-		return &telegram.Prepared{Path: a.Path, Width: a.Width, Height: a.Height, Duration: a.Duration, Thumb: a.Thumb}, nil
+		return archivePrepared(a), nil
 	}
 	svc := telegram.New(tcfg, st, nil, prepare, log)
 	svc.SetFactory(func(c telegram.Credentials) (telegram.Client, error) {
@@ -275,6 +297,15 @@ func startTelegram(cfg *config.Config, st *store.Store, signer *streaming.Signer
 		log.Info("telegram archive enabled", "source", svc.CredentialsView(context.Background()).Source)
 	}
 	return svc
+}
+
+// archivePrepared hands the MP4s made by ffmpeg to the Telegram queue.
+func archivePrepared(a *streaming.ArchiveFile) *telegram.Prepared {
+	p := &telegram.Prepared{Width: a.Width, Height: a.Height, Duration: a.Duration, Joined: a.Joined}
+	for _, x := range a.Parts {
+		p.Parts = append(p.Parts, telegram.PreparedPart{Path: x.Path, Size: x.Size, Duration: x.Duration, Thumb: x.Thumb})
+	}
+	return p
 }
 
 // warmCatalogs keeps the catalogs of the system add-ons (what every user's
@@ -325,7 +356,7 @@ func saveRouting(ctx context.Context, st *store.Store, r *routing.Tracker, log *
 
 func startTorrents(cfg *config.Config, log *slog.Logger) *streaming.TorrentEngine {
 	tcfg := streaming.TorrentConfig{
-		DataDir: cfg.TorrentDir, ListenPort: cfg.TorrentPort, NoUpload: cfg.TorrentNoUpload, MaxConns: cfg.TorrentMaxConns,
+		DataDir: cfg.TorrentDir, ListenPort: cfg.TorrentPort, NoUpload: cfg.TorrentNoUpload, UploadLimit: cfg.TorrentUploadLimit, MaxConns: cfg.TorrentMaxConns,
 		IdleTimeout: cfg.TorrentIdleTimeout, MetaTimeout: cfg.TorrentMetaTimeout, MaxCache: cfg.TorrentMaxCache, KeepFiles: cfg.TorrentKeepFiles,
 	}
 	tlog := log.With("component", "torrent")

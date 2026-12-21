@@ -251,6 +251,8 @@ export interface AjustesTelegram {
   watchLimitMbps: number;
   auto: boolean;
   bot: boolean;
+  /** Converte para H.264 o vídeo que não é H.264/HEVC (pesa na CPU por horas). */
+  convert: boolean;
 }
 
 export interface ArquivoTelegram {
@@ -268,7 +270,8 @@ export interface ArquivoTelegram {
   error?: string;
   sizeBytes: number;
   messageId?: number;
-  parts?: { messageId: number; size: number }[];
+  /** Partes no canal; com duration, cada uma é um vídeo que toca sozinho. */
+  parts?: { messageId: number; size: number; duration?: number }[];
   width?: number;
   height?: number;
   duration?: number;
@@ -277,6 +280,8 @@ export interface ArquivoTelegram {
   updatedAt: string;
   phase?: string;
   sentBytes: number;
+  /** Lugar na fila (só os que esperam): um vídeo vai por vez. */
+  position?: number;
 }
 
 /** Conexão do Telegram como o painel vê: os segredos nunca voltam, só uma pista. */

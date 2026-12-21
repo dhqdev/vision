@@ -18,6 +18,7 @@ import (
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
 	"github.com/anacrolix/torrent/storage"
+	"golang.org/x/time/rate"
 )
 
 // DefaultTrackers are added to every torrent to speed up peer discovery
@@ -38,6 +39,7 @@ type TorrentConfig struct {
 	DataDir     string
 	ListenPort  int
 	NoUpload    bool
+	UploadLimit int64 // bytes per second sent to peers (0: no cap)
 	MaxConns    int
 	IdleTimeout time.Duration
 	MetaTimeout time.Duration
@@ -89,6 +91,11 @@ func NewTorrentEngine(cfg TorrentConfig, log *slog.Logger) (*TorrentEngine, erro
 	tc.ListenPort = cfg.ListenPort
 	tc.NoUpload = cfg.NoUpload
 	tc.Seed = false
+	// Sending to other peers takes CPU and bandwidth: a little keeps the
+	// peers giving back, more only weighs on the server.
+	if cfg.UploadLimit > 0 && !cfg.NoUpload {
+		tc.UploadRateLimiter = rate.NewLimiter(rate.Limit(cfg.UploadLimit), int(max(cfg.UploadLimit, 1<<20)))
+	}
 	if cfg.MaxConns > 0 {
 		tc.EstablishedConnsPerTorrent = cfg.MaxConns
 	}

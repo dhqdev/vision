@@ -67,6 +67,9 @@ type Config struct {
 	TorrentKeepFiles   bool
 	TorrentNoUpload    bool
 	TorrentMaxConns    int
+	// TorrentUploadLimit caps what is sent to other peers, in bytes per
+	// second (0: no cap). Uploading costs CPU and bandwidth on the server.
+	TorrentUploadLimit int64
 	TorrentMetaTimeout time.Duration
 
 	FFmpegPath       string
@@ -227,6 +230,11 @@ func Load() (*Config, error) {
 
 	if c.TorrentMaxCache, err = ParseSize(env("VISION_TORRENT_MAX_CACHE", "10GB")); err != nil {
 		return nil, fmt.Errorf("invalid VISION_TORRENT_MAX_CACHE: %w", err)
+	}
+	if up := env("VISION_TORRENT_UPLOAD_LIMIT", "2MiB"); up != "0" {
+		if c.TorrentUploadLimit, err = ParseSize(up); err != nil {
+			return nil, fmt.Errorf("invalid VISION_TORRENT_UPLOAD_LIMIT: %w", err)
+		}
 	}
 
 	if err := os.MkdirAll(c.DataDir, 0o755); err != nil {

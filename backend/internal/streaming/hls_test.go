@@ -28,8 +28,14 @@ func newTestTranscoder(t *testing.T) (*Transcoder, string) {
 	if out, err := gen.CombinedOutput(); err != nil {
 		t.Skipf("ffmpeg cannot make an HEVC test file: %v %s", err, out)
 	}
+	return testTranscoderFor(t, mkv), "/api/stream/test.mkv?exp=1&sig=a"
+}
+
+// testTranscoderFor serves file at /api/stream/test.mkv to a transcoder.
+func testTranscoderFor(t *testing.T, file string) *Transcoder {
+	t.Helper()
 	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, mkv)
+		http.ServeFile(w, r, file)
 	}))
 	t.Cleanup(src.Close)
 	tr := NewTranscoder("ffmpeg", "ffprobe", src.URL, false, 2, slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -37,7 +43,7 @@ func newTestTranscoder(t *testing.T) (*Transcoder, string) {
 		t.Skip("ffprobe not installed")
 	}
 	t.Cleanup(tr.Close)
-	return tr, "/api/stream/test.mkv?exp=1&sig=a"
+	return tr
 }
 
 func TestProbeCache(t *testing.T) {

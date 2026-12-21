@@ -214,6 +214,23 @@ que começa rápido) e enviado ao canal. Ele aparece como a fonte "Vision ·
 Telegram" e toca direto do canal, com avanço e retrocesso. O bot também
 responde `/catalogo` no canal.
 
+- **Fila de um por vez:** só um vídeo é preparado e enviado de cada vez; os
+  outros esperam a vez, na ordem em que entraram (o painel mostra a posição).
+- **Vídeo maior que 2 GB:** vai em partes cortadas por tempo, na mesma
+  passada do ffmpeg e sem recomprimir. Cada parte é um vídeo de verdade no
+  canal ("parte 1 de 2", "parte 2 de 2"), com duração e capa próprias, que
+  toca sozinho no app do Telegram. No Vision as partes tocam como um filme só:
+  o servidor monta só o índice do MP4 juntando o das partes e lê o resto do
+  Telegram como está (sem CPU, com avanço e retrocesso em qualquer ponto).
+  Vídeos guardados antes no formato antigo (a 2ª parte como arquivo `.002`)
+  são refeitos sozinhos a partir do próprio canal.
+- **Pouco peso no servidor:** H.264 e HEVC são só copiados (o áudio vira AAC
+  quando precisa, o que é leve); ffmpeg roda com a menor prioridade de CPU e
+  disco; cada parte sai do disco assim que chega ao canal. Vídeo em outro
+  formato (MPEG-4, VC-1, AV1…) precisaria ser convertido, o que ocupa a CPU
+  por horas: por padrão essa fonte não é guardada, a não ser que você ligue
+  **Converter outros formatos** na aba Telegram.
+
 1. Crie um bot no @BotFather (use um bot só do Vision: dois sistemas no mesmo
    bot brigam pelas mensagens).
 2. Crie um canal privado e coloque o bot como administrador com permissão de
@@ -349,6 +366,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_TORRENT_META_TIMEOUT` | `60s` | espera pelos metadados de um magnet |
 | `VISION_TORRENT_MAX_CONNS` | `55` | conexões por torrent |
 | `VISION_TORRENT_KEEP_FILES` / `VISION_TORRENT_NO_UPLOAD` | `false` | manter arquivos / não semear |
+| `VISION_TORRENT_UPLOAD_LIMIT` | `2MiB` | quanto o servidor envia por segundo aos outros peers (um pouco mantém o download rápido; mais só pesa na CPU e na banda); `0` tira o limite |
 | `VISION_TRANSCODE_ENABLED` | `auto` | `auto` liga se achar o ffmpeg |
 | `VISION_TRANSCODE_VIDEO` | `false` | também converte vídeo para H.264 |
 | `VISION_FFMPEG_PATH` / `VISION_FFPROBE_PATH` | `ffmpeg` / `ffprobe` | binários |
@@ -363,7 +381,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_UPDATE_REPO` | `dhqdev/vision` | repositório com o texto das novidades |
 | `VISION_UPDATE_WEBHOOK` | — | opcional: URL chamada para atualizar, no lugar do serviço `updater` |
 | `VISION_TELEGRAM_BOT_TOKEN` / `_CHANNEL_ID` / `_API_ID` / `_API_HASH` | — | opcional: valor inicial do Telegram (o normal é preencher na aba Telegram do painel) |
-| `VISION_TELEGRAM_MAX_SIZE` | `2000MiB` | tamanho de cada mensagem no canal; um vídeo maior vai em partes, sem recomprimir, e o app toca as partes como um arquivo só |
+| `VISION_TELEGRAM_MAX_SIZE` | `2000MiB` | tamanho de cada mensagem no canal; um vídeo maior vai em partes cortadas por tempo, sem recomprimir: cada parte toca sozinha no Telegram e o app toca as partes como um filme só |
 
 Imagem `vision-web` (nginx): `VISION_API_UPSTREAM` (padrão `http://api:8080`).
 

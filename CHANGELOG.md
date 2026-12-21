@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-21
+
+### Novidades
+
+- TV ao vivo, onboarding e sugestões no layout do Ovion (61da95d)
+
 ## [0.14.1] - 2026-12-21
 
 ### Correções
@@ -232,7 +238,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.14.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/dhqdev/vision/releases/tag/v0.15.0
 [0.14.1]: https://github.com/dhqdev/vision/releases/tag/v0.14.1
 [0.14.0]: https://github.com/dhqdev/vision/releases/tag/v0.14.0
 [0.13.0]: https://github.com/dhqdev/vision/releases/tag/v0.13.0

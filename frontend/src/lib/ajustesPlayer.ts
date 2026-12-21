@@ -1,7 +1,8 @@
 /**
  * Ajustes do player que ficam no aparelho (como no Ovion): aparência da
  * legenda, quanto os botões pulam, imagem (proporção, brilho, nitidez, cores)
- * e o som (nivelar volume, realçar vozes). Mudou um, avisa quem estiver ouvindo.
+ * e o som (nivelar volume, realçar vozes, reforço de volume). Mudou um, avisa
+ * quem estiver ouvindo.
  */
 
 const EVENTO = "vision-ajustes-player";
@@ -26,6 +27,8 @@ export interface AjustesPlayer {
   cores: Cores;
   nivelar: boolean;
   vozes: boolean;
+  /** Reforço de volume, em % (100 = o volume do vídeo; até 400). */
+  reforco: number;
 }
 
 export const PADRAO: AjustesPlayer = {
@@ -37,7 +40,12 @@ export const PADRAO: AjustesPlayer = {
   cores: "natural",
   nivelar: false,
   vozes: false,
+  reforco: 100,
 };
+
+export const REFORCO_MAX = 400;
+export const BRILHO_MIN = 50;
+export const BRILHO_MAX = 200;
 
 export const OPCOES_LEGENDA = {
   tamanho: [["pequena", "Pequena"], ["media", "Média"], ["grande", "Grande"], ["enorme", "Enorme"]],
@@ -76,11 +84,12 @@ export function lerAjustes(): AjustesPlayer {
       },
       pulo: [5, 10, 15, 30, 60].includes(Number(e.pulo)) ? Number(e.pulo) : PADRAO.pulo,
       modoTela: (Object.keys(NOME_MODO) as ModoTela[]).includes(e.modoTela as ModoTela) ? (e.modoTela as ModoTela) : PADRAO.modoTela,
-      brilho: typeof e.brilho === "number" && e.brilho >= 50 && e.brilho <= 150 ? e.brilho : PADRAO.brilho,
+      brilho: typeof e.brilho === "number" && e.brilho >= BRILHO_MIN && e.brilho <= BRILHO_MAX ? e.brilho : PADRAO.brilho,
       nitidez: e.nitidez === "hd" || e.nitidez === "forte" ? e.nitidez : "off",
       cores: e.cores === "vivas" || e.cores === "cinema" ? e.cores : "natural",
       nivelar: e.nivelar === true,
       vozes: e.vozes === true,
+      reforco: typeof e.reforco === "number" && e.reforco >= 100 && e.reforco <= REFORCO_MAX ? Math.round(e.reforco) : PADRAO.reforco,
     };
   } catch {
     return PADRAO;

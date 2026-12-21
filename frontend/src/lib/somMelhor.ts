@@ -5,6 +5,8 @@
  *   explosões (bom para ver de noite ou no celular).
  * - Realçar vozes: um equalizador que destaca a faixa da voz (1–4 kHz) e tira
  *   um pouco do grave que abafa a fala.
+ * - Reforço de volume: ganho acima do máximo do aparelho (até 400%), com um
+ *   limitador no fim para o som não estourar.
  *
  * Nada disso passa pelo servidor: custa quase nada de processador e vale na hora.
  *
@@ -22,9 +24,11 @@ class SomMelhor {
   private voz: BiquadFilterNode | null = null;
   private compressor: DynamicsCompressorNode | null = null;
   private ganho: GainNode | null = null;
+  private limite: DynamicsCompressorNode | null = null;
   private ligados = new WeakSet<HTMLMediaElement>();
   private nivelar = false;
   private vozes = false;
+  private reforco = 1;
 
   /** Dá para tratar o som deste vídeo sem correr o risco de deixá-lo mudo? */
   podeTratar(video: HTMLVideoElement | null, apple: boolean): boolean {
@@ -45,15 +49,21 @@ class SomMelhor {
     }
   }
 
-  ajustar(nivelar: boolean, vozes: boolean): void {
+  ajustar(nivelar: boolean, vozes: boolean, reforco = 100): void {
     this.nivelar = nivelar;
     this.vozes = vozes;
+    this.reforco = Math.max(1, reforco / 100);
     this.aplicar();
+  }
+
+  /** Algum tratamento ligado (só então vale pôr o vídeo no Web Audio). */
+  private ativo(): boolean {
+    return this.nivelar || this.vozes || this.reforco > 1;
   }
 
   /** Liga o vídeo à corrente de som (só com um toque da pessoa: o navegador exige). */
   ligar(video: HTMLVideoElement | null, apple: boolean): void {
-    if (!video || !(this.nivelar || this.vozes) || this.ligados.has(video) || !this.podeTratar(video, apple)) {
+    if (!video || !this.ativo() || this.ligados.has(video) || !this.podeTratar(video, apple)) {
       void this.ctx?.resume().catch(() => undefined);
       return;
     }
@@ -91,10 +101,18 @@ class SomMelhor {
       this.voz.Q.value = 0.8;
       this.compressor = ctx.createDynamicsCompressor();
       this.ganho = ctx.createGain();
+      // Limitador: com o reforço alto, segura os picos em vez de estourar.
+      this.limite = ctx.createDynamicsCompressor();
+      this.limite.threshold.value = -2;
+      this.limite.knee.value = 0;
+      this.limite.ratio.value = 20;
+      this.limite.attack.value = 0.003;
+      this.limite.release.value = 0.25;
       this.graveCorte.connect(this.voz);
       this.voz.connect(this.compressor);
       this.compressor.connect(this.ganho);
-      this.ganho.connect(ctx.destination);
+      this.ganho.connect(this.limite);
+      this.limite.connect(ctx.destination);
       this.ctx = ctx;
       this.aplicar();
       return ctx;
@@ -115,12 +133,12 @@ class SomMelhor {
       compressor.ratio.setTargetAtTime(3, t, 0.05);
       compressor.attack.setTargetAtTime(0.01, t, 0.05);
       compressor.release.setTargetAtTime(0.3, t, 0.05);
-      ganho.gain.setTargetAtTime(1.35, t, 0.05);
+      ganho.gain.setTargetAtTime(1.35 * this.reforco, t, 0.05);
     } else {
       compressor.threshold.setTargetAtTime(0, t, 0.05);
       compressor.ratio.setTargetAtTime(1, t, 0.05);
       // A voz realçada sobe o volume: um pouco menos de ganho evita estourar.
-      ganho.gain.setTargetAtTime(this.vozes ? 0.85 : 1, t, 0.05);
+      ganho.gain.setTargetAtTime((this.vozes ? 0.85 : 1) * this.reforco, t, 0.05);
     }
   }
 }

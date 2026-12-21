@@ -1,10 +1,10 @@
-/* O clima da época (src/epoca/Ambiente.tsx): o canvas da neve, as luzinhas e o gorro. */
+/* O clima da data (src/epoca/Ambiente.tsx): o canvas do que cai, o varal e o enfeite da marca. */
 
 .ambiente-epoca {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   z-index: 905; /* acima das barras (900), abaixo de prévias, chat e janelas */
   pointer-events: none;
   image-rendering: pixelated;
@@ -12,7 +12,7 @@
 }
 @keyframes ambiente-entra { from { opacity: 0; } }
 
-/* Luzinhas: o fio em curvas e uma lâmpada de pixel no fundo de cada curva. */
+/* O varal: o fio em curvas e uma peça no fundo de cada curva. */
 .luzinhas {
   position: absolute;
   display: block;
@@ -28,7 +28,7 @@
 }
 .luzinhas path {
   fill: none;
-  stroke: #1d3a26;
+  stroke: var(--fio, #1d3a26);
   stroke-width: 1.4;
   vector-effect: non-scaling-stroke;
 }
@@ -46,37 +46,91 @@
   animation-delay: calc(var(--n) * -0.6s);
 }
 /* O soquete escuro em cima de cada lâmpada. */
-.luzinhas i::before {
+.luzinhas.varal-luzes i::before {
   content: "";
   position: absolute;
   top: -2px;
   left: 1px;
   width: 2px;
   height: 2px;
-  background: #24402c;
+  background: var(--fio, #24402c);
 }
-.luzinhas i:nth-of-type(4n + 2) { --cor: #3ddc84; }
-.luzinhas i:nth-of-type(4n + 3) { --cor: #ffd24d; }
-.luzinhas i:nth-of-type(4n + 4) { --cor: #4da3ff; }
-.luzinhas.clima-confete path { stroke: #4a3b1a; }
-.luzinhas.clima-confete i { --cor: #f6c453; }
-.luzinhas.clima-confete i:nth-of-type(2n) { --cor: #fff4cf; }
 @keyframes luz-pisca {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.38; box-shadow: none; }
 }
 
-/* O gorro, torto em cima da marca. */
-.gorro-natal {
+/* Bandeirinhas de São João (e do Carnaval): triângulos que balançam no vento. */
+.luzinhas.varal-bandeirinhas i {
+  top: 3px;
+  width: 10px;
+  height: 12px;
+  margin-left: -5px;
+  box-shadow: none;
+  clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%);
+  transform-origin: 50% 0;
+  animation: bandeira-balanca 3.2s ease-in-out infinite;
+  animation-delay: calc(var(--n) * -0.45s);
+}
+@keyframes bandeira-balanca {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+
+/* Corações pendurados, batendo devagar. */
+.luzinhas.varal-coracoes i {
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  box-shadow: none;
+  animation: coracao-bate 2.6s ease-in-out infinite;
+  animation-delay: calc(var(--n) * -0.35s);
+}
+@keyframes coracao-bate {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  12% { transform: scale(1.22); }
+  24% { transform: scale(1); }
+  50% { opacity: 0.7; }
+}
+
+/* O enfeite da data em cima da marca. Padrão: torto no canto, como um gorro. */
+.enfeite-epoca {
   position: absolute;
-  width: 22px;
+  left: -7px;
+  bottom: calc(100% - 6px);
+  width: var(--largura, 22px);
   height: auto;
   pointer-events: none;
   transform: rotate(-22deg);
+  transform-origin: 50% 100%;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+  animation: enfeite-entra 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+@keyframes enfeite-entra { from { opacity: 0; translate: 0 -6px; } }
+/* De pé, no meio: orelhas de coelho, cocar. */
+.enfeite-epoca.em-pe { left: 50%; bottom: calc(100% - 5px); transform: translateX(-50%); }
+/* Largo, no meio: chapéu de palha. */
+.enfeite-epoca.largo { left: 50%; bottom: calc(100% - 8px); transform: translateX(-50%) rotate(-8deg); }
+/* No canto de cima, à direita: a flor e o coração. */
+.enfeite-epoca.flor,
+.enfeite-epoca.pulsa { left: auto; right: -7px; bottom: auto; top: -7px; transform: rotate(14deg); transform-origin: 50% 50%; }
+.enfeite-epoca.pulsa { animation: enfeite-entra 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both, enfeite-pulsa 1.8s ease-in-out 0.6s infinite; }
+@keyframes enfeite-pulsa {
+  0%, 100% { scale: 1; }
+  14% { scale: 1.18; }
+  28% { scale: 1; }
+  42% { scale: 1.12; }
+  56% { scale: 1; }
+}
+/* O boné de hélice: a hélice gira (o boné balança de leve). */
+.enfeite-epoca.helice { animation: enfeite-entra 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both, enfeite-balanca 2.4s ease-in-out 0.6s infinite; }
+@keyframes enfeite-balanca {
+  0%, 100% { transform: rotate(-22deg); }
+  50% { transform: rotate(-12deg); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ambiente-epoca { animation: none; }
-  .luzinhas i { animation: none; }
+  .luzinhas i, .enfeite-epoca { animation: none !important; }
 }

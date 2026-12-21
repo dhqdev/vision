@@ -21,11 +21,12 @@ import { CartaoDoCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo
 import { IconeInfo, IconeMais, IconeOk, IconePlay } from "../components/Icones";
 import { MarcaVision } from "../components/Marca";
 import { useFundo } from "../components/shell/Fundo";
-import { Avatar } from "../components/shell/Navegacao";
+import { Avatar, useOutrasSecoes } from "../components/shell/Navegacao";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
 import { abrirFicha, assistir } from "../lib/abrir";
+import { aquecer } from "../lib/aquecer";
 import { useBoard, visiveis } from "../lib/board";
 import { alternarNaLista, naLista, useBiblioteca } from "../lib/biblioteca";
 import { navigate } from "../router";
@@ -33,7 +34,7 @@ import { nomeCatalogo } from "../lib/nomes";
 import { titulosDoGenero, type TipoVod } from "../lib/porGenero";
 import { generoDoNome, generoPorId, type Genero } from "../onboarding/generos";
 import { useGostos } from "../perfis/gostos";
-import { GorroNatal, Luzinhas } from "../epoca/Ambiente";
+import { EnfeiteDaMarca, Luzinhas } from "../epoca/Ambiente";
 import { useClima } from "../epoca/efeitos";
 import type { CatalogRow, LibraryItem, MetaPreview, TmdbDetails, User } from "../types";
 
@@ -65,14 +66,14 @@ function escolherDestaque(rows: CatalogRow[], preferidos: Genero[]): MetaPreview
 /** Celular: o topo transparente por cima do cartaz (a marca, o suporte e o perfil). */
 function TopoCelular({ user }: { user: User }) {
   const clima = useClima();
+  const outras = useOutrasSecoes();
   return (
     <header className="inicio-topo">
-      {clima && <Luzinhas clima={clima} quantas={12} className="inicio-topo-luzinhas" />}
       <div className="inicio-topo-linha">
         <div className="inicio-topo-marca">
           <span className="inicio-topo-logo">
             <MarcaVision tamanho={30} />
-            {clima === "neve" && <GorroNatal />}
+            {clima && <EnfeiteDaMarca clima={clima} />}
           </span>
           <strong>Vision</strong>
         </div>
@@ -83,6 +84,15 @@ function TopoCelular({ user }: { user: User }) {
           </button>
         </div>
       </div>
+      {/* As seções que não estão na barra de baixo (somem ao rolar, como nos apps). */}
+      {outras.length > 0 && (
+        <nav className="inicio-topo-atalhos" aria-label="Mais seções">
+          {outras.map((a) => (
+            <button key={a.rota} type="button" onClick={() => navigate(a.rota)}>{a.rotulo}</button>
+          ))}
+        </nav>
+      )}
+      {clima && <Luzinhas clima={clima} quantas={12} className="inicio-topo-luzinhas" />}
     </header>
   );
 }
@@ -137,7 +147,7 @@ export default function Home({ user }: { user: User }) {
   // Celular: "Assistir" em branco e, ao lado, a pílula de vidro com Minha lista e Mais informações.
   const acoes = destaque && (celular ? (
     <>
-      <button type="button" className="heroi-btn heroi-btn-play" onClick={() => assistir(destaque.type, destaque.id)}>
+      <button type="button" className="heroi-btn heroi-btn-play" onClick={() => assistir(destaque.type, destaque.id, undefined, destaque.releaseInfo)}>
         <IconePlay /> Assistir
       </button>
       <span className="heroi-pilula-vidro">
@@ -147,21 +157,21 @@ export default function Home({ user }: { user: User }) {
           {naMinhaLista ? <IconeOk /> : <IconeMais />}
         </button>
         <i aria-hidden="true" />
-        <button type="button" aria-label="Mais informações" onClick={() => abrirFicha(destaque.type, destaque.id)}>
+        <button type="button" aria-label="Mais informações" onClick={() => abrirFicha(destaque.type, destaque.id, destaque.releaseInfo)}>
           <IconeInfo />
         </button>
       </span>
     </>
   ) : (
     <>
-      <button type="button" className="heroi-btn heroi-btn-play" onClick={() => assistir(destaque.type, destaque.id)}>
+      <button type="button" className="heroi-btn heroi-btn-play" onClick={() => assistir(destaque.type, destaque.id, undefined, destaque.releaseInfo)}>
         <IconePlay /> {destaque.type === "series" ? "Assistir à série" : "Assistir"}
       </button>
       <button type="button" className={`heroi-btn heroi-btn-vidro${naMinhaLista ? " ativo" : ""}`} aria-pressed={naMinhaLista}
         onClick={() => { void alternarNaLista(destaque).catch(() => undefined); }}>
         {naMinhaLista ? <IconeOk /> : <IconeMais />} Minha lista
       </button>
-      <button type="button" className="heroi-btn heroi-btn-vidro" onClick={() => abrirFicha(destaque.type, destaque.id)}>
+      <button type="button" className="heroi-btn heroi-btn-vidro" onClick={() => abrirFicha(destaque.type, destaque.id, destaque.releaseInfo)}>
         <IconeInfo /> Mais informações
       </button>
     </>
@@ -211,6 +221,21 @@ export default function Home({ user }: { user: User }) {
     }).filter((f) => f.itens.length >= 4);
   }, [filasGenero, chaveGostos, ranking]);
 
+  // O que tem mais chance de tocar (o primeiro do Continuar assistindo e o
+  // destaque) já vai sendo preparado: a ficha, as fontes e, no servidor, o
+  // começo do torrent. O Assistir então começa quase na hora.
+  const primeiro = continuar[0];
+  const videoDoPrimeiro = primeiro?.state.videoId && primeiro.state.videoId !== primeiro.id ? primeiro.state.videoId : undefined;
+  useEffect(() => {
+    if (!primeiro && !destaque) return;
+    const t = window.setTimeout(() => {
+      if (document.hidden) return;
+      if (primeiro) aquecer(primeiro.type, primeiro.id, { video: videoDoPrimeiro });
+      if (destaque) aquecer(destaque.type, destaque.id, { ano: destaque.releaseInfo });
+    }, 1200);
+    return () => window.clearTimeout(t);
+  }, [primeiro?.type, primeiro?.id, videoDoPrimeiro, destaque?.type, destaque?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // "Porque você assistiu ...": o gênero (da ficha do TMDB) do último filme ou série do Continuar assistindo.
   const ultimo = continuar.find((it) => it.type === "movie" || it.type === "series");
   const [parecidos, setParecidos] = useState<{ de: string; nome: string; itens: MetaPreview[] } | null>(null);
@@ -239,7 +264,7 @@ export default function Home({ user }: { user: User }) {
       {celular && <TopoCelular user={user} />}
       {celular
         ? <HeroiCartaz item={heroi} logo={pt?.logo || destaque?.logo} linha={linhaCartaz} acoes={acoes}
-            aoAbrir={() => { if (destaque) abrirFicha(destaque.type, destaque.id); }} />
+            aoAbrir={() => { if (destaque) abrirFicha(destaque.type, destaque.id, destaque.releaseInfo); }} />
         : <Heroi item={heroi} logo={pt?.logo || destaque?.logo} acoes={acoes} />}
 
       {noAddons && (

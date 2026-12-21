@@ -15,17 +15,11 @@
     radial-gradient(45% 40% at 92% 28%, rgba(59, 130, 246, 0.1), transparent 70%),
     var(--ovion-fundo, #0b0a12);
 }
-.fundo-ambiente.clima-neve {
+/* Numa data comemorativa, as duas manchas ganham as cores dela (temas.ts). */
+.fundo-ambiente.com-clima {
   background:
-    radial-gradient(55% 45% at 10% 4%, rgba(220, 38, 38, 0.17), transparent 70%),
-    radial-gradient(48% 42% at 90% 24%, rgba(22, 163, 74, 0.15), transparent 70%),
-    radial-gradient(70% 45% at 50% 105%, rgba(220, 38, 38, 0.07), transparent 70%),
-    #0a0a0f;
-}
-.fundo-ambiente.clima-confete {
-  background:
-    radial-gradient(55% 45% at 12% 6%, rgba(234, 179, 8, 0.14), transparent 70%),
-    radial-gradient(45% 40% at 90% 30%, rgba(168, 85, 247, 0.12), transparent 70%),
+    radial-gradient(55% 45% at 10% 4%, var(--clima-1), transparent 70%),
+    radial-gradient(48% 42% at 90% 24%, var(--clima-2), transparent 70%),
     #0a0a0f;
 }
 .fundo-ambiente img {
@@ -75,7 +69,6 @@ body { background: #0a0a0f; }
 .barra-logo { gap: 10px; padding: 4px 6px; font-size: 1.14rem; font-weight: 800; letter-spacing: -0.02em; }
 .barra-logo:hover { background: none; opacity: 0.85; }
 .barra-logo-marca { position: relative; display: grid; place-items: center; }
-.barra-logo .gorro-natal { left: -7px; top: -13px; width: 23px; height: auto; }
 
 .barra-lado { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 1; }
 .barra-pilula {
@@ -189,21 +182,69 @@ body { background: #0a0a0f; }
   .navegacao-mobile-item svg { width: 22px; height: 22px; }
 
   .ilha-ovion { background: linear-gradient(180deg, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.35)); }
+  /* O véu da barra do computador não existe no celular (cobria o topo do Início ao rolar). */
+  .barra-topo-veu { display: none; }
 
-  /* Topo do Início: transparente, por cima do cartaz. */
+  /* Topo do Início: fixo, transparente por cima do cartaz; ao rolar, ganha um
+     vidro escuro por trás e os atalhos recolhem. O enfeite e o varal da data
+     vão junto, inteiros (antes o topo rolava para baixo de um véu e partia). */
   .inicio-topo {
-    position: absolute;
+    position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    z-index: 5;
-    padding: calc(env(safe-area-inset-top, 0px) + 10px) 16px 28px;
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0));
+    z-index: 890;
+    padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 10px;
+    background: none;
   }
+  .inicio-topo::before,
+  .inicio-topo::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+  .inicio-topo::before { bottom: -26px; background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)); }
+  .inicio-topo::after {
+    opacity: 0;
+    background: rgba(12, 11, 18, 0.8);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(18px) saturate(150%);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+  }
+  html.rolou-pagina .inicio-topo::before { opacity: 0; }
+  html.rolou-pagina .inicio-topo::after { opacity: 1; }
   .inicio-topo-marca { gap: 9px; }
   .inicio-topo-marca strong { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em; }
   .inicio-topo-logo { position: relative; display: grid; place-items: center; }
-  .inicio-topo-marca .gorro-natal { left: -8px; top: -11px; width: 20px; height: auto; }
+  /* O enfeite da data não é a marca: fica no tamanho dele (o svg da marca tem 30 px). */
+  .inicio-topo-marca .enfeite-epoca { width: var(--largura, 22px); height: auto; }
+  .inicio-topo-atalhos {
+    display: flex;
+    gap: 8px;
+    max-height: 44px;
+    padding-top: 10px;
+    overflow: hidden;
+    transition: max-height 0.3s ease, padding 0.3s ease, opacity 0.2s ease;
+  }
+  .inicio-topo-atalhos button {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .inicio-topo-atalhos button:active { transform: scale(0.94); background: rgba(255, 255, 255, 0.2); }
+  html.rolou-pagina .inicio-topo-atalhos { max-height: 0; padding-top: 0; opacity: 0; pointer-events: none; }
   .inicio-topo-botoes { gap: 8px; }
   .inicio-topo-botoes button {
     background: rgba(255, 255, 255, 0.12);
@@ -214,7 +255,7 @@ body { background: #0a0a0f; }
   .inicio-topo-chat { color: #fff !important; }
   .inicio-topo-chat svg { width: 21px; height: 21px; }
   .inicio-topo-perfil .vs-avatar, .inicio-topo-perfil img { border-radius: 50% !important; }
-  .inicio-topo-luzinhas { left: 0; right: 0; top: calc(env(safe-area-inset-top, 0px) + 56px); }
+  .inicio-topo-luzinhas { left: 0; right: 0; top: calc(100% - 5px); }
 
   /* As capas das fileiras com o nome embaixo (o Top 10 continua só com o número). */
   .tela-inicio .fileira:not(.fileira-continuar):not(.fileira-ranking) .cartao-capa strong {
@@ -331,8 +372,8 @@ body { background: #0a0a0f; }
   right: 0;
   bottom: 0;
   height: 16px;
-  background: #f2f6fb;
-  box-shadow: inset 0 -5px 0 #d6dee8;
+  background: var(--chao, #f2f6fb);
+  box-shadow: inset 0 -5px 0 var(--chao-sombra, #d6dee8);
 }
 /* Os montinhos de pixel em cima do chão. */
 .rodape-chao::before {
@@ -342,8 +383,18 @@ body { background: #0a0a0f; }
   right: 0;
   top: -3px;
   height: 3px;
-  background: repeating-linear-gradient(90deg, #f2f6fb 0 15px, transparent 15px 21px, #f2f6fb 21px 27px, transparent 27px 39px, #f2f6fb 39px 60px, transparent 60px 66px);
+  background: repeating-linear-gradient(90deg, var(--chao, #f2f6fb) 0 15px, transparent 15px 21px, var(--chao, #f2f6fb) 21px 27px, transparent 27px 39px, var(--chao, #f2f6fb) 39px 60px, transparent 60px 66px);
 }
+/* As peças da cena que se mexem: fogueira, abóbora, fantasma, pipa. */
+.rodape-sprite.fogo { animation: cena-fogo 0.5s steps(2, end) infinite alternate; transform-origin: 50% 100%; }
+@keyframes cena-fogo { to { transform: scaleY(1.07) scaleX(0.97); filter: brightness(1.15); } }
+.rodape-sprite.brilha { animation: cena-brilha 2.8s ease-in-out infinite; }
+.rodape-sprite.brilha:nth-child(2n) { animation-delay: -1.3s; }
+@keyframes cena-brilha { 50% { filter: brightness(1.25) drop-shadow(0 0 6px rgba(253, 224, 71, 0.55)); } }
+.rodape-sprite.flutua { animation: cena-flutua 3.4s ease-in-out infinite; margin-bottom: 18px; }
+@keyframes cena-flutua { 50% { transform: translateY(-8px); } }
+.rodape-sprite.voa { animation: cena-voa 4.2s ease-in-out infinite; margin-bottom: 30px; transform-origin: 50% 100%; }
+@keyframes cena-voa { 0%, 100% { transform: rotate(-6deg) translateY(0); } 50% { transform: rotate(6deg) translateY(-10px); } }
 .rodape-miolo {
   max-width: 1240px;
   margin: 0 auto;
@@ -417,6 +468,8 @@ html.busca-aberta .botao-topo { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .fundo-ambiente img { animation: none; opacity: 0.6; }
+  .rodape-sprite { animation: none !important; }
+  .inicio-topo::before, .inicio-topo::after, .inicio-topo-atalhos { transition: none; }
   .barra-topo .barra-abas button.on { animation: none; }
   .botao-topo { transition: none; }
 }

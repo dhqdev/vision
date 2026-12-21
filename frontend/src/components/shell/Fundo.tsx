@@ -6,6 +6,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useClima } from "../../epoca/efeitos";
+import { TEMAS } from "../../epoca/temas";
 
 let imagem: string | null = null;
 const ouvintes = new Set<() => void>();
@@ -55,7 +56,8 @@ export function FundoAmbiente() {
   }, [url]);
 
   return (
-    <div className={`fundo-ambiente${clima ? ` clima-${clima}` : ""}`} aria-hidden="true">
+    <div className={`fundo-ambiente${clima ? ` com-clima clima-${clima}` : ""}`} aria-hidden="true"
+      style={clima ? ({ "--clima-1": TEMAS[clima].fundo[0], "--clima-2": TEMAS[clima].fundo[1] } as React.CSSProperties) : undefined}>
       {camadas.map((c) => <img key={c.n} src={c.url} alt="" referrerPolicy="no-referrer" />)}
     </div>
   );

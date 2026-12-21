@@ -85,6 +85,12 @@ export default function Detail({ route }: { route: Route }) {
   const fontesRef = useRef<HTMLDivElement>(null);
   /** Dar o play assim que as fontes deste vídeo chegarem (Assistir, episódio, ?play=1). */
   const [tocarAo, setTocarAo] = useState<string | null>(null);
+  /**
+   * Do toque em Assistir até o player abrir, a tela já é a abertura do vídeo
+   * (a imagem do título, o logo e a linha correndo, iguais às do player): nada
+   * de ver a ficha carregando no meio do caminho.
+   */
+  const [abrindo, setAbrindo] = useState(() => route.query.get("play") === "1");
 
   type RespostaFicha = { meta: Meta; addon: AddonRef; libraryItem: LibraryItem | null; details?: TmdbDetails };
   const meta = useLoad(() => {
@@ -120,10 +126,12 @@ export default function Detail({ route }: { route: Route }) {
     }
     if (!alvo && !isSeries) alvo = defaultVideo || id;
     setTocarAo(alvo || null);
+    if (!alvo) setAbrindo(false);
     replaceRoute(rotaDaFicha(type, id, isSeries ? alvo : videoParam || undefined));
   }, [pediuPlay, m]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fechar = useCallback(() => goBack("/"), []);
+  useEffect(() => { if (meta.error) setAbrindo(false); }, [meta.error]);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".movie-player-overlay")) fechar(); };
@@ -195,7 +203,7 @@ export default function Detail({ route }: { route: Route }) {
   }
 
   const escolherEpisodio = (v: Video, tocar: boolean) => {
-    if (tocar) setTocarAo(v.id);
+    if (tocar) { setTocarAo(v.id); setAbrindo(true); }
     replaceRoute(rotaDaFicha(type, id, v.id));
   };
 
@@ -220,6 +228,8 @@ export default function Detail({ route }: { route: Route }) {
 
   const tocar = (item: StreamItem, alternatives: StreamItem[]) => {
     if (!m) return;
+    // O player abre por cima e cobre a abertura; ela sai logo depois, por baixo dele.
+    window.setTimeout(() => setAbrindo(false), 900);
     startPlayback({
       type,
       id,
@@ -264,6 +274,7 @@ export default function Detail({ route }: { route: Route }) {
       return;
     }
     setTocarAo(videoId);
+    setAbrindo(true);
   };
 
   const compartilhar = () => {
@@ -497,6 +508,7 @@ export default function Detail({ route }: { route: Route }) {
                 year={type === "movie" ? Number(String(m.releaseInfo ?? "").match(/\b(19|20)\d{2}\b/)?.[0]) || undefined : undefined}
                 tocarAgora={tocarAo === videoId}
                 aoTocarAgora={() => setTocarAo(null)}
+                naoAbriu={() => setAbrindo(false)}
                 semFonteDireta={() => {
                   setToast("Nenhuma fonte toca direto no navegador: escolha uma abaixo.");
                   fontesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -563,8 +575,43 @@ export default function Detail({ route }: { route: Route }) {
         </div>,
         document.body,
       )}
+      {abrindo && createPortal(
+        <AbrindoVideo
+          fundo={d?.backdrop || m?.background || d?.poster || m?.poster}
+          logo={d?.logo || m?.logo}
+          nome={d?.title || m?.name}
+          aoCancelar={() => { setAbrindo(false); setTocarAo(null); }}
+        />,
+        document.body,
+      )}
       <Toast message={toast} onDone={() => setToast(null)} />
     </>
+  );
+}
+
+/** A abertura do vídeo enquanto a melhor fonte é escolhida (a mesma tela do player). */
+function AbrindoVideo({ fundo, logo, nome, aoCancelar }: { fundo?: string; logo?: string; nome?: string; aoCancelar: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); aoCancelar(); } };
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [aoCancelar]);
+  return (
+    <div className="abrindo-video" role="status" aria-live="polite" aria-label="Abrindo o vídeo">
+      <div className="pv-abertura">
+        {fundo && <img className="pv-abertura-fundo" src={fundo} alt="" referrerPolicy="no-referrer" decoding="async" />}
+        <div className="pv-abertura-veu" />
+        <div className="pv-abertura-miolo">
+          {logo
+            ? <img className="pv-abertura-logo" src={logo} alt={nome ?? ""} referrerPolicy="no-referrer" decoding="async" />
+            : nome ? <strong className="pv-abertura-nome">{nome}</strong> : null}
+          <span className="pv-abertura-linha"><i /></span>
+        </div>
+      </div>
+      <button type="button" className="abrindo-video-fechar" onClick={aoCancelar} aria-label="Cancelar">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+    </div>
   );
 }
 
@@ -606,6 +653,7 @@ function Streams({
   year,
   tocarAgora,
   aoTocarAgora,
+  naoAbriu,
   semFonteDireta,
   onPlay,
   onToast,
@@ -619,6 +667,8 @@ function Streams({
   /** Assim que as fontes chegarem, toca a recomendada (Assistir, episódio, ?play=1). */
   tocarAgora: boolean;
   aoTocarAgora: () => void;
+  /** O play pedido não aconteceu (nenhuma fonte toca, erro): a abertura sai. */
+  naoAbriu: () => void;
   semFonteDireta: () => void;
   onPlay: (s: StreamItem, alternatives: StreamItem[]) => void;
   onToast: (m: string) => void;
@@ -672,13 +722,14 @@ function Streams({
     aoTocarAgora();
     if (escolhida) play(escolhida);
     else {
+      naoAbriu();
       if (data.streams.length > 0) setShowAll(true);
       semFonteDireta();
     }
   }, [tocarAgora, streams.loading, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (tocarAgora && streams.error) aoTocarAgora();
+    if (tocarAgora && streams.error) { aoTocarAgora(); naoAbriu(); }
   }, [tocarAgora, streams.error]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const aoVivo = AO_VIVO.has(type);

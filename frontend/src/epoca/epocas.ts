@@ -1,8 +1,10 @@
 /**
- * Épocas do ano: cada data comemorativa pode ganhar um efeito discreto no app
- * (neve no Natal, por exemplo; veja Ambiente.tsx). A época começa um mês antes
- * e fica até o dia (a Festa Junina vai até o fim de junho). Quando duas se
- * cruzam, vale a que chega primeiro. Fora delas, o app fica sem enfeites.
+ * Épocas do ano: cada data comemorativa ganha o clima dela no app (neve no
+ * Natal, confete no Ano-Novo e no Carnaval, balões no Dia das Crianças...;
+ * veja temas.ts). O clima começa uns dias antes da data (uma semana, quase
+ * sempre; o Natal o mês de dezembro inteiro e a Festa Junina o mês de junho)
+ * e fica até o dia. Quando duas se cruzam, vale a que chega primeiro. Fora
+ * delas, o app fica sem enfeites.
  *
  * Para ver uma época fora da data: ?epoca=natal (ou ?epoca=padrao).
  */
@@ -15,7 +17,20 @@ export const EPOCAS: Exclude<Epoca, 'padrao'>[] = [
 ];
 
 const DIA = 86_400_000;
-const ANTECEDENCIA_DIAS = 30;
+
+/** Quantos dias antes da data o clima aparece. */
+const ANTECEDENCIA: Record<Exclude<Epoca, 'padrao'>, number> = {
+  'ano-novo': 6,   // do dia 26 de dezembro à virada
+  carnaval: 7,
+  pascoa: 7,       // a Semana Santa
+  maes: 7,
+  namorados: 7,
+  junina: 23,      // junho inteiro (depois do Dia dos Namorados)
+  pais: 7,
+  criancas: 7,
+  halloween: 7,
+  natal: 24,       // dezembro inteiro
+};
 
 /** Domingo de Páscoa (algoritmo de Meeus/Jones/Butcher, calendário gregoriano). */
 export function pascoa(ano: number): Date {
@@ -38,7 +53,7 @@ function datas(e: Exclude<Epoca, 'padrao'>, ano: number): { dia: Date; ate: Date
   const mais = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   switch (e) {
     case 'ano-novo': { const d = new Date(ano, 0, 1); return { dia: d, ate: d }; }
-    case 'carnaval': { const d = mais(pascoa(ano), -47); return { dia: d, ate: d }; }
+    case 'carnaval': { const d = mais(pascoa(ano), -47); return { dia: d, ate: mais(d, 1) }; } // até a Quarta de Cinzas
     case 'pascoa': { const d = pascoa(ano); return { dia: d, ate: d }; }
     case 'maes': { const d = domingo(ano, 4, 2); return { dia: d, ate: d }; }
     case 'namorados': { const d = new Date(ano, 5, 12); return { dia: d, ate: d }; }
@@ -50,14 +65,14 @@ function datas(e: Exclude<Epoca, 'padrao'>, ano: number): { dia: Date; ate: Date
   }
 }
 
-/** A época da data `agora`: a que está no seu mês de enfeites e chega primeiro. */
+/** A época da data `agora`: a que está nos seus dias de enfeite e chega primeiro. */
 export function epocaEm(agora: Date): Epoca {
   const hoje = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime();
   let melhor: { e: Epoca; dia: number } | null = null;
   for (const e of EPOCAS) {
     for (const ano of [agora.getFullYear() - 1, agora.getFullYear(), agora.getFullYear() + 1]) {
       const { dia, ate } = datas(e, ano);
-      const inicio = dia.getTime() - ANTECEDENCIA_DIAS * DIA;
+      const inicio = dia.getTime() - ANTECEDENCIA[e] * DIA;
       if (hoje < inicio || hoje > ate.getTime()) continue;
       if (!melhor || dia.getTime() < melhor.dia) melhor = { e, dia: dia.getTime() };
     }

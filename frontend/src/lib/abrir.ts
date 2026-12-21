@@ -7,13 +7,13 @@ export function rotaFicha(type: string, id: string, extra?: { video?: string; pl
   return withQuery(base, { video: extra?.video, play: extra?.play ? 1 : undefined });
 }
 
-export function abrirFicha(type: string, id: string) {
-  aquecer(type, id);
+export function abrirFicha(type: string, id: string, ano?: string | number) {
+  aquecer(type, id, { ano });
   navigate(rotaFicha(type, id));
 }
 
 /** Abre a ficha já tocando a melhor fonte (o mesmo "Assistir agora" da ficha). */
-export function assistir(type: string, id: string, video?: string) {
-  aquecer(type, id, { video });
+export function assistir(type: string, id: string, video?: string, ano?: string | number) {
+  aquecer(type, id, { video, ano });
   navigate(rotaFicha(type, id, { video, play: true }));
 }

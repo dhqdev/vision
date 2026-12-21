@@ -431,8 +431,10 @@ type AddonStreams struct {
 }
 
 // StreamGrace is how long, after the first add-on returned streams, the
-// others still get to join the answer (never beyond SoftTimeout).
-const StreamGrace = 1500 * time.Millisecond
+// others still get to join the answer (never beyond SoftTimeout). Short: the
+// viewer is waiting on this to press play, and the slower add-ons keep
+// answering in the background (the cache has them for the next request).
+const StreamGrace = 700 * time.Millisecond
 
 // observe feeds the ranking with the outcome of a stream request.
 func observe(r *routing.Tracker, a addons.Installed, kind, source string, d time.Duration, err error, streams []stremio.Stream) {
@@ -454,7 +456,9 @@ func observe(r *routing.Tracker, a addons.Installed, kind, source string, d time
 // Streams requests every add-on providing streams for the video, best ranked
 // add-ons first. Add-ons whose circuit is open (failing repeatedly) are
 // skipped while others remain. The answer comes as soon as everyone answered,
-// or SoftTimeout passed with streams already found.
+// the best ranked add-on returned streams (the others would hardly beat it,
+// and they keep answering in the background), StreamGrace passed after the
+// first streams, or SoftTimeout passed with streams already found.
 func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, videoID string) ([]AddonStreams, error) {
 	p := stremio.ResourcePath{Resource: stremio.ResourceStream, Type: typ, ID: videoID}
 	kind := routing.Kind(typ)
@@ -519,6 +523,15 @@ func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, 
 		}(rank, a)
 	}
 
+	// The best ranked add-on that was asked: its streams end the wait.
+	leader := -1
+	for i := range out {
+		if !out[i].Skipped {
+			leader = i
+			break
+		}
+	}
+
 	// Deadline: SoftTimeout from the start, shortened to StreamGrace after the
 	// first streams arrive (slower add-ons get a short chance to join).
 	var soft <-chan time.Time
@@ -548,6 +561,9 @@ loop:
 				}
 			}
 			found = found || len(o.Streams) > 0
+			if d.i == leader && len(o.Streams) > 0 && received < running {
+				break loop
+			}
 		case <-soft:
 			softPassed, soft = true, nil
 		case <-ctx.Done():

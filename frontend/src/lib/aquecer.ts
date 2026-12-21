@@ -12,7 +12,8 @@ import { enc, get } from "../api";
 import { withQuery } from "../router";
 
 const VALIDADE = 90_000;
-const guardados = new Map<string, { em: number; p: Promise<unknown> }>();
+/** usado: a ficha já levou esta resposta (não é entregue de novo, mas também não é pedida de novo). */
+const guardados = new Map<string, { em: number; p: Promise<unknown>; usado?: boolean }>();
 
 const AO_VIVO = new Set(["tv", "channel", "events", "radio", "music"]);
 
@@ -35,9 +36,10 @@ function buscar(url: string) {
 /** Entrega (uma vez) o que foi aquecido para este endereço, ou null. */
 export function aquecido<T>(url: string): Promise<T> | null {
   const g = guardados.get(url);
-  if (!g) return null;
-  guardados.delete(url);
-  return Date.now() - g.em < VALIDADE ? (g.p as Promise<T>) : null;
+  if (!g || g.usado) return null;
+  if (Date.now() - g.em >= VALIDADE) { guardados.delete(url); return null; }
+  g.usado = true;
+  return g.p as Promise<T>;
 }
 
 /** Pede a ficha e as fontes de um título (filme, ou o episódio quando se sabe qual). */

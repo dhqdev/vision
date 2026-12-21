@@ -15,6 +15,7 @@ import { ehIos, instalarApp, jaInstalado, usePodeInstalar } from "../lib/instala
 import { GradeGeneros } from "../onboarding/GradeGeneros";
 import { definirGostos, useGostos } from "../perfis/gostos";
 import { climaDaEpoca, ligarEfeitos, useEfeitosLigados } from "../epoca/efeitos";
+import { TEMAS } from "../epoca/temas";
 import { abrirPerfis, assinar as assinarPerfis, ativo, versaoAtual as versaoDosPerfis } from "../perfis/perfis";
 import { navigate } from "../router";
 import type { User } from "../types";
@@ -56,15 +57,13 @@ function GostosDoPerfil({ nome }: { nome: string }) {
   );
 }
 
-/** Neve no Natal, confete no Ano-Novo: dá para desligar (fica guardado neste aparelho). */
+/** O clima das datas comemorativas: dá para desligar (fica guardado neste aparelho). */
 function EfeitosDaEpoca() {
   const ligado = useEfeitosLigados();
   const agora = climaDaEpoca();
-  const detalhe = agora === "neve"
-    ? "Neve caindo e juntando nas barras, luzinhas e gorro de Natal"
-    : agora === "confete"
-      ? "Confete dourado na virada do ano"
-      : "Neve no Natal e confete no Ano-Novo, só nessas datas";
+  const detalhe = agora
+    ? `${TEMAS[agora].nome}: ${TEMAS[agora].descricao.charAt(0).toLowerCase()}${TEMAS[agora].descricao.slice(1)}`
+    : "Neve no Natal, confete no Carnaval, balões no Dia das Crianças e mais, sempre uns dias antes de cada data";
   return (
     <section className="ajc-secao" aria-labelledby="ajc-secao-aparencia">
       <h2 className="ajc-secao-titulo" id="ajc-secao-aparencia">Aparência</h2>

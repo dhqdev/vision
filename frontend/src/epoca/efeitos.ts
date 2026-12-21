@@ -1,11 +1,13 @@
 /**
- * Os efeitos da época (neve no Natal, confete no Ano-Novo): qual vale hoje e
- * se a pessoa deixou ligados (Ajustes › Aparência; fica guardado no aparelho).
+ * Os efeitos da época (neve no Natal, confete no Carnaval, balões no Dia das
+ * Crianças...): qual vale hoje e se a pessoa deixou ligados (Ajustes ›
+ * Aparência; fica guardado no aparelho).
  */
 import { useSyncExternalStore } from 'react';
 import { epocaAtual } from './epocas';
+import type { Clima } from './temas';
 
-export type Clima = 'neve' | 'confete';
+export type { Clima } from './temas';
 
 const CHAVE = 'vision.efeitos-epoca';
 const ouvintes = new Set<() => void>();
@@ -33,10 +35,10 @@ function assinar(f: () => void) {
   return () => { ouvintes.delete(f); window.removeEventListener('storage', deOutraAba); };
 }
 
-/** O clima de hoje: neve do começo de dezembro ao Natal, confete na virada do ano. */
+/** O clima de hoje: a data comemorativa da vez (uns dias antes dela até o dia). */
 export function climaDaEpoca(): Clima | null {
   const e = epocaAtual();
-  return e === 'natal' ? 'neve' : e === 'ano-novo' ? 'confete' : null;
+  return e === 'padrao' ? null : e;
 }
 
 /** O clima que o app mostra agora (nada fora das datas ou com os efeitos desligados). */

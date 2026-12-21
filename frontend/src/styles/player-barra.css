@@ -362,3 +362,34 @@
   .pv-abertura-fundo { animation: pv-abertura-fundo 0.01s forwards; }
   .pv-abertura-linha i { animation-duration: 2.4s; }
 }
+
+/* A mesma abertura, por cima da ficha, do toque em Assistir até o player abrir. */
+.abrindo-video {
+  position: fixed;
+  inset: 0;
+  z-index: 1150; /* acima da ficha (1000), abaixo do player (1200) */
+  background: #050507;
+  animation: abrindo-entra 0.22s ease both;
+}
+@keyframes abrindo-entra { from { opacity: 0; } }
+.abrindo-video .pv-abertura { position: absolute; inset: 0; }
+.abrindo-video-fechar {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  right: 14px;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.abrindo-video-fechar:hover { background: rgba(255, 255, 255, 0.18); }
+.abrindo-video-fechar:active { transform: scale(0.92); }
+@media (prefers-reduced-motion: reduce) { .abrindo-video { animation: none; } }

@@ -15,7 +15,7 @@ import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
 import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
 import type { LibraryItem, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
-import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha } from "../components/AjustesDoPlayer";
+import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type TimerDormir } from "../components/AjustesDoPlayer";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
 import { alternativesFor, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
@@ -691,6 +691,11 @@ function PlayerView({ state }: { state: PlayState }) {
   async function onEnded() {
     setEnded(true);
     await report(true);
+    if (timer?.tipo === "episodio") {
+      setTimer(null);
+      setToast("Timer para dormir: parou no fim do episódio");
+      return;
+    }
     if (state.next && settings.data?.autoplayNextEpisode) await playNext();
   }
 
@@ -787,9 +792,23 @@ function PlayerView({ state }: { state: PlayState }) {
     if (v) v.playbackRate = aoVivo ? 1 : velocidadeVideo;
   }, [velocidadeVideo, aoVivo, src]);
 
-  // Som: nivelar volume e realçar vozes (no aparelho, Web Audio).
-  useEffect(() => { somMelhor.ajustar(prefs.nivelar, prefs.vozes); }, [prefs.nivelar, prefs.vozes]);
-  const ligarSom = useCallback(() => { if (prefs.nivelar || prefs.vozes) somMelhor.ligar(videoRef.current, apple); }, [prefs.nivelar, prefs.vozes, apple]);
+  // Som: nivelar volume, realçar vozes e reforço de volume (no aparelho, Web Audio).
+  useEffect(() => { somMelhor.ajustar(prefs.nivelar, prefs.vozes, prefs.reforco); }, [prefs.nivelar, prefs.vozes, prefs.reforco]);
+  const ligarSom = useCallback(() => {
+    if (prefs.nivelar || prefs.vozes || prefs.reforco > 100) somMelhor.ligar(videoRef.current, apple);
+  }, [prefs.nivelar, prefs.vozes, prefs.reforco, apple]);
+
+  // Timer para dormir: pausa depois de um tempo (ou no fim do episódio, em onEnded).
+  const [timer, setTimer] = useState<TimerDormir | null>(null);
+  useEffect(() => {
+    if (timer?.tipo !== "min") return;
+    const id = window.setTimeout(() => {
+      videoRef.current?.pause();
+      setTimer(null);
+      setToast("Timer para dormir: o vídeo foi pausado");
+    }, Math.max(0, timer.ate - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [timer]);
 
   // Faixas de áudio do próprio arquivo (Safari mostra as do MP4/HLS nativo).
   const lerFaixasNativas = useCallback(() => {
@@ -854,6 +873,21 @@ function PlayerView({ state }: { state: PlayState }) {
     const x = alternativas[Number(id.slice(3))];
     if (x) void trocarPara(x);
   };
+  // Servidores: a fonte de agora e as outras tocáveis do mesmo título (no máximo 8).
+  const servidores: Escolha[] = aoVivo ? [] : [
+    { x: state.item, id: "atual" },
+    ...alternativas.map((x, i) => ({ x, id: `alt${i}` })).filter(({ x }) => tocavel(x)),
+  ].slice(0, 8).map(({ x, id }, n) => ({
+    id,
+    titulo: `Servidor ${n + 1}`,
+    detalhe: [nomeQualidade(x.info.resolution), x.audio ? VERSAO[x.audio] : "", x.playback.kind === "torrent" ? "P2P" : "Direto", fontes ? x.addon.name : ""]
+      .filter(Boolean).join(" · "),
+  }));
+  const escolherServidor = (id: string) => {
+    if (id === "atual") return;
+    const x = alternativas[Number(id.slice(3))];
+    if (x) void trocarPara(x);
+  };
   // Versões: dublado e legendado, quando há as duas.
   const versoes: Escolha[] = (() => {
     if (!state.item.audio) return [];
@@ -874,8 +908,8 @@ function PlayerView({ state }: { state: PlayState }) {
     const novo = gravarAjustes(parcial);
     setPrefs(novo);
     // Ligou o som melhor: o toque agora deixa o navegador ligar o Web Audio.
-    if ((parcial.nivelar || parcial.vozes) && (novo.nivelar || novo.vozes)) {
-      somMelhor.ajustar(novo.nivelar, novo.vozes);
+    if ((parcial.nivelar || parcial.vozes || (parcial.reforco ?? 0) > 100) && (novo.nivelar || novo.vozes || novo.reforco > 100)) {
+      somMelhor.ajustar(novo.nivelar, novo.vozes, novo.reforco);
       somMelhor.ligar(videoRef.current, apple);
     }
   };
@@ -1319,6 +1353,13 @@ function PlayerView({ state }: { state: PlayState }) {
             <AjustesDoPlayer
               aoFechar={() => setAjustes(false)}
               aoVivo={aoVivo}
+              titulo={state.name}
+              subtitulo={state.episodeLabel}
+              servidores={servidores}
+              servidor="atual"
+              aoEscolherServidor={escolherServidor}
+              timer={timer}
+              aoMudarTimer={setTimer}
               resolucao={videoRef.current?.videoHeight ? `${videoRef.current.videoHeight}p` : null}
               qualidades={qualidades}
               qualidade={qualidadeAtual}

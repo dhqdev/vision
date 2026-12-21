@@ -1,34 +1,43 @@
 /**
- * A engrenagem do player, com as mesmas abas do Ovion: Qualidade (e nitidez),
- * Áudio, Legendas (faixa, sincronia e aparência), Velocidade, Imagem
- * (proporção, brilho e cores), Reprodução (nivelar volume, realçar vozes,
- * próximo episódio) e Avançar e voltar.
+ * A engrenagem do player, num cartão escuro e simples:
  *
- * - Computador e tablet: modal no meio, seções à esquerda e opções à direita.
- * - Celular em pé: folha que sobe de baixo; a lista mostra o valor de cada
- *   seção e tocar abre as opções dela (com voltar).
- * - Celular deitado: a folha fica de lado, à direita.
+ * - No alto, quatro blocos com o que mais se troca: Qualidade, Servidor,
+ *   Legendas e Áudio (o valor de agora em letra grande; tocar abre a lista).
+ * - Embaixo, o Timer para dormir, o interruptor das legendas e as páginas de
+ *   Reprodução (velocidade, zoom, reforço de volume, brilho, cores, pulo e
+ *   próximo episódio) e Aparência da legenda.
+ * - Cada página abre no lugar, com voltar; o botão FECHAR fica fora do cartão.
  *
  * Fica dentro do player (e não num portal), senão some em tela cheia.
  */
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
-  NOME_MODO, OPCOES_LEGENDA, SOBRE_MODO, ehIos,
+  BRILHO_MAX, BRILHO_MIN, NOME_MODO, OPCOES_LEGENDA, REFORCO_MAX, SOBRE_MODO, ehIos,
   type AjustesPlayer, type Cores, type ModoTela, type Nitidez,
 } from "../lib/ajustesPlayer";
 import "../styles/ajustes-player.css";
 
 export interface Escolha { id: string; titulo: string; detalhe?: string }
-type Secao = "qualidade" | "audio" | "legendas" | "velocidade" | "imagem" | "reproducao" | "pular";
+
+/** Pausar depois de um tempo, ou quando o episódio acabar. */
+export type TimerDormir = { tipo: "min"; ate: number; minutos: number } | { tipo: "episodio" };
+
+type Pagina = "inicio" | "qualidade" | "servidor" | "legendas" | "audio" | "timer" | "reproducao" | "aparencia";
 
 export interface AjustesDoPlayerProps {
   aoFechar: () => void;
   aoVivo: boolean;
+  titulo: string;
+  subtitulo?: string | null;
   // Qualidade
   resolucao: string | null;
   qualidades: Escolha[];
   qualidade: string;
   aoEscolherQualidade: (id: string) => void;
+  // Servidor (as outras fontes do mesmo título)
+  servidores: Escolha[];
+  servidor: string;
+  aoEscolherServidor: (id: string) => void;
   // Áudio
   versoes: Escolha[];
   versao: string;
@@ -50,6 +59,9 @@ export interface AjustesDoPlayerProps {
   ajustes: AjustesPlayer;
   aoMudarAjustes: (p: Partial<AjustesPlayer>) => void;
   somDisponivel: boolean;
+  // Timer para dormir
+  timer: TimerDormir | null;
+  aoMudarTimer: (t: TimerDormir | null) => void;
   // Reprodução
   proximo: string | null;
   proximoAutomatico: boolean;
@@ -59,51 +71,39 @@ export interface AjustesDoPlayerProps {
   extraSuperAdmin?: ReactNode;
 }
 
-const VELOCIDADES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-const PULOS = [5, 10, 15, 30, 60];
+const VELOCIDADES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+const PULOS = [5, 10, 15, 30, 60] as const;
 const MODOS: ModoTela[] = ["ajustar", "zoom", "esticar", "16:9", "4:3"];
-const NITIDEZ: [Nitidez, string, string][] = [
-  ["off", "Desligada", "A imagem como o vídeo vem"],
-  ["hd", "Realçar", "Contornos mais definidos em vídeo abaixo de Full HD"],
-  ["forte", "Realçar forte", "Mais realce, para TV grande; pode granular a imagem"],
-];
-const NOME_NITIDEZ: Record<Nitidez, string> = { off: "", hd: "Nitidez", forte: "Nitidez forte" };
-const CORES: [Cores, string, string][] = [
-  ["natural", "Natural", "As cores como o vídeo vem"],
-  ["vivas", "Vivas", "Mais contraste e cor, bom para animação e esporte"],
-  ["cinema", "Cinema", "Contraste de sala de cinema, tons um pouco mais quentes"],
-];
+const NITIDEZ: [Nitidez, string][] = [["off", "Desligada"], ["hd", "Realçar"], ["forte", "Forte"]];
+const CORES: [Cores, string][] = [["natural", "Natural"], ["vivas", "Vivas"], ["cinema", "Cinema"]];
+const TIMERS = [15, 30, 45, 60, 90] as const;
 
 const numero = (v: number) => String(v).replace(".", ",");
-const rotuloVelocidade = (v: number) => (v === 1 ? "Normal" : `${numero(v)}x`);
 const rotuloPulo = (s: number) => (s >= 60 ? `${s / 60} min` : `${s} s`);
 
-const ICONES: Record<Secao, ReactNode> = {
-  qualidade: <path d="M4 6h16M4 12h10M4 18h6M17 15l3 3-3 3" />,
-  audio: <><path d="M11 5 6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /></>,
-  legendas: <><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" /></>,
-  velocidade: <><path d="M12 13 16 9" /><path d="M3.5 17a9 9 0 1 1 17 0" /></>,
-  imagem: <><rect x="3" y="4" width="18" height="16" rx="2.5" /><circle cx="9" cy="10" r="1.8" /><path d="m21 16-5-5-9 9" /></>,
-  reproducao: <><circle cx="12" cy="12" r="9" /><path d="m10 8.5 5 3.5-5 3.5Z" /></>,
-  pular: <><path d="M4 12a8 8 0 1 0 2.3-5.6" /><path d="M4 4v4.5h4.5" /></>,
-};
-const NOMES: Record<Secao, string> = {
-  qualidade: "Qualidade", audio: "Áudio", legendas: "Legendas", velocidade: "Velocidade",
-  imagem: "Imagem", reproducao: "Reprodução", pular: "Avançar e voltar",
+const TITULOS: Record<Exclude<Pagina, "inicio">, string> = {
+  qualidade: "Qualidade", servidor: "Servidor", legendas: "Legendas", audio: "Áudio",
+  timer: "Timer para dormir", reproducao: "Reprodução", aparencia: "Aparência da legenda",
 };
 
-/** Modal com as duas colunas quando há espaço; senão, uma tela de cada vez. */
-function useLargo(): boolean {
-  const consulta = "(min-width: 760px) and (min-height: 520px)";
-  const [largo, setLargo] = useState(() => typeof window !== "undefined" && window.matchMedia(consulta).matches);
-  useEffect(() => {
-    const m = window.matchMedia(consulta);
-    const f = () => setLargo(m.matches);
-    m.addEventListener("change", f);
-    return () => m.removeEventListener("change", f);
-  }, []);
-  return largo;
-}
+/* Ícones de traço, 24×24. */
+const Icone = ({ children, cheio }: { children: ReactNode; cheio?: boolean }) => (
+  <svg viewBox="0 0 24 24" fill={cheio ? "currentColor" : "none"} stroke={cheio ? "none" : "currentColor"} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
+);
+const I = {
+  qualidade: <Icone><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M7 9.5v5M10.5 9.5v5M7 12h3.5M14 9.5h1.6a2.5 2.5 0 0 1 0 5H14z" /></Icone>,
+  servidor: <Icone><rect x="3.5" y="4" width="17" height="7" rx="2" /><rect x="3.5" y="13" width="17" height="7" rx="2" /><path d="M7.5 7.5h.01M7.5 16.5h.01" /></Icone>,
+  legendas: <Icone><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" /></Icone>,
+  audio: <Icone><path d="M9 18V6l10-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="16.5" cy="16" r="2.5" /></Icone>,
+  lua: <Icone cheio><path d="M20.5 14.6A8.5 8.5 0 0 1 9.4 3.5a8.5 8.5 0 1 0 11.1 11.1z" /></Icone>,
+  legendaTela: <Icone><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M7 15h5M14.5 15H17M7 11.5h2M11.5 11.5H17" /></Icone>,
+  velocimetro: <Icone><path d="M12 13.5 16 9.5" /><path d="M3.8 18a9 9 0 1 1 16.4 0" /></Icone>,
+  letras: <Icone><path d="M4 7V5h10v2M9 5v14M7 19h4M14 12v-1.5h6V12M17 10.5V19M15.5 19h3" /></Icone>,
+  seta: <Icone><path d="m9 6 6 6-6 6" /></Icone>,
+  voltar: <Icone><path d="M19 12H5M11 18l-6-6 6-6" /></Icone>,
+  refazer: <Icone><path d="M20 12a8 8 0 1 1-2.3-5.6" /><path d="M20 4v4.5h-4.5" /></Icone>,
+  ok: <Icone><path d="M5 12.5 10 17 19 7" /></Icone>,
+};
 
 function Opcao({ ativa, aoEscolher, titulo, detalhe, desligada }: {
   ativa: boolean; aoEscolher?: () => void; titulo: ReactNode; detalhe?: ReactNode; desligada?: boolean;
@@ -114,20 +114,22 @@ function Opcao({ ativa, aoEscolher, titulo, detalhe, desligada }: {
         <strong>{titulo}</strong>
         {detalhe && <small>{detalhe}</small>}
       </span>
-      <span className="pa-marca" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5 10 17 19 7" /></svg>
-      </span>
+      <span className="pa-marca">{I.ok}</span>
     </button>
   );
 }
 
-function Chips<T extends string | number>({ valor, opcoes, aoEscolher }: {
-  valor: T; opcoes: readonly (readonly [T, string])[]; aoEscolher: (v: T) => void;
+/** Controle segmentado (como os de velocidade e zoom). */
+function Segmentos<T extends string | number>({ valor, opcoes, aoEscolher, rotulo }: {
+  valor: T; opcoes: readonly (readonly [T, string])[]; aoEscolher: (v: T) => void; rotulo: string;
 }) {
+  const i = Math.max(0, opcoes.findIndex(([v]) => v === valor));
   return (
-    <div className="pa-chips">
+    <div className="pa-segmentos" role="radiogroup" aria-label={rotulo}
+      style={{ "--n": opcoes.length, "--i": i } as CSSProperties}>
+      <span className="pa-segmentos-marca" aria-hidden="true" />
       {opcoes.map(([v, nome]) => (
-        <button key={String(v)} type="button" className={`pa-chip${v === valor ? " ativa" : ""}`} aria-pressed={v === valor} onClick={() => aoEscolher(v)}>
+        <button key={String(v)} type="button" role="radio" aria-checked={v === valor} className={v === valor ? "ativa" : ""} onClick={() => aoEscolher(v)}>
           {nome}
         </button>
       ))}
@@ -135,78 +137,142 @@ function Chips<T extends string | number>({ valor, opcoes, aoEscolher }: {
   );
 }
 
-function Interruptor({ ligado, aoMudar, titulo, detalhe, desligado }: {
-  ligado: boolean; aoMudar: (v: boolean) => void; titulo: string; detalhe: string; desligado?: boolean;
+/** Barra deslizante com o trilho verde até o valor, e o mínimo e o máximo embaixo. */
+function Deslizante({ titulo, valor, min, max, passo, aoMudar, padrao, desligado, rodape }: {
+  titulo: string; valor: number; min: number; max: number; passo: number; aoMudar: (v: number) => void;
+  padrao?: number; desligado?: boolean; rodape?: ReactNode;
+}) {
+  const p = ((valor - min) / (max - min)) * 100;
+  return (
+    <div className={`pa-deslizante${desligado ? " desligado" : ""}`}>
+      <div className="pa-linha-titulo">
+        <h4>{titulo}</h4>
+        <span className="pa-valor">
+          {valor}%
+          {padrao !== undefined && valor !== padrao && (
+            <button type="button" className="pa-refazer" onClick={() => aoMudar(padrao)} aria-label={`${titulo}: voltar a ${padrao}%`}>{I.refazer}</button>
+          )}
+        </span>
+      </div>
+      <input type="range" min={min} max={max} step={passo} value={valor} disabled={desligado} aria-label={titulo}
+        onChange={(e) => aoMudar(Number(e.target.value))} style={{ "--p": `${p}%` } as CSSProperties} />
+      <div className="pa-limites"><span>{min}%</span><span>{max}%</span></div>
+      {rodape}
+    </div>
+  );
+}
+
+function Interruptor({ ligado, aoMudar, titulo, detalhe, icone, desligado }: {
+  ligado: boolean; aoMudar: (v: boolean) => void; titulo: string; detalhe?: string; icone?: ReactNode; desligado?: boolean;
 }) {
   return (
-    <button type="button" className={`pa-interruptor${ligado ? " ligado" : ""}`} role="switch" aria-checked={ligado}
+    <button type="button" className={`pa-linha pa-interruptor${ligado ? " ligado" : ""}`} role="switch" aria-checked={ligado}
       onClick={() => aoMudar(!ligado)} disabled={desligado}>
-      <span className="pa-opcao-texto"><strong>{titulo}</strong><small>{detalhe}</small></span>
+      {icone && <span className="pa-linha-icone">{icone}</span>}
+      <span className="pa-linha-texto"><strong>{titulo}</strong>{detalhe && <small>{detalhe}</small>}</span>
       <span className="pa-chave" aria-hidden="true"><i /></span>
     </button>
   );
 }
 
+function Linha({ icone, titulo, valor, aoAbrir }: { icone: ReactNode; titulo: string; valor?: string; aoAbrir: () => void }) {
+  return (
+    <button type="button" className="pa-linha" onClick={aoAbrir}>
+      <span className="pa-linha-icone">{icone}</span>
+      <span className="pa-linha-texto"><strong>{titulo}</strong></span>
+      {valor && <span className="pa-linha-valor">{valor}</span>}
+      <span className="pa-linha-seta">{I.seta}</span>
+    </button>
+  );
+}
+
+function Bloco({ icone, rotulo, valor, aoAbrir, apagado }: { icone: ReactNode; rotulo: string; valor: string; aoAbrir: () => void; apagado?: boolean }) {
+  return (
+    <button type="button" className={`pa-bloco${apagado ? " apagado" : ""}`} onClick={aoAbrir}>
+      <span className="pa-bloco-rotulo">{icone}{rotulo}</span>
+      <strong>{valor}</strong>
+    </button>
+  );
+}
+
+function restante(t: TimerDormir | null, agora: number): string {
+  if (!t) return "Desligado";
+  if (t.tipo === "episodio") return "Fim do episódio";
+  const min = Math.max(1, Math.ceil((t.ate - agora) / 60_000));
+  return min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}` : `${min} min`;
+}
+
 export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
-  const largo = useLargo();
-  const ordem: Secao[] = p.aoVivo
-    ? ["qualidade", "audio", "legendas", "imagem", "reproducao"]
-    : ["qualidade", "audio", "legendas", "velocidade", "imagem", "reproducao", "pular"];
-  const [secao, setSecao] = useState<Secao | null>(null);
-  const atual: Secao | null = secao ?? (largo ? "qualidade" : null);
-  const painel = useRef<HTMLDivElement>(null);
+  const [pagina, setPagina] = useState<Pagina>("inicio");
+  const [sentido, setSentido] = useState<1 | -1>(1);
+  const [agora, setAgora] = useState(() => Date.now());
+  const cartao = useRef<HTMLDivElement>(null);
+  const ultimaLegenda = useRef(p.legenda);
   const a = p.ajustes;
 
-  // Esc: sai da seção; na lista, fecha.
-  const paraTecla = useRef({ secao, largo, aoFechar: p.aoFechar });
-  useEffect(() => { paraTecla.current = { secao, largo, aoFechar: p.aoFechar }; });
+  useEffect(() => { if (p.legenda) ultimaLegenda.current = p.legenda; }, [p.legenda]);
+  // O tempo que falta no timer anda sozinho enquanto o painel está aberto.
+  useEffect(() => {
+    if (p.timer?.tipo !== "min") return;
+    const id = window.setInterval(() => setAgora(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, [p.timer]);
+
+  const ir = (n: Pagina) => { setSentido(n === "inicio" ? -1 : 1); setPagina(n); };
+
+  // Esc: volta para o início; no início, fecha.
+  const paraTecla = useRef({ pagina, aoFechar: p.aoFechar });
+  useEffect(() => { paraTecla.current = { pagina, aoFechar: p.aoFechar }; });
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
-      const agora = paraTecla.current;
-      if (agora.secao && !agora.largo) setSecao(null);
-      else agora.aoFechar();
+      if (paraTecla.current.pagina !== "inicio") { setSentido(-1); setPagina("inicio"); } else paraTecla.current.aoFechar();
     };
     window.addEventListener("keydown", tecla, true);
     return () => window.removeEventListener("keydown", tecla, true);
   }, []);
 
-  // Trocou de seção: as opções começam do alto.
-  useEffect(() => {
-    painel.current?.querySelectorAll<HTMLElement>(".pa-miolo, .pa-conteudo").forEach((c) => { c.scrollTop = 0; });
-  }, [atual]);
+  // Trocou de página: começa do alto.
+  useEffect(() => { if (cartao.current) cartao.current.scrollTop = 0; }, [pagina]);
 
   const achar = (lista: Escolha[], id: string) => lista.find((x) => x.id === id)?.titulo;
-  const valores: Record<Secao, string> = {
-    qualidade: [achar(p.qualidades, p.qualidade) ?? p.resolucao ?? "Automática", NOME_NITIDEZ[a.nitidez]].filter(Boolean).join(" · "),
-    audio: [achar(p.versoes, p.versao), p.faixas.length > 1 ? achar(p.faixas, p.faixa) : null].filter(Boolean).join(" · ") || "Original",
-    legendas: p.legenda ? (achar(p.legendas, p.legenda) ?? "Ligada") : "Desligadas",
-    velocidade: rotuloVelocidade(p.velocidade),
-    imagem: [NOME_MODO[a.modoTela], a.cores !== "natural" ? `Cores ${CORES.find((c) => c[0] === a.cores)?.[1].toLowerCase()}` : null,
-      a.brilho !== 100 ? `Brilho ${a.brilho}%` : null].filter(Boolean).join(" · "),
-    reproducao: [a.nivelar ? "Volume nivelado" : null, a.vozes ? "Vozes realçadas" : null].filter(Boolean).join(" · ") || "Som original",
-    pular: rotuloPulo(a.pulo),
+  const valorQualidade = achar(p.qualidades, p.qualidade) ?? p.resolucao ?? "Automática";
+  const valorServidor = achar(p.servidores, p.servidor) ?? "Principal";
+  const valorLegenda = p.legenda ? (achar(p.legendas, p.legenda) ?? "Ligada") : "Desligadas";
+  const valorAudio = (p.faixas.length > 1 ? achar(p.faixas, p.faixa) : null) ?? achar(p.versoes, p.versao) ?? p.faixas[0]?.titulo ?? "Original";
+  const temLegenda = p.legendas.length > 0;
+
+  const ligarLegendas = (sim: boolean) => {
+    if (!sim) { p.aoEscolherLegenda(""); return; }
+    const volta = p.legendas.some((l) => l.id === ultimaLegenda.current) ? ultimaLegenda.current : p.legendas[0]?.id;
+    if (volta) p.aoEscolherLegenda(volta);
   };
 
-  const nitidez = (
-    <>
-      <h4 className="pa-sub">Nitidez</h4>
-      <p className="pa-aviso pa-aviso-topo">
-        Realça os contornos da imagem no seu aparelho. Não aumenta a resolução: a qualidade máxima é a que o vídeo tem.
-        {ehIos ? " No iPhone e no iPad o Safari não mostra esse efeito; use as Cores (em Imagem)." : ""}
-      </p>
-      <div className="pa-lista">
-        {NITIDEZ.map(([m, nome, sobre]) => (
-          <Opcao key={m} ativa={a.nitidez === m} aoEscolher={() => p.aoMudarAjustes({ nitidez: m })} titulo={nome} detalhe={sobre} />
-        ))}
-      </div>
-    </>
-  );
-
-  const conteudo = (s: Secao) => {
-    switch (s) {
+  const conteudo = (): ReactNode => {
+    switch (pagina) {
+      case "inicio":
+        return (
+          <>
+            <div className="pa-blocos">
+              <Bloco icone={I.qualidade} rotulo="Qualidade" valor={valorQualidade} aoAbrir={() => ir("qualidade")} apagado={p.qualidades.length <= 1} />
+              <Bloco icone={I.servidor} rotulo="Servidor" valor={valorServidor} aoAbrir={() => ir("servidor")} apagado={p.servidores.length <= 1} />
+              <Bloco icone={I.legendas} rotulo="Legendas" valor={valorLegenda} aoAbrir={() => ir("legendas")} apagado={!temLegenda} />
+              <Bloco icone={I.audio} rotulo="Áudio" valor={valorAudio} aoAbrir={() => ir("audio")} apagado={p.versoes.length <= 1 && p.faixas.length <= 1} />
+            </div>
+            <div className="pa-grupo">
+              {!p.aoVivo && <Linha icone={I.lua} titulo="Timer para dormir" valor={p.timer ? restante(p.timer, agora) : undefined} aoAbrir={() => ir("timer")} />}
+            </div>
+            <hr className="pa-divisor" />
+            <div className="pa-grupo">
+              <Interruptor icone={I.legendaTela} titulo="Legendas" ligado={!!p.legenda} aoMudar={ligarLegendas} desligado={!temLegenda}
+                detalhe={!temLegenda ? (p.procurandoLegendas ? "Procurando legendas…" : "Nenhuma para este título") : undefined} />
+              <Linha icone={I.velocimetro} titulo="Reprodução" aoAbrir={() => ir("reproducao")} />
+              <Linha icone={I.letras} titulo="Aparência da legenda" aoAbrir={() => ir("aparencia")} />
+            </div>
+          </>
+        );
       case "qualidade":
         return (
           <>
@@ -219,36 +285,28 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
                   detalhe="Este vídeo vem numa qualidade só." desligada />}
             </div>
             {p.qualidades.length > 1 && <p className="pa-aviso">Trocar a qualidade continua do mesmo ponto. Em internet lenta, uma qualidade menor trava menos.</p>}
-            {nitidez}
+            <hr className="pa-divisor" />
+            <div className="pa-secao">
+              <h4>Nitidez</h4>
+              <Segmentos rotulo="Nitidez" valor={a.nitidez} opcoes={NITIDEZ} aoEscolher={(v) => p.aoMudarAjustes({ nitidez: v })} />
+              <p className="pa-aviso">
+                Realça os contornos no seu aparelho; não aumenta a resolução.
+                {ehIos ? " No iPhone e no iPad o Safari não mostra esse efeito." : ""}
+              </p>
+            </div>
           </>
         );
-      case "audio":
+      case "servidor":
         return (
           <>
-            {p.versoes.length > 0 && (
-              <>
-                <h4 className="pa-sub pa-sub-primeiro">Versão</h4>
-                <div className="pa-lista">
-                  {p.versoes.map((v) => (
-                    <Opcao key={v.id} ativa={p.versao === v.id} aoEscolher={() => p.aoEscolherVersao(v.id)} titulo={v.titulo} detalhe={v.detalhe} />
-                  ))}
-                </div>
-              </>
-            )}
-            {p.faixas.length > 1 && (
-              <>
-                <h4 className="pa-sub">Faixa de áudio</h4>
-                <div className="pa-lista">
-                  {p.faixas.map((f) => (
-                    <Opcao key={f.id} ativa={p.faixa === f.id} aoEscolher={() => p.aoEscolherFaixa(f.id)} titulo={f.titulo} detalhe={f.detalhe} />
-                  ))}
-                </div>
-              </>
-            )}
-            {p.versoes.length === 0 && p.faixas.length <= 1 && (
-              <div className="pa-lista"><Opcao ativa titulo={p.faixas[0]?.titulo ?? "Original"} detalhe="Este vídeo tem um áudio só." desligada /></div>
-            )}
-            <p className="pa-aviso">Para melhorar o som (nivelar o volume e realçar as vozes), veja Reprodução.</p>
+            <div className="pa-lista">
+              {p.servidores.length > 0
+                ? p.servidores.map((s) => (
+                  <Opcao key={s.id} ativa={p.servidor === s.id} aoEscolher={() => p.aoEscolherServidor(s.id)} titulo={s.titulo} detalhe={s.detalhe} />
+                ))
+                : <Opcao ativa titulo="Principal" detalhe="Este título tem uma fonte só." desligada />}
+            </div>
+            <p className="pa-aviso">Se o vídeo travar ou não carregar, troque de servidor: ele continua do mesmo ponto.</p>
           </>
         );
       case "legendas":
@@ -264,90 +322,151 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
             {!p.procurandoLegendas && p.legendas.length === 0 && <p className="pa-aviso">Nenhuma legenda encontrada para este título.</p>}
             {p.legenda && (
               <>
-                <h4 className="pa-sub">Sincronia</h4>
-                <div className="pa-passo">
-                  <button type="button" onClick={() => p.aoMudarAtrasoLegenda(Math.max(-10, p.atrasoLegenda - 0.25))} aria-label="Adiantar a legenda">−</button>
-                  <span>
-                    <strong>{p.atrasoLegenda === 0 ? "Original" : `${numero(Math.abs(p.atrasoLegenda))} s`}</strong>
-                    <small>{p.atrasoLegenda === 0 ? "Legenda no tempo do arquivo" : p.atrasoLegenda > 0 ? "Legenda atrasada" : "Legenda adiantada"}</small>
-                  </span>
-                  <button type="button" onClick={() => p.aoMudarAtrasoLegenda(Math.min(10, p.atrasoLegenda + 0.25))} aria-label="Atrasar a legenda">+</button>
+                <hr className="pa-divisor" />
+                <div className="pa-secao">
+                  <div className="pa-linha-titulo"><h4>Sincronia</h4>
+                    {p.atrasoLegenda !== 0 && <button type="button" className="pa-refazer" onClick={() => p.aoMudarAtrasoLegenda(0)} aria-label="Voltar ao tempo original">{I.refazer}</button>}
+                  </div>
+                  <div className="pa-passo">
+                    <button type="button" onClick={() => p.aoMudarAtrasoLegenda(Math.max(-10, p.atrasoLegenda - 0.25))} aria-label="Adiantar a legenda">−</button>
+                    <span>
+                      <strong>{p.atrasoLegenda === 0 ? "Original" : `${numero(Math.abs(p.atrasoLegenda))} s`}</strong>
+                      <small>{p.atrasoLegenda === 0 ? "No tempo do arquivo" : p.atrasoLegenda > 0 ? "Legenda atrasada" : "Legenda adiantada"}</small>
+                    </span>
+                    <button type="button" onClick={() => p.aoMudarAtrasoLegenda(Math.min(10, p.atrasoLegenda + 0.25))} aria-label="Atrasar a legenda">+</button>
+                  </div>
                 </div>
-                {p.atrasoLegenda !== 0 && <div className="pa-chips pa-chips-centro"><button type="button" className="pa-chip" onClick={() => p.aoMudarAtrasoLegenda(0)}>Voltar ao original</button></div>}
               </>
             )}
-            <h4 className="pa-sub">Tamanho</h4>
-            <Chips valor={a.legenda.tamanho} opcoes={OPCOES_LEGENDA.tamanho} aoEscolher={(v) => p.aoMudarAjustes({ legenda: { ...a.legenda, tamanho: v } })} />
-            <h4 className="pa-sub">Cor</h4>
-            <Chips valor={a.legenda.cor} opcoes={OPCOES_LEGENDA.cor} aoEscolher={(v) => p.aoMudarAjustes({ legenda: { ...a.legenda, cor: v } })} />
-            <h4 className="pa-sub">Fundo</h4>
-            <Chips valor={a.legenda.fundo} opcoes={OPCOES_LEGENDA.fundo} aoEscolher={(v) => p.aoMudarAjustes({ legenda: { ...a.legenda, fundo: v } })} />
-            <h4 className="pa-sub">Posição</h4>
-            <Chips valor={a.legenda.posicao} opcoes={OPCOES_LEGENDA.posicao} aoEscolher={(v) => p.aoMudarAjustes({ legenda: { ...a.legenda, posicao: v } })} />
           </>
         );
-      case "velocidade":
-        return (
-          <div className="pa-lista">
-            {VELOCIDADES.map((v) => (
-              <Opcao key={v} ativa={p.velocidade === v} aoEscolher={() => p.aoMudarVelocidade(v)} titulo={rotuloVelocidade(v)} />
-            ))}
-          </div>
-        );
-      case "imagem":
+      case "audio":
         return (
           <>
-            <h4 className="pa-sub pa-sub-primeiro">Proporção</h4>
-            <Chips valor={a.modoTela} opcoes={MODOS.map((m) => [m, NOME_MODO[m]] as const)} aoEscolher={(m) => p.aoMudarAjustes({ modoTela: m })} />
-            <p className="pa-aviso">{SOBRE_MODO[a.modoTela]}.</p>
-            <h4 className="pa-sub">Cores</h4>
-            <div className="pa-lista">
-              {CORES.map(([c, nome, sobre]) => (
-                <Opcao key={c} ativa={a.cores === c} aoEscolher={() => p.aoMudarAjustes({ cores: c })} titulo={nome} detalhe={sobre} />
-              ))}
+            {p.versoes.length > 0 && (
+              <div className="pa-secao pa-secao-primeira">
+                <h4>Versão</h4>
+                <div className="pa-lista">
+                  {p.versoes.map((v) => (
+                    <Opcao key={v.id} ativa={p.versao === v.id} aoEscolher={() => p.aoEscolherVersao(v.id)} titulo={v.titulo} detalhe={v.detalhe} />
+                  ))}
+                </div>
+              </div>
+            )}
+            {p.faixas.length > 1 && (
+              <div className="pa-secao">
+                <h4>Faixa de áudio</h4>
+                <div className="pa-lista">
+                  {p.faixas.map((f) => (
+                    <Opcao key={f.id} ativa={p.faixa === f.id} aoEscolher={() => p.aoEscolherFaixa(f.id)} titulo={f.titulo} detalhe={f.detalhe} />
+                  ))}
+                </div>
+              </div>
+            )}
+            {p.versoes.length === 0 && p.faixas.length <= 1 && (
+              <div className="pa-lista"><Opcao ativa titulo={p.faixas[0]?.titulo ?? "Original"} detalhe="Este vídeo tem um áudio só." desligada /></div>
+            )}
+            <hr className="pa-divisor" />
+            <div className="pa-grupo">
+              <Interruptor ligado={a.nivelar} aoMudar={(v) => p.aoMudarAjustes({ nivelar: v })} desligado={!p.somDisponivel}
+                titulo="Nivelar volume" detalhe="Sobe os diálogos baixos e segura as explosões" />
+              <Interruptor ligado={a.vozes} aoMudar={(v) => p.aoMudarAjustes({ vozes: v })} desligado={!p.somDisponivel}
+                titulo="Realçar vozes" detalhe="Falas mais claras em cima da música e dos efeitos" />
             </div>
-            <h4 className="pa-sub">Brilho</h4>
-            <div className="pa-brilho">
-              <input type="range" min={50} max={150} step={5} value={a.brilho} aria-label="Brilho"
-                onChange={(e) => p.aoMudarAjustes({ brilho: Number(e.target.value) })}
-                style={{ "--pa-preenchido": `${a.brilho - 50}%` } as CSSProperties} />
-              <span>{a.brilho}%</span>
-              {a.brilho !== 100 && <button type="button" className="pa-chip" onClick={() => p.aoMudarAjustes({ brilho: 100 })}>Normal</button>}
+            {!p.somDisponivel && <p className="pa-aviso">Neste vídeo o aparelho não deixa tratar o som. O áudio segue como o vídeo vem.</p>}
+          </>
+        );
+      case "timer":
+        return (
+          <>
+            <p className="pa-aviso pa-aviso-topo">
+              {p.timer ? `O vídeo pausa sozinho: ${p.timer.tipo === "episodio" ? "no fim deste episódio" : `daqui a ${restante(p.timer, agora)}`}.` : "Pausa o vídeo sozinho depois de um tempo, para você não perder onde parou."}
+            </p>
+            <div className="pa-lista">
+              <Opcao ativa={!p.timer} aoEscolher={() => p.aoMudarTimer(null)} titulo="Desligado" />
+              {TIMERS.map((m) => (
+                <Opcao key={m} ativa={p.timer?.tipo === "min" && p.timer.minutos === m}
+                  aoEscolher={() => p.aoMudarTimer({ tipo: "min", minutos: m, ate: Date.now() + m * 60_000 })}
+                  titulo={m >= 60 ? `${m / 60 === 1 ? "1 hora" : `${numero(m / 60)} horas`}` : `${m} minutos`} />
+              ))}
+              <Opcao ativa={p.timer?.tipo === "episodio"} aoEscolher={() => p.aoMudarTimer({ tipo: "episodio" })}
+                titulo={p.proximo ? "No fim do episódio" : "No fim do vídeo"} detalhe={p.proximo ? "Não começa o próximo sozinho" : undefined} />
             </div>
           </>
         );
       case "reproducao":
         return (
           <>
-            <h4 className="pa-sub pa-sub-primeiro">Som</h4>
-            <div className="pa-lista">
-              <Interruptor ligado={a.nivelar} aoMudar={(v) => p.aoMudarAjustes({ nivelar: v })} desligado={!p.somDisponivel}
-                titulo="Nivelar volume" detalhe="Sobe os diálogos baixos e segura as explosões" />
-              <Interruptor ligado={a.vozes} aoMudar={(v) => p.aoMudarAjustes({ vozes: v })} desligado={!p.somDisponivel}
-                titulo="Realçar vozes" detalhe="Deixa as falas mais claras em cima da música e dos efeitos" />
+            {!p.aoVivo && (
+              <div className="pa-secao pa-secao-primeira">
+                <h4>Velocidade</h4>
+                <Segmentos rotulo="Velocidade" valor={p.velocidade as (typeof VELOCIDADES)[number]}
+                  opcoes={VELOCIDADES.map((v) => [v, v === 1 ? "1x" : `${numero(v)}x`] as const)} aoEscolher={p.aoMudarVelocidade} />
+              </div>
+            )}
+            <hr className="pa-divisor" />
+            <div className="pa-secao">
+              <h4>Zoom</h4>
+              <Segmentos rotulo="Zoom" valor={a.modoTela} opcoes={MODOS.map((m) => [m, NOME_MODO[m]] as const)} aoEscolher={(m) => p.aoMudarAjustes({ modoTela: m })} />
+              <p className="pa-aviso">{SOBRE_MODO[a.modoTela]}.</p>
             </div>
-            {!p.somDisponivel && <p className="pa-aviso">Neste vídeo o aparelho não deixa tratar o som. O áudio segue como o vídeo vem.</p>}
-            {p.proximo && (
+            <hr className="pa-divisor" />
+            <Deslizante titulo="Reforço de volume" valor={a.reforco} min={100} max={REFORCO_MAX} passo={10} padrao={100}
+              aoMudar={(v) => p.aoMudarAjustes({ reforco: v })} desligado={!p.somDisponivel}
+              rodape={!p.somDisponivel ? <p className="pa-aviso">Neste vídeo o aparelho não deixa aumentar além do máximo.</p> : undefined} />
+            <hr className="pa-divisor" />
+            <Deslizante titulo="Brilho" valor={a.brilho} min={BRILHO_MIN} max={BRILHO_MAX} passo={5} padrao={100}
+              aoMudar={(v) => p.aoMudarAjustes({ brilho: v })} />
+            <hr className="pa-divisor" />
+            <div className="pa-secao">
+              <h4>Cores</h4>
+              <Segmentos rotulo="Cores" valor={a.cores} opcoes={CORES} aoEscolher={(c) => p.aoMudarAjustes({ cores: c })} />
+            </div>
+            {!p.aoVivo && (
               <>
-                <h4 className="pa-sub">Episódios</h4>
-                <div className="pa-lista">
-                  <Interruptor ligado={p.proximoAutomatico} aoMudar={p.aoMudarProximoAutomatico}
-                    titulo="Próximo episódio sozinho" detalhe="Começa o próximo assim que este acabar" />
-                  <Opcao ativa={false} aoEscolher={p.aoTocarProximo} titulo={`Assistir agora: ${p.proximo}`} />
+                <hr className="pa-divisor" />
+                <div className="pa-secao">
+                  <div className="pa-linha-titulo"><h4>Avançar e voltar</h4><small>Botões e setas</small></div>
+                  <Segmentos rotulo="Avançar e voltar" valor={a.pulo as (typeof PULOS)[number]} opcoes={PULOS.map((s) => [s, rotuloPulo(s)] as const)}
+                    aoEscolher={(s) => p.aoMudarAjustes({ pulo: s })} />
                 </div>
               </>
             )}
-            {p.extraSuperAdmin}
+            {p.proximo && (
+              <>
+                <hr className="pa-divisor" />
+                <div className="pa-grupo">
+                  <Interruptor ligado={p.proximoAutomatico} aoMudar={p.aoMudarProximoAutomatico}
+                    titulo="Próximo episódio sozinho" detalhe="Começa o próximo assim que este acabar" />
+                  <Linha icone={I.seta} titulo={`Assistir agora: ${p.proximo}`} aoAbrir={p.aoTocarProximo} />
+                </div>
+              </>
+            )}
+            {p.extraSuperAdmin && <div className="pa-admin">{p.extraSuperAdmin}</div>}
           </>
         );
-      case "pular":
+      case "aparencia":
         return (
           <>
-            <p className="pa-aviso pa-aviso-topo">Quanto os botões de avançar e voltar (e as setas do teclado) pulam.</p>
-            <div className="pa-lista">
-              {PULOS.map((s) => (
-                <Opcao key={s} ativa={a.pulo === s} aoEscolher={() => p.aoMudarAjustes({ pulo: s })} titulo={rotuloPulo(s)} />
-              ))}
+            <div className={`pa-amostra leg-${a.legenda.cor} fundo-${a.legenda.fundo} tam-${a.legenda.tamanho}`} aria-hidden="true">
+              <span>Assim fica a legenda.</span>
+            </div>
+            <div className="pa-secao"><h4>Tamanho</h4>
+              <Segmentos rotulo="Tamanho" valor={a.legenda.tamanho} opcoes={OPCOES_LEGENDA.tamanho} aoEscolher={(v) => p.aoMudarAjustes({ legenda: { ...a.legenda, tamanho: v } })} />
+            </div>
+            <hr className="pa-divisor" />
+            <div className="pa-secao"><h4>Cor</h4>
+              <Segmentos rotulo="Cor" valor={a.legenda.cor} opcoes={OPCOES_LEGENDA.cor} aoEscolher={(v) => p.aoMudarAjustes({ legenda: { ...a.legenda, cor: v } })} />
+            </div>
+            <hr className="pa-divisor" />
+            <div className="pa-secao"><h4>Fundo</h4>
+              <Segmentos rotulo="Fundo" valor={a.legenda.fundo}
+                opcoes={OPCOES_LEGENDA.fundo.map(([v, n]) => [v, n.replace("Caixa ", "").replace(/^./, (c) => c.toUpperCase())] as const)}
+                aoEscolher={(v) => p.aoMudarAjustes({ legenda: { ...a.legenda, fundo: v } })} />
+            </div>
+            <hr className="pa-divisor" />
+            <div className="pa-secao"><h4>Posição</h4>
+              <Segmentos rotulo="Posição" valor={a.legenda.posicao} opcoes={OPCOES_LEGENDA.posicao} aoEscolher={(v) => p.aoMudarAjustes({ legenda: { ...a.legenda, posicao: v } })} />
             </div>
           </>
         );
@@ -355,45 +474,30 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
   };
 
   return (
-    <div className={`pa-fundo${largo ? " largo" : ""}`}
+    <div className="pa-fundo"
       onClick={(e) => { e.stopPropagation(); p.aoFechar(); }}
       onPointerDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}>
-      <div ref={painel} className={`pa-painel${atual ? " com-secao" : ""}`} role="dialog" aria-modal="true" aria-label="Ajustes do vídeo"
-        onClick={(e) => e.stopPropagation()}>
-        <span className="pa-alca" aria-hidden="true" />
+      <div className="pa-painel" role="dialog" aria-modal="true" aria-label="Ajustes do vídeo" onClick={(e) => e.stopPropagation()}>
         <header className="pa-topo">
-          {!largo && atual && (
-            <button type="button" className="pa-voltar" onClick={() => setSecao(null)} aria-label="Voltar">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18 9 12l6-6" /></svg>
-            </button>
-          )}
-          <h3>{!largo && atual ? NOMES[atual] : "Ajustes do vídeo"}</h3>
-          <button type="button" className="pa-fechar" onClick={p.aoFechar} aria-label="Fechar">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
-          </button>
+          <button type="button" className="pa-topo-voltar" onClick={p.aoFechar} aria-label="Fechar os ajustes">{I.voltar}</button>
+          <div className="pa-topo-titulo">
+            <strong>{p.titulo}</strong>
+            {p.subtitulo && <small>{p.subtitulo}</small>}
+          </div>
         </header>
-        <div className="pa-miolo">
-          {(largo || !atual) && (
-            <nav className="pa-secoes" aria-label="Seções">
-              {ordem.map((s) => (
-                <button key={s} type="button" className={`pa-item${atual === s ? " ativa" : ""}`} onClick={() => setSecao(s)} aria-current={atual === s ? "true" : undefined}>
-                  <span className="pa-item-icone" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{ICONES[s]}</svg>
-                  </span>
-                  <span className="pa-item-texto"><strong>{NOMES[s]}</strong><small>{valores[s]}</small></span>
-                  <svg className="pa-item-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
-                </button>
-              ))}
-            </nav>
-          )}
-          {atual && (
-            <section className="pa-conteudo" key={atual} aria-label={NOMES[atual]}>
-              {largo && <h3 className="pa-conteudo-titulo">{NOMES[atual]}</h3>}
-              {conteudo(atual)}
-            </section>
-          )}
+        <div ref={cartao} className="pa-cartao">
+          <div key={pagina} className={`pa-pagina ${sentido > 0 ? "entra-frente" : "entra-tras"}`}>
+            {pagina !== "inicio" && (
+              <div className="pa-pagina-topo">
+                <button type="button" onClick={() => ir("inicio")} aria-label="Voltar">{I.voltar}</button>
+                <h3>{TITULOS[pagina]}</h3>
+              </div>
+            )}
+            {conteudo()}
+          </div>
         </div>
+        <button type="button" className="pa-fechar" onClick={p.aoFechar}>Fechar</button>
       </div>
     </div>
   );

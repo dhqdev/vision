@@ -17,7 +17,7 @@ import {
 } from "../Icones";
 import { temSecao, useSecoes } from "../../lib/secoes";
 import { trocarTela } from "../tela";
-import { GorroNatal, Luzinhas } from "../../epoca/Ambiente";
+import { EnfeiteDaMarca, Luzinhas } from "../../epoca/Ambiente";
 import { useClima } from "../../epoca/efeitos";
 import { BuscaUniversal } from "./Busca";
 import { abrirPerfis, assinar as assinarPerfis, ativo, avatarUrl, versaoAtual as versaoDosPerfis } from "../../perfis/perfis";
@@ -179,7 +179,7 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
         <button className="barra-logo" onClick={(e) => { e.currentTarget.blur(); navigate("/"); }} aria-label="Vision — início">
           <span className="barra-logo-marca">
             <MarcaVision tamanho={30} />
-            {clima === "neve" && <GorroNatal />}
+            {clima && <EnfeiteDaMarca clima={clima} />}
           </span>
           <span>Vision</span>
         </button>
@@ -222,16 +222,30 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
   );
 });
 
-/** No celular: Início, as seções, a Minha lista e a Busca (Ajustes fica no avatar do Início). */
+/**
+ * No celular, poucos ícones: Início, Filmes, Séries, Buscar e Minha lista. As
+ * outras seções (Anime, TV ao vivo, Rádio) ficam nos atalhos do topo do Início;
+ * Ajustes fica no avatar de lá.
+ */
 const ICONE_CELULAR: Partial<Record<Exclude<Secao, null>, ReactNode>> = { inicio: <IconeInicioCheio /> };
 const BUSCA_CELULAR: Aba = { secao: "busca", rota: "/search", rotulo: "Buscar", icone: <IconeBusca /> };
+const NA_BARRA_DO_CELULAR = new Set<Secao>(["inicio", "filmes", "series", "lista"]);
+
+/** As seções que não cabem na barra de baixo do celular (viram atalhos no topo do Início). */
+export function useOutrasSecoes(): Aba[] {
+  return useAbas().filter((a) => !NA_BARRA_DO_CELULAR.has(a.secao));
+}
 
 /** A barra de baixo do celular, a mesma em todas as telas — como nos apps. */
 export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }) {
   const chat = useChat();
   const abas = useAbas();
   const clima = useClima();
-  const ITENS_CELULAR = [...abas, BUSCA_CELULAR].map((a) => ({ ...a, icone: ICONE_CELULAR[a.secao] ?? a.icone }));
+  const naBarra = abas.filter((a) => NA_BARRA_DO_CELULAR.has(a.secao));
+  // A busca fica antes da Minha lista (o último ícone, como nos apps).
+  const lista = naBarra.findIndex((a) => a.secao === "lista");
+  const comBusca = lista >= 0 ? [...naBarra.slice(0, lista), BUSCA_CELULAR, ...naBarra.slice(lista)] : [...naBarra, BUSCA_CELULAR];
+  const ITENS_CELULAR = comBusca.map((a) => ({ ...a, icone: ICONE_CELULAR[a.secao] ?? a.icone }));
   const indiceDaRota = ITENS_CELULAR.findIndex((i) => i.secao === secao);
   const chaveRota = route.path + "?" + route.query.toString();
   const [pedido, setPedido] = useState<{ para: number; de: string } | null>(null);

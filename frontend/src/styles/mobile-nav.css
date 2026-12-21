@@ -111,7 +111,8 @@
     isolation: isolate;
     /* A barra é uma camada própria: a rolagem por baixo não a redesenha. */
     transform: translateZ(0);
-    contain: layout paint;
+    /* Sem "paint": o montinho de neve fica num canvas logo acima da borda. */
+    contain: layout style;
     touch-action: manipulation;
   }
 

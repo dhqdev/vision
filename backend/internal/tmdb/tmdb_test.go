@@ -35,6 +35,10 @@ func fakeTMDB(t *testing.T) (*httptest.Server, *atomic.Int32) {
 			_, _ = w.Write([]byte(`{"title":"Matrix","original_title":"The Matrix","overview":"Um hacker descobre a verdade.",
 				"runtime":136,"vote_average":8.216,"vote_count":26000,"release_date":"1999-03-31","genres":[{"name":"Ação"}],
 				"poster_path":"/p.jpg","backdrop_path":"/b.jpg","imdb_id":"tt0133093",
+				"original_language":"en","spoken_languages":[{"iso_639_1":"en"},{"iso_639_1":"en"},{"iso_639_1":"zh"}],
+				"budget":63000000,"revenue":463517383,"status":"Released",
+				"belongs_to_collection":{"id":2344,"name":"Matrix: Coleção","poster_path":"/c.jpg","backdrop_path":"/cb.jpg"},
+				"production_companies":[{"name":"Warner Bros.","logo_path":"/wb.png","origin_country":"US"},{"name":"Village Roadshow","logo_path":null}],
 				"credits":{"cast":[{"id":1,"name":"Keanu Reeves","character":"Neo","profile_path":"/k.jpg"}],
 				           "crew":[{"id":2,"name":"Lana Wachowski","job":"Director"}]},
 				"release_dates":{"results":[{"iso_3166_1":"US","release_dates":[{"certification":"R"}]},
@@ -52,6 +56,26 @@ func fakeTMDB(t *testing.T) (*httptest.Server, *atomic.Int32) {
 				{"media_type":"movie","title":"Matrix","release_date":"1999-03-31","backdrop_path":"/b.jpg","poster_path":"/p.jpg","genre_ids":[28,878,999]},
 				{"media_type":"tv","name":"Breaking Bad","first_air_date":"2008-01-20","backdrop_path":"/bb.jpg","poster_path":"/bp.jpg","genre_ids":[18]},
 				{"media_type":"movie","title":"Sem imagem","backdrop_path":"","poster_path":"/p.jpg"}]}`))
+		case "/watch/providers/movie":
+			if r.URL.Query().Get("watch_region") != "BR" {
+				t.Errorf("watch_region = %q", r.URL.Query().Get("watch_region"))
+			}
+			_, _ = w.Write([]byte(`{"results":[{"provider_id":337,"provider_name":"Disney Plus","logo_path":"/d.png"},
+				{"provider_id":9999,"provider_name":"Obscuro","logo_path":"/o.png"},{"provider_id":8,"provider_name":"Netflix","logo_path":"/n.png"}]}`))
+		case "/watch/providers/tv":
+			_, _ = w.Write([]byte(`{"results":[{"provider_id":307,"provider_name":"Globoplay","logo_path":"/g.png"}]}`))
+		case "/discover/movie":
+			if r.URL.Query().Get("with_watch_providers") != "8" || r.URL.Query().Get("page") != "2" {
+				t.Errorf("discover query = %v", r.URL.Query())
+			}
+			_, _ = w.Write([]byte(`{"page":2,"total_pages":3,"results":[
+				{"id":603,"title":"Matrix","poster_path":"/p.jpg","backdrop_path":"/b.jpg","release_date":"1999-03-31","vote_average":8.21},
+				{"id":604,"title":"Sem IMDb","poster_path":"/p2.jpg"},
+				{"id":605,"title":"Sem capa","poster_path":""}]}`))
+		case "/movie/603/external_ids":
+			_, _ = w.Write([]byte(`{"imdb_id":"tt0133093"}`))
+		case "/movie/604/external_ids":
+			_, _ = w.Write([]byte(`{"imdb_id":null}`))
 		case "/tv/1396/season/1":
 			_, _ = w.Write([]byte(`{"episodes":[{"season_number":1,"episode_number":1,"name":"Piloto","overview":"Walter...","runtime":58}]}`))
 		default:
@@ -92,6 +116,15 @@ func TestDetailsRotatesKeysAndMaps(t *testing.T) {
 	}
 	if len(d.Providers) != 1 || d.Providers[0].Name != "Max" {
 		t.Errorf("providers = %+v", d.Providers)
+	}
+	if d.OriginalLanguage != "en" || len(d.SpokenLanguages) != 2 || d.SpokenLanguages[1] != "zh" || d.Budget != 63000000 || d.Revenue != 463517383 {
+		t.Errorf("languages/money: %+v %+v", d.SpokenLanguages, d)
+	}
+	if d.Collection == nil || d.Collection.Name != "Matrix: Coleção" || !strings.HasSuffix(d.Collection.Poster, "/w342/c.jpg") {
+		t.Errorf("collection = %+v", d.Collection)
+	}
+	if len(d.Companies) != 2 || d.Companies[0].Name != "Warner Bros." || !strings.HasSuffix(d.Companies[0].Logo, "/w185/wb.png") || d.Companies[1].Logo != "" || d.Studio != "Warner Bros." {
+		t.Errorf("companies = %+v (studio %q)", d.Companies, d.Studio)
 	}
 	if d.IMDbID != "tt0133093" || d.Type != "movie" {
 		t.Errorf("ids: %+v", d)
@@ -159,5 +192,29 @@ func TestTrending(t *testing.T) {
 	n := calls.Load()
 	if _, err := c.Trending(context.Background()); err != nil || calls.Load() != n {
 		t.Fatalf("second call should come from the cache (err %v)", err)
+	}
+}
+
+func TestStreamingServicesAndTitles(t *testing.T) {
+	srv, _ := fakeTMDB(t)
+	c := New(srv.Client(), []string{"good"})
+	list, err := c.StreamingServices(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only the featured ones, in the featured order (Netflix before Disney+).
+	if len(list) != 3 || list[0].Name != "Netflix" || list[1].ID != 337 || list[2].Name != "Globoplay" || !strings.HasSuffix(list[0].Logo, "/w300/n.png") {
+		t.Fatalf("services = %+v", list)
+	}
+	page, err := c.ProviderTitles(context.Background(), 8, "movie", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 1 || !page.HasMore {
+		t.Fatalf("page = %+v", page)
+	}
+	m := page.Items[0]
+	if m.ID != "tt0133093" || m.Type != "movie" || m.Name != "Matrix" || m.ReleaseInfo != "1999" || m.Rating != 8.2 || !strings.HasSuffix(m.Poster, "/w342/p.jpg") {
+		t.Fatalf("item = %+v", m)
 	}
 }

@@ -26,6 +26,9 @@ import { abrirFicha } from "../lib/abrir";
 import { useBoard, visiveis } from "../lib/board";
 import { naLista, useBiblioteca } from "../lib/biblioteca";
 import { navigate, withQuery, type Route } from "../router";
+import { temSecao, useSecoes } from "../lib/secoes";
+import { BarraGeneros, nomeDoGenero } from "../components/BarraGeneros";
+import { Sorteio } from "../components/Sorteio";
 import type { CatalogInfo, CatalogRow, MetaPreview } from "../types";
 import "../styles/vod.css";
 import "../styles/telas-vs.css";
@@ -33,12 +36,12 @@ import "../styles/telas-vs.css";
 const PLURAL: Record<string, string> = { movie: "Filmes", series: "Séries", anime: "Anime", channel: "Canais", tv: "TV ao vivo" };
 export const pluralTipo = (t: string) => PLURAL[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
 
-function Capa({ m, aoPassar }: { m: MetaPreview; aoPassar: (fundo: string | null) => void }) {
+export function Capa({ m, aoPassar }: { m: MetaPreview; aoPassar?: (fundo: string | null) => void }) {
   const [quebrou, setQuebrou] = useState(false);
   const fav = naLista(m.type, m.id);
   return (
     <button type="button" className="vod-card-poster" onClick={() => abrirFicha(m.type, m.id)} title={m.name}
-      onMouseEnter={() => aoPassar(m.background ?? null)} onMouseLeave={() => aoPassar(null)}>
+      onMouseEnter={() => aoPassar?.(m.background ?? null)} onMouseLeave={() => aoPassar?.(null)}>
       <div className="vod-card-poster-thumb">
         {m.poster && !quebrou
           ? <img src={m.poster} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setQuebrou(true)} />
@@ -63,6 +66,8 @@ export default function Discover({ route }: { route: Route }) {
   const skip = Number(q.get("skip") ?? 0) || 0;
   const [termo, setTermo] = useState("");
   const [passando, setPassando] = useState<string | null>(null);
+  const [sorteando, setSorteando] = useState(false);
+  const secoes = useSecoes();
 
   const browsable = useMemo(
     () => (catalogs.data?.catalogs ?? []).filter((c) => c.boardEligible || c.supportsGenre),
@@ -102,7 +107,16 @@ export default function Discover({ route }: { route: Route }) {
   };
 
   const rows = visiveis(board.rows ?? []);
-  const itens = page.data?.row.items ?? [];
+  // Um add-on às vezes repete o mesmo título na página; aparece uma vez só.
+  const itens = useMemo(() => {
+    const vistos = new Set<string>();
+    return (page.data?.row.items ?? []).filter((m) => {
+      const k = `${m.type}/${m.id}`;
+      if (vistos.has(k)) return false;
+      vistos.add(k);
+      return true;
+    });
+  }, [page.data]);
   const primeiroFundo = (modoGrade ? itens : rows.flatMap((r) => r.items)).find((m) => m.background)?.background ?? null;
   const fundo = passando ?? primeiroFundo;
   const catalogosDoTipo = secao ? browsable : browsable.filter((c) => c.type === tipo);
@@ -112,8 +126,29 @@ export default function Discover({ route }: { route: Route }) {
   const nomes = nomesUnicos(catalogosDoTipo);
   const tipoDoGosto = secao === "movie" || secao === "series" ? secao : !secao && (tipo === "movie" || tipo === "series") ? tipo : null;
 
+  // Filmes, Séries e Anime: a barra de baixo com os gêneros (do primeiro catálogo
+  // da seção que filtra por gênero), os filtros e o sorteio.
+  const comBarra = secao !== "";
+  const catGenero = useMemo(() => {
+    const cands = browsable.filter((c) => c.supportsGenre && (c.genres?.length ?? 0) >= 3);
+    return cands.find((c) => c.boardEligible) ?? cands[0] ?? null;
+  }, [browsable]);
+  const chaveGenero = catGenero ? chaveCatalogo(catGenero) : "";
+  const generoAtivo = selected && chaveGenero && chaveCatalogo(selected) === chaveGenero ? effectiveGenre : "";
+  const escolherGenero = (g: string) => {
+    if (!g || !catGenero) { navigate(withQuery("/discover", { section: secao || undefined })); return; }
+    navigate(withQuery("/discover", { section: secao || undefined, catalog: chaveGenero, genre: g }));
+  };
+  const atalho = secao === "series" && temSecao(secoes, "anime") && secoes !== null
+    ? { nome: "Anime", aoEscolher: () => navigate(withQuery("/discover", { section: "anime" })) }
+    : secao === "anime" ? { nome: "‹ Séries", aoEscolher: () => navigate(withQuery("/discover", { section: "series" })) } : undefined;
+  const nomeDaSecao = nomeSecao.toLowerCase();
+  const descricaoSorteio = generoAtivo ? `${nomeDaSecao} de ${nomeDoGenero(generoAtivo)}` : selected ? `${nomeDaSecao} de “${titulo}”` : nomeDaSecao;
+  const poolSorteio = modoGrade ? itens : rows.flatMap((r) => r.items);
+  const tituloDaGrade = generoAtivo ? `${nomeSecao} de ${nomeDoGenero(generoAtivo)}` : titulo;
+
   return (
-    <Tela className="tela-catalogo">
+    <Tela className={`tela-catalogo${comBarra ? " com-barra-generos" : ""}`}>
       <div className="vod-catalog">
         <div className="vod-fundo-destaque" aria-hidden="true">
           {fundo && <img key={fundo} src={fundo} alt="" referrerPolicy="no-referrer" className={passando ? "" : "idle"} />}
@@ -121,7 +156,7 @@ export default function Discover({ route }: { route: Route }) {
           <div className="vod-fundo-destaque-veu-vert" />
         </div>
 
-        <nav className="vod-sub-barra" aria-label="Catálogos">
+        {!comBarra && <nav className="vod-sub-barra" aria-label="Catálogos">
           <form className="vod-sub-barra-acoes" onSubmit={buscar} role="search">
             <label className="vod-sub-busca" title="Buscar filmes, séries e mais">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -158,11 +193,19 @@ export default function Discover({ route }: { route: Route }) {
               </>
             )}
           </div>
-        </nav>
+        </nav>}
 
         <header className="vs-catalogo-topo">
-          <h1 className="tela-titulo">{titulo}</h1>
-          {selected && <p className="tela-sub">{rotuloTipo(selected.type)}{veFontes() ? ` · ${selected.addon.name}` : ""}</p>}
+          {comBarra && modoGrade && (
+            <button type="button" className="vs-voltar-secao" onClick={() => navigate(withQuery("/discover", { section: secao }))}>‹ {nomeSecao}</button>
+          )}
+          <h1 className="tela-titulo">
+            {comBarra && modoGrade ? tituloDaGrade : titulo}
+            {comBarra && modoGrade && page.data && itens.length > 0 && (
+              <span className="vs-contagem">{itens.length + skip}{page.data.row.hasMore ? "+" : ""}</span>
+            )}
+          </h1>
+          {selected && (!comBarra || veFontes()) && <p className="tela-sub">{rotuloTipo(selected.type)}{veFontes() ? ` · ${selected.addon.name}` : ""}</p>}
         </header>
 
         {catalogs.loading && !catalogs.data && (modoGrade
@@ -194,7 +237,7 @@ export default function Discover({ route }: { route: Route }) {
               </Fragment>
             ))}
             {!board.loading && board.rows && rows.length === 0 && browsable.length > 0 && (
-              <p className="vod-aviso">Os catálogos de {nomeSecao.toLowerCase()} ainda estão respondendo. Escolha um catálogo nas pílulas acima.</p>
+              <p className="vod-aviso">Os catálogos de {nomeSecao.toLowerCase()} ainda estão respondendo. Escolha uma lista em Filtros, embaixo.</p>
             )}
           </div>
         )}
@@ -202,7 +245,7 @@ export default function Discover({ route }: { route: Route }) {
         {/* Um catálogo, em grade */}
         {selected && (
           <div className="vod-conteudo-grade">
-            {selected.supportsGenre && selected.genres && selected.genres.length > 0 && (
+            {selected.supportsGenre && selected.genres && selected.genres.length > 0 && !(comBarra && chaveCatalogo(selected) === chaveGenero) && (
               <div className="pilulas vs-generos" role="group" aria-label="Gêneros">
                 {!genreRequired && <button type="button" className={effectiveGenre === "" ? "on" : ""} onClick={() => go({ genre: undefined, skip: undefined })}>Todos</button>}
                 {selected.genres.map((g) => (
@@ -229,6 +272,18 @@ export default function Discover({ route }: { route: Route }) {
           </div>
         )}
       </div>
+      {comBarra && catalogs.data && browsable.length > 0 && (
+        <BarraGeneros
+          generos={catGenero?.genres ?? []}
+          genero={generoAtivo}
+          aoEscolherGenero={escolherGenero}
+          atalho={atalho}
+          filtros={catalogosDoTipo.map((c) => ({ chave: chaveCatalogo(c), nome: nomes.get(c) ?? c.name, ativa: chaveCatalogo(c) === selectedKey && !generoAtivo }))}
+          aoEscolherFiltro={(chave) => navigate(withQuery("/discover", { section: secao || undefined, catalog: chave }))}
+          aoSortear={() => setSorteando(true)}
+        />
+      )}
+      {sorteando && <Sorteio titulos={poolSorteio} descricao={descricaoSorteio} aoFechar={() => setSorteando(false)} />}
     </Tela>
   );
 }

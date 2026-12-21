@@ -15,17 +15,26 @@ import {
   BRILHO_MAX, BRILHO_MIN, NOME_MODO, OPCOES_LEGENDA, REFORCO_MAX, SOBRE_MODO, ehIos,
   type AjustesPlayer, type Cores, type ModoTela, type Nitidez,
 } from "../lib/ajustesPlayer";
+import { Bandeira } from "./Bandeira";
 import "../styles/ajustes-player.css";
 
-export interface Escolha { id: string; titulo: string; detalhe?: string }
+export interface Escolha {
+  id: string;
+  titulo: string;
+  detalhe?: string;
+  /** Idioma (áudio): mostra a bandeira ao lado. */
+  lingua?: string;
+}
 
 /** Pausar depois de um tempo, ou quando o episódio acabar. */
 export type TimerDormir = { tipo: "min"; ate: number; minutos: number } | { tipo: "episodio" };
 
-type Pagina = "inicio" | "qualidade" | "servidor" | "legendas" | "audio" | "timer" | "reproducao" | "aparencia";
+export type Pagina = "inicio" | "qualidade" | "servidor" | "legendas" | "audio" | "timer" | "reproducao" | "aparencia";
 
 export interface AjustesDoPlayerProps {
   aoFechar: () => void;
+  /** Abre direto numa página (o botão de legendas abre Legendas, a nuvem abre Servidor). */
+  paginaInicial?: Pagina;
   aoVivo: boolean;
   titulo: string;
   subtitulo?: string | null;
@@ -38,13 +47,16 @@ export interface AjustesDoPlayerProps {
   servidores: Escolha[];
   servidor: string;
   aoEscolherServidor: (id: string) => void;
-  // Áudio
-  versoes: Escolha[];
-  versao: string;
-  aoEscolherVersao: (id: string) => void;
+  // Áudio: os idiomas (cada um numa fonte) e as faixas do próprio arquivo
+  idiomas: Escolha[];
+  idioma: string;
+  aoEscolherIdioma: (id: string) => void;
+  procurandoIdiomas: boolean;
   faixas: Escolha[];
   faixa: string;
   aoEscolherFaixa: (id: string) => void;
+  /** Por que as faixas do arquivo não dá para trocar aqui (sem conversão no servidor). */
+  faixasTravadas?: string;
   // Legendas
   legendas: Escolha[];
   legenda: string;
@@ -105,11 +117,12 @@ const I = {
   ok: <Icone><path d="M5 12.5 10 17 19 7" /></Icone>,
 };
 
-function Opcao({ ativa, aoEscolher, titulo, detalhe, desligada }: {
-  ativa: boolean; aoEscolher?: () => void; titulo: ReactNode; detalhe?: ReactNode; desligada?: boolean;
+function Opcao({ ativa, aoEscolher, titulo, detalhe, desligada, lingua }: {
+  ativa: boolean; aoEscolher?: () => void; titulo: ReactNode; detalhe?: ReactNode; desligada?: boolean; lingua?: string;
 }) {
   return (
-    <button type="button" className={`pa-opcao${ativa ? " ativa" : ""}`} onClick={aoEscolher} disabled={desligada} aria-pressed={ativa}>
+    <button type="button" className={`pa-opcao${ativa ? " ativa" : ""}${lingua !== undefined ? " com-bandeira" : ""}`} onClick={aoEscolher} disabled={desligada} aria-pressed={ativa}>
+      {lingua !== undefined && <Bandeira idioma={lingua} className="pa-bandeira" />}
       <span className="pa-opcao-texto">
         <strong>{titulo}</strong>
         {detalhe && <small>{detalhe}</small>}
@@ -203,7 +216,7 @@ function restante(t: TimerDormir | null, agora: number): string {
 }
 
 export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
-  const [pagina, setPagina] = useState<Pagina>("inicio");
+  const [pagina, setPagina] = useState<Pagina>(p.paginaInicial ?? "inicio");
   const [sentido, setSentido] = useState<1 | -1>(1);
   const [agora, setAgora] = useState(() => Date.now());
   const cartao = useRef<HTMLDivElement>(null);
@@ -241,7 +254,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
   const valorQualidade = achar(p.qualidades, p.qualidade) ?? p.resolucao ?? "Automática";
   const valorServidor = achar(p.servidores, p.servidor) ?? "Principal";
   const valorLegenda = p.legenda ? (achar(p.legendas, p.legenda) ?? "Ligada") : "Desligadas";
-  const valorAudio = (p.faixas.length > 1 ? achar(p.faixas, p.faixa) : null) ?? achar(p.versoes, p.versao) ?? p.faixas[0]?.titulo ?? "Original";
+  const valorAudio = (p.faixas.length > 1 ? achar(p.faixas, p.faixa) : null) ?? achar(p.idiomas, p.idioma) ?? p.faixas[0]?.titulo ?? "Original";
   const temLegenda = p.legendas.length > 0;
 
   const ligarLegendas = (sim: boolean) => {
@@ -259,7 +272,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
               <Bloco icone={I.qualidade} rotulo="Qualidade" valor={valorQualidade} aoAbrir={() => ir("qualidade")} apagado={p.qualidades.length <= 1} />
               <Bloco icone={I.servidor} rotulo="Servidor" valor={valorServidor} aoAbrir={() => ir("servidor")} apagado={p.servidores.length <= 1} />
               <Bloco icone={I.legendas} rotulo="Legendas" valor={valorLegenda} aoAbrir={() => ir("legendas")} apagado={!temLegenda} />
-              <Bloco icone={I.audio} rotulo="Áudio" valor={valorAudio} aoAbrir={() => ir("audio")} apagado={p.versoes.length <= 1 && p.faixas.length <= 1} />
+              <Bloco icone={I.audio} rotulo="Áudio" valor={valorAudio} aoAbrir={() => ir("audio")} apagado={p.idiomas.length <= 1 && p.faixas.length <= 1 && !p.procurandoIdiomas} />
             </div>
             <div className="pa-grupo">
               {!p.aoVivo && <Linha icone={I.lua} titulo="Timer para dormir" valor={p.timer ? restante(p.timer, agora) : undefined} aoAbrir={() => ir("timer")} />}
@@ -343,28 +356,32 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
       case "audio":
         return (
           <>
-            {p.versoes.length > 0 && (
+            {p.idiomas.length > 0 && (
               <div className="pa-secao pa-secao-primeira">
-                <h4>Versão</h4>
-                <div className="pa-lista">
-                  {p.versoes.map((v) => (
-                    <Opcao key={v.id} ativa={p.versao === v.id} aoEscolher={() => p.aoEscolherVersao(v.id)} titulo={v.titulo} detalhe={v.detalhe} />
+                {p.faixas.length > 1 && <h4>Idioma</h4>}
+                <div className="pa-lista pa-idiomas">
+                  {p.idiomas.map((v) => (
+                    <Opcao key={v.id} lingua={v.lingua ?? ""} ativa={p.idioma === v.id} aoEscolher={() => p.aoEscolherIdioma(v.id)} titulo={v.titulo} detalhe={v.detalhe} />
                   ))}
                 </div>
+                {p.idiomas.length > 1 && <p className="pa-aviso">Trocar o idioma continua do mesmo ponto.</p>}
               </div>
             )}
+            {p.procurandoIdiomas && p.idiomas.length <= 1 && <p className="pa-aviso pa-aviso-topo">Procurando outros idiomas…</p>}
             {p.faixas.length > 1 && (
-              <div className="pa-secao">
-                <h4>Faixa de áudio</h4>
-                <div className="pa-lista">
+              <div className={`pa-secao${p.idiomas.length > 0 ? "" : " pa-secao-primeira"}`}>
+                {p.idiomas.length > 0 && <h4>Faixas deste vídeo</h4>}
+                <div className="pa-lista pa-idiomas">
                   {p.faixas.map((f) => (
-                    <Opcao key={f.id} ativa={p.faixa === f.id} aoEscolher={() => p.aoEscolherFaixa(f.id)} titulo={f.titulo} detalhe={f.detalhe} />
+                    <Opcao key={f.id} lingua={f.lingua ?? ""} ativa={p.faixa === f.id} aoEscolher={p.faixasTravadas ? undefined : () => p.aoEscolherFaixa(f.id)}
+                      desligada={!!p.faixasTravadas && p.faixa !== f.id} titulo={f.titulo} detalhe={f.detalhe} />
                   ))}
                 </div>
+                {p.faixasTravadas && <p className="pa-aviso">{p.faixasTravadas}</p>}
               </div>
             )}
-            {p.versoes.length === 0 && p.faixas.length <= 1 && (
-              <div className="pa-lista"><Opcao ativa titulo={p.faixas[0]?.titulo ?? "Original"} detalhe="Este vídeo tem um áudio só." desligada /></div>
+            {p.idiomas.length === 0 && p.faixas.length <= 1 && !p.procurandoIdiomas && (
+              <div className="pa-lista pa-idiomas"><Opcao ativa lingua={p.faixas[0]?.lingua ?? ""} titulo={p.faixas[0]?.titulo ?? "Original"} detalhe="Este vídeo tem um áudio só." desligada /></div>
             )}
             <hr className="pa-divisor" />
             <div className="pa-grupo">

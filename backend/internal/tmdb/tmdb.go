@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -98,9 +99,34 @@ type Details struct {
 	Seasons       int        `json:"seasons,omitempty"`
 	Providers     []Provider `json:"providers"`
 	ProvidersLink string     `json:"providersLink,omitempty"`
+	// Ficha completa (a página do título no computador).
+	OriginalLanguage string      `json:"originalLanguage,omitempty"` // ISO 639-1
+	SpokenLanguages  []string    `json:"spokenLanguages"`            // ISO 639-1
+	Budget           int64       `json:"budget,omitempty"`           // US$
+	Revenue          int64       `json:"revenue,omitempty"`          // US$
+	Status           string      `json:"status,omitempty"`           // Released, Ended, Returning Series…
+	Collection       *Collection `json:"collection,omitempty"`
+	Companies        []Company   `json:"companies"` // estúdios (ou canais, numa série), com logo quando há
+	Episodes         int         `json:"episodes,omitempty"`
+	LastAirDate      string      `json:"lastAirDate,omitempty"`
 }
 
 // Episode is the Portuguese information of one episode.
+// Collection is the saga a movie belongs to.
+type Collection struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Poster   string `json:"poster,omitempty"`
+	Backdrop string `json:"backdrop,omitempty"`
+}
+
+// Company is a studio or TV network.
+type Company struct {
+	Name    string `json:"name"`
+	Logo    string `json:"logo,omitempty"`
+	Country string `json:"country,omitempty"`
+}
+
 type Episode struct {
 	Season   int     `json:"season"`
 	Episode  int     `json:"episode"`
@@ -269,33 +295,54 @@ type imageJSON struct {
 	Vote float64 `json:"vote_average"`
 }
 
+type companyJSON struct {
+	Name    string `json:"name"`
+	Logo    string `json:"logo_path"`
+	Country string `json:"origin_country"`
+}
+
 type providerJSON struct {
 	Name string `json:"provider_name"`
 	Logo string `json:"logo_path"`
 }
 
 type detailJSON struct {
-	Title         string  `json:"title"`
-	Name          string  `json:"name"`
-	OriginalTitle string  `json:"original_title"`
-	OriginalName  string  `json:"original_name"`
-	Overview      string  `json:"overview"`
-	Tagline       string  `json:"tagline"`
-	Runtime       int     `json:"runtime"`
-	EpisodeRun    []int   `json:"episode_run_time"`
-	Vote          float64 `json:"vote_average"`
-	Votes         int     `json:"vote_count"`
-	ReleaseDate   string  `json:"release_date"`
-	FirstAir      string  `json:"first_air_date"`
-	Genres        []named `json:"genres"`
-	CreatedBy     []named `json:"created_by"`
-	Companies     []named `json:"production_companies"`
-	Networks      []named `json:"networks"`
-	Poster        string  `json:"poster_path"`
-	Backdrop      string  `json:"backdrop_path"`
-	Seasons       int     `json:"number_of_seasons"`
-	IMDbID        string  `json:"imdb_id"`
-	ExternalIDs   struct {
+	Title         string        `json:"title"`
+	Name          string        `json:"name"`
+	OriginalTitle string        `json:"original_title"`
+	OriginalName  string        `json:"original_name"`
+	Overview      string        `json:"overview"`
+	Tagline       string        `json:"tagline"`
+	Runtime       int           `json:"runtime"`
+	EpisodeRun    []int         `json:"episode_run_time"`
+	Vote          float64       `json:"vote_average"`
+	Votes         int           `json:"vote_count"`
+	ReleaseDate   string        `json:"release_date"`
+	FirstAir      string        `json:"first_air_date"`
+	Genres        []named       `json:"genres"`
+	CreatedBy     []named       `json:"created_by"`
+	Companies     []companyJSON `json:"production_companies"`
+	Networks      []companyJSON `json:"networks"`
+	OriginalLang  string        `json:"original_language"`
+	Spoken        []struct {
+		Code string `json:"iso_639_1"`
+	} `json:"spoken_languages"`
+	Budget      int64  `json:"budget"`
+	Revenue     int64  `json:"revenue"`
+	Status      string `json:"status"`
+	Episodes    int    `json:"number_of_episodes"`
+	LastAirDate string `json:"last_air_date"`
+	Collection  *struct {
+		ID       int    `json:"id"`
+		Name     string `json:"name"`
+		Poster   string `json:"poster_path"`
+		Backdrop string `json:"backdrop_path"`
+	} `json:"belongs_to_collection"`
+	Poster      string `json:"poster_path"`
+	Backdrop    string `json:"backdrop_path"`
+	Seasons     int    `json:"number_of_seasons"`
+	IMDbID      string `json:"imdb_id"`
+	ExternalIDs struct {
 		IMDbID string `json:"imdb_id"`
 	} `json:"external_ids"`
 	Credits struct {
@@ -372,7 +419,26 @@ func (r *detailJSON) toDetails(ref Ref) *Details {
 		TMDBID: ref.ID, Type: "movie", Title: r.Title, OriginalTitle: r.OriginalTitle, Overview: r.Overview,
 		Tagline: r.Tagline, Runtime: r.Runtime, Rating: round1(r.Vote), Votes: r.Votes, Released: r.ReleaseDate,
 		Genres: []string{}, Signature: []string{}, Writers: []string{}, Cast: []Person{}, Providers: []Provider{},
-		Seasons: r.Seasons, IMDbID: r.IMDbID,
+		Seasons: r.Seasons, IMDbID: r.IMDbID, SpokenLanguages: []string{}, Companies: []Company{},
+		OriginalLanguage: r.OriginalLang, Budget: r.Budget, Revenue: r.Revenue, Status: r.Status,
+		Episodes: r.Episodes, LastAirDate: r.LastAirDate,
+	}
+	for _, l := range r.Spoken {
+		if l.Code != "" && !slices.Contains(d.SpokenLanguages, l.Code) {
+			d.SpokenLanguages = append(d.SpokenLanguages, l.Code)
+		}
+	}
+	if c := r.Collection; c != nil && c.Name != "" {
+		d.Collection = &Collection{ID: c.ID, Name: c.Name, Poster: image("w342", c.Poster), Backdrop: image("w780", c.Backdrop)}
+	}
+	// Série: o canal primeiro, depois os estúdios.
+	for _, list := range [][]companyJSON{r.Networks, r.Companies} {
+		for _, c := range list {
+			if c.Name == "" || len(d.Companies) >= 8 || slices.ContainsFunc(d.Companies, func(x Company) bool { return x.Name == c.Name }) {
+				continue
+			}
+			d.Companies = append(d.Companies, Company{Name: c.Name, Logo: image("w185", c.Logo), Country: c.Country})
+		}
 	}
 	if ref.Series {
 		d.Type, d.Title, d.OriginalTitle, d.Released = "series", r.Name, r.OriginalName, r.FirstAir

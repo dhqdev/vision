@@ -1,0 +1,107 @@
+/* "Não sabe o que ver?" (Sorteio.tsx): a faixa de capas que corre e para. */
+.sorteio-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(4, 4, 8, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  animation: sorteio-aparece 0.25s ease both;
+}
+.sorteio {
+  position: relative;
+  width: min(920px, 100%);
+  padding: 28px 0 26px;
+  border-radius: 28px;
+  background:
+    radial-gradient(80% 60% at 50% 0%, rgba(255, 255, 255, 0.07), transparent 70%),
+    #0e0d14;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+  animation: sorteio-entra 0.4s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes sorteio-entra { from { opacity: 0; transform: translateY(20px) scale(0.97); } }
+.sorteio-fechar {
+  position: absolute; top: 14px; right: 14px; z-index: 2;
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  color: #fff; background: rgba(255, 255, 255, 0.08); transition: background 0.15s ease;
+}
+.sorteio-fechar:hover { background: rgba(255, 255, 255, 0.16); }
+.sorteio-fechar svg { width: 18px; height: 18px; }
+.sorteio-topo { text-align: center; padding: 0 64px 20px; }
+.sorteio-topo h2 { margin: 0; font-size: clamp(1.3rem, 2.4vw, 1.7rem); font-weight: 800; letter-spacing: -0.02em; }
+.sorteio-topo p { margin: 6px 0 0; color: rgba(255, 255, 255, 0.6); font-size: 0.95rem; }
+
+.sorteio-janela {
+  --capa: clamp(104px, 15vw, 150px);
+  position: relative;
+  height: calc(var(--capa) * 1.5 + 30px);
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+.sorteio-faixa {
+  position: absolute;
+  top: 15px;
+  left: 0;
+  display: flex;
+  column-gap: 14px;
+  will-change: transform;
+}
+.sorteio-capa {
+  flex: none;
+  width: var(--capa);
+  aspect-ratio: 2 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #1b1a24;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1), opacity 0.4s ease, filter 0.4s ease;
+}
+.sorteio-capa img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; }
+.sorteio-janela.parou .sorteio-capa:not(.sorteada) { opacity: 0.35; filter: grayscale(0.4); }
+.sorteio-janela.parou .sorteio-capa.sorteada { transform: scale(1.12); box-shadow: 0 0 0 3px #fff, 0 18px 44px rgba(0, 0, 0, 0.6); }
+/* A mira no meio: duas setinhas apontando para a capa do centro. */
+.sorteio-mira { position: absolute; left: 50%; top: 0; bottom: 0; width: 0; pointer-events: none; }
+.sorteio-mira::before, .sorteio-mira::after {
+  content: ""; position: absolute; left: -7px; border: 7px solid transparent;
+}
+.sorteio-mira::before { top: 0; border-top-color: #fff; }
+.sorteio-mira::after { bottom: 0; border-bottom-color: #fff; }
+
+.sorteio-resultado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 108px;
+  padding: 18px 20px 0;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.sorteio-resultado.visivel { opacity: 1; transform: none; }
+.sorteio-resultado strong { font-size: 1.2rem; font-weight: 700; }
+.sorteio-resultado small { color: rgba(255, 255, 255, 0.6); font-size: 0.88rem; }
+.sorteio-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+.sorteio-play, .sorteio-vidro {
+  display: inline-flex; align-items: center; gap: 8px; height: 46px; padding: 0 22px; border-radius: 999px;
+  font-size: 0.95rem; font-weight: 700; transition: transform 0.15s ease, background 0.15s ease, opacity 0.2s ease;
+}
+.sorteio-play { color: #0b0a12; background: #fff; }
+.sorteio-play svg { width: 18px; height: 18px; }
+.sorteio-vidro { color: #fff; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.14); }
+.sorteio-vidro svg { width: 17px; height: 17px; }
+.sorteio-vidro:hover { background: rgba(255, 255, 255, 0.16); }
+.sorteio-play:active, .sorteio-vidro:active { transform: scale(0.95); }
+.sorteio-acoes button:disabled { opacity: 0.5; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sorteio, .sorteio-fundo { animation: none; }
+}
+@keyframes sorteio-aparece { from { opacity: 0; } }

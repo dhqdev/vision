@@ -18,10 +18,12 @@ export function secaoDoDescobrir(route: Route): "movie" | "series" | "anime" | "
 export function secaoDa(route: Route): Secao {
   switch (route.parts[0]) {
     case undefined:
+    case "streaming":
       return "inicio";
     case "discover": {
       const s = secaoDoDescobrir(route);
-      return s === "series" ? "series" : s === "anime" ? "anime" : "filmes";
+      // O Anime fica dentro de Séries (um atalho na barra de gêneros).
+      return s === "series" || s === "anime" ? "series" : "filmes";
     }
     case "tv":
       return "tv";

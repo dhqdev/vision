@@ -13,13 +13,18 @@ import { createPortal, flushSync } from "react-dom";
 import { absoluteUrl, currentUser, enc, errorMessage, get, patch, post, put, del, veFontes } from "../api";
 import { Toast, copyText, formatBytes, useLoad } from "../components/ui";
 import { EsqueletoTexto } from "../components/Carregando";
-import { useEhCelular } from "../components/tela";
+import { useConsulta, useEhCelular } from "../components/tela";
+import { Comentarios } from "../components/Comentarios";
+import { Estudios, FichaInfo, duracao } from "../components/FichaInfo";
 import { marcarNaLista } from "../lib/biblioteca";
-import { aquecer, aquecido, urlDaFicha, urlDasFontes } from "../lib/aquecer";
+import { aquecer, aquecerVideo, aquecido, urlDaFicha, urlDasFontes } from "../lib/aquecer";
+import { nomeIdioma, rotuloDoIdioma } from "../lib/idiomas";
+import { Bandeira } from "../components/Bandeira";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
-import type { AddonRef, Audio, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
+import type { AddonRef, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
 import "../styles/vod.css";
 import "../styles/ficha-vs.css";
+import "../styles/ficha-pagina.css";
 
 export interface PlayState {
   type: string;
@@ -67,7 +72,6 @@ const TIPO: Record<string, string> = { movie: "FILME", series: "SÉRIE", anime: 
 const rotaDaFicha = (type: string, id: string, video?: string) => withQuery(href("detail", type, id).slice(1), { video });
 
 /** "136" → "2h 16min". */
-const duracao = (min?: number) => (!min ? "" : min < 60 ? `${min} min` : `${Math.floor(min / 60)}h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}min` : ""}`);
 
 /** Classificação indicativa do Brasil, com a cor oficial. */
 function Classificacao({ valor }: { valor: string }) {
@@ -81,6 +85,11 @@ export default function Detail({ route }: { route: Route }) {
   const videoParam = route.query.get("video") ?? "";
   const [toast, setToast] = useState<string | null>(null);
   const celular = useEhCelular();
+  /** Computador: a ficha vira a página inteira do título (banner de ponta a ponta, cartão de informações). */
+  const pagina = useConsulta("(min-width: 1024px) and (hover: hover) and (pointer: fine)");
+  const [sinopseAberta, setSinopseAberta] = useState(false);
+  /** A melhor imagem e o HDR que as fontes do título têm (selos 4K / HDR). */
+  const [imagem, setImagem] = useState<{ res: number; hdr: string } | null>(null);
   const janela = useRef<HTMLElement>(null);
   const fontesRef = useRef<HTMLDivElement>(null);
   /** Dar o play assim que as fontes deste vídeo chegarem (Assistir, episódio, ?play=1). */
@@ -141,7 +150,7 @@ export default function Detail({ route }: { route: Route }) {
   }, [fechar]);
 
   // A janela começa do topo a cada título novo.
-  useEffect(() => { janela.current?.scrollTo({ top: 0 }); setSeason(null); }, [type, id]);
+  useEffect(() => { janela.current?.scrollTo({ top: 0 }); setSeason(null); setSinopseAberta(false); setImagem(null); }, [type, id]);
 
   // Celular e tablet: arrastar para baixo (com a ficha no topo) fecha, como nos apps.
   const arrasto = useRef<{ y: number; x: number; dy: number; ativo: boolean } | null>(null);
@@ -260,6 +269,9 @@ export default function Detail({ route }: { route: Route }) {
     return primeiro ? { v: primeiro, comecado: false, fracao: 0, faltam: 0 } : null;
   }, [isSeries, lib, videos]);
 
+  // Série: as fontes do episódio que Assistir vai tocar já são pedidas com a ficha aberta.
+  useEffect(() => { if (partida) aquecer(type, id, { video: partida.v.id }); }, [partida?.v.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const andamentoFilme = useMemo(() => {
     const st = lib?.state;
     if (isSeries || !st || !st.duration || st.timeOffset <= 0) return null;
@@ -359,6 +371,8 @@ export default function Detail({ route }: { route: Route }) {
                 {isSeries && seasons.filter((s) => s !== 0).length > 0 && (
                   <span className="vod-selo">{seasons.filter((s) => s !== 0).length} temporada{seasons.filter((s) => s !== 0).length > 1 ? "s" : ""}</span>
                 )}
+                {imagem && imagem.res >= 2160 && <span className="vod-selo vs-selo-imagem">4K</span>}
+                {imagem?.hdr && <span className="vod-selo vs-selo-imagem">{imagem.hdr}</span>}
               </div>
               {generos && generos.length > 0 && <p className="vod-ficha-generos-linha">{generos.join("  ·  ")}</p>}
 
@@ -412,7 +426,24 @@ export default function Detail({ route }: { route: Route }) {
               </div>
 
               {d?.tagline && <p className="vs-ficha-frase">“{d.tagline}”</p>}
-              {sinopse && <p className="vod-ficha-sinopse">{sinopse}</p>}
+              {(d?.signature?.length || m.director?.length) ? (
+                <p className="vs-ficha-direcao">
+                  <span>{isSeries ? "Criação" : "Direção"}</span>
+                  {(d?.signature?.length ? d.signature : m.director ?? []).slice(0, 2).map((n, i) => (
+                    <button key={n} type="button" onClick={() => navigate(withQuery("/search", { q: n }))} title={`Buscar ${n}`}>{i > 0 ? ", " : ""}{n}</button>
+                  ))}
+                </p>
+              ) : null}
+              {sinopse && (
+                <div className={`vs-ficha-sinopse-caixa${sinopseAberta ? " aberta" : ""}`}>
+                  <p className="vod-ficha-sinopse">{sinopse}</p>
+                  {sinopse.length > 180 && (
+                    <button type="button" className="vs-ler-mais" onClick={() => setSinopseAberta((v) => !v)} aria-expanded={sinopseAberta}>
+                      {sinopseAberta ? "Ler menos" : "Ler mais"}
+                    </button>
+                  )}
+                </div>
+              )}
               <dl className="vod-ficha-creditos">
                 {d?.signature?.length ? (<><dt>{isSeries ? "Criação" : "Direção"}</dt><dd>{d.signature.join(", ")}</dd></>)
                   : m.director && m.director.length > 0 ? (<><dt>Direção</dt><dd>{m.director.join(", ")}</dd></>) : null}
@@ -431,10 +462,12 @@ export default function Detail({ route }: { route: Route }) {
                 </div>
               )}
             </div>
+            {pagina && d && <FichaInfo d={d} serie={isSeries} faltam={andamentoFilme?.faltam} temporadas={seasons.filter((s) => s !== 0).length || undefined} />}
           </div>
         </div>
 
         <div className="vod-ficha-corpo">
+          {pagina && d?.companies && d.companies.length > 0 && <Estudios lista={d.companies} />}
           {isSeries && (
             <div className="vod-episodios-bloco">
               <div className="vod-episodios-cabecalho">
@@ -516,6 +549,7 @@ export default function Detail({ route }: { route: Route }) {
                 onPlay={tocar}
                 onToast={setToast}
                 onArchive={currentUser()?.superAdmin ? guardarNoTelegram : undefined}
+                aoCarregar={(r) => setImagem(melhorImagem(r))}
               />
             ) : (
               isSeries && <p className="vs-fontes-dica">Escolha um episódio para ver as fontes.</p>
@@ -552,6 +586,8 @@ export default function Detail({ route }: { route: Route }) {
               </ul>
             </div>
           )}
+
+          {!AO_VIVO.has(type) && <Comentarios type={type} id={id} titulo={titulo} />}
         </div>
       </>
     );
@@ -560,7 +596,7 @@ export default function Detail({ route }: { route: Route }) {
   return (
     <>
       {createPortal(
-        <div className="vod-modal-backdrop" onMouseDown={fechar}>
+        <div className={`vod-modal-backdrop${pagina ? " ficha-pagina" : ""}`} onMouseDown={fechar}>
           <section ref={janela} className="vod-modal-janela" role="dialog" aria-modal="true" aria-label={titulo || "Ficha"}
             onMouseDown={(e) => e.stopPropagation()} onTouchStart={aoTocar} onTouchMove={aoArrastar} onTouchEnd={aoSoltar} onTouchCancel={aoSoltar}>
             <div className="vod-modal-alca" aria-hidden="true"><i /></div>
@@ -616,25 +652,52 @@ function AbrindoVideo({ fundo, logo, nome, aoCancelar }: { fundo?: string; logo?
 }
 
 /** The next best playable streams after `chosen`, for automatic fallback. */
+/** O idioma do áudio de uma fonte ("pt-BR", "original", "es"…). */
+export function idiomaDaFonte(s: StreamItem): string {
+  if (s.lang) return s.lang;
+  return s.audio === "dublado" ? "pt-BR" : s.audio ? "original" : "";
+}
+
+/** A melhor fonte de cada idioma de áudio, na ordem do servidor (português, original, outros). */
+export function idiomasDasFontes(r: StreamsResponse | null | undefined): { lang: string; item: StreamItem }[] {
+  if (!r) return [];
+  const lista = r.languages?.list;
+  if (lista?.length) return lista.map((l) => ({ lang: l.lang, item: r.streams[l.index] })).filter((l) => !!l.item);
+  const out: { lang: string; item: StreamItem }[] = [];
+  if (r.audio && r.audio.dublado >= 0 && r.streams[r.audio.dublado]) out.push({ lang: "pt-BR", item: r.streams[r.audio.dublado] });
+  if (r.audio && r.audio.legendado >= 0 && r.streams[r.audio.legendado]) out.push({ lang: "original", item: r.streams[r.audio.legendado] });
+  return out;
+}
+
+/** A melhor imagem entre as fontes que tocam: a maior resolução e o HDR (Dolby Vision antes). */
+function melhorImagem(r: StreamsResponse): { res: number; hdr: string } {
+  let res = 0;
+  let hdr = "";
+  for (const s of r.streams) {
+    if (s.playable === false) continue;
+    res = Math.max(res, s.info?.resolution ?? 0);
+    const h = (s.info?.hdr ?? []).join(" ").toLowerCase();
+    if (/dv|dolby/.test(h)) hdr = "Dolby Vision";
+    else if (!hdr && /hdr/.test(h)) hdr = "HDR";
+  }
+  return { res, hdr };
+}
+
 export function alternativesFor(r: StreamsResponse, chosen: StreamItem): StreamItem[] {
   const ranked = (r.alternatives ?? []).map((i) => r.streams[i]).filter(Boolean);
   let rest = r.recommended ? [r.recommended, ...ranked] : ranked;
   if (chosen.audio) {
-    // A versão escolhida (dublado/legendado) vem antes: uma fonte que falha não
-    // pode trocar o áudio do filme no meio.
+    // O idioma escolhido (dublado, legendado, espanhol…) vem antes: uma fonte que
+    // falha não pode trocar o áudio do filme no meio.
+    const l = idiomaDaFonte(chosen);
     const mesma = r.streams
-      .filter((s) => s.playable && s.audio === chosen.audio)
+      .filter((s) => s.playable && idiomaDaFonte(s) === l)
       .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     rest = [...rest, ...mesma].filter((s, i, a) => a.indexOf(s) === i);
-    rest = [...rest.filter((s) => s.audio === chosen.audio), ...rest.filter((s) => s.audio !== chosen.audio)];
+    rest = [...rest.filter((s) => idiomaDaFonte(s) === l), ...rest.filter((s) => idiomaDaFonte(s) !== l)];
   }
   return rest.filter((s) => s !== chosen && !(s.playback.url === chosen.playback.url && s.addon.key === chosen.addon.key)).slice(0, 8);
 }
-
-const VERSOES: { v: Audio; nome: string; dica: string }[] = [
-  { v: "dublado", nome: "Dublado", dica: "Áudio em português" },
-  { v: "legendado", nome: "Legendado", dica: "Áudio original com legenda" },
-];
 
 /** Qualidade como o espectador fala. */
 function qualidade(i: StreamItem["info"]): string {
@@ -658,6 +721,7 @@ function Streams({
   onPlay,
   onToast,
   onArchive,
+  aoCarregar,
 }: {
   type: string;
   videoId: string;
@@ -674,14 +738,20 @@ function Streams({
   onToast: (m: string) => void;
   /** Super admin: guarda esta fonte no canal do Telegram. */
   onArchive?: (s: StreamItem) => void;
+  /** As fontes chegaram (a ficha mostra os selos 4K / HDR). */
+  aoCarregar?: (r: StreamsResponse) => void;
 }) {
   const [sort, setSort] = useState("");
   const [quality, setQuality] = useState("");
   const [hideP2P, setHideP2P] = useState<string>("");
   const [showAll, setShowAll] = useState(false);
-  const [versao, setVersao] = useState<Audio | null>(null);
+  const [idioma, setIdioma] = useState<string | null>(null);
   const streams = useLoad(
-    () => (!sort && !quality && !hideP2P && !AO_VIVO.has(type) ? aquecido<StreamsResponse>(urlDasFontes(type, videoId, year)) : null) ?? get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, {
+    // As fontes que já vinham sendo pedidas (prévia, abertura da ficha) são aproveitadas: com o ano
+    // do filme ou, se a ficha abriu antes de saber o ano, sem ele.
+    () => (!sort && !quality && !hideP2P && !AO_VIVO.has(type)
+      ? aquecido<StreamsResponse>(urlDasFontes(type, videoId, year)) ?? (year ? aquecido<StreamsResponse>(urlDasFontes(type, videoId)) : null)
+      : null) ?? get<StreamsResponse>(withQuery(`/api/streams/${enc(type)}/${enc(videoId)}`, {
       sort, quality, hideP2P, year,
       // Só as melhores (mais a recomendada e as reservas): um filme popular tem
       // 1.800+ torrents, ~5 MB que o celular baixava só para mostrar a lista.
@@ -692,18 +762,26 @@ function Streams({
     [type, videoId, sort, quality, hideP2P, year],
   );
   const data = streams.data;
+  const avisarCarregou = useRef(aoCarregar);
+  avisarCarregou.current = aoCarregar;
+  useEffect(() => { if (data) avisarCarregou.current?.(data); }, [data]);
+  // A ficha está aberta: o vídeo recomendado já começa a carregar por trás.
+  useEffect(() => { if (!AO_VIVO.has(type)) aquecerVideo(data?.recommended); }, [data, type]);
   const rec = data?.recommended ?? null;
   const play = (s: StreamItem) => data && onPlay(s, alternativesFor(data, s));
   // Só o super admin vê de onde vem o vídeo; o cliente vê só o filme.
   const fontes = !!data?.sources;
-  const idx = data?.audio;
-  const temDuas = !!idx && idx.dublado >= 0 && idx.legendado >= 0;
-  const escolhida = (versao && idx && idx[versao] >= 0 ? data?.streams[idx[versao]] : null) ?? rec;
+  // Os idiomas do áudio: português (dublado), original (legendado) e os outros
+  // que as fontes trazem (espanhol, inglês…), cada um com a sua melhor fonte.
+  const idiomas = useMemo(() => idiomasDasFontes(data), [data]);
+  const temDuas = idiomas.length > 1;
+  const escolhida = (idioma ? idiomas.find((l) => l.lang === idioma)?.item : null) ?? rec;
   const versaoAtual = escolhida?.audio ?? null;
-  const escolherVersao = (v: Audio) => {
-    setVersao(v);
-    // Guarda a preferência: da próxima vez o servidor já escolhe nesta versão.
-    void patch("/api/settings", { audioLanguage: v === "dublado" ? "pt-BR" : "original" }).catch(() => undefined);
+  const idiomaAtual = escolhida ? idiomaDaFonte(escolhida) : null;
+  const escolherIdioma = (l: string) => {
+    setIdioma(l);
+    // Guarda a preferência: da próxima vez o servidor já escolhe neste idioma.
+    void patch("/api/settings", { audioLanguage: l }).catch(() => undefined);
   };
   // Cliente: as outras opções são só qualidades/versões diferentes, sem repetir.
   const opcoes = useMemo(() => {
@@ -755,28 +833,27 @@ function Streams({
       {data && (
         <>
           {temDuas && !aoVivo && (
-            <div className="vs-versoes" role="radiogroup" aria-label="Versão do áudio">
-              {VERSOES.map((o) => (
-                <button key={o.v} type="button" role="radio" aria-checked={versaoAtual === o.v}
-                  className={"vs-versao" + (versaoAtual === o.v ? " on" : "")} onClick={() => escolherVersao(o.v)}>
-                  <span className="vs-versao-icone" aria-hidden="true">
-                    {o.v === "dublado"
-                      ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z" /><path d="M19 11a7 7 0 0 1-14 0M12 18v3" /></svg>
-                      : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="M7 13h4M13 13h4M7 16h7" /></svg>}
-                  </span>
-                  <span><b>{o.nome}</b><small>{o.dica}</small></span>
-                </button>
-              ))}
+            <div className={`vs-versoes${idiomas.length > 2 ? " varios" : ""}`} role="radiogroup" aria-label="Idioma do áudio">
+              {idiomas.map((o) => {
+                const r = rotuloDoIdioma(o.lang);
+                return (
+                  <button key={o.lang} type="button" role="radio" aria-checked={idiomaAtual === o.lang}
+                    className={"vs-versao" + (idiomaAtual === o.lang ? " on" : "")} onClick={() => escolherIdioma(o.lang)}>
+                    <span className="vs-versao-icone vs-versao-bandeira" aria-hidden="true"><Bandeira idioma={o.lang} /></span>
+                    <span><b>{r.titulo}</b><small>{r.detalhe}</small></span>
+                  </button>
+                );
+              })}
             </div>
           )}
           {escolhida && (
             <div className="vs-fonte-melhor">
-              <button className="vod-btn-assistir" onClick={() => play(escolhida)}>▶ Assistir{versaoAtual && temDuas ? ` ${versaoAtual}` : " agora"}</button>
+              <button className="vod-btn-assistir" onClick={() => play(escolhida)}>▶ Assistir{temDuas && idiomaAtual ? (idiomaAtual === "pt-BR" ? " dublado" : idiomaAtual === "original" ? " legendado" : ` em ${nomeIdioma(idiomaAtual).toLowerCase()}`) : " agora"}</button>
               <div>
                 <div className="vs-fonte-melhor-titulo">
                   <b>{fontes ? "Melhor fonte agora" : "Pronto para assistir"}</b>
                   {qualidade(escolhida.info) && <span className="vs-tag bom">{qualidade(escolhida.info)}</span>}
-                  {versaoAtual && <span className="vs-tag">{versaoAtual === "dublado" ? "Dublado" : "Legendado"}</span>}
+                  {idiomaAtual && <span className="vs-tag">{idiomaAtual === "pt-BR" ? "Dublado" : idiomaAtual === "original" ? "Legendado" : nomeIdioma(idiomaAtual)}</span>}
                   {fontes && escolhida.info.cached && <span className="vs-tag bom">⚡ cache</span>}
                   {fontes && escolhida.p2p && <span className="vs-tag alerta">P2P</span>}
                 </div>

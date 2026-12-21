@@ -1,0 +1,125 @@
+/* Comentários embaixo do filme ou série. */
+.cm-secao { margin-top: 2.2rem; max-width: 880px; }
+.cm-topo { display: flex; align-items: center; gap: 10px; margin-bottom: 1rem; }
+.cm-topo h3 { margin: 0; font-size: 1.2rem; letter-spacing: -0.01em; }
+.cm-total {
+  min-width: 26px; height: 22px; padding: 0 8px; border-radius: 999px;
+  display: inline-grid; place-items: center; font-size: 0.76rem; font-weight: 700;
+  color: rgba(255, 255, 255, 0.82); background: rgba(255, 255, 255, 0.1);
+}
+
+.cm-rosto {
+  flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden;
+  display: grid; place-items: center; font-weight: 700; font-size: 1rem; color: #fff;
+  background: linear-gradient(135deg, #6d5dfc, #2dd4bf);
+}
+.cm-rosto.com-desenho { background: rgba(255, 255, 255, 0.08); }
+.cm-rosto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.cm-escrever { display: flex; gap: 12px; align-items: flex-start; }
+.cm-escrever-caixa {
+  flex: 1; min-width: 0; border-radius: 18px; padding: 10px 12px 8px 16px;
+  background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
+  transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+.cm-escrever-caixa:focus-within {
+  border-color: rgba(255, 255, 255, 0.28); background: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.05);
+}
+.cm-escrever textarea {
+  width: 100%; resize: none; border: 0; outline: 0; background: transparent; color: #fff;
+  font: inherit; font-size: 0.95rem; line-height: 1.5; padding: 4px 0; min-height: 28px;
+}
+.cm-escrever textarea::placeholder { color: rgba(255, 255, 255, 0.42); }
+.cm-escrever-acoes {
+  display: flex; align-items: center; gap: 12px; justify-content: flex-end;
+  max-height: 0; overflow: hidden; opacity: 0; transition: max-height 0.2s ease, opacity 0.2s ease, margin 0.2s ease;
+}
+.cm-escrever.com-texto .cm-escrever-acoes, .cm-escrever-caixa:focus-within .cm-escrever-acoes { max-height: 60px; opacity: 1; margin-top: 6px; }
+.cm-spoiler-chave {
+  margin-right: auto; display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+  font-size: 0.82rem; color: rgba(255, 255, 255, 0.7); user-select: none;
+}
+.cm-spoiler-chave input { position: absolute; opacity: 0; pointer-events: none; }
+/* Chave verde, como as dos ajustes. */
+.cm-chave {
+  position: relative; width: 34px; height: 20px; border-radius: 999px; background: rgba(255, 255, 255, 0.18);
+  transition: background 0.2s ease;
+}
+.cm-chave i {
+  position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); transition: transform 0.22s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.cm-spoiler-chave input:checked + .cm-chave { background: #22c55e; }
+.cm-spoiler-chave input:checked + .cm-chave i { transform: translateX(14px); }
+.cm-spoiler-chave input:focus-visible + .cm-chave { outline: 2px solid #fff; outline-offset: 2px; }
+.cm-restam { font-size: 0.76rem; color: rgba(255, 255, 255, 0.5); font-variant-numeric: tabular-nums; }
+.cm-restam.estourou { color: #f87171; }
+.cm-publicar {
+  height: 34px; padding: 0 18px; border-radius: 999px; font-weight: 700; font-size: 0.86rem;
+  background: #fff; color: #0b0c12; transition: transform 0.15s ease, opacity 0.15s ease;
+}
+.cm-publicar:hover:not(:disabled) { transform: scale(1.04); }
+.cm-publicar:active:not(:disabled) { transform: scale(0.97); }
+.cm-publicar:disabled { opacity: 0.4; cursor: default; }
+.cm-aviso { margin: 10px 0 0 52px; font-size: 0.84rem; color: #fca5a5; }
+
+.cm-lista { list-style: none; margin: 1.4rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cm-item {
+  display: flex; gap: 12px; padding: 12px; margin: 0 -12px; border-radius: 16px;
+  animation: cm-entra 0.28s ease both; transition: background 0.18s ease;
+}
+.cm-item:hover { background: rgba(255, 255, 255, 0.035); }
+@keyframes cm-entra { from { opacity: 0; transform: translateY(6px); } }
+.cm-corpo { flex: 1; min-width: 0; }
+.cm-cabeca { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.cm-cabeca strong { font-size: 0.9rem; font-weight: 700; }
+.cm-cabeca time { font-size: 0.78rem; color: rgba(255, 255, 255, 0.45); }
+.cm-voce {
+  font-size: 0.66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  padding: 2px 7px; border-radius: 999px; color: #0b0c12; background: rgba(255, 255, 255, 0.85);
+}
+.cm-apagar {
+  margin-left: auto; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+  color: rgba(255, 255, 255, 0.5); opacity: 0; transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.cm-apagar svg { width: 16px; height: 16px; }
+.cm-item:hover .cm-apagar, .cm-apagar:focus-visible { opacity: 1; }
+.cm-apagar:hover { color: #f87171; background: rgba(248, 113, 113, 0.12); }
+@media (hover: none) { .cm-apagar { opacity: 1; } }
+.cm-texto {
+  margin: 2px 0 0; font-size: 0.94rem; line-height: 1.55; color: rgba(255, 255, 255, 0.88);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.cm-spoiler {
+  position: relative; display: block; width: fit-content; max-width: 100%; min-width: 220px; min-height: 30px;
+  text-align: left; cursor: pointer; border-radius: 10px;
+}
+.cm-spoiler span { filter: blur(7px); user-select: none; display: block; opacity: 0.8; }
+.cm-spoiler em {
+  position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+  padding: 5px 12px; border-radius: 999px; font-style: normal; font-size: 0.78rem; font-weight: 700; color: #fff;
+  background: rgba(30, 32, 44, 0.75); border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  transition: background 0.15s ease;
+}
+.cm-spoiler:hover em { background: rgba(60, 62, 78, 0.85); }
+.cm-vazio { margin: 1.4rem 0 0; color: rgba(255, 255, 255, 0.5); font-size: 0.9rem; }
+.cm-ver-mais {
+  margin-top: 10px; height: 38px; padding: 0 18px; border-radius: 999px; font-weight: 600; font-size: 0.86rem;
+  color: #fff; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: background 0.15s ease;
+}
+.cm-ver-mais:hover { background: rgba(255, 255, 255, 0.14); }
+.cm-esqueleto div { flex: 1; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.cm-esqueleto .cm-rosto { background: rgba(255, 255, 255, 0.08); }
+.cm-esqueleto i { display: block; height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.07); width: 30%; }
+.cm-esqueleto i + i { width: 70%; }
+
+@media (max-width: 768px) {
+  .cm-rosto { width: 34px; height: 34px; font-size: 0.9rem; }
+  .cm-aviso { margin-left: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-item { animation: none; }
+}

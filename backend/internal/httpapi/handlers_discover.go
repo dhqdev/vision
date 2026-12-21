@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -343,6 +344,9 @@ type StreamItem struct {
 	// Audio: "dublado" (Portuguese audio) or "legendado" (original audio,
 	// Portuguese subtitles); empty for live channels.
 	Audio string `json:"audio,omitempty"`
+	// Lang: the audio language a viewer picks ("pt-BR", "original", "es"...);
+	// empty for live channels.
+	Lang string `json:"lang,omitempty"`
 	// Label: what the viewer sees for this source ("Full HD · Dublado").
 	Label string `json:"label"`
 	// Ref: the original stream, sealed (clients only, who get a clean stream):
@@ -399,9 +403,10 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 	}
 	quality := q.Get("quality") // exact resolution filter: 4K, 1080p, 720p, 480p
 	live := isLiveType(typ)
-	wantAudio := ""
+	wantAudio, wantLang := "", ""
 	if !live {
 		wantAudio = preferredAudio(r, settings.AudioLanguage)
+		wantLang = preferredLang(r, settings.AudioLanguage)
 	}
 	results, err := s.Agg.Streams(r.Context(), list, typ, id)
 	if err != nil && !errors.Is(err, aggregator.ErrNoAddon) {
@@ -492,6 +497,9 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		if k := items[i].Playback.Kind; items[i].Audio == "" && !live && k != streaming.KindYouTube && k != streaming.KindExternal {
 			items[i].Audio = audioOf(items[i].Info, items[i].Addon.ID)
 		}
+		if items[i].Audio != "" {
+			items[i].Lang = langOf(items[i])
+		}
 		items[i].Label = streamLabel(items[i], live)
 	}
 	// The automatic choice: the best-scored stream that plays in the browser,
@@ -513,6 +521,15 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 			best = b
 		}
 	}
+	if wantLang != "" {
+		// Another language (Spanish, English...): its best source, else the
+		// original audio.
+		if b := bestOfLang(items, wantLang); b >= 0 {
+			best = b
+		} else if b := bestOf(items, audioSubbed); b >= 0 {
+			best = b
+		}
+	}
 	if best >= 0 {
 		ranked := make([]int, 0, len(items))
 		for i := range items {
@@ -522,9 +539,12 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		}
 		// Fallbacks keep the same audio first: a dubbed film should not
 		// switch to the original audio just because one source failed.
-		same := items[best].Audio
+		same, sameLang := items[best].Audio, items[best].Lang
 		sort.SliceStable(ranked, func(a, b int) bool {
 			sa, sb := items[ranked[a]].Audio == same, items[ranked[b]].Audio == same
+			if sa && sb {
+				sa, sb = items[ranked[a]].Lang == sameLang, items[ranked[b]].Lang == sameLang
+			}
 			if sa != sb {
 				return sa
 			}
@@ -534,8 +554,17 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		s.prewarm(items[best], id)
 	}
 	dubbed, subbed := -1, -1
+	// The best source of each audio language, for the language picker.
+	langs, langIdx := []string{}, []int{}
 	if !live {
 		dubbed, subbed = bestOf(items, audioDubbed), bestOf(items, audioSubbed)
+		for i := range items {
+			if l := items[i].Lang; l != "" && !slices.Contains(langs, l) {
+				if b := bestOfLang(items, l); b >= 0 {
+					langs, langIdx = append(langs, l), append(langIdx, b)
+				}
+			}
+		}
 	}
 	// ?limit=: only the first N sources go back (plus the recommended one,
 	// its alternatives and the best of each audio version). A popular film
@@ -543,9 +572,11 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 	// to show the first few.
 	count := len(items)
 	if limit := queryInt(r, "limit", 0, 0, 1000); limit > 0 && len(items) > limit {
-		extra := append(append([]int{}, alternatives...), dubbed, subbed)
+		extra := append(append(append([]int{}, alternatives...), langIdx...), dubbed, subbed)
 		items, best, extra = trimStreams(items, limit, best, extra)
-		alternatives, dubbed, subbed = extra[:len(extra)-2], extra[len(extra)-2], extra[len(extra)-1]
+		n := len(alternatives)
+		alternatives, langIdx = extra[:n], extra[n:n+len(langIdx)]
+		dubbed, subbed = extra[len(extra)-2], extra[len(extra)-1]
 	}
 	sources := seesSources(r)
 	if !sources {
@@ -569,9 +600,51 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		"recommended": recommended, "recommendedIndex": best, "alternatives": alternatives,
 		"routing": map[string]any{"kind": kind, "best": leaderRef},
 		"noAddon": errors.Is(err, aggregator.ErrNoAddon), "fallbacks": fallbacks,
-		"audio":   map[string]any{"dublado": dubbed, "legendado": subbed, "preferred": wantAudio},
-		"sources": sources,
+		"audio":     map[string]any{"dublado": dubbed, "legendado": subbed, "preferred": wantAudio},
+		"languages": languageList(items, langs, langIdx, wantLang),
+		"sources":   sources,
 	})
+}
+
+// streamLanguage is one audio language offered for a title: its best source.
+type streamLanguage struct {
+	Lang  string `json:"lang"`
+	Index int    `json:"index"`
+	Count int    `json:"count"`
+}
+
+// languageList orders the languages: Portuguese, the original audio, then
+// the others by how many sources have them.
+func languageList(items []StreamItem, langs []string, idx []int, preferred string) map[string]any {
+	out := make([]streamLanguage, 0, len(langs))
+	for i, l := range langs {
+		if idx[i] < 0 {
+			continue
+		}
+		c := 0
+		for j := range items {
+			if items[j].Lang == l {
+				c++
+			}
+		}
+		out = append(out, streamLanguage{Lang: l, Index: idx[i], Count: c})
+	}
+	rank := func(l streamLanguage) int {
+		switch l.Lang {
+		case "pt-BR":
+			return 0
+		case "original":
+			return 1
+		}
+		return 2
+	}
+	sort.SliceStable(out, func(a, b int) bool {
+		if ra, rb := rank(out[a]), rank(out[b]); ra != rb {
+			return ra < rb
+		}
+		return out[a].Count > out[b].Count
+	})
+	return map[string]any{"list": out, "preferred": preferred}
 }
 
 // trimStreams keeps the first limit items and also the recommended one and

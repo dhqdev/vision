@@ -1,7 +1,19 @@
+import { IDIOMAS_DE_AUDIO, idiomaPreferido } from "../lib/idiomas";
 import { useEffect, useState, type FormEvent } from "react";
 import { del, errorMessage, get, logout, patch, put, setSession, updateUser, veFontes } from "../api";
 import { ErrorBox, Spinner, Toast, useLoad } from "../components/ui";
+import { Bandeira } from "../components/Bandeira";
+import { Segmentado } from "../components/Segmentado";
+import "../styles/ajustes.css";
 import type { Settings, TokenPair, User } from "../types";
+
+const QUALIDADES = [
+  { valor: "4K", nome: "4K" },
+  { valor: "1080p", nome: "Full HD" },
+  { valor: "720p", nome: "HD" },
+  { valor: "480p", nome: "SD" },
+  { valor: "any", nome: "Qualquer" },
+] as const;
 
 export default function SettingsPage() {
   const settings = useLoad(() => get<Settings>("/api/settings"), []);
@@ -24,7 +36,7 @@ export default function SettingsPage() {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => form && setForm({ ...form, [k]: v });
 
   return (
-    <div className="page narrow">
+    <div className="page narrow pagina-ajustes">
       <h1>Configurações</h1>
       {settings.loading && <Spinner />}
       {settings.error && <ErrorBox error={settings.error} />}
@@ -35,21 +47,26 @@ export default function SettingsPage() {
             Idiomas de legenda (em ordem, separados por vírgula)
             <input value={form.subtitleLanguages.join(", ")} onChange={(e) => set("subtitleLanguages", e.target.value.split(",").map((s) => s.trim()).filter(Boolean))} />
           </label>
-          <label>
-            Áudio preferido
-            <select value={/^(pt|dublado)/i.test(form.audioLanguage) ? "pt-BR" : "original"} onChange={(e) => set("audioLanguage", e.target.value)}>
-              <option value="pt-BR">Dublado (áudio em português)</option>
-              <option value="original">Legendado (áudio original com legenda)</option>
-            </select>
-          </label>
-          <label>
-            Qualidade preferida
-            <select value={form.preferredQuality} onChange={(e) => set("preferredQuality", e.target.value)}>
-              {[["4K", "4K"], ["1080p", "Full HD (1080p)"], ["720p", "HD (720p)"], ["480p", "SD (480p)"], ["any", "Qualquer uma"]].map(([q, nome]) => (
-                <option key={q} value={q}>{nome}</option>
-              ))}
-            </select>
-          </label>
+          <div className="aj-campo" role="group" aria-labelledby="aj-audio">
+            <span id="aj-audio" className="aj-rotulo">Áudio preferido</span>
+            <div className="aj-idiomas">
+              {IDIOMAS_DE_AUDIO.map(([v, nome, dica]) => {
+                const on = idiomaPreferido(form.audioLanguage) === v;
+                return (
+                  <button key={v} type="button" className={`aj-idioma${on ? " on" : ""}`} aria-pressed={on} title={dica} onClick={() => set("audioLanguage", v)}>
+                    <Bandeira idioma={v} className="aj-bandeira" />
+                    <span>{nome}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <small className="vs-dica-campo">Sem o idioma escolhido, o Vision toca o áudio original com legenda.</small>
+          </div>
+          <div className="aj-campo" role="group" aria-labelledby="aj-qualidade">
+            <span id="aj-qualidade" className="aj-rotulo">Qualidade preferida</span>
+            <Segmentado rotulo="Qualidade preferida" valor={form.preferredQuality || "any"} aoEscolher={(q) => set("preferredQuality", q)}
+              opcoes={QUALIDADES} />
+          </div>
           {veFontes() && <label>
             Ordenação das fontes
             <select value={form.streamSort} onChange={(e) => set("streamSort", e.target.value as Settings["streamSort"])}>

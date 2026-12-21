@@ -87,6 +87,11 @@
 .barra-topo.busca-fechando .barra-perfil,
 .barra-topo.busca-fechando .barra-relogio { animation: busca-volta 0.3s 0.1s ease-out both; }
 @keyframes busca-volta { from { opacity: 0; } }
+/* O varal volta depois que o campo encolheu. */
+.barra-topo.busca-fechando .barra-luzinhas,
+.inicio-topo.buscando .inicio-topo-luzinhas,
+.inicio-topo.busca-fechando .inicio-topo-luzinhas { opacity: 0; }
+.barra-luzinhas, .inicio-topo-luzinhas { transition: opacity 0.3s ease; }
 
 /* Nas abas do celular: larga. */
 .busca-universal-lugar.bu-tela { margin: 0.4rem 0 1rem; }

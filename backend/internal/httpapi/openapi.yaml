@@ -37,6 +37,8 @@ tags:
     description: "Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas."
   - name: Descoberta
     description: "Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons."
+  - name: Comentários
+    description: "Comentários embaixo de cada filme ou série, com o nome e o avatar do perfil. Perfis Kids não veem nem comentam."
   - name: Biblioteca
     description: "Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos."
   - name: Configurações
@@ -647,6 +649,12 @@ paths:
         `?audio=` ou a preferência `audioLanguage` (`pt-BR` = dublado, `original` = legendado),
         e as alternativas ficam na mesma versão antes de trocar.
 
+        **Idiomas**: cada fonte também tem `lang`, o idioma do áudio (`pt-BR` = dublado,
+        `original` = legendado, ou `en`, `es`, `fr`, `it`, `de`, `ja`, `ko`, `hi`, `ru`, `zh`, `pt`
+        quando o nome da fonte cita o idioma). `languages.list` traz a melhor fonte de cada idioma
+        (`lang`, `index`, `count`), português e original primeiro. `?lang=` ou uma preferência
+        `audioLanguage` com um desses códigos escolhe a recomendada nesse idioma (sem ele, a original).
+
         **Cliente**: só o super admin vê de onde vêm os vídeos (`sources: true`). Para os outros,
         `addons` vem vazio, `routing.best` nulo, e cada fonte sai sem nome de add-on, nome do
         arquivo, rastreador ou serviço de debrid; `addon.key` é um apelido opaco que o player
@@ -662,6 +670,7 @@ paths:
         - { name: limit, in: query, description: "máximo de fontes na resposta (0 = todas)", schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
         - { name: year, in: query, description: "ano do filme: arquivos que citam outro ano (a continuação num pacote) perdem pontos na escolha automática", schema: { type: integer } }
         - { name: audio, in: query, description: "versão preferida para a escolha automática (padrão: a das preferências)", schema: { type: string, enum: [dublado, legendado] } }
+        - { name: lang, in: query, description: "idioma do áudio preferido para a escolha automática", schema: { type: string, enum: [en, es, fr, it, de, ja, ko, hi, ru, zh, pt] } }
       responses:
         "200": { description: OK }
   /api/streams/report:
@@ -695,6 +704,65 @@ paths:
         - { name: lang, in: query, description: "lista separada por vírgula, ex. pt-BR,en", schema: { type: string } }
       responses:
         "200": { description: OK }
+  /api/providers:
+    get:
+      tags: [Descoberta]
+      summary: Os serviços de streaming para navegar no Início (Netflix, Prime Video, Disney+, Max, Apple TV+, Globoplay, Paramount+, Crunchyroll), com logo
+      description: "Do TMDB, região BR. Lista vazia sem VISION_TMDB_KEY e nos perfis Kids."
+      responses:
+        "200": { description: "{providers: [{id, name, logo}]}" }
+  /api/providers/{id}/titles:
+    get:
+      tags: [Descoberta]
+      summary: Os títulos mais populares de um serviço de streaming (20 por página), com o id do IMDb que os add-ons conhecem
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer }, description: "id do serviço no TMDB" }
+        - { name: type, in: query, schema: { type: string, enum: [movie, series], default: movie } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 1 } }
+      responses:
+        "200": { description: "{items: [{id, type, name, poster, background, releaseInfo, imdbRating, description}], hasMore}" }
+        "403": { description: Perfil Kids }
+        "503": { description: TMDB não configurado }
+  /api/comments/{type}/{id}:
+    parameters:
+      - { name: type, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string }, description: "id do título (o da série, não o do episódio)" }
+    get:
+      tags: [Comentários]
+      summary: Comentários do título, os mais novos primeiro
+      parameters:
+        - { name: before, in: query, description: "id do comentário mais antigo já mostrado (próxima página)", schema: { type: integer } }
+        - { name: limit, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        "200":
+          description: "{comments: [{id, author, avatar, text, spoiler, createdAt, mine, canDelete}], hasMore, total}; num perfil Kids, lista vazia e disabled: true"
+    post:
+      tags: [Comentários]
+      summary: Comentar (com o nome e o avatar do perfil)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, maxLength: 1000 }
+                spoiler: { type: boolean, description: "o app esconde o texto até a pessoa tocar" }
+      responses:
+        "201": { description: "{comment}" }
+        "400": { $ref: "#/components/responses/Error" }
+        "403": { description: Perfil Kids }
+        "429": { description: "Um comentário a cada 15 segundos por perfil (Retry-After)" }
+  /api/comments/{id}:
+    delete:
+      tags: [Comentários]
+      summary: Apagar um comentário (o próprio, ou qualquer um sendo administrador)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Apagado }
+        "404": { $ref: "#/components/responses/Error" }
 
   /api/library:
     get:
@@ -982,7 +1050,7 @@ paths:
       parameters:
         - { name: src, in: query, required: true, schema: { type: string } }
         - { name: t, in: query, description: início em segundos, schema: { type: number } }
-        - { name: audio, in: query, description: índice da faixa de áudio, schema: { type: integer } }
+        - { name: audio, in: query, description: "índice da faixa de áudio (padrão: a faixa padrão do arquivo)", schema: { type: integer } }
         - $ref: "#/components/parameters/exp"
         - $ref: "#/components/parameters/sig"
       responses:

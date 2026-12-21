@@ -1,0 +1,174 @@
+/* A barra solta embaixo de Filmes, Séries e Anime (BarraGeneros.tsx). */
+.barra-generos {
+  position: fixed;
+  z-index: 880;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: min(900px, calc(100% - 32px));
+  height: 56px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(20, 19, 27, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  animation: barra-generos-entra 0.45s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes barra-generos-entra { from { opacity: 0; translate: -50% 24px; } }
+
+.bg-botao {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #fff;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.bg-botao svg { width: 20px; height: 20px; }
+.bg-botao:hover { background: rgba(255, 255, 255, 0.1); }
+.bg-botao:active { transform: scale(0.94); }
+.bg-botao.ativo { background: #fff; color: #0b0a12; }
+.bg-sortear { padding: 0; width: 44px; }
+.bg-sortear:hover svg { animation: bg-gira 0.6s ease; }
+@keyframes bg-gira { 50% { transform: scaleX(-1); } }
+
+.bg-divisor { flex: none; width: 1px; height: 24px; background: rgba(255, 255, 255, 0.14); margin: 0 2px; }
+
+.bg-trilho {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  padding: 0 10px;
+}
+.bg-trilho::-webkit-scrollbar { display: none; }
+
+.bg-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.74);
+  scroll-snap-align: center;
+  transition: background 0.2s ease, color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.bg-chip:hover { color: #fff; background: rgba(255, 255, 255, 0.09); }
+.bg-chip:active { transform: scale(0.95); }
+.bg-chip.ativo { color: #0b0a12; background: #fff; box-shadow: 0 4px 14px rgba(255, 255, 255, 0.22); }
+.bg-chip.bg-atalho { color: #fff; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); }
+.bg-chip.bg-atalho svg { width: 16px; height: 16px; }
+
+.bg-seta {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.85);
+  transition: opacity 0.2s ease, background 0.15s ease;
+}
+.bg-seta svg { width: 18px; height: 18px; }
+.bg-seta:hover { background: rgba(255, 255, 255, 0.1); }
+.bg-seta.some { opacity: 0; pointer-events: none; }
+
+/* Filtros: as listas e todos os gêneros, num cartão acima da barra. */
+.bg-filtros-fundo { position: fixed; inset: 0; z-index: 960; background: rgba(0, 0, 0, 0.35); animation: bg-aparece 0.2s ease both; }
+.bg-filtros-painel {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 68px);
+  translate: -50% 0;
+  width: min(560px, calc(100% - 32px));
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  padding: 18px 18px 20px;
+  border-radius: 22px;
+  background: rgba(16, 15, 22, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  animation: bg-filtros-entra 0.3s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+@keyframes bg-filtros-entra { from { opacity: 0; translate: -50% 14px; } }
+.bg-filtros-painel h3 { margin: 0 0 10px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
+.bg-filtros-painel h3:not(:first-child) { margin-top: 18px; }
+.bg-filtros-lista { display: flex; flex-wrap: wrap; gap: 6px; }
+.bg-filtros-lista .bg-chip { height: 36px; padding: 0 14px; background: rgba(255, 255, 255, 0.06); }
+.bg-filtros-lista .bg-chip.ativo { background: #fff; }
+
+/* O conteúdo não fica escondido atrás da barra. */
+.tela-catalogo.com-barra-generos .vod-catalog { padding-bottom: 96px; }
+
+/* Celular: acima da barra de baixo do app, mais baixa e sem as setas. */
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .barra-generos {
+    bottom: calc(var(--nav-mobile-espaco, 86px) + 4px);
+    width: calc(100% - 24px);
+    height: 50px;
+    padding: 4px;
+  }
+  .bg-botao { height: 40px; min-width: 40px; padding: 0 12px; font-size: 0.86rem; }
+  .bg-filtros span { display: none; }
+  .bg-filtros { padding: 0; width: 40px; }
+  .bg-sortear { width: 40px; }
+  .bg-chip { height: 36px; padding: 0 13px; font-size: 0.85rem; }
+  .bg-seta { display: none; }
+  .bg-filtros-painel { bottom: calc(var(--nav-mobile-espaco, 86px) + 62px); }
+  .tela-catalogo.com-barra-generos .vod-catalog { padding-bottom: 70px; }
+}
+@media (hover: none) { .bg-seta { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .barra-generos, .bg-filtros-painel { animation: none; }
+}
+@keyframes bg-aparece { from { opacity: 0; } }
+
+/* Título da grade de um gênero: "Séries de Drama 100+" e o voltar para a seção. */
+.vs-contagem {
+  margin-left: 12px;
+  font-size: 0.55em;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.5);
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.vs-voltar-secao {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  margin-bottom: 6px;
+  padding: 0 12px 0 8px;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.vs-voltar-secao:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }

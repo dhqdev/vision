@@ -97,9 +97,11 @@ func (s *Server) handleHLSStart(w http.ResponseWriter, r *http.Request) {
 	if start < 0 || math.IsNaN(start) || math.IsInf(start, 0) {
 		start = 0
 	}
-	audio, _ := strconv.Atoi(q.Get("audio"))
-	if audio < 0 || audio > 64 {
-		audio = 0
+	audio := -1 // the file's default track
+	if v := q.Get("audio"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 64 {
+			audio = n
+		}
 	}
 	res, err := s.Transcoder.StartHLS(r.Context(), q.Get("src"), start, audio, q.Get("replace"))
 	switch {

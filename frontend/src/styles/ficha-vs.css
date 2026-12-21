@@ -236,3 +236,10 @@ html.ficha-aberta, html.ficha-aberta body { overflow: hidden; }
   .vs-ficha-voltar:active { transform: scale(0.92); }
   .vs-ficha-voltar svg { width: 22px; height: 22px; margin-left: -2px; }
 }
+
+/* Idiomas do áudio com bandeira: com mais de dois, viram uma grade de chips. */
+.vs-versoes.varios { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); max-width: 640px; }
+.vs-versao-bandeira { background: none !important; width: 34px; height: 24px; border-radius: 5px; overflow: hidden; }
+.vs-versao-bandeira .bandeira { width: 34px; height: 24px; display: block; }
+.vs-versoes.varios .vs-versao { padding: 10px 12px; gap: 10px; }
+.vs-versoes.varios .vs-versao-bandeira, .vs-versoes.varios .vs-versao-bandeira .bandeira { width: 28px; height: 19px; }

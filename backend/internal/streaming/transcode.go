@@ -247,6 +247,25 @@ func (t *Transcoder) probe(ctx context.Context, src string) (*ProbeResult, error
 	return res, nil
 }
 
+// defaultAudio is the audio track a browser plays from the file itself: the
+// first one flagged default, else the first (an index among the audio tracks).
+func defaultAudio(probe *ProbeResult) int {
+	if probe == nil {
+		return 0
+	}
+	n := 0
+	for _, s := range probe.Streams {
+		if s.Type != "audio" {
+			continue
+		}
+		if s.Default {
+			return n
+		}
+		n++
+	}
+	return 0
+}
+
 // encodeArgs are the ffmpeg arguments from the input to the codecs, shared by
 // the progressive MP4 and the HLS outputs.
 func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *ProbeResult, throttle bool) (args []string, copyVideo bool) {
@@ -263,6 +282,9 @@ func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *Probe
 	if start > 0 {
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
+	if audio < 0 || audio > 64 {
+		audio = defaultAudio(probe)
+	}
 	args = append(args, "-i", u, "-map", "0:v:0", "-map", fmt.Sprintf("0:a:%d?", audio), "-sn", "-dn")
 	if copyVideo {
 		args = append(args, "-c:v", "copy")
@@ -278,7 +300,8 @@ func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *Probe
 }
 
 // ServeHTTP streams fragmented MP4. Query: src (Vision stream path), t (start
-// seconds), audio (audio stream index among audio tracks, default 0).
+// seconds), audio (audio stream index among audio tracks; default: the
+// file's default track).
 func (t *Transcoder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	src := q.Get("src")
@@ -295,7 +318,10 @@ func (t *Transcoder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start, _ := strconv.ParseFloat(q.Get("t"), 64)
-	audio, _ := strconv.Atoi(q.Get("audio"))
+	audio := -1 // the file's default track
+	if v := q.Get("audio"); v != "" {
+		audio, _ = strconv.Atoi(v)
+	}
 	probe, err := t.Probe(r.Context(), src)
 	if err != nil {
 		probe = nil

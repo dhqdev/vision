@@ -15,16 +15,18 @@ import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
 import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
 import type { LibraryItem, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
-import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type TimerDormir } from "../components/AjustesDoPlayer";
+import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type Pagina, type TimerDormir } from "../components/AjustesDoPlayer";
+import { canais, codigoIdioma, ehPortugues, nomeIdioma, rotuloDoIdioma } from "../lib/idiomas";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
-import { alternativesFor, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
+import { alternativesFor, idiomaDaFonte, idiomasDasFontes, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
 import { BarraDeTempo, formatarTempo } from "../components/player/BarraDeTempo";
 import type { FontePrevia } from "../components/player/PreviaQuadro";
 import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
 import "../styles/player.css";
 import "../styles/player-vs.css";
 import "../styles/player-barra.css";
+import "../styles/player-cine.css";
 
 function isApiUrl(u: string): boolean {
   if (!u) return false;
@@ -105,19 +107,18 @@ export default function Player() {
 /** A qualidade como a pessoa lê, pela resolução da fonte. */
 const nomeQualidade = (r?: number) => (!r ? "" : r >= 2000 ? "4K" : r >= 1000 ? "Full HD" : r >= 700 ? "HD" : "SD");
 const VERSAO: Record<string, string> = { dublado: "Dublado", legendado: "Legendado" };
-const SOBRE_VERSAO: Record<string, string> = { dublado: "Áudio em português", legendado: "Áudio original com legenda em português" };
 
-/** Idioma de uma legenda como a pessoa lê (por, pob, pt-BR → Português). */
-const IDIOMAS: Record<string, string> = {
-  pob: "Português (Brasil)", "pt-br": "Português (Brasil)", ptbr: "Português (Brasil)", por: "Português", pt: "Português",
-  eng: "Inglês", en: "Inglês", spa: "Espanhol", es: "Espanhol", fre: "Francês", fra: "Francês", fr: "Francês",
-  ger: "Alemão", deu: "Alemão", de: "Alemão", ita: "Italiano", it: "Italiano", jpn: "Japonês", ja: "Japonês",
-  kor: "Coreano", ko: "Coreano", chi: "Chinês", zho: "Chinês", zh: "Chinês", rus: "Russo", ru: "Russo",
-  ara: "Árabe", ar: "Árabe", hin: "Hindi", hi: "Hindi", tur: "Turco", tr: "Turco", pol: "Polonês", pl: "Polonês",
-  dut: "Holandês", nld: "Holandês", nl: "Holandês", "es-419": "Espanhol (América Latina)", spl: "Espanhol (América Latina)",
-};
-const nomeDoIdioma = (l: string) => IDIOMAS[l.toLowerCase()] ?? l;
-const ehPortugues = (l: string) => /^(pob|por|pt|pt[-_]?br|portugu)/i.test(l);
+/** Idioma de uma legenda ou faixa como a pessoa lê (por, pob, pt-BR → Português). */
+const nomeDoIdioma = (l: string) => nomeIdioma(l);
+
+/** Uma faixa de áudio do arquivo, pelo ffprobe do servidor. */
+interface FaixaDoArquivo { n: number; lingua: string; canais: number; titulo: string; padrao: boolean }
+
+/** O título de uma faixa como no exemplo: "INGLÊS 5.1" (o nome da faixa, se houver, embaixo). */
+function tituloDaFaixa(f: { lingua: string; canais?: number }, i: number): string {
+  const nome = f.lingua && codigoIdioma(f.lingua) !== "und" ? nomeIdioma(f.lingua) : `Áudio ${i + 1}`;
+  return [nome, canais(f.canais)].filter(Boolean).join(" ");
+}
 
 function PlayerView({ state }: { state: PlayState }) {
   const pb = state.item.playback;
@@ -176,7 +177,9 @@ function PlayerView({ state }: { state: PlayState }) {
   const [volume, setVolume] = useState(1);
   const [mudo, setMudo] = useState(false);
   const [controles, setControles] = useState(true);
-  const [ajustes, setAjustes] = useState(false);
+  /** O painel de ajustes aberto, e em qual página (a nuvem abre Servidor, o CC abre Legendas). */
+  const [ajustes, setAjustes] = useState<false | Pagina>(false);
+  const abrirAjustes = (p: Pagina) => setAjustes((a) => (a === p ? false : p));
   const [telaCheia, setTelaCheia] = useState(false);
   const [segurando, setSegurando] = useState(false);
   /** A abertura (imagem do título + logo) cobre a tela até o primeiro quadro tocar. */
@@ -208,6 +211,9 @@ function PlayerView({ state }: { state: PlayState }) {
   const [nivel, setNivel] = useState(-1);
   const [faixasAudio, setFaixasAudio] = useState<Escolha[]>([]);
   const [faixaAudio, setFaixaAudio] = useState("");
+  /** As faixas de áudio do arquivo (ffprobe) e a escolhida: trocar passa pela conversão do servidor. */
+  const [faixasArquivo, setFaixasArquivo] = useState<FaixaDoArquivo[]>([]);
+  const [audioArquivo, setAudioArquivo] = useState<number | null>(null);
 
   // Tells the server whether this add-on's stream played: it feeds the
   // automatic ranking of the add-ons.
@@ -347,9 +353,11 @@ function PlayerView({ state }: { state: PlayState }) {
   const src = useMemo(() => {
     if (pb.kind === "youtube") return "";
     if (mode === "transcode" && usaHls) return sessao ? mediaUrl(sessao.playlist) : "";
-    if (mode === "transcode" && pb.transcodeUrl) return mediaUrl(pb.transcodeUrl) + (transcodeStart > 0 ? `&t=${Math.floor(transcodeStart)}` : "");
+    if (mode === "transcode" && pb.transcodeUrl) {
+      return mediaUrl(pb.transcodeUrl) + (transcodeStart > 0 ? `&t=${Math.floor(transcodeStart)}` : "") + (audioArquivo !== null ? `&audio=${audioArquivo}` : "");
+    }
     return mediaUrl(viaServidor && pb.proxyUrl ? pb.proxyUrl : pb.url);
-  }, [pb, mode, transcodeStart, viaServidor, usaHls, sessao]);
+  }, [pb, mode, transcodeStart, viaServidor, usaHls, sessao, audioArquivo]);
 
   // Safari: pede ao servidor uma sessão HLS a partir de transcodeStart (um salto
   // no tempo troca a sessão; o servidor encerra a anterior).
@@ -366,7 +374,7 @@ function PlayerView({ state }: { state: PlayState }) {
     const ctrl = new AbortController();
     setSessao(null);
     setPreparando(true);
-    const extra = `&t=${Math.floor(transcodeStart)}` + (sessaoRef.current ? `&replace=${sessaoRef.current}` : "");
+    const extra = `&t=${Math.floor(transcodeStart)}` + (audioArquivo !== null ? `&audio=${audioArquivo}` : "") + (sessaoRef.current ? `&replace=${sessaoRef.current}` : "");
     fetch(mediaUrl(pb.hlsUrl) + extra, { signal: ctrl.signal })
       .then(async (r) => {
         if (r.status === 429 && tentativaHls < 4) {
@@ -389,7 +397,7 @@ function PlayerView({ state }: { state: PlayState }) {
         fallbackRef.current(e instanceof Error ? e.message : "Falha ao preparar o vídeo.");
       });
     return () => ctrl.abort();
-  }, [mode, usaHls, pb.hlsUrl, transcodeStart, tentativaHls, library.loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, usaHls, pb.hlsUrl, transcodeStart, tentativaHls, library.loading, audioArquivo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Saiu do modo convertido ou da página: encerra a sessão HLS no servidor.
   useEffect(() => {
@@ -433,7 +441,7 @@ function PlayerView({ state }: { state: PlayState }) {
           setNivel(-1);
         });
         hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
-          setFaixasAudio(hls.audioTracks.map((t, i) => ({ id: String(i), titulo: t.name || (t.lang ? nomeDoIdioma(t.lang) : `Áudio ${i + 1}`) })));
+          setFaixasAudio(hls.audioTracks.map((t, i) => ({ id: String(i), titulo: t.lang ? tituloDaFaixa({ lingua: t.lang }, i) : t.name || `Áudio ${i + 1}`, detalhe: t.lang && t.name ? t.name : undefined, lingua: t.lang ?? "" })));
           setFaixaAudio(String(hls.audioTrack));
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
@@ -818,7 +826,7 @@ function PlayerView({ state }: { state: PlayState }) {
     const lista: Escolha[] = [];
     let ligada = "0";
     for (let i = 0; i < at.length; i++) {
-      lista.push({ id: String(i), titulo: at[i].label || (at[i].language ? nomeDoIdioma(at[i].language) : `Áudio ${i + 1}`) });
+      lista.push({ id: String(i), titulo: at[i].language ? tituloDaFaixa({ lingua: at[i].language }, i) : at[i].label || `Áudio ${i + 1}`, detalhe: at[i].language && at[i].label ? at[i].label : undefined, lingua: at[i].language });
       if (at[i].enabled) ligada = String(i);
     }
     setFaixasAudio(lista);
@@ -888,21 +896,83 @@ function PlayerView({ state }: { state: PlayState }) {
     const x = alternativas[Number(id.slice(3))];
     if (x) void trocarPara(x);
   };
-  // Versões: dublado e legendado, quando há as duas.
-  const versoes: Escolha[] = (() => {
-    if (!state.item.audio) return [];
-    const lista: Escolha[] = [{ id: state.item.audio, titulo: VERSAO[state.item.audio] ?? state.item.audio, detalhe: SOBRE_VERSAO[state.item.audio] }];
-    for (const v of ["dublado", "legendado"]) {
-      if (v === state.item.audio) continue;
-      if (alternativas.some((x) => x.audio === v && tocavel(x))) lista.push({ id: v, titulo: VERSAO[v], detalhe: SOBRE_VERSAO[v] });
+  // Idiomas: as fontes deste título em cada idioma de áudio (português, original,
+  // espanhol…). A lista vem do servidor quando o painel abre (fica em cache lá).
+  const [fontesDoTitulo, setFontesDoTitulo] = useState<StreamsResponse | null>(null);
+  const [procurandoIdiomas, setProcurandoIdiomas] = useState(false);
+  const pediuIdiomas = useRef(false);
+  useEffect(() => {
+    if (!ajustes || aoVivo || pediuIdiomas.current || !state.item.audio) return;
+    pediuIdiomas.current = true;
+    setProcurandoIdiomas(true);
+    get<StreamsResponse>(`/api/streams/${enc(state.type)}/${enc(state.videoId)}?limit=40`)
+      .then(setFontesDoTitulo)
+      .catch(() => undefined)
+      .finally(() => setProcurandoIdiomas(false));
+  }, [ajustes, aoVivo, state.type, state.videoId, state.item.audio]);
+  const idiomaAgora = idiomaDaFonte(state.item);
+  const listaDeIdiomas = useMemo(() => {
+    const doServidor = idiomasDasFontes(fontesDoTitulo).filter((l) => tocavel(l.item));
+    if (doServidor.length) return doServidor;
+    // Antes da lista chegar: o idioma de agora e os das fontes reservas.
+    const vistos = new Map<string, StreamItem>();
+    for (const x of [state.item, ...alternativas]) {
+      const l = idiomaDaFonte(x);
+      if (l && !vistos.has(l) && (x === state.item || tocavel(x))) vistos.set(l, x);
     }
-    return lista.length > 1 ? lista.sort((a, b) => (a.id === "dublado" ? -1 : b.id === "dublado" ? 1 : 0)) : [];
-  })();
-  const escolherVersao = (v: string) => {
-    if (v === state.item.audio) return;
-    const x = alternativas.find((a) => a.audio === v && tocavel(a));
-    void patch("/api/settings", { audioLanguage: v === "dublado" ? "pt-BR" : "original" }).catch(() => undefined);
-    if (x) void trocarPara(x);
+    return [...vistos].map(([lang, item]) => ({ lang, item }));
+  }, [fontesDoTitulo, state.item, alternativas]); // eslint-disable-line react-hooks/exhaustive-deps
+  const idiomas: Escolha[] = aoVivo || !idiomaAgora ? [] : listaDeIdiomas.map(({ lang }) => {
+    const r = rotuloDoIdioma(lang);
+    return { id: lang, titulo: r.titulo, detalhe: r.detalhe === "Áudio" ? undefined : r.detalhe, lingua: lang === "original" ? "" : lang };
+  });
+  const escolherIdioma = (l: string) => {
+    if (l === idiomaAgora) return;
+    const achado = listaDeIdiomas.find((x) => x.lang === l);
+    if (!achado) return;
+    void patch("/api/settings", { audioLanguage: l }).catch(() => undefined);
+    void (async () => {
+      await report(true);
+      const reservas = fontesDoTitulo ? alternativesFor(fontesDoTitulo, achado.item) : [state.item, ...alternativas.filter((x) => x !== achado.item)];
+      startPlayback({ ...state, resumeAt: position(), item: achado.item, alternatives: reservas });
+    })();
+  };
+
+  // Faixas de áudio do próprio arquivo: o servidor lê com o ffprobe depois que o
+  // vídeo começa (sem atrasar o começo). Trocar de faixa passa pela conversão do
+  // servidor, do mesmo ponto (o Chrome não troca a faixa de um MKV sozinho).
+  const sondou = useRef(false);
+  useEffect(() => {
+    if (!tocando || sondou.current || aoVivo || !pb.probeUrl || (pb.kind !== "http" && pb.kind !== "torrent")) return;
+    sondou.current = true;
+    const t = window.setTimeout(() => {
+      get<{ streams: { type: string; language?: string; channels?: number; title?: string; default?: boolean }[] }>(pb.probeUrl ?? "")
+        .then((r) => {
+          const lista = r.streams.filter((x) => x.type === "audio").map((x, n) => ({
+            n, lingua: x.language ?? "", canais: x.channels ?? 0, titulo: x.title ?? "", padrao: !!x.default,
+          }));
+          setFaixasArquivo(lista);
+        })
+        .catch(() => undefined);
+    }, mode === "transcode" ? 500 : 4000);
+    return () => window.clearTimeout(t);
+  }, [tocando, aoVivo, pb.probeUrl, pb.kind, mode]);
+  const faixaPadrao = Math.max(0, faixasArquivo.findIndex((f) => f.padrao));
+  // O servidor converte a faixa padrão do arquivo quando nenhuma foi pedida.
+  const faixaTocando = audioArquivo ?? faixaPadrao;
+  const usaFaixasDoArquivo = faixasAudio.length <= 1 && faixasArquivo.length > 1;
+  const faixasDoPainel: Escolha[] = usaFaixasDoArquivo
+    ? faixasArquivo.map((f) => ({ id: `a${f.n}`, titulo: tituloDaFaixa(f, f.n), detalhe: f.titulo || undefined, lingua: f.lingua }))
+    : faixasAudio;
+  const faixaDoPainel = usaFaixasDoArquivo ? `a${faixaTocando}` : faixaAudio;
+  const escolherFaixaDoPainel = (id: string) => {
+    if (!usaFaixasDoArquivo) { escolherFaixa(id); return; }
+    const n = Number(id.slice(1));
+    if (n === faixaTocando || !pb.transcodeUrl) return;
+    setAudioArquivo(n);
+    setTranscodeStart(position());
+    if (mode !== "transcode") setMode("transcode");
+    setToast(`Áudio: ${tituloDaFaixa(faixasArquivo[n] ?? { lingua: "" }, n)}`);
   };
   const mudarAjustes = (parcial: Partial<AjustesPlayer>) => {
     const novo = gravarAjustes(parcial);
@@ -1013,6 +1083,58 @@ function PlayerView({ state }: { state: PlayState }) {
     document.addEventListener("fullscreenchange", f);
     return () => document.removeEventListener("fullscreenchange", f);
   }, []);
+
+  // Janela flutuante (picture-in-picture): o vídeo continua num canto da tela.
+  const pipDisponivel = useMemo(() => {
+    const d = document as Document & { pictureInPictureEnabled?: boolean };
+    return !!d.pictureInPictureEnabled || "webkitSupportsPresentationMode" in HTMLVideoElement.prototype;
+  }, []);
+  const [pip, setPip] = useState(false);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const entrou = () => setPip(true);
+    const saiu = () => setPip(false);
+    v.addEventListener("enterpictureinpicture", entrou);
+    v.addEventListener("leavepictureinpicture", saiu);
+    return () => { v.removeEventListener("enterpictureinpicture", entrou); v.removeEventListener("leavepictureinpicture", saiu); };
+  }, []);
+  const alternarPip = async () => {
+    const v = videoRef.current as (HTMLVideoElement & { webkitSetPresentationMode?: (m: string) => void; webkitPresentationMode?: string }) | null;
+    if (!v) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (v.requestPictureInPicture) await v.requestPictureInPicture();
+      else v.webkitSetPresentationMode?.(v.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture");
+    } catch {
+      setToast("Este vídeo não abre na janela flutuante agora.");
+    }
+  };
+
+  // Transmitir para a TV (Chromecast pelo Chrome, AirPlay pelo Safari): o botão
+  // só aparece quando há um aparelho na rede.
+  const [transmitir, setTransmitir] = useState(false);
+  useEffect(() => {
+    const v = videoRef.current as (HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void }) | null;
+    if (!v) return;
+    let vivo = true;
+    let id: number | null = null;
+    if (v.remote?.watchAvailability) {
+      v.remote.watchAvailability((ok) => { if (vivo) setTransmitir(ok); }).then((n) => { id = n; }).catch(() => undefined);
+      return () => { vivo = false; if (id !== null) void v.remote.cancelWatchAvailability(id).catch(() => undefined); };
+    }
+    if (v.webkitShowPlaybackTargetPicker) {
+      const f = (e: Event) => setTransmitir((e as Event & { availability?: string }).availability === "available");
+      v.addEventListener("webkitplaybacktargetavailabilitychanged", f);
+      return () => v.removeEventListener("webkitplaybacktargetavailabilitychanged", f);
+    }
+  }, [src]);
+  const transmitirAgora = () => {
+    const v = videoRef.current as (HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void }) | null;
+    if (!v) return;
+    if (v.webkitShowPlaybackTargetPicker) { v.webkitShowPlaybackTargetPicker(); return; }
+    v.remote?.prompt().catch(() => setToast("Não deu para transmitir este vídeo."));
+  };
 
   const sair = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
@@ -1261,9 +1383,15 @@ function PlayerView({ state }: { state: PlayState }) {
               </button>
               <div className="movie-title-bar">
                 <h2>{state.name}</h2>
-                <span className="movie-category">{subtitulo}</span>
+                {subtitulo && <span className="movie-category">{subtitulo}</span>}
               </div>
-              <div className="top-actions" />
+              <div className="top-actions">
+                {transmitir && !ePlayerYoutube && (
+                  <button className="control-btn" onClick={(e) => { e.stopPropagation(); transmitirAgora(); }} title="Transmitir para a TV" aria-label="Transmitir para a TV">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17.5a3.5 3.5 0 0 1 3.5 3.5M3 13.6A7.4 7.4 0 0 1 10.4 21M3 9.7A11.3 11.3 0 0 1 14.3 21" /><path d="M6 5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-2.6" /></svg>
+                  </button>
+                )}
+              </div>
             </div>
 
             {toque && !ePlayerYoutube && !aoVivo && (
@@ -1318,7 +1446,7 @@ function PlayerView({ state }: { state: PlayState }) {
                     )}
                     <div className="time-resolution-display">
                       {aoVivo ? <span className="time-display vs-tempo-aovivo">{fontes ? `Ao vivo · ${state.item.addon.name}` : "Ao vivo"}</span> : <span className="time-display">{tempo(mostrado)} / {tempo(total)}</span>}
-                      {(state.item.info.quality || mode === "transcode") && (
+                      {fontes && (state.item.info.quality || mode === "transcode") && (
                         <span className="video-resolution">{[state.item.info.quality, mode === "transcode" ? "transcodificado" : ""].filter(Boolean).join(" · ")}</span>
                       )}
                     </div>
@@ -1330,13 +1458,27 @@ function PlayerView({ state }: { state: PlayState }) {
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 6v12L15 12 6.5 6z" /><path d="M17.5 6v12" /></svg>
                       </button>
                     )}
-                    <button className={`control-btn ajustes-btn${ajustes ? " active" : ""}`} onClick={() => setAjustes((v) => !v)}
-                      title="Ajustes do vídeo: qualidade, áudio, legendas, imagem e som" aria-label="Ajustes do vídeo" aria-expanded={ajustes}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <circle cx="12" cy="12" r="3" />
-                        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z" />
+                    {pipDisponivel && !toque && (
+                      <button className={`control-btn${pip ? " active" : ""}`} onClick={() => void alternarPip()} title="Janela flutuante" aria-label="Janela flutuante">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="2" /><rect x="12" y="11.5" width="7" height="5.5" rx="1" fill="currentColor" stroke="none" /></svg>
+                      </button>
+                    )}
+                    {!aoVivo && servidores.length > 1 && (
+                      <button className={`control-btn botao-servidores${ajustes === "servidor" ? " active" : ""}`} onClick={() => abrirAjustes("servidor")}
+                        title="Servidores: se travar, troque e continue do mesmo ponto" aria-label="Servidores" aria-expanded={ajustes === "servidor"}>
+                        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 19.5a5 5 0 0 1-.9-9.9A6.5 6.5 0 0 1 18.6 8.4 5.6 5.6 0 0 1 17.5 19.5z" /></svg>
+                      </button>
+                    )}
+                    <button className={`control-btn botao-legendas${ajustes === "legendas" ? " active" : ""}${subtitle ? " ligada" : ""}`} onClick={() => abrirAjustes("legendas")}
+                      title={subtitle ? "Legendas: ligadas" : "Legendas"} aria-label="Legendas" aria-expanded={ajustes === "legendas"}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="2.5" y="4.5" width="19" height="15" rx="2.2" fill={subtitle ? "currentColor" : "none"} />
+                        <path d="M6.5 12.5h4M13 12.5h4.5M6.5 15.5h7M15.5 15.5h2" stroke={subtitle ? "#000" : "currentColor"} />
                       </svg>
-                      {subtitle && <span className="ajustes-btn-cc" aria-hidden="true">CC</span>}
+                    </button>
+                    <button className={`control-btn ajustes-btn${ajustes && ajustes !== "servidor" && ajustes !== "legendas" ? " active" : ""}`} onClick={() => abrirAjustes("inicio")}
+                      title="Ajustes do vídeo: qualidade, áudio, legendas, imagem e som" aria-label="Ajustes do vídeo" aria-expanded={!!ajustes}>
+                      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.14 12.94a7.4 7.4 0 0 0 .06-.94 7.4 7.4 0 0 0-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.62l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.5.5 0 0 0-.5-.42h-3.84a.5.5 0 0 0-.49.42l-.36 2.54a7.2 7.2 0 0 0-1.62.94l-2.39-.96a.5.5 0 0 0-.6.22L2.68 8.86a.5.5 0 0 0 .12.62l2.03 1.58a7.6 7.6 0 0 0 0 1.88l-2.03 1.58a.5.5 0 0 0-.12.62l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.38 1.04.7 1.62.94l.36 2.54a.5.5 0 0 0 .5.42h3.84a.5.5 0 0 0 .49-.42l.36-2.54a7.2 7.2 0 0 0 1.62-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.62zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z" /></svg>
                     </button>
                     <button className="control-btn" onClick={alternarTelaCheia} title={telaCheia ? "Sair da tela cheia (F)" : "Tela cheia (F)"}>
                       {telaCheia
@@ -1351,6 +1493,8 @@ function PlayerView({ state }: { state: PlayState }) {
 
           {ajustes && (
             <AjustesDoPlayer
+              key={ajustes}
+              paginaInicial={ajustes}
               aoFechar={() => setAjustes(false)}
               aoVivo={aoVivo}
               titulo={state.name}
@@ -1364,12 +1508,14 @@ function PlayerView({ state }: { state: PlayState }) {
               qualidades={qualidades}
               qualidade={qualidadeAtual}
               aoEscolherQualidade={escolherQualidade}
-              versoes={versoes}
-              versao={state.item.audio ?? ""}
-              aoEscolherVersao={escolherVersao}
-              faixas={faixasAudio}
-              faixa={faixaAudio}
-              aoEscolherFaixa={escolherFaixa}
+              idiomas={idiomas}
+              idioma={idiomaAgora}
+              aoEscolherIdioma={escolherIdioma}
+              procurandoIdiomas={procurandoIdiomas}
+              faixas={faixasDoPainel}
+              faixa={faixaDoPainel}
+              aoEscolherFaixa={escolherFaixaDoPainel}
+              faixasTravadas={usaFaixasDoArquivo && !pb.transcodeUrl ? "Para trocar a faixa deste vídeo, o servidor precisa do ffmpeg." : undefined}
               legendas={legendas}
               legenda={subtitle}
               aoEscolherLegenda={setSubtitle}

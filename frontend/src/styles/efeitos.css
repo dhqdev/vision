@@ -1,0 +1,113 @@
+/* Efeitos dos botões no app inteiro (vem depois de layout.css). */
+
+/* A tela nova entra deslizando de lado: no celular, isso alargava a página por
+   um instante (a barra de baixo esticava e voltava). O corte fica no #root. */
+#root { overflow-x: clip; }
+
+/* Chaves verdes no lugar das caixinhas de marcar. */
+:is(.page, .login-page, .vs-form) label.check input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition: background 0.22s ease;
+}
+:is(.page, .login-page, .vs-form) label.check input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+  transition: transform 0.26s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+:is(.page, .login-page, .vs-form) label.check input[type="checkbox"]:checked { background: #22c55e; }
+:is(.page, .login-page, .vs-form) label.check input[type="checkbox"]:checked::before { transform: translateX(18px); }
+:is(.page, .login-page, .vs-form) label.check input[type="checkbox"]:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+:is(.page, .login-page, .vs-form) label.check input[type="checkbox"]:disabled { opacity: 0.45; cursor: default; }
+
+/* Barra do topo: a pílula branca desliza até a aba aberta. */
+.barra-topo .barra-abas { position: relative; isolation: isolate; }
+.barra-abas-pilula {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  left: 0;
+  height: 38px;
+  margin-top: -19px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+  transition: transform 0.42s cubic-bezier(0.3, 1.15, 0.4, 1), width 0.42s cubic-bezier(0.3, 1.15, 0.4, 1), opacity 0.2s ease;
+  pointer-events: none;
+}
+.barra-abas-pilula.sem-animacao { transition: opacity 0.2s ease; }
+.barra-abas-pilula.some { opacity: 0; }
+.barra-topo .barra-abas.com-pilula button.on { background: transparent; box-shadow: none; animation: none; }
+@media (hover: none) and (pointer: coarse) { .barra-abas-pilula { height: 46px; margin-top: -23px; } }
+
+/* Engrenagem dos Ajustes na pílula: em Ajustes vira um círculo branco. */
+.barra-ajustes {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.82);
+  transition: background 0.25s ease, color 0.25s ease, transform 0.2s ease;
+}
+.barra-ajustes svg { width: 19px; height: 19px; transition: transform 0.5s cubic-bezier(0.3, 1.2, 0.4, 1); }
+.barra-ajustes:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+.barra-ajustes:hover svg { transform: rotate(45deg); }
+.barra-ajustes.on { color: #0a0b10; background: #fff; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25); }
+.barra-ajustes.on svg { transform: rotate(90deg); }
+.barra-topo.buscando .barra-ajustes { display: none; }
+@media (hover: none) and (pointer: coarse) { .barra-ajustes { width: 46px; height: 46px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .barra-abas-pilula, .barra-ajustes svg { transition: none; }
+}
+
+/* Celular: a aba aberta é uma pílula branca com o ícone e o nome; as outras,
+   só o ícone. A pílula desliza e as colunas abrem espaço junto. */
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .navegacao-mobile { transition: grid-template-columns 0.42s cubic-bezier(0.3, 1.1, 0.4, 1); }
+  .navegacao-mobile .navegacao-mobile-indicador {
+    --u: calc((100% - 12px) / (var(--itens) - 1 + var(--f, 1)));
+    left: calc(6px + var(--ativo) * var(--u));
+    width: calc(var(--f, 1) * var(--u));
+    transform: none;
+    background: #fff;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    transition: left 0.42s cubic-bezier(0.3, 1.1, 0.4, 1), width 0.42s cubic-bezier(0.3, 1.1, 0.4, 1), opacity 0.2s ease;
+  }
+  .navegacao-mobile .navegacao-mobile-item { flex-direction: row; gap: 0; overflow: hidden; }
+  .navegacao-mobile .navegacao-mobile-item.ativa,
+  .navegacao-mobile .navegacao-mobile-item.ativa svg { color: #0a0b10; }
+  .navegacao-mobile-rotulo {
+    max-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    transition: max-width 0.42s cubic-bezier(0.3, 1.1, 0.4, 1), opacity 0.2s ease, margin 0.42s cubic-bezier(0.3, 1.1, 0.4, 1);
+  }
+  .navegacao-mobile-item.ativa .navegacao-mobile-rotulo { max-width: 84px; opacity: 1; margin-left: 6px; transition-delay: 0s, 0.1s, 0s; }
+  @media (prefers-reduced-motion: reduce) {
+    .navegacao-mobile, .navegacao-mobile .navegacao-mobile-indicador, .navegacao-mobile-rotulo { transition: none; }
+  }
+}

@@ -188,7 +188,32 @@ export interface TmdbDetails {
   seasons?: number;
   providers?: { name: string; logo?: string; kind?: string }[];
   providersLink?: string;
+  /** Idioma original (ISO 639-1). */
+  originalLanguage?: string;
+  spokenLanguages?: string[];
+  /** Em dólares. */
+  budget?: number;
+  revenue?: number;
+  status?: string;
+  collection?: { id: number; name: string; poster?: string; backdrop?: string };
+  /** Estúdios (numa série, o canal primeiro), com logo quando há. */
+  companies?: { name: string; logo?: string; country?: string }[];
+  episodes?: number;
+  lastAirDate?: string;
 }
+
+/** Um comentário embaixo de um título. */
+export interface Comentario {
+  id: number;
+  author: string;
+  avatar: string;
+  text: string;
+  spoiler: boolean;
+  createdAt: number;
+  mine: boolean;
+  canDelete: boolean;
+}
+export interface ComentariosResponse { comments: Comentario[]; hasMore: boolean; total: number; disabled?: boolean }
 export interface TmdbEpisode { season: number; episode: number; name?: string; overview?: string; still?: string; released?: string; runtime?: number; rating?: number }
 
 export interface CatalogInfo {
@@ -276,6 +301,8 @@ export interface StreamItem {
   ref?: string;
   /** O que o espectador vê desta fonte: "Full HD · Dublado · 2,1 GB". */
   label?: string;
+  /** Idioma do áudio: "pt-BR" (dublado), "original" (legendado) ou outro ("es", "en"…). */
+  lang?: string;
 }
 
 export type Audio = "dublado" | "legendado";
@@ -311,6 +338,8 @@ export interface StreamsResponse {
   noAddon: boolean;
   /** Índice da melhor fonte de cada versão (-1 = não tem) e a versão preferida. */
   audio?: { dublado: number; legendado: number; preferred?: Audio | "" };
+  /** A melhor fonte de cada idioma de áudio (português, original, depois os outros). */
+  languages?: { list: { lang: string; index: number; count: number }[]; preferred?: string };
   /** Só o super admin vê de onde vêm os vídeos (add-ons, P2P, contagens). */
   sources?: boolean;
 }

@@ -6,9 +6,10 @@
  *
  * O que cai e toca o alto das peças marcadas com data-neve (a barra do topo,
  * a barra do celular, o chão do rodapé) fica ali, formando um montinho com as
- * cores do que caiu. Um canvas só, sem capturar toque nem clique; para quando
- * a aba some e fica de fora no player. As peças são medidas a cada quadro: o
- * montinho acompanha a barra mesmo quando ela anda (rolagem, barra do Safari).
+ * cores do que caiu. O que cai vai num canvas por cima de tudo, sem capturar
+ * toque nem clique; o montinho vai num canvas pequeno DENTRO de cada peça, logo
+ * acima da borda: anda junto com ela na rolagem do celular (a barra do Safari
+ * encolhendo não o separa da barra) e some com ela (busca aberta).
  */
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { ehTv } from './aparelho';
@@ -19,6 +20,14 @@ import '../styles/epoca.css';
 const CELULA = 3;
 /** Altura máxima do montinho, em células. */
 const MONTE_MAX = 3;
+/** Quanto o canvas do montinho sobe acima da borda da peça, em px. */
+const ACIMA = MONTE_MAX * CELULA + 3;
+
+/* Flocos grandes (cristais) de pixel: um asterisco de 7×7 e um floco de 9×9. */
+const CRISTAIS = [
+  ['...X...', '.X.X.X.', '..XXX..', 'XXX.XXX', '..XXX..', '.X.X.X.', '...X...'],
+  ['....X....', '.X..X..X.', '..X.X.X..', '...XXX...', 'XXXX.XXXX', '...XXX...', '..X.X.X..', '.X..X..X.', '....X....'],
+].map((arte): Desenho => ({ arte, cores: { X: '#ffffff' } }));
 
 /* ───────────── desenhos ───────────── */
 
@@ -113,6 +122,8 @@ interface Particula {
   tinta: number;
   img: HTMLCanvasElement | null;
   vira: boolean; sobe: boolean;
+  /** Floco grande (cristal): brilha devagar enquanto cai. */
+  cristal: boolean;
   /** Faísca: segundos de vida que restam e o total. */
   vida: number; total: number;
 }
@@ -147,14 +158,27 @@ function nova(p: Preparo, w: number, h: number, entrando: boolean): Particula {
   const base: Particula = {
     tipo: e.tipo, x: Math.random() * w, y: 0, vy: 0, vx: -3 + Math.random() * 7,
     fase: Math.random() * Math.PI * 2, giro: 0.5 + Math.random() * 0.8, amp: 6 + Math.random() * 14,
-    tam: 2, larg: 2, alto: 2, brilho: false, alfa: 1, cor: '#ffffff', tinta: 0, img: null, vira: !!e.vira, sobe, vida: 0, total: 0,
+    tam: 2, larg: 2, alto: 2, brilho: false, alfa: 1, cor: '#ffffff', tinta: 0, img: null, vira: !!e.vira, sobe, vida: 0, total: 0, cristal: false,
   };
   if (e.tipo === 'neve') {
-    base.brilho = Math.random() < 0.22;
-    base.tam = base.brilho ? 2 : Math.random() < 0.55 ? 2 : 3;
-    base.vy = 20 + Math.random() * 22 * (base.tam >= 3 ? 1 : 0.75);
-    base.alfa = base.brilho ? 0.9 : 0.45 + Math.random() * 0.5;
+    const sorte = Math.random();
     base.tinta = p.indice.get('#ffffff') ?? 0;
+    if (sorte < 0.13) {
+      // Cristal: o floco grande, de 14 ou 18 px, cai mais devagar e balança largo.
+      base.cristal = true;
+      base.img = sprite(CRISTAIS[Math.random() < 0.6 ? 0 : 1], 2);
+      base.larg = base.img.width;
+      base.alto = base.img.height;
+      base.vy = 15 + Math.random() * 12;
+      base.amp = 14 + Math.random() * 16;
+      base.giro = 0.35 + Math.random() * 0.45;
+      base.alfa = 0.7 + Math.random() * 0.25;
+    } else {
+      base.brilho = sorte < 0.33;
+      base.tam = base.brilho ? (Math.random() < 0.5 ? 2 : 3) : Math.random() < 0.35 ? 3 : Math.random() < 0.6 ? 4 : 2;
+      base.vy = 20 + Math.random() * 22 * (base.tam >= 3 ? 1 : 0.75);
+      base.alfa = base.brilho ? 0.92 : 0.5 + Math.random() * 0.45;
+    }
   } else if (e.tipo === 'confete') {
     const cores = e.cores ?? ['#ffffff'];
     base.tam = 3 + Math.round(Math.random() * 2);
@@ -186,7 +210,7 @@ function nova(p: Preparo, w: number, h: number, entrando: boolean): Particula {
     base.cor = cores[Math.floor(Math.random() * cores.length)];
     base.total = base.vida = entre(3, 7);
   }
-  if (e.tipo !== 'desenho') base.larg = base.alto = base.tam;
+  if (e.tipo !== 'desenho' && !base.cristal) base.larg = base.alto = base.tam;
   if (sobe) {
     base.vy = -base.vy;
     base.y = entrando ? h + 10 + Math.random() * 40 : Math.random() * h;
@@ -218,7 +242,18 @@ function estourar(lista: Fagulha[], w: number, h: number, cores: string[]) {
 
 /* ───────────── as peças onde as coisas pousam ───────────── */
 
-interface Peca { el: HTMLElement; monte: Monte; x: number; topo: number; w: number; alto: number; raio: number }
+interface Peca { el: HTMLElement; monte: Monte; x: number; topo: number; w: number; alto: number; raio: number; elem: Elemento }
+
+/** Uma peça onde as coisas pousam, com o canvas do montinho dentro dela. */
+interface Elemento {
+  el: HTMLElement; chave: string; raio: number;
+  /** O canvas do montinho (criado aqui, dentro da peça) e a borda da peça. */
+  cv: HTMLCanvasElement; ctx: CanvasRenderingContext2D | null; bordaX: number; bordaY: number;
+  /** Tamanho desenhado e se precisa desenhar de novo. */
+  larg: number; alt: number; sujo: boolean;
+  /** Escondida (busca aberta): não recebe nada. */
+  fora: boolean;
+}
 
 /** Quanto a borda arredondada abaixa o alto da peça na coluna i. */
 function curva(p: Peca, i: number): number {
@@ -265,23 +300,53 @@ export function Ambiente({ clima }: { clima: Clima }) {
     let proximoFogo = performance.now() + entre(1200, 2600);
 
     // As peças: a lista é procurada de vez em quando; a posição, a cada quadro.
-    let elementos: { el: HTMLElement; chave: string; raio: number }[] = [];
+    let elementos: Elemento[] = [];
     let listadoEm = -1e9;
+    const criados = new Set<HTMLCanvasElement>();
     const listar = () => {
-      const antes = new Map(elementos.map((e) => [e.el, e.raio]));
+      const antes = new Map(elementos.map((e) => [e.el, e]));
       elementos = [];
       document.querySelectorAll<HTMLElement>('[data-neve]').forEach((el) => {
-        const raio = antes.get(el) ?? (parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0);
-        elementos.push({ el, chave: `${clima}:${el.dataset.neve || 'peca'}`, raio });
+        let e = antes.get(el);
+        if (!e) {
+          const st = getComputedStyle(el);
+          let cvm = el.querySelector<HTMLCanvasElement>(':scope > canvas.monte-epoca');
+          if (!cvm) {
+            cvm = document.createElement('canvas');
+            cvm.className = 'monte-epoca';
+            cvm.setAttribute('aria-hidden', 'true');
+            el.appendChild(cvm);
+            criados.add(cvm);
+          }
+          e = {
+            el, chave: `${clima}:${el.dataset.neve || 'peca'}`, raio: parseFloat(st.borderTopLeftRadius) || 0,
+            cv: cvm, ctx: cvm.getContext('2d'), bordaX: parseFloat(st.borderLeftWidth) || 0, bordaY: parseFloat(st.borderTopWidth) || 0,
+            larg: 0, alt: 0, sujo: true, fora: false,
+          };
+        }
+        e.fora = !!el.closest('.buscando, .busca-fechando');
+        elementos.push(e);
       });
     };
     const medir = (): Peca[] => {
       const lista: Peca[] = [];
       for (const e of elementos) {
-        if (!e.el.isConnected) continue;
+        if (!e.el.isConnected || e.fora) continue;
         const r = e.el.getBoundingClientRect();
         if (r.width < 24 || r.height < 4) continue;
-        lista.push({ el: e.el, monte: monteDe(e.chave, r.width, paleta.length), x: r.left - ox, topo: r.top - oy, w: r.width, alto: r.height, raio: Math.min(e.raio, r.height / 2) });
+        const raio = Math.min(e.raio, r.height / 2);
+        const monte = monteDe(e.chave, r.width, paleta.length);
+        const alt = Math.ceil(ACIMA + raio + 2);
+        if (Math.abs(e.larg - r.width) > 0.5 || e.alt !== alt) {
+          // A peça mudou de tamanho: o canvas do montinho acompanha.
+          e.larg = r.width;
+          e.alt = alt;
+          e.cv.width = Math.round(r.width * dpr);
+          e.cv.height = Math.round(alt * dpr);
+          Object.assign(e.cv.style, { left: `${-e.bordaX}px`, top: `${-(ACIMA + e.bordaY)}px`, width: `${r.width}px`, height: `${alt}px` });
+          e.sujo = true;
+        }
+        lista.push({ el: e.el, monte, x: r.left - ox, topo: r.top - oy, w: r.width, alto: r.height, raio, elem: e });
       }
       return lista;
     };
@@ -290,6 +355,7 @@ export function Ambiente({ clima }: { clima: Clima }) {
     let ultimo = performance.now();
 
     const pousar = (p: Peca, x: number, tinta: number) => {
+      p.elem.sujo = true;
       const m = p.monte.h;
       const cor = p.monte.cor;
       const i = Math.max(0, Math.min(m.length - 1, Math.floor((x - p.x) / CELULA)));
@@ -312,26 +378,33 @@ export function Ambiente({ clima }: { clima: Clima }) {
       }
     };
 
+    // Cada montinho no canvas da sua peça, só quando mudou (caiu algo, a peça mudou de tamanho).
     const desenharMontes = () => {
       if (!tema.acumula) return;
       const neve = clima === 'natal';
       for (const p of pecas) {
+        const e = p.elem;
+        if (!e.sujo || !e.ctx) continue;
+        e.sujo = false;
+        const c = e.ctx;
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        c.imageSmoothingEnabled = false;
+        c.clearRect(0, 0, e.larg, e.alt);
         const m = p.monte.h;
-        if (p.topo > h + 20 || p.topo + p.alto < -20) continue;
         for (let i = 0; i < m.length; i++) {
           const celulas = Math.min(MONTE_MAX, Math.round(m[i]));
           if (!celulas) continue;
-          const x = Math.round(p.x + i * CELULA);
-          const base = Math.round(p.topo + curva(p, i)) + 1;
-          const largura = Math.min(CELULA, Math.ceil(p.x + p.w - x));
+          const x = i * CELULA;
+          const base = ACIMA + Math.round(curva(p, i)) + 1;
+          const largura = Math.min(CELULA, Math.ceil(p.w - x));
           if (largura <= 0) continue;
           for (let k = 0; k < celulas; k++) {
-            ctx.fillStyle = paleta[p.monte.cor[i * MONTE_MAX + k]] ?? paleta[0];
-            ctx.fillRect(x, base - (k + 1) * CELULA, largura, k === celulas - 1 ? CELULA - 1 : CELULA);
+            c.fillStyle = paleta[p.monte.cor[i * MONTE_MAX + k]] ?? paleta[0];
+            c.fillRect(x, base - (k + 1) * CELULA, largura, k === celulas - 1 ? CELULA - 1 : CELULA);
           }
           if (neve) {
-            ctx.fillStyle = 'rgba(196, 214, 236, 0.95)';
-            ctx.fillRect(x, base - 2, largura, 2);
+            c.fillStyle = 'rgba(196, 214, 236, 0.95)';
+            c.fillRect(x, base - 2, largura, 2);
           }
         }
       }
@@ -346,6 +419,11 @@ export function Ambiente({ clima }: { clima: Clima }) {
         ctx.globalAlpha = f.alfa;
         ctx.fillStyle = f.cor;
         ctx.fillRect(x, y, f.tam, alto);
+        return;
+      }
+      if (f.cristal && f.img) {
+        ctx.globalAlpha = f.alfa * (0.7 + 0.3 * Math.abs(Math.sin(t * 0.0016 + f.fase)));
+        ctx.drawImage(f.img, x, y);
         return;
       }
       if (f.tipo === 'desenho') {
@@ -463,6 +541,7 @@ export function Ambiente({ clima }: { clima: Clima }) {
     const aoMudarVisibilidade = () => (document.hidden ? parar() : comecar());
     const aoRedimensionar = () => {
       ajustar();
+      for (const e of elementos) e.larg = 0; // o dpr pode ter mudado: refaz os montinhos
       const alvo = quantos();
       if (!calmo && parts.length !== alvo) {
         parts = parts.slice(0, alvo);
@@ -482,6 +561,7 @@ export function Ambiente({ clima }: { clima: Clima }) {
     return () => {
       parar();
       ro?.disconnect();
+      criados.forEach((c) => c.remove());
       document.removeEventListener('visibilitychange', aoMudarVisibilidade);
       window.removeEventListener('resize', aoRedimensionar);
       window.removeEventListener('scroll', aoRolar);

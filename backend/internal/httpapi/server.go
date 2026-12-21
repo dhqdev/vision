@@ -196,11 +196,16 @@ func (s *Server) routes() {
 	m.Handle("DELETE /api/search/history", s.authed(s.handleClearSearchHistory))
 	m.Handle("GET /api/meta/{type}/{id}", s.authed(s.handleMeta))
 	m.Handle("GET /api/trending", s.authed(s.handleTrending))
+	m.Handle("GET /api/providers", s.authed(s.handleProviders))
+	m.Handle("GET /api/providers/{id}/titles", s.authed(s.handleProviderTitles))
 	m.Handle("GET /api/details/{type}/{id}", s.authed(s.handleDetails))
 	m.Handle("GET /api/details/{type}/{id}/season/{season}", s.authed(s.handleSeasonDetails))
 	m.Handle("GET /api/streams/{type}/{id}", s.authed(s.handleStreams))
 	m.Handle("POST /api/streams/report", s.authed(s.handleStreamReport))
 	m.Handle("GET /api/subtitles/{type}/{id}", s.authed(s.handleSubtitles))
+	m.Handle("GET /api/comments/{type}/{id}", s.authed(s.handleComments))
+	m.Handle("POST /api/comments/{type}/{id}", s.authed(s.handleAddComment))
+	m.Handle("DELETE /api/comments/{id}", s.authed(s.handleDeleteComment))
 
 	// Library & progress
 	m.Handle("GET /api/library", s.authed(s.handleLibrary))

@@ -295,3 +295,52 @@
   .pa-fundo, .pa-painel, .pa-pagina.entra-frente, .pa-pagina.entra-tras { animation: none; }
   .pa-segmentos-marca, .pa-chave i, .pa-marca { transition: none; }
 }
+
+/* Bandeira ao lado do idioma (Áudio) e a marca verde cheia da opção escolhida. */
+.pa-opcao.com-bandeira { justify-content: flex-start; }
+.pa-opcao.com-bandeira .pa-opcao-texto { flex: 1; }
+.pa-bandeira { flex: none; width: 30px; height: 20px; border-radius: 3px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+.pa-idiomas .pa-opcao-texto strong { text-transform: uppercase; letter-spacing: 0.02em; font-weight: 600; }
+.pa-marca { border-radius: 50%; }
+.pa-opcao.ativa .pa-marca { background: #4ade80; color: #08130b; }
+.pa-marca svg { width: 15px; height: 15px; stroke-width: 3.2; }
+.pa-secao + .pa-secao { margin-top: 18px; }
+
+/* Computador (mouse): os ajustes abrem num cartão ao lado, acima da linha de
+   botões, sem cobrir o filme nem os botões (clicar fora fecha). */
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) and (min-height: 520px) {
+  .pa-fundo {
+    inset: 0 0 86px 0;
+    padding: 0 clamp(14px, 2vw, 28px) 4px;
+    justify-content: flex-end;
+    align-items: flex-end;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    animation: none;
+  }
+  .pa-painel {
+    width: 372px;
+    max-width: 372px;
+    max-height: min(100%, 600px);
+    gap: 0;
+    animation: pa-entra-lado 0.26s cubic-bezier(0.2, 0.9, 0.25, 1) both;
+    transform-origin: bottom right;
+  }
+  .pa-topo, .pa-fechar { display: none; }
+  .pa-cartao {
+    flex: 0 1 auto;
+    padding: 16px 16px 18px;
+    border-radius: 18px;
+    background: rgba(12, 12, 14, 0.96);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+  .pa-pagina-topo { margin: -2px 0 12px; padding: 4px 4px 14px; }
+  .pa-pagina-topo h3 { font-size: 1.05rem; }
+  .pa-blocos { gap: 10px; }
+  .pa-bloco { padding: 12px 14px 14px; }
+  .pa-bloco strong { font-size: 1.05rem; }
+  .pa-opcao { min-height: 48px; padding: 8px 12px; }
+  .pa-linha { min-height: 48px; }
+}
+@keyframes pa-entra-lado { from { opacity: 0; transform: translateY(10px) scale(0.97); } }

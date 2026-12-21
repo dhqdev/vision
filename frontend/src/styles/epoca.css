@@ -12,6 +12,18 @@
 }
 @keyframes ambiente-entra { from { opacity: 0; } }
 
+/* O montinho de cada peça (barra do topo, barra do celular, chão do rodapé):
+   um canvas dentro dela, logo acima da borda, que anda junto com ela. */
+.monte-epoca {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+/* Busca aberta: a barra vira o campo de busca; o montinho e o varal saem. */
+.buscando > .monte-epoca, .busca-fechando > .monte-epoca,
+.buscando .barra-pilula > .monte-epoca, .busca-fechando .barra-pilula > .monte-epoca { visibility: hidden; }
+
 /* O varal: o fio em curvas e uma peça no fundo de cada curva. */
 .luzinhas {
   position: absolute;
@@ -42,22 +54,52 @@
   margin-left: -2px;
   background: var(--cor);
   box-shadow: 0 0 6px 1px var(--cor);
-  animation: luz-pisca 2.4s steps(1, end) infinite;
-  animation-delay: calc(var(--n) * -0.6s);
+}
+
+/* As lâmpadas de Natal: redondas, com brilho, e uma luz que corre de um lado
+   para o outro do varal sem parar (em vez de piscar). --luz-t vai de 0 a 1 e
+   volta; cada lâmpada acende conforme a luz passa perto dela. */
+@property --luz-t {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+.luzinhas.varal-luzes {
+  height: 20px;
+  animation: luz-varre 5.2s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+}
+@keyframes luz-varre {
+  from { --luz-t: 0; }
+  to { --luz-t: 1; }
+}
+.luzinhas.varal-luzes i {
+  /* Onde a luz está, em lâmpadas, e quanto esta lâmpada acende (0 a 1). */
+  --pos: calc(var(--luz-t) * (var(--quantas) + 3) - 1.5);
+  --perto: calc(1 - min(1, max(var(--n) - var(--pos), var(--pos) - var(--n)) / 2.6));
+  top: 6px;
+  width: 7px;
+  height: 9px;
+  margin-left: -3.5px;
+  border-radius: 50% 50% 46% 46% / 42% 42% 58% 58%;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0 18%, transparent 36%),
+    var(--cor);
+  opacity: calc(0.5 + 0.5 * var(--perto));
+  box-shadow:
+    0 0 calc(3px + 9px * var(--perto)) calc(1px * var(--perto)) var(--cor),
+    0 0 calc(14px * var(--perto)) calc(3px * var(--perto)) color-mix(in srgb, var(--cor) 45%, transparent);
+  filter: saturate(calc(0.75 + 0.45 * var(--perto)));
 }
 /* O soquete escuro em cima de cada lâmpada. */
 .luzinhas.varal-luzes i::before {
   content: "";
   position: absolute;
-  top: -2px;
-  left: 1px;
-  width: 2px;
-  height: 2px;
+  top: -3px;
+  left: 1.5px;
+  width: 4px;
+  height: 3px;
+  border-radius: 1px;
   background: var(--fio, #24402c);
-}
-@keyframes luz-pisca {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.38; box-shadow: none; }
 }
 
 /* Bandeirinhas de São João (e do Carnaval): triângulos que balançam no vento. */
@@ -132,5 +174,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ambiente-epoca { animation: none; }
+  .luzinhas.varal-luzes { animation: none; --luz-t: 0.5; }
+  .luzinhas.varal-luzes i { opacity: 1; }
   .luzinhas i, .enfeite-epoca { animation: none !important; }
 }

@@ -1,0 +1,214 @@
+/* ═════════ A ficha como página inteira no computador ═════════
+   Banner de ponta a ponta na altura da tela; à esquerda o logo, os gêneros,
+   Assistir (pílula branca) e os círculos, a linha de dados, a direção e a
+   sinopse com "Ler mais"; à direita o cartão de informações. Embaixo, os
+   estúdios, os episódios, as fontes, o elenco e os comentários. */
+
+/* Em qualquer tela: sinopse em 4 linhas com "Ler mais", selos de imagem. */
+.vs-ficha-sinopse-caixa .vod-ficha-sinopse {
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+}
+.vs-ficha-sinopse-caixa.aberta .vod-ficha-sinopse { display: block; -webkit-line-clamp: unset; overflow: visible; }
+.vs-ler-mais {
+  margin-top: 4px; padding: 2px 0; font-size: 0.88rem; font-weight: 700; color: #fff;
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-color: rgba(255, 255, 255, 0.35);
+  transition: text-decoration-color 0.15s ease;
+}
+.vs-ler-mais:hover { text-decoration-color: #fff; }
+.vod-selo.vs-selo-imagem {
+  background: transparent; border: 1.5px solid rgba(255, 255, 255, 0.75); color: #fff;
+  padding: 1px 7px; border-radius: 6px; font-weight: 800; letter-spacing: 0.02em;
+}
+.vs-ficha-direcao { display: none; }
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .vod-modal-backdrop.ficha-pagina {
+    padding: 0;
+    place-items: stretch;
+    background: #07080d;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    animation: fp-entra 0.3s ease-out;
+  }
+  .ficha-pagina .vod-modal-janela {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #07080d;
+    scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+    animation: fp-sobe 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Voltar: círculo de vidro fixo no alto, à esquerda. */
+  .ficha-pagina .vs-ficha-voltar-faixa { display: block; position: sticky; top: 0; z-index: 30; height: 0; }
+  .ficha-pagina .vs-ficha-voltar-faixa::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 96px; pointer-events: none;
+    background: linear-gradient(180deg, rgba(7, 8, 13, 0.92), rgba(7, 8, 13, 0));
+  }
+  .ficha-pagina .vs-ficha-voltar {
+    position: absolute; top: 26px; left: clamp(1.4rem, 3vw, 3rem);
+    display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #fff;
+    background: rgba(12, 13, 20, 0.45); border: 1px solid rgba(255, 255, 255, 0.16);
+    backdrop-filter: blur(16px) saturate(1.5); -webkit-backdrop-filter: blur(16px) saturate(1.5);
+    transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease;
+  }
+  .ficha-pagina .vs-ficha-voltar:hover { background: rgba(255, 255, 255, 0.16); transform: scale(1.06); }
+  .ficha-pagina .vs-ficha-voltar:active { transform: scale(0.94); }
+  .ficha-pagina .vs-ficha-voltar svg { width: 24px; height: 24px; margin-left: -2px; }
+  .ficha-pagina .vod-btn-fechar { display: none; }
+
+  /* Hero do tamanho da tela. */
+  .ficha-pagina .vod-ficha-hero,
+  .ficha-pagina .vod-ficha-hero.com-fundo {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    min-height: max(640px, 100vh);
+    padding: 110px clamp(2rem, 5vw, 5.5rem) clamp(2.4rem, 7vh, 4.6rem);
+    border-radius: 0;
+    overflow: hidden;
+  }
+  .ficha-pagina .vod-ficha-hero.com-fundo .vod-ficha-banner { position: absolute; inset: 0; height: auto; margin: 0; }
+  .ficha-pagina .vod-ficha-banner-img { object-position: center 22%; }
+  .ficha-pagina .vod-ficha-hero .vod-ficha-hero-veu,
+  .ficha-pagina .vod-ficha-hero.com-fundo .vod-ficha-hero-veu {
+    position: absolute;
+    inset: 0;
+    height: auto;
+    z-index: 1;
+    background:
+      linear-gradient(90deg, rgba(7, 8, 13, 0.95) 0%, rgba(7, 8, 13, 0.74) 28%, rgba(7, 8, 13, 0.2) 58%, rgba(7, 8, 13, 0) 78%),
+      linear-gradient(0deg, #07080d 0%, rgba(7, 8, 13, 0.7) 16%, rgba(7, 8, 13, 0) 44%),
+      linear-gradient(180deg, rgba(7, 8, 13, 0.6) 0%, rgba(7, 8, 13, 0) 20%);
+  }
+  .ficha-pagina .vod-ficha-hero-corpo,
+  .ficha-pagina .vod-ficha-hero.com-fundo .vod-ficha-hero-corpo {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    margin-top: 0;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: clamp(28px, 4vw, 72px);
+  }
+  .ficha-pagina .vod-ficha-hero-capa,
+  .ficha-pagina .vod-ficha-hero.com-fundo .vod-ficha-hero-capa { display: none; }
+
+  /* Coluna da esquerda, na ordem da página de cinema. */
+  .ficha-pagina .vod-ficha-hero-detalhes,
+  .ficha-pagina .vod-ficha-hero.com-fundo .vod-ficha-hero-detalhes {
+    flex: 1 1 auto;
+    max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    animation: fp-texto 0.6s 0.08s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .ficha-pagina .vod-ficha-tag-tipo { display: none; }
+  .ficha-pagina .vod-ficha-titulo { order: 1; margin-bottom: 14px; }
+  .ficha-pagina .vod-ficha-hero.com-fundo .vod-ficha-titulo { font-size: clamp(2.6rem, 4.6vw, 4.4rem); }
+  .ficha-pagina .vs-ficha-logo img { max-width: min(480px, 36vw); max-height: 180px; }
+  .ficha-pagina .vs-ficha-original { order: 2; margin: -6px 0 10px; }
+  .ficha-pagina .vod-ficha-generos-linha { order: 3; margin: 0 0 20px; font-size: 0.98rem; font-weight: 500; color: rgba(255, 255, 255, 0.8); }
+  .ficha-pagina .vod-ficha-botoes { order: 4; margin: 0 0 22px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .ficha-pagina .vod-ficha-selos { order: 5; margin: 0 0 18px; gap: 10px 14px; }
+  .ficha-pagina .vs-ficha-direcao { order: 6; }
+  .ficha-pagina .vs-ficha-frase { order: 7; margin: 0 0 6px; }
+  .ficha-pagina .vs-ficha-sinopse-caixa { order: 8; }
+  .ficha-pagina .vod-ficha-creditos { display: none; }
+  .ficha-pagina .vs-onde-assistir { order: 9; }
+
+  /* Assistir: pílula branca grande. */
+  .ficha-pagina .vod-btn-assistir {
+    height: 54px; padding: 0 36px; border-radius: 999px; font-size: 1.05rem; font-weight: 800;
+    background: #fff; color: #0a0b10; border: 0;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background 0.2s ease;
+  }
+  .ficha-pagina .vod-btn-assistir:hover:not(:disabled) { transform: scale(1.04); box-shadow: 0 14px 40px rgba(255, 255, 255, 0.18); }
+  .ficha-pagina .vod-btn-assistir:active:not(:disabled) { transform: scale(0.97); }
+  .ficha-pagina .vod-btn-assistir-barra i { background: #22c55e; }
+  .ficha-pagina .vod-acao-icone-bola {
+    width: 52px; height: 52px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  }
+  .ficha-pagina .vod-acao-icone.ativo .vod-acao-icone-bola { background: #fff; color: #0a0b10; border-color: #fff; }
+
+  /* A linha de dados: texto com pontos entre eles, como nos apps de cinema. */
+  .ficha-pagina .vod-ficha-selos .vod-selo:not(.vs-selo-imagem),
+  .ficha-pagina .vod-ficha-selos .vod-selo-nota {
+    padding: 0; border: 0; background: none; border-radius: 0;
+    font-size: 0.98rem; font-weight: 600; color: rgba(255, 255, 255, 0.88);
+  }
+  .ficha-pagina .vod-ficha-selos .vod-selo-nota { color: #fcd34d; }
+  .ficha-pagina .vod-ficha-selos > * + .vod-selo:not(.vs-selo-imagem)::before,
+  .ficha-pagina .vod-ficha-selos > * + .vod-selo-nota::before {
+    content: "•"; margin-right: 14px; color: rgba(255, 255, 255, 0.4); font-weight: 400;
+  }
+  .ficha-pagina .vod-ficha-selos .vs-classificacao { height: 26px; min-width: 28px; font-size: 0.8rem; border-radius: 6px; }
+
+  .ficha-pagina .vs-ficha-direcao {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin: 0 0 12px; font-size: 0.98rem;
+  }
+  .ficha-pagina .vs-ficha-direcao > span { color: rgba(255, 255, 255, 0.55); }
+  .ficha-pagina .vs-ficha-direcao button { font: inherit; color: #fff; font-weight: 700; padding: 0; }
+  .ficha-pagina .vs-ficha-direcao button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .ficha-pagina .vod-ficha-sinopse { font-size: 1.02rem; line-height: 1.65; color: rgba(255, 255, 255, 0.84); max-width: 620px; -webkit-line-clamp: 3; }
+  .ficha-pagina .vs-ficha-sinopse-caixa.aberta .vod-ficha-sinopse { -webkit-line-clamp: unset; }
+
+  /* Cartão de informações (vidro) à direita. */
+  .fi-cartao {
+    flex: none;
+    width: clamp(320px, 25vw, 390px);
+    padding: 6px 24px;
+    border-radius: 22px;
+    background: rgba(14, 15, 24, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(24px) saturate(1.5);
+    -webkit-backdrop-filter: blur(24px) saturate(1.5);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    animation: fp-texto 0.6s 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .fi-cartao dl { margin: 0; }
+  .fi-linha { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 14px 0; }
+  .fi-linha + .fi-linha { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+  .fi-linha dt { flex: none; font-size: 0.86rem; color: rgba(255, 255, 255, 0.55); }
+  .fi-linha dd { margin: 0; text-align: right; font-size: 0.92rem; font-weight: 600; color: #fff; }
+  .fi-termina { font-weight: 500; color: rgba(255, 255, 255, 0.6); white-space: nowrap; }
+  .fi-idioma { display: inline-flex; align-items: center; gap: 8px; }
+  .fi-bandeira { width: 22px; height: 15px; border-radius: 3px; overflow: hidden; display: block; }
+  .fi-colecao { display: inline-flex; align-items: center; gap: 10px; color: #fff; font-weight: 600; text-align: right; padding: 0; }
+  .fi-colecao img { width: 28px; height: 42px; border-radius: 5px; object-fit: cover; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); }
+  .fi-colecao:hover span { text-decoration: underline; text-underline-offset: 3px; }
+
+  /* Embaixo do banner. */
+  .ficha-pagina .vod-ficha-corpo { padding: 0.4rem clamp(2rem, 5vw, 5.5rem) 5rem; }
+  .fi-estudios {
+    list-style: none; margin: 0 0 2.6rem; padding: 0;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 22px 44px;
+  }
+  .fi-estudios li { display: flex; align-items: center; font-size: 0.95rem; font-weight: 700; color: rgba(255, 255, 255, 0.72); }
+  .fi-estudios img {
+    height: 32px; max-width: 150px; object-fit: contain;
+    filter: brightness(0) invert(1); opacity: 0.78; transition: opacity 0.2s ease;
+  }
+  .fi-estudios li:hover img { opacity: 1; }
+  .ficha-pagina .vod-ficha-elenco h3, .ficha-pagina .cm-topo h3, .ficha-pagina .vod-episodios-cabecalho h3 { font-size: 1.4rem; }
+  .ficha-pagina .vod-ficha-elenco li button { width: 140px; }
+  .ficha-pagina .vod-ficha-elenco img,
+  .ficha-pagina .vod-ficha-sem-foto { width: 140px; height: 176px; border-radius: 16px; }
+  .ficha-pagina .cm-secao { margin-top: 3rem; }
+}
+
+@keyframes fp-entra { from { opacity: 0; } }
+@keyframes fp-sobe { from { transform: translateY(18px); } }
+@keyframes fp-texto { from { opacity: 0; transform: translateY(14px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vod-modal-backdrop.ficha-pagina, .ficha-pagina .vod-modal-janela,
+  .ficha-pagina .vod-ficha-hero-detalhes, .fi-cartao { animation: none !important; }
+}

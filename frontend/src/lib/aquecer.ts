@@ -10,10 +10,15 @@
  */
 import { enc, get } from "../api";
 import { withQuery } from "../router";
+import type { StreamItem } from "../types";
 
 const VALIDADE = 90_000;
-/** usado: a ficha já levou esta resposta (não é entregue de novo, mas também não é pedida de novo). */
-const guardados = new Map<string, { em: number; p: Promise<unknown>; usado?: boolean }>();
+/**
+ * usado: quando a ficha levou esta resposta. Não é entregue de novo (um recarregar
+ * pede dados novos), a não ser logo em seguida: a mesma tela montando duas vezes.
+ */
+const guardados = new Map<string, { em: number; p: Promise<unknown>; usado?: number }>();
+const REENTREGA = 1500;
 
 const AO_VIVO = new Set(["tv", "channel", "events", "radio", "music"]);
 
@@ -36,9 +41,10 @@ function buscar(url: string) {
 /** Entrega (uma vez) o que foi aquecido para este endereço, ou null. */
 export function aquecido<T>(url: string): Promise<T> | null {
   const g = guardados.get(url);
-  if (!g || g.usado) return null;
-  if (Date.now() - g.em >= VALIDADE) { guardados.delete(url); return null; }
-  g.usado = true;
+  const agora = Date.now();
+  if (!g || (g.usado && agora - g.usado > REENTREGA)) return null;
+  if (agora - g.em >= VALIDADE) { guardados.delete(url); return null; }
+  g.usado ??= agora;
   return g.p as Promise<T>;
 }
 
@@ -49,5 +55,49 @@ export function aquecer(type: string, id: string, opcoes?: { video?: string; ano
   const video = opcoes?.video || (type === "movie" ? id : "");
   if (!video) return;
   const ano = type === "movie" ? Number(String(opcoes?.ano ?? "").match(/\b(19|20)\d{2}\b/)?.[0]) || undefined : undefined;
-  buscar(urlDasFontes(type, video, ano));
+  const url = urlDasFontes(type, video, ano);
+  // Sem o ano (a ficha abrindo): se a prévia já pediu as fontes deste filme com o ano, servem essas.
+  const base = url.split("?")[0] + "?";
+  if (!ano && [...guardados].some(([u, g]) => u.startsWith(base) && Date.now() - g.em < VALIDADE)) return;
+  buscar(url);
+}
+
+const videosAquecidos = new Set<string>();
+const conexoes = new Set<string>();
+/** Os primeiros bytes do vídeo: o servidor já abre o arquivo (torrent, proxy) e o navegador guarda o começo. */
+const INICIO = 2 * 1024 * 1024 - 1;
+
+/**
+ * Com a ficha aberta, o vídeo da fonte recomendada já começa a carregar por
+ * trás: a conexão com o servidor do vídeo fica pronta e o começo do arquivo
+ * vem antes do clique, então Assistir começa quase na hora. Não roda com
+ * economia de dados ligada nem em rede 2G.
+ */
+export function aquecerVideo(s?: StreamItem | null) {
+  const pb = s?.playback;
+  const url = pb && pb.webReady && (pb.kind === "http" || pb.kind === "torrent") ? pb.url : undefined;
+  if (!url || videosAquecidos.has(url)) return;
+  const rede = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (rede?.saveData || /(^|-)2g$/.test(rede?.effectiveType ?? "")) return;
+  let alvo: URL;
+  try { alvo = new URL(url, location.href); } catch { return; }
+  videosAquecidos.add(url);
+  if (videosAquecidos.size > 20) videosAquecidos.delete(videosAquecidos.values().next().value as string);
+  if (alvo.origin !== location.origin) {
+    // De outro servidor (CDN do add-on): só a conexão (DNS, TLS) fica pronta.
+    if (conexoes.has(alvo.origin)) return;
+    conexoes.add(alvo.origin);
+    const l = document.createElement("link");
+    l.rel = "preconnect";
+    l.href = alvo.origin;
+    l.crossOrigin = "anonymous";
+    document.head.appendChild(l);
+    return;
+  }
+  const parar = new AbortController();
+  const limite = window.setTimeout(() => parar.abort(), 15_000);
+  fetch(alvo.href, { headers: { Range: `bytes=0-${INICIO}` }, signal: parar.signal, priority: "low" } as RequestInit)
+    .then((r) => r.arrayBuffer())
+    .catch(() => videosAquecidos.delete(url))
+    .finally(() => window.clearTimeout(limite));
 }

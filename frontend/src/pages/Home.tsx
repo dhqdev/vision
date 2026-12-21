@@ -22,6 +22,7 @@ import { IconeInfo, IconeMais, IconeOk, IconePlay } from "../components/Icones";
 import { MarcaVision } from "../components/Marca";
 import { useFundo } from "../components/shell/Fundo";
 import { Avatar, useOutrasSecoes } from "../components/shell/Navegacao";
+import { FileiraStreaming } from "../components/Streamings";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
@@ -295,6 +296,8 @@ export default function Home({ user }: { user: User }) {
           })}
         </Fileira>
       )}
+
+      <FileiraStreaming />
 
       {board.loading && !board.rows && <EsqueletoFileiras quantas={3} deitado={deitado} rotulo="Carregando os catálogos" className="inicio-esqueleto" />}
       {board.error && <div className="tela-miolo"><ErrorBox error={board.error} onRetry={board.reload} /></div>}

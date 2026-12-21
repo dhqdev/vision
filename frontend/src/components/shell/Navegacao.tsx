@@ -12,7 +12,7 @@ import { BotaoChat } from "../../chat/BotaoChat";
 import { useChat } from "../../chat/estado";
 import { MarcaVision } from "../Marca";
 import {
-  IconeAddons, IconeAjustes, IconeAnime, IconeBusca, IconeAoVivo, IconeCodigo, IconeEscudo, IconeFilmes, IconeInicio, IconeInicioCheio, IconeLista, IconeMensagens,
+  IconeAddons, IconeAjustes, IconeBusca, IconeAoVivo, IconeCodigo, IconeEscudo, IconeFilmes, IconeInicio, IconeInicioCheio, IconeLista, IconeMensagens,
   IconeRadio, IconeSair, IconeSeries,
 } from "../Icones";
 import { temSecao, useSecoes } from "../../lib/secoes";
@@ -33,7 +33,6 @@ const ABAS: Aba[] = [
   { secao: "inicio", rota: "/", rotulo: "Início", icone: <IconeInicio /> },
   { secao: "filmes", rota: "/discover?section=movie", rotulo: "Filmes", icone: <IconeFilmes />, precisa: "movie" },
   { secao: "series", rota: "/discover?section=series", rotulo: "Séries", icone: <IconeSeries />, precisa: "series" },
-  { secao: "anime", rota: "/discover?section=anime", rotulo: "Anime", icone: <IconeAnime />, precisa: "anime" },
   { secao: "tv", rota: "/tv", rotulo: "TV ao vivo", curto: "TV", icone: <IconeAoVivo />, precisa: "tv" },
   { secao: "radio", rota: "/radio", rotulo: "Rádio", icone: <IconeRadio />, precisa: "radio" },
   { secao: "lista", rota: "/library", rotulo: "Minha lista", curto: "Lista", icone: <IconeLista /> },
@@ -170,6 +169,22 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
   const abas = useAbas();
   const indiceAtual = abas.findIndex((a) => a.secao === secao);
 
+  // A pílula branca desliza até a aba aberta (medida depois de cada troca e de cada aperto).
+  const abasRef = useRef<HTMLElement>(null);
+  const [pilula, setPilula] = useState<{ x: number; w: number; primeira: boolean; some: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const nav = abasRef.current;
+    if (!nav) return;
+    const medir = () => {
+      const el = nav.querySelector<HTMLElement>("button.on");
+      setPilula((p) => (el ? { x: el.offsetLeft, w: el.offsetWidth, primeira: !p || p.some, some: false } : p ? { ...p, some: true } : null));
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [secao, aperto, abas.length]);
+
   // O layout novo: a marca sozinha à esquerda; à direita o balão do suporte e a
   // pílula com as abas, a busca e o perfil (onde a neve do Natal se acumula).
   return (
@@ -187,7 +202,11 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
         <div className="barra-lado">
           <BotaoChat />
           <div className="barra-pilula" data-neve="topo">
-            <nav className="barra-abas" aria-label="Seções">
+            <nav ref={abasRef} className={`barra-abas${pilula && !pilula.some ? " com-pilula" : ""}`} aria-label="Seções">
+              {pilula && (
+                <span className={`barra-abas-pilula${pilula.primeira ? " sem-animacao" : ""}${pilula.some ? " some" : ""}`} aria-hidden="true"
+                  style={{ width: pilula.w, transform: `translateX(${pilula.x}px)` }} />
+              )}
               {abas.map((a, n) => (
                 <button
                   key={a.rota}
@@ -208,6 +227,10 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
             <span className="barra-divisor" aria-hidden="true" />
             <div className="barra-direita">
               {mostrarBusca && <BuscaUniversal variante="topo" />}
+              <button className={`barra-ajustes${secao === "ajustes" ? " on" : ""}`} onClick={(e) => { e.currentTarget.blur(); navigate("/ajustes"); }}
+                aria-label="Ajustes" title="Ajustes" aria-current={secao === "ajustes" ? "page" : undefined}>
+                <IconeAjustes />
+              </button>
               <button className="barra-perfil" onClick={(e) => { e.currentTarget.blur(); setMenu((v) => !v); }}
                 title={`Conta: ${user.name || user.email}`} aria-label="Abrir o menu da conta" aria-expanded={menu}>
                 <Avatar user={user} tamanho={32} />
@@ -230,6 +253,8 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
 const ICONE_CELULAR: Partial<Record<Exclude<Secao, null>, ReactNode>> = { inicio: <IconeInicioCheio /> };
 const BUSCA_CELULAR: Aba = { secao: "busca", rota: "/search", rotulo: "Buscar", icone: <IconeBusca /> };
 const NA_BARRA_DO_CELULAR = new Set<Secao>(["inicio", "filmes", "series", "lista"]);
+/** Quantas colunas a aba aberta ocupa na barra de baixo (as outras ocupam uma). */
+const LARGURA_DA_ABERTA = 2.1;
 
 /** As seções que não cabem na barra de baixo do celular (viram atalhos no topo do Início). */
 export function useOutrasSecoes(): Aba[] {
@@ -257,7 +282,11 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
     <>
       <div className="ilha-ovion" aria-hidden="true" />
       <nav className="navegacao-mobile" aria-label="Seções" data-neve={clima ? "baixo" : undefined}
-        style={{ "--itens": ITENS_CELULAR.length, "--ativo": Math.max(0, indice) } as React.CSSProperties}>
+        style={{
+          "--itens": ITENS_CELULAR.length, "--ativo": Math.max(0, indice), "--f": indice < 0 ? 1 : LARGURA_DA_ABERTA,
+          // A aba aberta fica mais larga (ícone e nome na pílula branca); as colunas deslizam juntas.
+          gridTemplateColumns: ITENS_CELULAR.map((_, n) => `${n === indice ? LARGURA_DA_ABERTA : 1}fr`).join(" "),
+        } as React.CSSProperties}>
         <span className={`navegacao-mobile-indicador${indice < 0 ? " some" : ""}`} aria-hidden="true" />
         {ITENS_CELULAR.map((item, n) => {
           const ativa = n === indice;
@@ -284,6 +313,7 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
               }}
             >
               {item.icone}
+              <span className="navegacao-mobile-rotulo" aria-hidden="true">{item.curto ?? item.rotulo}</span>
               {/* Mensagem nova: um ponto no Início (o avatar de lá abre os Ajustes, com "Falar com o suporte"). */}
               {item.secao === "inicio" && chat.naoLidas > 0 && <span className="ch-ponto" aria-hidden="true" />}
             </button>

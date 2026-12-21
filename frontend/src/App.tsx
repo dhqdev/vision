@@ -22,6 +22,7 @@ import Addons from "./pages/Addons";
 import Admin from "./pages/Admin";
 import AoVivo from "./pages/AoVivo";
 import Ajustes from "./pages/Ajustes";
+import Streaming from "./pages/Streaming";
 import Console from "./pages/Console";
 import Detail from "./pages/Detail";
 import Discover from "./pages/Discover";
@@ -85,6 +86,8 @@ function telaDa(route: Route, user: User): ReactNode {
       return <Search route={route} />;
     case "library":
       return <Library />;
+    case "streaming":
+      return <Streaming route={route} />;
     case "ajustes":
       return <Ajustes user={user} />;
     case "addons":

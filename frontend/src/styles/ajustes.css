@@ -665,3 +665,38 @@ html:not(.modo-tv) .ajc-icone-chat { position: relative; }
   html:not(.modo-tv) .ajc-icone { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; }
   html:not(.modo-tv) .ajc-texto span { -webkit-line-clamp: 2; }
 }
+
+/* ═════════ Preferências (dez/2026): idioma com bandeiras, qualidade em segmentos e chaves verdes ═════════ */
+/* Ajustes com os controles dos apps de cinema: chips de idioma com bandeira,
+   qualidade num segmentado com a pílula branca, chaves verdes e o Salvar em
+   pílula branca. */
+.pagina-ajustes .aj-campo { display: flex; flex-direction: column; gap: 0.5rem; margin: 0.35rem 0; }
+.pagina-ajustes .aj-rotulo { font-size: 0.9rem; color: var(--muted); }
+.pagina-ajustes .aj-campo .seg { align-self: flex-start; }
+
+.aj-idiomas { display: flex; flex-wrap: wrap; gap: 8px; }
+.aj-idioma {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 10px;
+  border-radius: 999px; font: inherit; font-size: 0.88rem; font-weight: 600; color: rgba(255, 255, 255, 0.82);
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.aj-idioma:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.aj-idioma:active { transform: scale(0.95); }
+.aj-idioma.on { background: #fff; color: #0a0b10; border-color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+.aj-bandeira { width: 24px; height: 16px; border-radius: 4px; overflow: hidden; display: block; flex: none; }
+
+/* As caixinhas viram chaves (o texto à esquerda, a chave à direita). */
+.page.pagina-ajustes label.check {
+  display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 16px;
+  white-space: normal; padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+.pagina-ajustes .toolbar { margin-top: 0.6rem; }
+.pagina-ajustes .btn.primary {
+  background: #fff; color: #0a0b10; border-color: #fff; font-weight: 700; padding: 0.6rem 1.5rem;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+}
+.pagina-ajustes .btn.primary:hover:not(:disabled) { transform: scale(1.04); border-color: #fff; }
+.pagina-ajustes .btn.primary:active:not(:disabled) { transform: scale(0.97); }

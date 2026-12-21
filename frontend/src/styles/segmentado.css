@@ -1,0 +1,46 @@
+/* Controle segmentado: a pílula branca desliza até a opção escolhida. */
+.seg {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  isolation: isolate;
+}
+.seg::-webkit-scrollbar { display: none; }
+.seg-pilula {
+  position: absolute;
+  z-index: -1;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transition: transform 0.36s cubic-bezier(0.3, 1.2, 0.45, 1), width 0.36s cubic-bezier(0.3, 1.2, 0.45, 1);
+}
+.seg-pilula.sem-animacao { transition: none; }
+.seg button {
+  flex: none;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.72);
+  background: transparent;
+  transition: color 0.25s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.seg button:hover { color: #fff; }
+.seg button.on { color: #0a0b10; }
+.seg button:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.8); outline-offset: 1px; }
+@media (prefers-reduced-motion: reduce) { .seg-pilula { transition: none; } }

@@ -45,6 +45,65 @@ func audioOf(info streaming.Info, addonID string) string {
 	return audioSubbed
 }
 
+// otherLangs are the audio languages a viewer can pick besides Portuguese and
+// the original audio, in the order they are tried when a release has several.
+var otherLangs = []string{"es", "fr", "it", "de", "ja", "ko", "hi", "ru", "zh", "pt"}
+
+// langOf is the audio language of a source as the viewer picks it: "pt-BR"
+// (dubbed), another language named in the release (es, fr, en...), or
+// "original" (the film's own audio, with Portuguese subtitles).
+func langOf(it StreamItem) string {
+	if it.Audio == audioDubbed {
+		return "pt-BR"
+	}
+	has := func(l string) bool {
+		return slices.Contains(it.Info.Languages, l) || (l == "es" && slices.Contains(it.Info.Languages, "es-MX"))
+	}
+	for _, l := range otherLangs {
+		if has(l) {
+			return l
+		}
+	}
+	if has("en") {
+		return "en"
+	}
+	return "original"
+}
+
+// knownLang tells whether a language can be asked for (?lang= or the settings).
+func knownLang(l string) bool {
+	return l == "en" || slices.Contains(otherLangs, l)
+}
+
+// bestOfLang returns the index of the best playable stream in a language, or -1.
+func bestOfLang(items []StreamItem, lang string) int {
+	best := -1
+	for i := range items {
+		if !items[i].Playable || items[i].Lang != lang {
+			continue
+		}
+		if best < 0 || items[i].Score > items[best].Score {
+			best = i
+		}
+	}
+	return best
+}
+
+// preferredLang is a language other than Portuguese and the original audio
+// that the viewer asked for (?lang=) or keeps in the settings, or "".
+func preferredLang(r *http.Request, setting string) string {
+	if l := r.URL.Query().Get("lang"); knownLang(l) {
+		return l
+	}
+	if r.URL.Query().Get("audio") != "" {
+		return ""
+	}
+	if knownLang(setting) {
+		return setting
+	}
+	return ""
+}
+
 // qualityName is the quality as a viewer says it.
 func qualityName(info streaming.Info) string {
 	switch {

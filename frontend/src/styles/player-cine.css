@@ -1,0 +1,85 @@
+/* ==========================================================================
+   Player no formato do exemplo (Dez 2026): voltar à esquerda, título no
+   meio e transmitir à direita no alto; embaixo a barra de tempo verde de
+   ponta a ponta e uma linha de botões: play, −10, +10, volume e tempo à
+   esquerda; janela flutuante, servidores, legendas, ajustes e tela cheia à
+   direita. No computador os ajustes abrem num cartão ao lado, sem cobrir o
+   filme. Importado por último no Player: vale sobre as regras antigas.
+   ========================================================================== */
+
+.movie-player { --player-accent: #4ade80; }
+.movie-player .pv-barra { --pv-cor: #4ade80; }
+.movie-player .pv-barra-tocado { box-shadow: 0 0 10px rgba(74, 222, 128, 0.35); }
+
+/* Topo: três colunas, o título fica no centro de verdade. */
+.movie-player .controls-top {
+  display: grid;
+  grid-template-columns: minmax(52px, 1fr) minmax(0, auto) minmax(52px, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.movie-player .controls-top .back-btn {
+  justify-self: start;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.movie-player .controls-top .back-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.movie-player .controls-top .back-btn:active { transform: scale(0.92); }
+.movie-player .controls-top .movie-title-bar {
+  grid-column: 2;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: min(62vw, 760px);
+  text-align: center;
+}
+.movie-player .controls-top .movie-title-bar h2 {
+  max-width: 100%;
+  font-size: clamp(1.05rem, 1.45vw, 1.32rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.movie-player .controls-top .movie-category { font-size: 0.84rem; }
+.movie-player .top-actions { justify-self: end; }
+
+/* Linha de baixo. */
+.movie-player:not(.toque) .controls-bottom { padding: 0 clamp(10px, 1.4vw, 22px) 10px; }
+.movie-player .controls-row { gap: 12px; }
+.movie-player .controls-left, .movie-player .controls-right { gap: 4px; min-width: 0; }
+.movie-player .controls-row .control-btn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  color: #fff;
+  transition: background 0.15s ease, transform 0.15s ease, color 0.15s ease;
+}
+.movie-player .controls-row .control-btn svg { width: 25px; height: 25px; }
+.movie-player .controls-row .control-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.movie-player .controls-row .control-btn:active { transform: scale(0.9); }
+/* O painel aberto por um botão: o botão fica marcado. */
+.movie-player .controls-row .control-btn.active { background: #fff; color: #000; }
+.movie-player .controls-row .control-btn.active .ajustes-btn-cc { display: none; }
+.movie-player .botao-legendas.active svg path { stroke: currentColor; }
+.movie-player .botao-legendas.ligada.active svg rect { fill: none; }
+.movie-player .time-resolution-display .time-display {
+  margin-left: 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: #fff;
+}
+
+/* Toque (celular): os botões menores e só os que cabem. */
+.movie-player.toque .controls-row .control-btn { width: 42px; height: 42px; }
+.movie-player.toque .controls-row .control-btn svg { width: 23px; height: 23px; }
+@media (max-width: 420px) {
+  .movie-player .botao-servidores { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .movie-player .controls-row .control-btn, .movie-player .controls-top .back-btn { transition: none; }
+}

@@ -1,0 +1,68 @@
+/* Navegar por streaming: quadrados arredondados com o logo e o nome embaixo. */
+.fileira-streaming .fileira-trilho { gap: clamp(14px, 1.6vw, 22px); }
+.st-servico {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: clamp(96px, 9vw, 132px);
+  padding: 0;
+  color: rgba(255, 255, 255, 0.82);
+  -webkit-tap-highlight-color: transparent;
+}
+.st-logo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 24%;
+  overflow: hidden;
+  background: #16151f;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.28s ease;
+}
+.st-logo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.st-logo > span { font-size: 2rem; font-weight: 800; color: #fff; }
+/* Um brilho que passa por cima ao passar o mouse. */
+.st-logo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.28) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform 0.6s ease;
+  pointer-events: none;
+}
+.st-nome { font-size: 0.86rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; transition: color 0.2s ease; }
+.st-servico:hover .st-logo, .st-servico:focus-visible .st-logo { transform: translateY(-4px) scale(1.04); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.st-servico:hover .st-logo::after { transform: translateX(120%); }
+.st-servico:hover .st-nome { color: #fff; }
+.st-servico:active .st-logo { transform: scale(0.95); }
+.st-servico:focus-visible { outline: none; }
+.st-servico:focus-visible .st-logo { outline: 2px solid #fff; outline-offset: 3px; }
+
+/* A página do serviço. */
+.st-topo { position: relative; z-index: 2; padding: 0 clamp(1.2rem, 3.5vw, 3.5rem); margin-bottom: 1.4rem; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.st-topo-linha { display: flex; align-items: center; gap: 18px; }
+.st-logo.grande { width: clamp(64px, 7vw, 88px); border-radius: 26%; }
+.st-topo .tela-titulo { margin: 0; }
+.st-topo .tela-sub { margin: 2px 0 0; color: rgba(255, 255, 255, 0.6); }
+.tela-streaming .vod-conteudo-grade { position: relative; z-index: 2; padding: 0 clamp(1.2rem, 3.5vw, 3.5rem); }
+.st-mais {
+  height: 44px; padding: 0 26px; border-radius: 999px; font-weight: 700; color: #0a0b10; background: #fff;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.st-mais:hover { transform: scale(1.04); }
+.st-mais:active { transform: scale(0.96); }
+
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .st-servico { width: 84px; gap: 8px; }
+  .st-nome { font-size: 0.78rem; }
+  .st-topo { padding: 0 16px; }
+  .tela-streaming .vod-conteudo-grade { padding: 0 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-logo, .st-logo::after { transition: none; }
+}

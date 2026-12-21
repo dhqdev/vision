@@ -25,6 +25,8 @@
 .vs-pilula-divisor { flex: none; width: 1px; height: 20px; margin: 0 6px; background: rgba(255, 255, 255, 0.16); }
 .vod-sub-pill:disabled { opacity: 0.35; cursor: default; }
 .vs-generos { margin-top: 0; }
+/* Na grade quem manda na largura é a coluna (o cartão solto tem 154px fixos e passava por cima do vizinho no celular). */
+.vod-grade-cards > .vod-card-poster { width: auto; flex: none; min-width: 0; }
 .vod-grade-cards.larga { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .vod-grade-cards.larga .vod-card-poster-thumb { aspect-ratio: 16 / 9; }
 .vs-paginas { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 2rem 0 1rem; color: rgba(255, 255, 255, 0.55); font-size: 0.86rem; }

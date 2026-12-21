@@ -229,7 +229,7 @@ function abrirPrevia(d: DadosPrevia) {
   previaAtual = d;
   avisarPrevia();
   // O mouse parou no cartão: a ficha e as fontes já vão sendo pedidas.
-  aquecer(d.meta.type, d.meta.id);
+  aquecer(d.meta.type, d.meta.id, { ano: d.meta.releaseInfo });
 }
 export function fecharPrevia(de?: HTMLElement) {
   if (!previaAtual || (de && previaAtual.el !== de)) return;

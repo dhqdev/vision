@@ -10,7 +10,13 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-22
+
 - FenixFlix ligado para todos: filmes, séries e animes dublados, sem torrent. Quem o tinha desligado (ou não tinha) recebe ligado uma única vez, na atualização; dá para desligar no painel.
+
+### Novidades
+
+- FenixFlix ligado para todos (dublados sem torrent) (f37b676)
 
 ## [0.23.1] - 2026-12-22
 
@@ -354,7 +360,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.23.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/dhqdev/vision/releases/tag/v0.24.0
 [0.23.1]: https://github.com/dhqdev/vision/releases/tag/v0.23.1
 [0.23.0]: https://github.com/dhqdev/vision/releases/tag/v0.23.0
 [0.22.1]: https://github.com/dhqdev/vision/releases/tag/v0.22.1

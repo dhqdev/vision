@@ -19,6 +19,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/config"
 	"github.com/dhqdev/vision/backend/internal/epg"
 	"github.com/dhqdev/vision/backend/internal/library"
+	"github.com/dhqdev/vision/backend/internal/push"
 	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
@@ -47,6 +48,7 @@ type Deps struct {
 	Telegram   *telegram.Service     // archive in a Telegram channel (nil: not configured)
 	Updater    *updater.Updater      // new versions from GitHub Packages (nil: off)
 	Guide      *epg.Guide            // TV program guide (nil: off)
+	Push       *push.Service         // notifications on the phone (nil: off)
 	Log        *slog.Logger
 	StartedAt  time.Time
 }
@@ -188,6 +190,15 @@ func (s *Server) routes() {
 	m.Handle("GET /api/catalogs", s.authed(s.handleCatalogs))
 	m.Handle("GET /api/tv/channels", s.authed(s.handleTVChannels))
 	m.Handle("GET /api/tv/guide", s.authed(s.handleTVGuide))
+	m.Handle("GET /api/tv/games", s.authed(s.handleTVGames))
+	m.Handle("GET /api/tv/reminders", s.authed(s.handleReminders))
+	m.Handle("POST /api/tv/reminders", s.authed(s.handleAddReminder))
+	m.Handle("DELETE /api/tv/reminders/{id}", s.authed(s.handleDeleteReminder))
+	// Notifications on the phone (Web Push)
+	m.Handle("GET /api/push", s.authed(s.handlePushInfo))
+	m.Handle("POST /api/push/subscribe", s.authed(s.handlePushSubscribe))
+	m.Handle("POST /api/push/unsubscribe", s.authed(s.handlePushUnsubscribe))
+	m.Handle("POST /api/push/test", s.limited(s.authLimit, s.authed(s.handlePushTest)))
 	m.Handle("GET /api/board", s.authed(s.handleBoard))
 	m.Handle("GET /api/catalog/{addon}/{type}/{id}", s.authed(s.handleCatalog))
 	m.Handle("GET /api/search", s.authed(s.handleSearch))

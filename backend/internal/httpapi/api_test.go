@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/config"
 	"github.com/dhqdev/vision/backend/internal/library"
 	"github.com/dhqdev/vision/backend/internal/netguard"
+	"github.com/dhqdev/vision/backend/internal/push"
 	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
@@ -137,8 +139,12 @@ func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAP
 	addonSvc.SetRouter(router)
 	agg := aggregator.New(client, cfg.AddonTimeout, log)
 	agg.Router = router
+	notifier, err := push.New(context.Background(), st, netguard.NewClient(policy, 5*time.Second), nil, "", log)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := New(Deps{
-		Config: cfg, Store: st, Auth: authSvc, Router: router,
+		Config: cfg, Store: st, Auth: authSvc, Router: router, Push: notifier,
 		Addons: addonSvc, Agg: agg,
 		Library: library.New(st), Client: client, Signer: signer,
 		Proxy: streaming.NewProxy(netguard.NewClient(policy, 0), signer), Subtitles: streaming.NewSubtitleConverter(netguard.NewClient(policy, 10*time.Second)),

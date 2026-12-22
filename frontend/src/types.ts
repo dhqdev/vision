@@ -385,6 +385,8 @@ export interface Settings {
   subtitleSize: number;
   subtitleOffsetMs: number;
   showAdult: boolean;
+  /** Quantos minutos antes sai o aviso de um jogo ou programa. */
+  tvReminderMinutes: number;
 }
 
 export interface ServerInfo {

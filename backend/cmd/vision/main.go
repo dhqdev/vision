@@ -28,6 +28,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/httpapi"
 	"github.com/dhqdev/vision/backend/internal/library"
 	"github.com/dhqdev/vision/backend/internal/netguard"
+	"github.com/dhqdev/vision/backend/internal/push"
 	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
@@ -188,6 +189,12 @@ func run() error {
 
 	guide := epg.New(cfg.EPGURL, netguard.NewClient(policy, 90*time.Second), log.With("component", "epg"))
 	go guide.Run(ctx)
+	// Notifications of the games and shows picked in the guide (Web Push).
+	notifier, err := push.New(ctx, st, netguard.NewClient(policy, 20*time.Second), guide, cfg.PublicURL, log.With("component", "push"))
+	if err != nil {
+		return fmt.Errorf("notifications: %w", err)
+	}
+	go notifier.Run(ctx)
 
 	handler := httpapi.New(httpapi.Deps{
 		Config: cfg, Store: st, Auth: authSvc, Addons: addonSvc, Router: router,
@@ -195,7 +202,7 @@ func run() error {
 		Library: library.New(st), Client: client, Signer: signer, Torrents: torrents,
 		Proxy:      streaming.NewProxy(mediaHTTP, signer),
 		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
-		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Telegram: tg, Updater: upd, Guide: guide,
+		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Telegram: tg, Updater: upd, Guide: guide, Push: notifier,
 		Log: log, StartedAt: time.Now(),
 	})
 

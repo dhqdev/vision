@@ -2,6 +2,7 @@ import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./lib/instalar";
+import { confirmarNotificacoes, ouvirToqueNaNotificacao } from "./lib/avisos";
 import { ouvirErrosDoApp } from "./lib/erros";
 import "./styles/base.css";
 import "./styles.css";
@@ -11,6 +12,10 @@ import "./styles/layout.css";
 import "./styles/efeitos.css";
 
 ouvirErrosDoApp();
+if (!/^\/admin(\/|$)/.test(window.location.pathname)) {
+  ouvirToqueNaNotificacao();
+  window.setTimeout(() => void confirmarNotificacoes(), 6000);
+}
 
 /* O painel do super admin é um sistema à parte, em /admin (carregado só lá). */
 const Admin = lazy(() => import("./admin/Admin"));

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/dhqdev/vision/backend/internal/library"
 	"github.com/dhqdev/vision/backend/internal/store"
@@ -165,6 +166,13 @@ func (s *Server) handlePatchSettings(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		badRequest(w, r, err.Error())
 		return
+	}
+	// The games already picked follow the new "how long before".
+	if strings.Contains(string(patch), `"tvReminderMinutes"`) {
+		if err := s.Store.SetReminderMinutes(r.Context(), owner(r), st.TVReminderMinutes); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, st)
 }

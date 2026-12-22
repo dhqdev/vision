@@ -62,3 +62,37 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.match(req).then((achado) => achado || fetch(req).then((r) => guardar(req, r))));
   }
 });
+
+/* ───────────── Avisos de jogos e programas (Web Push) ───────────── */
+
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch { /* sem conteúdo */ }
+  e.waitUntil(self.registration.showNotification(m.title || 'Vision', {
+    body: m.body || '',
+    icon: m.icon || '/icons/icon-192.png',
+    badge: '/icons/badge-96.png',
+    tag: m.tag || undefined,
+    lang: 'pt-BR',
+    vibrate: [120, 60, 120],
+    data: { url: m.url || '/' },
+    actions: m.url && m.url.includes('canal=') ? [{ action: 'abrir', title: 'Assistir' }] : [],
+  }));
+});
+
+// O toque leva ao canal: na janela do Vision que já estiver aberta, ou numa nova.
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || '/', self.location.origin);
+  if (url.origin !== self.location.origin) return;
+  e.waitUntil((async () => {
+    const janelas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const aberta = janelas.filter((j) => !new URL(j.url).pathname.startsWith('/admin'))
+      .sort((a, b) => Number(b.focused) - Number(a.focused))[0];
+    if (aberta) {
+      aberta.postMessage({ tipo: 'abrir', url: url.href });
+      try { await aberta.focus(); return; } catch { /* não deixou focar: abre outra */ }
+    }
+    await self.clients.openWindow(url.href);
+  })());
+});

@@ -3,6 +3,7 @@ module github.com/dhqdev/vision/backend
 go 1.26.12
 
 require (
+	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/anacrolix/torrent v1.66.2
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/gotd/td v0.180.0

@@ -125,12 +125,13 @@ func cleanChannelName(s string) string {
 
 var reBrazil = regexp.MustCompile(`(?i)(\bbr\b|brasil|brazil|🇧🇷|\bsp\b|\brj\b|\bmg\b|\brs\b|\bpr\b|\bsc\b|\bba\b|\bpe\b|\bce\b)`)
 
-// handleTVChannels lists every live channel of the enabled TV add-ons, once
-// each, by category, with what is on now and next (program guide).
-func (s *Server) handleTVChannels(w http.ResponseWriter, r *http.Request) {
+// tvChannels lists every live channel of the enabled TV add-ons, once each,
+// Brazilian channels with a guide first, and how many add-ons are still
+// answering. ok is false when the error was already written.
+func (s *Server) tvChannels(w http.ResponseWriter, r *http.Request) (channels []tvChannel, pending int, ok bool) {
 	list, ok := s.enabledAddons(w, r)
 	if !ok {
-		return
+		return nil, 0, false
 	}
 	rows := s.Agg.Board(r.Context(), list, "", aggregator.SectionTV, 100)
 	if p := principal(r); p.Kids {
@@ -143,8 +144,8 @@ func (s *Server) handleTVChannels(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	seen := map[string]int{}
-	channels := []tvChannel{}
-	pending, order := 0, 0
+	channels = []tvChannel{}
+	order := 0
 	for _, row := range rows {
 		if row.Pending {
 			pending++
@@ -195,6 +196,16 @@ func (s *Server) handleTVChannels(w http.ResponseWriter, r *http.Request) {
 		}
 		return channels[i].order < channels[j].order
 	})
+	return channels, pending, true
+}
+
+// handleTVChannels lists the live channels by category, with what is on now
+// and next (program guide).
+func (s *Server) handleTVChannels(w http.ResponseWriter, r *http.Request) {
+	channels, pending, ok := s.tvChannels(w, r)
+	if !ok {
+		return
+	}
 	type category struct {
 		ID       string      `json:"id"`
 		Name     string      `json:"name"`

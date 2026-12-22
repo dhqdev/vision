@@ -354,6 +354,19 @@ func (g *Guide) Schedule(name string, from, to time.Time) []Program {
 	return out
 }
 
+// Find returns the current time of a show: the one of the channel with the
+// same title closest to start, at most 3 hours away (the guide moves a game
+// when the previous one runs late). ok is false when it is not in the guide.
+func (g *Guide) Find(channel, title string, start time.Time) (newStart, newEnd time.Time, ok bool) {
+	want, best := Normalize(title), 3*time.Hour+1
+	for _, p := range g.lookup(channel) {
+		if d := p.Start.Sub(start).Abs(); d < best && Normalize(p.Title) == want {
+			newStart, newEnd, best, ok = p.Start, p.End, d, true
+		}
+	}
+	return newStart, newEnd, ok
+}
+
 // Status reports the source, how many channels and when it was updated.
 func (g *Guide) Status() Status {
 	if g == nil {

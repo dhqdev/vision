@@ -7,6 +7,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { API_BASE, logout } from "../api";
 import { BALAO, SeloChat } from "../chat/BotaoChat";
 import { abrirChat, useChat } from "../chat/estado";
+import { AvisosDeJogos } from "../components/AvisosDeJogos";
 import { IconeAddons, IconeAjustes, IconeCodigo, IconeEscudo, IconeLista, IconeMensagens, IconeSair, IconeSeta } from "../components/Icones";
 import { Avatar } from "../components/shell/Navegacao";
 import { Tela } from "../components/shell/Tela";
@@ -16,6 +17,7 @@ import { GradeGeneros } from "../onboarding/GradeGeneros";
 import { definirGostos, useGostos } from "../perfis/gostos";
 import { climaDaEpoca, ligarEfeitos, useEfeitosLigados } from "../epoca/efeitos";
 import { TEMAS } from "../epoca/temas";
+import { EPOCAS } from "../epoca/epocas";
 import { abrirPerfis, assinar as assinarPerfis, ativo, versaoAtual as versaoDosPerfis } from "../perfis/perfis";
 import { navigate } from "../router";
 import type { User } from "../types";
@@ -63,7 +65,7 @@ function EfeitosDaEpoca() {
   const agora = climaDaEpoca();
   const detalhe = agora
     ? `${TEMAS[agora].nome}: ${TEMAS[agora].descricao.charAt(0).toLowerCase()}${TEMAS[agora].descricao.slice(1)}`
-    : "Neve no Natal, confete no Carnaval, balões no Dia das Crianças e mais, sempre uns dias antes de cada data";
+    : `Neve no Natal, confete no Carnaval, bandeirinhas no São João: ${EPOCAS.length} datas no ano, sempre uns dias antes de cada uma`;
   return (
     <section className="ajc-secao" aria-labelledby="ajc-secao-aparencia">
       <h2 className="ajc-secao-titulo" id="ajc-secao-aparencia">Aparência</h2>
@@ -132,6 +134,8 @@ export default function Ajustes({ user }: { user: User }) {
         </section>
 
         <GostosDoPerfil nome={perfil.name || user.name || "este perfil"} />
+
+        {!perfil.kids && <AvisosDeJogos aoAvisar={setAviso} />}
 
         <EfeitosDaEpoca />
 

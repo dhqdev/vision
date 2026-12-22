@@ -37,6 +37,8 @@ tags:
     description: "Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas."
   - name: Descoberta
     description: "Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons."
+  - name: Notificações
+    description: "Avisos no celular (Web Push), mesmo com o app fechado: o perfil escolhe jogos e programas no guia da TV e recebe a notificação minutos antes; o toque abre o canal."
   - name: Comentários
     description: "Comentários embaixo de cada filme ou série, com o nome e o avatar do perfil. Perfis Kids não veem nem comentam."
   - name: Biblioteca
@@ -480,6 +482,110 @@ paths:
       responses:
         "200": { description: OK }
         "400": { description: sem nome }
+  /api/tv/games:
+    get:
+      tags: [Descoberta]
+      summary: Jogos das próximas horas nos canais do usuário
+      description: |
+        Tirados do guia de programação: "um lado x o outro", corridas e lutas, sem reprises nem melhores
+        momentos. O mesmo jogo em vários canais aparece uma vez, com todos eles em `channels` (o primeiro é o
+        que o app abre). `pending` conta os add-ons que ainda não responderam. Vazio em perfis Kids.
+      parameters:
+        - { name: hours, in: query, schema: { type: integer, minimum: 1, maximum: 30, default: 30 } }
+      responses:
+        "200": { description: OK }
+  /api/tv/reminders:
+    get:
+      tags: [Notificações]
+      summary: Jogos e programas que o perfil pediu para ser avisado (os que não acabaram)
+      responses:
+        "200": { description: OK }
+    post:
+      tags: [Notificações]
+      summary: Pedir o aviso de um jogo ou programa
+      description: |
+        A notificação sai `tvReminderMinutes` minutos antes (ajuste do perfil, padrão 10) para os aparelhos
+        inscritos em `/api/push/subscribe`. Se o guia mudar o horário do programa, o aviso acompanha.
+        Repetir o pedido do mesmo canal e horário atualiza o que já existe.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channelType, channelId, channelName, title, start, end]
+              properties:
+                channelType: { type: string, example: tv }
+                channelId: { type: string, maxLength: 400 }
+                channelName: { type: string, maxLength: 120 }
+                channelLogo: { type: string, description: "https; aparece na notificação" }
+                title: { type: string, maxLength: 200 }
+                start: { type: string, format: date-time }
+                end: { type: string, format: date-time }
+      responses:
+        "201": { description: Criado }
+        "400": { description: dados inválidos }
+        "403": { description: perfil Kids }
+        "409": { description: "já começou, ou o perfil já tem 100 avisos" }
+  /api/tv/reminders/{id}:
+    delete:
+      tags: [Notificações]
+      summary: Tirar um aviso
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: Removido }
+        "404": { description: não existe neste perfil }
+  /api/push:
+    get:
+      tags: [Notificações]
+      summary: Chave pública do servidor (VAPID) e quantos aparelhos o perfil tem
+      responses:
+        "200": { description: OK }
+  /api/push/subscribe:
+    post:
+      tags: [Notificações]
+      summary: Inscrever este aparelho (o corpo é a PushSubscription do navegador)
+      description: |
+        Só são aceitos os serviços dos navegadores: Google (FCM), Mozilla, Apple e Microsoft. O mesmo aparelho
+        pode servir a vários perfis da conta. No iPhone e no iPad, a Apple só libera com o app instalado na Tela
+        de Início (iOS 16.4 ou mais novo).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [endpoint, keys]
+              properties:
+                endpoint: { type: string }
+                keys:
+                  type: object
+                  properties:
+                    p256dh: { type: string }
+                    auth: { type: string }
+      responses:
+        "204": { description: Inscrito }
+        "400": { description: inscrição inválida }
+  /api/push/unsubscribe:
+    post:
+      tags: [Notificações]
+      summary: Parar de avisar neste aparelho (em todos os perfis da conta)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [endpoint], properties: { endpoint: { type: string } } }
+      responses:
+        "204": { description: Removido }
+  /api/push/test:
+    post:
+      tags: [Notificações]
+      summary: Mandar uma notificação de teste para os aparelhos do perfil
+      responses:
+        "200": { description: "`sent`: quantos aparelhos receberam" }
+        "409": { description: nenhum aparelho inscrito }
+        "502": { description: o serviço de notificações não respondeu }
   /api/catalogs:
     get:
       tags: [Descoberta]
@@ -1055,6 +1161,8 @@ paths:
         - { name: src, in: query, required: true, schema: { type: string } }
         - { name: t, in: query, description: início em segundos, schema: { type: number } }
         - { name: audio, in: query, description: "índice da faixa de áudio (padrão: a faixa padrão do arquivo)", schema: { type: integer } }
+        - { name: lang, in: query, description: "idioma do áudio (ex.: pt-BR, en, original); vale quando `audio` não vem (não assinado)", schema: { type: string } }
+        - { name: orig, in: query, description: "idioma original do título, para `lang=original` (não assinado)", schema: { type: string } }
         - $ref: "#/components/parameters/exp"
         - $ref: "#/components/parameters/sig"
       responses:
@@ -1063,9 +1171,12 @@ paths:
     get:
       tags: [Streaming]
       summary: "Mídia: ffprobe (codecs, faixas, duração) (URL assinada)"
+      description: "`picked` é o índice da faixa de áudio escolhida para `lang`/`orig`."
       security: []
       parameters:
         - { name: src, in: query, required: true, schema: { type: string } }
+        - { name: lang, in: query, description: "idioma do áudio (ex.: pt-BR, en, original); vale quando `audio` não vem (não assinado)", schema: { type: string } }
+        - { name: orig, in: query, description: "idioma original do título, para `lang=original` (não assinado)", schema: { type: string } }
         - $ref: "#/components/parameters/exp"
         - $ref: "#/components/parameters/sig"
       responses:
@@ -1104,6 +1215,8 @@ paths:
         - { name: src, in: query, required: true, schema: { type: string } }
         - { name: t, in: query, description: "Início em segundos (não assinado)", schema: { type: number } }
         - { name: audio, in: query, description: "Faixa de áudio (não assinado)", schema: { type: integer } }
+        - { name: lang, in: query, description: "idioma do áudio (ex.: pt-BR, en, original); vale quando `audio` não vem (não assinado)", schema: { type: string } }
+        - { name: orig, in: query, description: "idioma original do título, para `lang=original` (não assinado)", schema: { type: string } }
         - { name: replace, in: query, description: "Sessão que esta substitui (um salto no tempo)", schema: { type: string } }
         - $ref: "#/components/parameters/exp"
         - $ref: "#/components/parameters/sig"
@@ -1959,3 +2072,4 @@ components:
         subtitleSize: { type: integer }
         subtitleOffsetMs: { type: integer }
         showAdult: { type: boolean }
+        tvReminderMinutes: { type: integer, minimum: 0, maximum: 120, default: 10, description: "quantos minutos antes sai o aviso de um jogo" }

@@ -11,6 +11,7 @@ import { enc, get } from "../api";
 import { CuboCarregando } from "./Carregando";
 import type { TvChannel, TvProgram } from "../types";
 import { createPortal } from "react-dom";
+import { BotaoAviso } from "./Sino";
 import "../styles/guia-tv.css";
 
 const MINUTO = 60_000;
@@ -200,6 +201,7 @@ export function GradeProgramacao({ canais, tocando, aoTocar }: { canais: TvChann
             <p className="gt-detalhe-sinopse">{aberto.p.description || "Sem sinopse para este programa."}</p>
             <div className="gt-detalhe-acoes">
               <button type="button" className="av-botao av-botao-forte" onClick={() => { aoTocar(aberto.c); setAberto(null); }}>▶ Assistir {aberto.c.name}</button>
+              <BotaoAviso texto canal={aberto.c} programa={aberto.p} />
               <button type="button" className="av-botao" onClick={() => setAberto(null)}>Fechar</button>
             </div>
           </div>

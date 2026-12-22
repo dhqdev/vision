@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { enc, errorMessage, get, veFontes } from "../api";
 import { EsqueletoLinhas } from "../components/Carregando";
 import { GradeProgramacao, LogoCanal, corDe, hora, progresso, useAgora } from "../components/GuiaTv";
+import { BotaoAviso, ListaJogos } from "../components/Sino";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { Trilho } from "../components/Trilho";
@@ -22,7 +23,7 @@ import { ErrorBox, useLoad } from "../components/ui";
 import { pausarClima } from "../epoca/efeitos";
 import { aquecerAoParar, aquecerCanal, buscarFontes, carregarHls, naoAquecer, tentativasDe, tocarAoVivo, type Fase, type Tentativa } from "../lib/aoVivo";
 import { idAtivo } from "../perfis/perfis";
-import { withQuery, type Route } from "../router";
+import { replaceRoute, withQuery, type Route } from "../router";
 import type { MetaPreview, TvChannelsResponse, TvProgram } from "../types";
 import { startPlayback } from "./Detail";
 import "../styles/tv-ovion.css";
@@ -59,6 +60,12 @@ function gravar(k: string, v: unknown) {
 /** O canal sem o guia (que envelhece): só o que precisa para achar e tocar de novo. */
 const enxuto = (c: Canal): Canal => ({ id: c.id, type: c.type, name: c.name, logo: c.logo, poster: c.poster, category: c.category, genres: c.genres?.slice(0, 3) });
 
+/** O canal que vem no endereço (o toque no aviso de um jogo). */
+function canalDoEndereco(q: URLSearchParams): Canal | null {
+  const id = q.get("canal");
+  return id ? { id, type: q.get("tipo") || "tv", name: q.get("nome") || "Canal" } as Canal : null;
+}
+
 /** O programa no ar agora (e o seguinte), com o relógio de quem assiste. */
 function noArAgora(c: Canal, agora: number): { atual?: TvProgram; seguinte?: TvProgram } {
   if (c.now && Date.parse(c.now.end) > agora) return { atual: Date.parse(c.now.start) <= agora ? c.now : undefined, seguinte: c.next };
@@ -90,6 +97,7 @@ const IconeSom = ({ mudo }: { mudo: boolean }) => mudo
 const IconePlayer = () => <Icone><rect x="2.5" y="4" width="19" height="14" rx="2.5" /><path d="M8 21h8M10.5 8.5v5l4-2.5-4-2.5z" /></Icone>;
 const IconeBusca = () => <Icone><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Icone>;
 const IconeFechar = () => <Icone><path d="M18 6 6 18M6 6l12 12" /></Icone>;
+const IconeBola = () => <Icone><circle cx="12" cy="12" r="9.2" /><path d="m12 7.6 4.2 3-1.6 5h-5.2l-1.6-5L12 7.6zM12 2.8v4.8M16.2 10.6l4.7-1.4M14.6 15.6l2.8 4M9.4 15.6l-2.8 4M7.8 10.6 3.1 9.2" /></Icone>;
 const IconeEstrela = ({ cheia }: { cheia: boolean }) => (
   <svg viewBox="0 0 24 24" fill={cheia ? "#facc15" : "none"} stroke={cheia ? "#facc15" : "currentColor"} strokeWidth="2" aria-hidden="true">
     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -353,6 +361,7 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
               <li key={p.start + p.title}>
                 <time>{hora(p.start)}</time>
                 <div><b>{p.title}</b>{p.category && <small>{p.category}</small>}</div>
+                <BotaoAviso className="pequeno" canal={canal} programa={p} />
               </li>
             ))}
           </ol>
@@ -461,6 +470,8 @@ interface PropsPainel {
   temMaisNoServidor: boolean;
   aoPedirMais: () => void;
   vazio: string;
+  /** No lugar da lista de canais (a aba "Jogos"). */
+  conteudo?: ReactNode;
 }
 
 const PEDACO = 60;
@@ -563,15 +574,16 @@ function PainelCanais(p: PropsPainel) {
       <Trilho rotulo="Categorias" className="tvo-painel-pilulas-caixa" faixaClassName="tvo-painel-pilulas" ativo={p.busca ? "" : p.filtro}>
         {p.pilulas.map((c) => (
           <button key={c.id} type="button" className={p.filtro === c.id && !p.busca ? "ativa" : ""} aria-pressed={p.filtro === c.id && !p.busca} onClick={() => { p.aoBuscar(""); escolherPilula(c.id); }}>
-            {c.id === "favoritos" && <IconeEstrela cheia={p.filtro === c.id} />}{c.nome}
+            {c.id === "favoritos" && <IconeEstrela cheia={p.filtro === c.id} />}{c.id === "jogos" && <IconeBola />}{c.nome}
           </button>
         ))}
       </Trilho>
 
       <div className="tvo-painel-lista" ref={lista}>
-        {p.erro && <ErrorBox error={p.erro} onRetry={p.aoTentar} />}
-        {p.carregando && totalNaTela === 0 && <EsqueletoLinhas linhas={8} rotulo="Carregando os canais" />}
-        {!p.carregando && !p.erro && totalNaTela === 0 && <div className="tvo-painel-vazio">{p.vazio}</div>}
+        {p.conteudo}
+        {!p.conteudo && p.erro && <ErrorBox error={p.erro} onRetry={p.aoTentar} />}
+        {!p.conteudo && p.carregando && totalNaTela === 0 && <EsqueletoLinhas linhas={8} rotulo="Carregando os canais" />}
+        {!p.conteudo && !p.carregando && !p.erro && totalNaTela === 0 && <div className="tvo-painel-vazio">{p.vazio}</div>}
         {visiveis.map((g) => (
           <section key={g.id} className="tvo-grupo" aria-label={g.nome}>
             <h3 className="tvo-grupo-titulo">
@@ -650,11 +662,11 @@ function GuiaPorCima({ pilulas, canaisDe, ativo, aoTocar, aoFechar }: {
 export default function TvAoVivo({ route }: { route: Route }) {
   const celular = useEhCelular();
   const q = route.query;
-  const [filtro, setFiltro] = useState(() => q.get("cat") || "todos");
+  const [filtro, setFiltro] = useState(() => (q.get("jogos") ? "jogos" : q.get("cat") || "todos"));
   const [busca, setBusca] = useState(() => q.get("q") ?? "");
   const [guia, setGuia] = useState(() => q.get("view") === "guia");
   const [painelAberto, setPainelAberto] = useState(true);
-  const [canal, setCanal] = useState<Canal | null>(() => ler<Canal | null>(CHAVE_ULTIMO, null));
+  const [canal, setCanal] = useState<Canal | null>(() => canalDoEndereco(q) ?? ler<Canal | null>(CHAVE_ULTIMO, null));
   const [favoritos, setFavoritos] = useState<Canal[]>(() => ler<Canal[]>(chaveFavoritos(), []));
 
   // Os canais de todos os add-ons juntos, por categoria, com o que passa agora.
@@ -668,7 +680,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
   const categorias = useMemo(() => tv.data?.categories ?? [], [tv.data]);
 
   // Uma categoria inteira, em pedaços de 100 conforme a lista rola.
-  const catAtiva = filtro !== "todos" && filtro !== "favoritos" ? filtro : "";
+  const catAtiva = filtro !== "todos" && filtro !== "favoritos" && filtro !== "jogos" ? filtro : "";
   const [paginaCat, setPaginaCat] = useState<{ id: string; canais: Canal[]; total: number; carregando: boolean; erro: string | null } | null>(null);
   const [rodadaCat, setRodadaCat] = useState(0);
   const pedindo = useRef(false);
@@ -736,8 +748,9 @@ export default function TvAoVivo({ route }: { route: Route }) {
   const pilulas = useMemo(() => [
     { id: "todos", nome: "Todos" },
     { id: "favoritos", nome: "Favoritos" },
+    ...(tv.data?.guide ? [{ id: "jogos", nome: "Jogos" }] : []),
     ...categorias.map((c) => ({ id: c.id, nome: c.name })),
-  ], [categorias]);
+  ], [categorias, tv.data?.guide]);
 
   const grupos = useMemo<Grupo[]>(() => {
     if (termo) {
@@ -773,6 +786,13 @@ export default function TvAoVivo({ route }: { route: Route }) {
     setCanal(c);
     gravar(CHAVE_ULTIMO, enxuto(c));
   }, []);
+  // O toque num aviso de jogo (#/tv?canal=…) abre o canal, com a tela já aberta ou
+  // não; o endereço volta a ser só /tv, para recarregar não trocar de canal.
+  useEffect(() => {
+    const c = canalDoEndereco(q);
+    if (c) { tocar(c); setGuia(false); setBusca(""); replaceRoute("/tv"); }
+    else if (q.get("jogos")) { setBusca(""); setFiltro("jogos"); setPainelAberto(true); replaceRoute("/tv"); }
+  }, [q, tocar]);
   // O player (hls.js) já vem quando a tela abre; com um canal passando, as
   // fontes do anterior e do próximo já ficam buscadas (zapping sem espera).
   useEffect(() => { void carregarHls().catch(() => undefined); }, []);
@@ -843,10 +863,11 @@ export default function TvAoVivo({ route }: { route: Route }) {
             carregando={carregando} buscandoMais={buscandoMais} erro={erro}
             aoTentar={() => (catAtiva ? setRodadaCat((r) => r + 1) : tv.reload())}
             temMaisNoServidor={!termo && !!catAtiva && !!paginaCat && !paginaCat.carregando && paginaCat.canais.length < paginaCat.total}
-            aoPedirMais={pedirMaisCat} vazio={vazio} />
+            aoPedirMais={pedirMaisCat} vazio={vazio}
+            conteudo={filtro === "jogos" && !termo ? <ListaJogos ativo={atual} aoTocar={(c) => tocar(atualizado(c as Canal))} /> : undefined} />
         )}
       </div>
-      {guia && <GuiaPorCima pilulas={pilulas} canaisDe={canaisDe} ativo={atual} aoTocar={tocar} aoFechar={fecharGuia} />}
+      {guia && <GuiaPorCima pilulas={pilulas.filter((p) => p.id !== "jogos")} canaisDe={canaisDe} ativo={atual} aoTocar={tocar} aoFechar={fecharGuia} />}
     </Tela>
   );
 }

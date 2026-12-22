@@ -277,6 +277,8 @@ type Settings struct {
 	SubtitleSize        int      `json:"subtitleSize"`
 	SubtitleOffsetMs    int      `json:"subtitleOffsetMs"`
 	ShowAdult           bool     `json:"showAdult"`
+	// TVReminderMinutes: how long before a game or show the notification goes out.
+	TVReminderMinutes int `json:"tvReminderMinutes"`
 }
 
 // DefaultSettings for a new user (Brazilian Portuguese first).
@@ -284,6 +286,7 @@ func DefaultSettings() Settings {
 	return Settings{
 		InterfaceLanguage: "pt-BR", SubtitleLanguages: []string{"pt-BR", "en"}, AudioLanguage: "pt-BR",
 		PreferredQuality: "1080p", StreamSort: "auto", AutoplayNextEpisode: true, SubtitleSize: 100,
+		TVReminderMinutes: 10,
 	}
 }
 
@@ -304,6 +307,9 @@ func (st *Settings) Validate() error {
 	}
 	if st.SubtitleOffsetMs < -60000 || st.SubtitleOffsetMs > 60000 {
 		return errors.New("subtitleOffsetMs must be within ±60000")
+	}
+	if st.TVReminderMinutes < 0 || st.TVReminderMinutes > 120 {
+		return errors.New("tvReminderMinutes must be between 0 and 120")
 	}
 	if len(st.SubtitleLanguages) > 10 {
 		st.SubtitleLanguages = st.SubtitleLanguages[:10]

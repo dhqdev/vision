@@ -1,0 +1,60 @@
+/* O sino dos avisos, a lista de jogos da TV ao vivo e o cartão dos Ajustes. */
+
+.aviso-sino {
+  flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; cursor: pointer; color: rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12); transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.aviso-sino svg { width: 20px; height: 20px; transform-origin: 50% 10%; }
+.aviso-sino.marcado { color: #1a1206; background: linear-gradient(160deg, #ffe08a, #f5b52e); border-color: transparent; box-shadow: 0 6px 18px rgba(245, 181, 46, 0.32); }
+.aviso-sino.marcado svg, .av-botao.marcado svg { animation: sino-toca 0.7s cubic-bezier(0.3, 0.7, 0.4, 1); }
+.aviso-sino[aria-busy="true"] { opacity: 0.6; }
+.aviso-sino:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (hover: hover) { .aviso-sino:hover:not(.marcado) { background: rgba(255, 255, 255, 0.16); } }
+.aviso-sino.pequeno { width: 32px; height: 32px; margin-left: auto; align-self: center; }
+.aviso-sino.pequeno svg { width: 16px; height: 16px; }
+.av-botao svg { width: 17px; height: 17px; }
+.av-botao.marcado { color: #ffd66b; border-color: rgba(255, 214, 107, 0.5); background: rgba(255, 214, 107, 0.12); }
+@keyframes sino-toca { 0% { transform: rotate(0); } 18% { transform: rotate(18deg); } 38% { transform: rotate(-15deg); } 58% { transform: rotate(9deg); } 78% { transform: rotate(-5deg); } 100% { transform: rotate(0); } }
+
+/* ───────────── Jogos ───────────── */
+
+.jogos-dica { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; padding: 10px 12px; border-radius: 14px; font-size: 0.8rem; line-height: 1.35; color: rgba(255, 255, 255, 0.72); background: rgba(255, 255, 255, 0.05); }
+.jogos-dica svg { flex: none; width: 17px; height: 17px; color: #ffd66b; }
+.jogo { display: flex; align-items: center; gap: 12px; padding: 12px; margin-bottom: 5px; border-radius: 16px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.06); }
+.jogo.no-ar { background: linear-gradient(100deg, rgba(239, 68, 68, 0.16), rgba(255, 255, 255, 0.045) 60%); border-color: rgba(239, 68, 68, 0.28); }
+.jogo.tocando { border-color: var(--tvo-acento, #a78bfa); }
+.jogo-hora { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 52px; }
+.jogo-hora b { font-size: 1.02rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.jogo-hora small { font-size: 0.66rem; color: rgba(255, 255, 255, 0.5); white-space: nowrap; }
+.jogo.no-ar .jogo-hora small { color: #ff8a8a; font-weight: 700; }
+.jogo-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.jogo-antes { font-size: 0.7rem; color: rgba(255, 255, 255, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jogo-info strong { font-size: 0.94rem; font-weight: 700; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.jogo-info strong.jogo-lados { display: block; }
+.jogo-lados i { margin: 0 6px; font-style: normal; font-weight: 500; color: rgba(255, 255, 255, 0.45); }
+.jogo-canais { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.jogo-canais button { display: inline-flex; align-items: center; gap: 6px; max-width: 150px; min-height: 26px; padding: 2px 9px 2px 3px; border-radius: 999px; font-size: 0.73rem; font-weight: 600; color: rgba(255, 255, 255, 0.8); background: rgba(255, 255, 255, 0.07); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jogo-canais .gt-logo { width: 20px; height: 20px; border-radius: 6px; }
+.jogo-canais .gt-logo b { font-size: 0.5rem; }
+.jogo-canais small { font-size: 0.7rem; color: rgba(255, 255, 255, 0.5); }
+.jogo-assistir { flex: none; height: 36px; padding: 0 14px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; color: #0b0a12; background: #fff; cursor: pointer; }
+
+/* ───────────── Ajustes ───────────── */
+
+.avisos-cartao { display: flex; flex-direction: column; gap: 12px; }
+.avisos-linha { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 14px 18px; border-radius: 18px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.07); }
+.avisos-linha > span { font-size: 0.92rem; font-weight: 600; }
+.avisos-minutos { display: flex; gap: 6px; }
+.avisos-minutos button { min-width: 46px; height: 36px; padding: 0 10px; border-radius: 12px; font-size: 0.84rem; font-weight: 650; color: rgba(255, 255, 255, 0.8); background: rgba(255, 255, 255, 0.07); cursor: pointer; }
+.avisos-minutos button[aria-pressed="true"] { background: #fff; color: #0b0a12; }
+.avisos-lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.avisos-lista li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.07); }
+.avisos-lista .gt-logo { width: 42px; height: 42px; border-radius: 12px; }
+.avisos-lista div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.avisos-lista b { font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.avisos-lista small { font-size: 0.76rem; color: rgba(255, 255, 255, 0.58); }
+.avisos-lista button { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; color: rgba(255, 255, 255, 0.6); background: rgba(255, 255, 255, 0.06); cursor: pointer; }
+.avisos-lista button svg { width: 15px; height: 15px; }
+.avisos-nota { margin: 0; padding: 12px 16px; border-radius: 14px; font-size: 0.86rem; line-height: 1.5; color: rgba(255, 255, 255, 0.75); background: rgba(255, 214, 107, 0.09); border: 1px solid rgba(255, 214, 107, 0.2); }
+
+@media (prefers-reduced-motion: reduce) { .aviso-sino.marcado svg, .av-botao.marcado svg { animation: none; } }

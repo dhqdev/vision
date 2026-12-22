@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { currentUser, errorMessage } from '../api';
 import { MarcaVision } from '../components/Marca';
 import { ehTv } from '../epoca/aparelho';
+import { veioDoAviso } from '../lib/avisos';
 import { onboardingDe } from '../onboarding/estado';
 import {
   AVATARES, EVENTO_ABRIR, IDADES_KIDS, MAX_NOME, apagar, assinar, ativo, avatarUrl, carregarPerfis, criar, editar, ehPrincipal,
@@ -46,7 +47,13 @@ export function EscolhaPerfil() {
   useSyncExternalStore(assinar, versaoAtual);
   // Logado: pergunta quem está assistindo ao entrar, mesmo com um perfil só.
   // Conta nova: o onboarding abre no lugar dela (e já entra no perfil principal no fim).
-  const [aberto, setAberto] = useState(() => !!currentUser() && !jaEscolheu() && !onboardingDe(currentUser()));
+  // Veio pelo toque num aviso de jogo: vai direto ao canal, no perfil de sempre (com PIN, pergunta).
+  const [aberto, setAberto] = useState(() => {
+    if (!currentUser() || jaEscolheu() || onboardingDe(currentUser())) return false;
+    if (!veioDoAviso() || ativo().hasPin) return true;
+    marcarEscolhido();
+    return false;
+  });
   // Perfil novo escolhido: a página recarrega nele; os botões ficam travados até lá.
   const [saindo, setSaindo] = useState<string | null>(null);
   const [modo, setModo] = useState<Modo>('escolher');

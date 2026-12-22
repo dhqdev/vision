@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 158 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 166 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -25,7 +25,8 @@ interface tem exemplos prontos de cada tópico.
 | [Perfis](#perfis) | 5 | Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo. |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
-| [Descoberta](#descoberta) | 20 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Descoberta](#descoberta) | 21 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Notificações](#notificações) | 7 | Avisos no celular (Web Push), mesmo com o app fechado: o perfil escolhe jogos e programas no guia da TV e recebe a notificação minutos antes; o toque abre o canal. |
 | [Comentários](#comentários) | 3 | Comentários embaixo de cada filme ou série, com o nome e o avatar do perfil. Perfis Kids não veem nem comentam. |
 | [Biblioteca](#biblioteca) | 9 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
 | [Configurações](#configurações) | 3 | Preferências do usuário: idiomas, qualidade, legendas, ordem das fontes. |
@@ -556,6 +557,7 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 | `GET` | `/api/types` | usuário logado | Tipos de conteúdo oferecidos pelos catálogos instalados |
 | `GET` | `/api/tv/channels` | usuário logado | Canais de TV ao vivo por categoria, com o que passa agora e a seguir |
 | `GET` | `/api/tv/guide` | usuário logado | Programação de canais, hora a hora (a grade do guia) |
+| `GET` | `/api/tv/games` | usuário logado | Jogos das próximas horas nos canais do usuário |
 | `GET` | `/api/catalogs` | usuário logado | Todos os catálogos (com extras suportados, gêneros, busca, paginação) |
 | `GET` | `/api/board` | usuário logado | Primeira página de cada catálogo que não exige extras (tela inicial) |
 | `GET` | `/api/catalog/{addon}/{type}/{id}` | usuário logado | Uma página de um catálogo (Descobrir) |
@@ -638,6 +640,23 @@ Respostas:
 
 - `200`: OK
 - `400`: sem nome
+
+### `GET /api/tv/games`
+
+Jogos das próximas horas nos canais do usuário  
+Acesso: **usuário logado**
+
+Tirados do guia de programação: "um lado x o outro", corridas e lutas, sem reprises nem melhores
+momentos. O mesmo jogo em vários canais aparece uma vez, com todos eles em `channels` (o primeiro é o
+que o app abre). `pending` conta os add-ons que ainda não responderam. Vazio em perfis Kids.
+
+Parâmetros:
+
+- `hours` (integer, na query): padrão `30`
+
+Respostas:
+
+- `200`: OK
 
 ### `GET /api/catalogs`
 
@@ -935,6 +954,121 @@ Respostas:
 - `200`: {items: [{id, type, name, poster, background, releaseInfo, imdbRating, description}], hasMore}
 - `403`: Perfil Kids
 - `503`: TMDB não configurado
+
+## Notificações
+
+Avisos no celular (Web Push), mesmo com o app fechado: o perfil escolhe jogos e programas no guia da TV e recebe a notificação minutos antes; o toque abre o canal.
+
+| Método | Rota | Acesso | O que faz |
+|---|---|---|---|
+| `GET` | `/api/tv/reminders` | usuário logado | Jogos e programas que o perfil pediu para ser avisado (os que não acabaram) |
+| `POST` | `/api/tv/reminders` | usuário logado | Pedir o aviso de um jogo ou programa |
+| `DELETE` | `/api/tv/reminders/{id}` | usuário logado | Tirar um aviso |
+| `GET` | `/api/push` | usuário logado | Chave pública do servidor (VAPID) e quantos aparelhos o perfil tem |
+| `POST` | `/api/push/subscribe` | usuário logado | Inscrever este aparelho (o corpo é a PushSubscription do navegador) |
+| `POST` | `/api/push/unsubscribe` | usuário logado | Parar de avisar neste aparelho (em todos os perfis da conta) |
+| `POST` | `/api/push/test` | público | Mandar uma notificação de teste para os aparelhos do perfil |
+
+### `GET /api/tv/reminders`
+
+Jogos e programas que o perfil pediu para ser avisado (os que não acabaram)  
+Acesso: **usuário logado**
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/tv/reminders`
+
+Pedir o aviso de um jogo ou programa  
+Acesso: **usuário logado**
+
+A notificação sai `tvReminderMinutes` minutos antes (ajuste do perfil, padrão 10) para os aparelhos
+inscritos em `/api/push/subscribe`. Se o guia mudar o horário do programa, o aviso acompanha.
+Repetir o pedido do mesmo canal e horário atualiza o que já existe.
+
+Corpo (JSON):
+
+- `channelType` (string, obrigatório): ex. `tv`
+- `channelId` (string, obrigatório)
+- `channelName` (string, obrigatório)
+- `channelLogo` (string): https; aparece na notificação
+- `title` (string, obrigatório)
+- `start` (string, obrigatório)
+- `end` (string, obrigatório)
+
+Respostas:
+
+- `201`: Criado
+- `400`: dados inválidos
+- `403`: perfil Kids
+- `409`: já começou, ou o perfil já tem 100 avisos
+
+### `DELETE /api/tv/reminders/{id}`
+
+Tirar um aviso  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `204`: Removido
+- `404`: não existe neste perfil
+
+### `GET /api/push`
+
+Chave pública do servidor (VAPID) e quantos aparelhos o perfil tem  
+Acesso: **usuário logado**
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/push/subscribe`
+
+Inscrever este aparelho (o corpo é a PushSubscription do navegador)  
+Acesso: **usuário logado**
+
+Só são aceitos os serviços dos navegadores: Google (FCM), Mozilla, Apple e Microsoft. O mesmo aparelho
+pode servir a vários perfis da conta. No iPhone e no iPad, a Apple só libera com o app instalado na Tela
+de Início (iOS 16.4 ou mais novo).
+
+Corpo (JSON):
+
+- `endpoint` (string, obrigatório)
+- `keys` (object, obrigatório)
+
+Respostas:
+
+- `204`: Inscrito
+- `400`: inscrição inválida
+
+### `POST /api/push/unsubscribe`
+
+Parar de avisar neste aparelho (em todos os perfis da conta)  
+Acesso: **usuário logado**
+
+Corpo (JSON):
+
+- `endpoint` (string, obrigatório)
+
+Respostas:
+
+- `204`: Removido
+
+### `POST /api/push/test`
+
+Mandar uma notificação de teste para os aparelhos do perfil  
+Acesso: **público**
+
+Respostas:
+
+- `200`: `sent`: quantos aparelhos receberam
+- `409`: nenhum aparelho inscrito
+- `502`: o serviço de notificações não respondeu
 
 ## Comentários
 
@@ -1402,6 +1536,8 @@ Parâmetros:
 - `src` (string, na query, obrigatório)
 - `t` (number, na query): início em segundos
 - `audio` (integer, na query): índice da faixa de áudio (padrão: a faixa padrão do arquivo)
+- `lang` (string, na query): idioma do áudio (ex.: pt-BR, en, original); vale quando `audio` não vem (não assinado)
+- `orig` (string, na query): idioma original do título, para `lang=original` (não assinado)
 - `exp` (integer, na query, obrigatório): expiração (unix)
 - `sig` (string, na query, obrigatório): assinatura HMAC
 
@@ -1414,9 +1550,13 @@ Respostas:
 Mídia: ffprobe (codecs, faixas, duração) (URL assinada)  
 Acesso: **URL assinada**
 
+`picked` é o índice da faixa de áudio escolhida para `lang`/`orig`.
+
 Parâmetros:
 
 - `src` (string, na query, obrigatório)
+- `lang` (string, na query): idioma do áudio (ex.: pt-BR, en, original); vale quando `audio` não vem (não assinado)
+- `orig` (string, na query): idioma original do título, para `lang=original` (não assinado)
 - `exp` (integer, na query, obrigatório): expiração (unix)
 - `sig` (string, na query, obrigatório): assinatura HMAC
 
@@ -1469,6 +1609,8 @@ Parâmetros:
 - `src` (string, na query, obrigatório)
 - `t` (number, na query): Início em segundos (não assinado)
 - `audio` (integer, na query): Faixa de áudio (não assinado)
+- `lang` (string, na query): idioma do áudio (ex.: pt-BR, en, original); vale quando `audio` não vem (não assinado)
+- `orig` (string, na query): idioma original do título, para `lang=original` (não assinado)
 - `replace` (string, na query): Sessão que esta substitui (um salto no tempo)
 - `exp` (integer, na query, obrigatório): expiração (unix)
 - `sig` (string, na query, obrigatório): assinatura HMAC

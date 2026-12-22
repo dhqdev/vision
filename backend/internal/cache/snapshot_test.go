@@ -21,6 +21,7 @@ func TestSnapshotRestore(t *testing.T) {
 	if n, err := c.Snapshot(&buf, size, 1<<20); err != nil || n != 2 {
 		t.Fatalf("saved %d entries, err %v; want 2", n, err)
 	}
+	whole := buf.Bytes()
 	d := New[[]byte](10)
 	d.nowFunc = c.nowFunc
 	d.SetStale("meta", []byte("ficha nova"), time.Minute, time.Hour)
@@ -38,5 +39,10 @@ func TestSnapshotRestore(t *testing.T) {
 	}
 	if _, err := New[[]byte](10).Restore(bytes.NewReader([]byte("lixo"))); err == nil {
 		t.Error("a broken file must be an error")
+	}
+	cut := New[[]byte](10)
+	cut.nowFunc = c.nowFunc
+	if n, err := cut.Restore(bytes.NewReader(whole[:len(whole)-5])); err == nil || n != 1 {
+		t.Errorf("file cut short: %d entries, err %v; want the first one and an error", n, err)
 	}
 }

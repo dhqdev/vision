@@ -367,11 +367,13 @@ func restoreCatalogs(c *cache.Cache[[]byte], path string, log *slog.Logger) {
 			log.Info("catalogs restored from the last run", "entries", n)
 			return
 		}
+		log.Warn("catalogs of the last run only partly restored", "entries", n, "err", err)
+		return
 	}
 	log.Warn("catalogs of the last run not restored", "err", err)
 }
 
-// keepCatalogs saves them every 10 minutes and on shutdown. Only the owner can
+// keepCatalogs saves them every half hour and on shutdown. Only the owner can
 // read the file: like the database, it has the add-on addresses.
 func keepCatalogs(ctx context.Context, c *cache.Cache[[]byte], path string, log *slog.Logger) {
 	save := func() error {
@@ -387,7 +389,7 @@ func keepCatalogs(ctx context.Context, c *cache.Cache[[]byte], path string, log 
 		}
 		return os.Rename(f.Name(), path)
 	}
-	t := time.NewTicker(10 * time.Minute)
+	t := time.NewTicker(30 * time.Minute)
 	defer t.Stop()
 	for {
 		done := false

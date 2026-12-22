@@ -10,6 +10,10 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- O vídeo não volta mais para o começo sozinho: acontecia quando o login se renovava (a cada hora), desde a 0.20.0.
+- Séries: depois de 3 episódios seguidos sem ninguém mexer (e pelo menos 1h30), o player pergunta "Ainda está assistindo?" antes de continuar.
+- Timer para dormir: continua contando quando muda o episódio, a qualidade ou o idioma.
+
 ## [0.22.1] - 2026-12-22
 
 - Séries: o botão Próximo e a reprodução automática seguem por todos os episódios (paravam no segundo), sem sair da tela cheia e sem oferecer o que ainda não estreou.

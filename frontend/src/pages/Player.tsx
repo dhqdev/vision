@@ -24,6 +24,7 @@ import { BarraDeTempo, formatarTempo } from "../components/player/BarraDeTempo";
 import type { FontePrevia } from "../components/player/PreviaQuadro";
 import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
 import { IconeMaisTitulos, SugestoesDoPlayer, useSugestoes } from "../components/player/Sugestoes";
+import { AindaAssistindo } from "../components/player/AindaAssistindo";
 import { lembrarPrevia, rotaFicha } from "../lib/abrir";
 import { aquecer, esquecerAquecidos, urlDaFicha } from "../lib/aquecer";
 import { emJanelaFlutuante, encerrarJanela, entregarParaJanela } from "../lib/janelaFlutuante";
@@ -85,6 +86,16 @@ const velocidade = (b: number) => (b >= 1e6 ? `${(b / 1e6).toFixed(1).replace(".
 const voltarParaFicha = (state: PlayState) =>
   withQuery(href("detail", state.type, state.id).slice(1), { video: state.type === "movie" ? undefined : state.videoId });
 
+/**
+ * "Ainda está assistindo?" aparece quando os dois se cumprem sem ninguém mexer:
+ * três episódios seguidos e uma hora e meia (um desenho de 10 minutos não
+ * pergunta a cada meia hora).
+ */
+const EPISODIOS_SEM_MEXER = 3;
+const TEMPO_SEM_MEXER = 90 * 60_000;
+/** Quantos episódios acabaram, e desde quando, sem ninguém mexer no player. */
+interface SemMexer { episodios: number; desde: number }
+
 export default function Player() {
   // Trocar de fonte, de qualidade ou ir para o próximo episódio remonta o
   // player na hora, sem recarregar a página (o app inteiro já está pronto).
@@ -101,6 +112,16 @@ export default function Player() {
   // O que atravessa os episódios e as trocas de fonte mora aqui: o PlayerView é
   // refeito a cada vídeo.
   const [timer, setTimer] = useState<TimerDormir | null>(null);
+  const semMexer = useRef<SemMexer>({ episodios: 0, desde: Date.now() });
+  const mexeu = useCallback(() => { semMexer.current = { episodios: 0, desde: Date.now() }; }, []);
+  useEffect(() => {
+    window.addEventListener("pointerdown", mexeu, true);
+    window.addEventListener("keydown", mexeu, true);
+    return () => {
+      window.removeEventListener("pointerdown", mexeu, true);
+      window.removeEventListener("keydown", mexeu, true);
+    };
+  }, [mexeu]);
   if (!lido || !state) {
     return (
       <div className="movie-player-overlay">
@@ -114,7 +135,7 @@ export default function Player() {
   }
   // O aviso não volta num recarregar nem passa para a próxima fonte.
   if (lido.aviso) sessionStorage.setItem("vision.play", JSON.stringify(state));
-  return <PlayerView key={`${vez}:${state.videoId}:${state.item.playback.url ?? ""}`} state={state} aviso={lido.aviso} timer={timer} setTimer={setTimer} />;
+  return <PlayerView key={`${vez}:${state.videoId}:${state.item.playback.url ?? ""}`} state={state} aviso={lido.aviso} timer={timer} setTimer={setTimer} semMexer={semMexer} mexeu={mexeu} />;
 }
 
 /** A qualidade como a pessoa lê, pela resolução da fonte. */
@@ -133,12 +154,14 @@ function tituloDaFaixa(f: { lingua: string; canais?: number }, i: number): strin
   return [nome, canais(f.canais)].filter(Boolean).join(" ");
 }
 
-function PlayerView({ state, aviso, timer, setTimer }: {
+function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   state: PlayState;
   aviso?: string;
   /** Timer para dormir: vale também nos episódios seguintes. */
   timer: TimerDormir | null;
   setTimer: (t: TimerDormir | null) => void;
+  semMexer: React.RefObject<SemMexer>;
+  mexeu: () => void;
 }) {
   const pb = state.item.playback;
   // Só o super admin vê de onde vem o vídeo (add-on, torrent, tipo de fonte).
@@ -217,6 +240,8 @@ function PlayerView({ state, aviso, timer, setTimer }: {
   const [ended, setEnded] = useState(false);
   /** O painel de sugestões: aberto pelo botão ou sozinho no fim do filme. */
   const [sugestoes, setSugestoes] = useState<false | "botao" | "fim">(false);
+  /** "Ainda está assistindo?" na tela: o próximo episódio espera a resposta. */
+  const [perguntando, setPerguntando] = useState(false);
   const resumeApplied = useRef(false);
   const lastReport = useRef(0);
   const started = useRef(false); // playback really started
@@ -840,7 +865,23 @@ function PlayerView({ state, aviso, timer, setTimer }: {
       setToast("Timer para dormir: parou no fim do episódio");
       return;
     }
-    if (proximo && settings.data?.autoplayNextEpisode) await playNext();
+    if (!proximo || !settings.data?.autoplayNextEpisode) return;
+    semMexer.current.episodios++;
+    // Com o timer para dormir ligado, é ele que para.
+    if (!timer && semMexer.current.episodios >= EPISODIOS_SEM_MEXER && Date.now() - semMexer.current.desde >= TEMPO_SEM_MEXER) {
+      perguntar();
+      return;
+    }
+    await playNext();
+  }
+
+  function perguntar() {
+    // No iPhone a tela cheia é do próprio sistema e cobriria a pergunta.
+    const v = videoRef.current as (HTMLVideoElement & { webkitDisplayingFullscreen?: boolean; webkitExitFullscreen?: () => void }) | null;
+    if (v?.webkitDisplayingFullscreen) v.webkitExitFullscreen?.();
+    setAjustes(false);
+    setSugestoes(false);
+    setPerguntando(true);
   }
 
   async function playNext() {
@@ -1579,8 +1620,14 @@ function PlayerView({ state, aviso, timer, setTimer }: {
                   const v = e.currentTarget;
                   if (v.buffered.length && isFinite(v.duration) && v.duration > 0) setCarregado((v.buffered.end(v.buffered.length - 1) / v.duration) * 100);
                 }}
-                onPlay={() => setTocando(true)}
-                onPause={() => { setTocando(false); void report(true); }}
+                onPlay={() => { setTocando(true); setPerguntando(false); }}
+                onPause={(e) => {
+                  // Pausar pelo fone, pela tela de bloqueio ou pela tela cheia do iPhone
+                  // também é mexer (no fim do vídeo quem pausa é o navegador).
+                  if (!e.currentTarget.ended) mexeu();
+                  setTocando(false);
+                  void report(true);
+                }}
                 onWaiting={() => setCarregando(true)}
                 onPlaying={() => { setCarregando(false); setTocando(true); fecharAbertura(); faixaPendente.current = null; }}
                 onCanPlay={() => setCarregando(false)}
@@ -1696,6 +1743,16 @@ function PlayerView({ state, aviso, timer, setTimer }: {
                 </button>
               </div>
             </div>
+          )}
+          {perguntando && proximo && (
+            <AindaAssistindo
+              nome={state.name}
+              logo={state.logo}
+              fundo={state.fundo || state.poster}
+              proximo={proximo.label}
+              aoContinuar={() => { setPerguntando(false); void playNext(); }}
+              aoParar={sair}
+            />
           )}
           {ended && !proximo && sugestoes !== "fim" && (
             <div className="vs-player-aviso fim" role="status" onClick={(e) => e.stopPropagation()}>

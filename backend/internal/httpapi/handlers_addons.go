@@ -190,7 +190,6 @@ var categoryLabels = []struct{ ID, Label string }{
 	{addons.CatAsianDrama, "Doramas (asiáticos)"},
 	{addons.CatBollywood, "Bollywood"},
 	{addons.CatTV, "TV ao vivo"},
-	{addons.CatRadios, "Rádios"},
 	{addons.CatMusic, "Música"},
 	{addons.CatStreams, "Streams"},
 	{addons.CatHTTP, "Streams HTTP"},

@@ -36,7 +36,41 @@ body:has(.tela-tvo) { overflow: hidden; }
 .tvo-sem-canal h2 { margin: 6px 0 0; font-size: 1.5rem; color: #fff; letter-spacing: -0.02em; }
 .tvo-sem-canal p { margin: 0 0 6px; font-size: 0.95rem; line-height: 1.45; }
 
-/* Situação do canal (procurando, conectando, fora do ar, tocar) */
+/* Sintonizando: o canal na cor dele, com o logo grande e um anel pulsando */
+.tvo-sintonia {
+  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 24px; text-align: center; pointer-events: none;
+  background:
+    radial-gradient(ellipse 60% 55% at 50% 48%, hsl(var(--matiz, 260) 60% 32% / 0.55), transparent 70%),
+    radial-gradient(circle at 50% 120%, hsl(calc(var(--matiz, 260) + 40) 55% 20% / 0.5), transparent 60%),
+    #050409;
+  animation: tvo-sintonia-entra 0.35s ease both;
+}
+@keyframes tvo-sintonia-entra { from { opacity: 0; } }
+.tvo-palco.com-painel .tvo-sintonia { padding-left: 440px; }
+.tvo-sintonia-logo { position: relative; display: grid; place-items: center; width: 132px; height: 132px; margin-bottom: 10px; }
+.tvo-sintonia-logo .gt-logo { position: relative; z-index: 1; width: 104px; height: 104px; border-radius: 28px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.tvo-sintonia-logo .gt-logo b { font-size: 1.8rem; }
+.tvo-sintonia-logo > i {
+  position: absolute; inset: 0; border-radius: 36px; border: 2px solid hsl(var(--matiz, 260) 80% 70% / 0.6);
+  animation: tvo-anel 2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+}
+.tvo-sintonia-logo > i + i { animation-delay: 1s; }
+@keyframes tvo-anel { from { transform: scale(0.82); opacity: 0.9; } to { transform: scale(1.45); opacity: 0; } }
+.tvo-sintonia strong { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.02em; color: #fff; }
+.tvo-sintonia-programa { max-width: 460px; font-size: 0.98rem; color: rgba(255, 255, 255, 0.75); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tvo-sintonia-texto { font-size: 0.86rem; color: rgba(255, 255, 255, 0.55); }
+.tvo-sintonia-texto small { font-size: inherit; color: rgba(255, 255, 255, 0.4); }
+.tvo-sintonia-pontos { display: flex; gap: 6px; margin-top: 6px; }
+.tvo-sintonia-pontos i { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: tvo-ponto 1.2s ease-in-out infinite; }
+.tvo-sintonia-pontos i:nth-child(2) { animation-delay: 0.15s; }
+.tvo-sintonia-pontos i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes tvo-ponto { 0%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .tvo-sintonia-logo > i, .tvo-sintonia-pontos i { animation: none; }
+}
+
+/* Situação do canal (fora do ar, tocar) */
 .tvo-status {
   position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%);
   display: flex; align-items: center; gap: 14px; max-width: min(560px, calc(100% - 32px)); padding: 16px 20px; border-radius: 20px;
@@ -183,8 +217,7 @@ body:has(.tela-tvo) { overflow: hidden; }
 .tvo-painel-busca button { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
 .tvo-painel-busca button svg { width: 12px; height: 12px; }
 
-.tvo-painel-pilulas { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; scrollbar-width: none; flex: none; }
-.tvo-painel-pilulas::-webkit-scrollbar { display: none; }
+.tvo-painel-pilulas { padding: 2px 0; }
 .tvo-painel-pilulas button {
   flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; border: 2px solid transparent;
   background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 0.82rem; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background 0.15s ease;
@@ -296,6 +329,12 @@ body:has(.tela-tvo) { overflow: hidden; }
   .tvo.celular .tvo-selo-vivo { padding: 4px 9px; font-size: 0.64rem; }
   .tvo.celular .tvo-selo-fonte { display: none; }
   .tvo.celular .tvo-status { padding: 10px 14px; font-size: 0.84rem; gap: 10px; }
+  .tvo.celular .tvo-sintonia { gap: 4px; padding: 12px; }
+  .tvo.celular .tvo-sintonia-logo { width: 78px; height: 78px; margin-bottom: 4px; }
+  .tvo.celular .tvo-sintonia-logo .gt-logo { width: 62px; height: 62px; border-radius: 18px; }
+  .tvo.celular .tvo-sintonia-logo > i { border-radius: 24px; }
+  .tvo.celular .tvo-sintonia strong { font-size: 1.05rem; }
+  .tvo.celular .tvo-sintonia-programa { font-size: 0.82rem; }
   .tvo.celular .tvo-play-grande { width: 64px; height: 64px; }
 
   .tvo-painel.inline {
@@ -305,7 +344,8 @@ body:has(.tela-tvo) { overflow: hidden; }
   }
   .tvo.tocando .tvo-painel.inline { border-top: 1px solid rgba(255, 255, 255, 0.06); }
   .tvo-painel.inline .tvo-painel-topo h2 { font-size: 1.5rem; }
-  .tvo-painel.inline .tvo-painel-pilulas { margin: 0 -12px; padding: 0 12px 2px; }
+  .tvo-painel.inline .tvo-painel-pilulas-caixa { margin: 0 -12px; }
+  .tvo-painel.inline .tvo-painel-pilulas { padding: 2px 12px; }
   .tvo-painel.inline .tvo-painel-lista { padding-bottom: 12px; }
   .tvo-painel.inline .tvo-grupo-titulo { background: linear-gradient(180deg, #0d0b15 70%, rgba(13, 11, 21, 0)); }
   .tvo-painel.inline .tvo-linha-numero { width: 26px; font-size: 0.78rem; }

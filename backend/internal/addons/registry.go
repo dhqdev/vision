@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 // RegistryEntry describes a well-known add-on that users can install with one
@@ -73,7 +75,6 @@ const (
 	CatMisc       = "misc"
 	CatMovies     = "movies"
 	CatMusic      = "music"
-	CatRadios     = "radios"
 	CatSeries     = "series"
 	CatTracking   = "tracking"
 	CatUsenet     = "usenet"
@@ -99,6 +100,10 @@ func init() {
 	Community = make([]RegistryEntry, 0, len(raw))
 	for _, r := range raw {
 		e := r.RegistryEntry
+		if audioOnly(e.Types) {
+			continue // Vision does not offer radio, music or podcasts
+		}
+		e.Categories = slices.DeleteFunc(e.Categories, func(c string) bool { return c == "radios" })
 		e.SourceURL = r.Source
 		if e.Types == nil {
 			e.Types = []string{}
@@ -126,8 +131,6 @@ func init() {
 				add(CatAnime)
 			case "tv", "channel", "events":
 				add(CatTV)
-			case "radio", "music":
-				add(CatRadios)
 			}
 		}
 		if contains(e.Resources, "subtitles") {
@@ -404,31 +407,6 @@ var Curated = []RegistryEntry{
 		Notes:     "Catálogos grandes (5 mil títulos) e streams lentos (~15 s): o cache e o prazo das fileiras seguram as telas.",
 	},
 
-	// Radio ---------------------------------------------------------------------
-	{
-		ID: "radios", Name: "Radios (SHOUTcast)", Popularity: 45,
-		Description:  "Mais de 93 mil rádios do SHOUTcast, com gêneros e busca.",
-		TransportURL: "https://1fe84bc728af-stremio-radios.baby-beamup.club/manifest.json",
-		Categories:   []string{CatRadios, CatMusic},
-		Types:        []string{"music"}, Resources: []string{"catalog", "meta", "stream"},
-	},
-	{
-		ID: "badradio", Name: "badradio", Popularity: 46,
-		Description:  "Rádio 24/7 de phonk, trap e hip-hop com a música que está tocando.",
-		TransportURL: "https://b89262c192b0-badradio-stremio-addon.baby-beamup.club/manifest.json",
-		Categories:   []string{CatRadios, CatMusic},
-		Types:        []string{"channel"}, Resources: []string{"catalog", "meta", "stream"},
-	},
-	{
-		ID: "radio-br", Name: "Rádios do Brasil", Popularity: 47,
-		Description:  "Estações de rádio brasileiras com busca e rádios em destaque.",
-		TransportURL: "https://radiobr-nuvio.onrender.com/manifest.json",
-		Categories:   []string{CatRadios, CatBrazil},
-		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
-		Languages: []string{"pt-BR"},
-		Notes:     "Hospedado no Render: o catálogo respondeu HTTP 500 no teste de 19/12/2026. Acompanhe o status no painel.",
-	},
-
 	// Catalogs & metadata -------------------------------------------------------
 	{
 		ID: "tmdb-alternatives", Name: "TMDB Alternatives", Popularity: 33,
@@ -570,4 +548,19 @@ func CuratedByURL(u string) (RegistryEntry, bool) {
 		}
 	}
 	return RegistryEntry{}, false
+}
+
+// audioOnly tells add-ons that only offer radio, music or podcasts.
+func audioOnly(types []string) bool {
+	if len(types) == 0 {
+		return false
+	}
+	for _, t := range types {
+		switch strings.ToLower(t) {
+		case "radio", "radios", "music", "audio", "podcast", "podcasts":
+		default:
+			return false
+		}
+	}
+	return true
 }

@@ -68,7 +68,6 @@
 .barra-topo.buscando .barra-abas,
 .barra-topo.buscando .barra-divisor,
 .barra-topo.buscando .barra-luzinhas,
-.barra-topo.buscando .barra-radio,
 .barra-topo.buscando .barra-chat,
 .barra-topo.buscando .barra-perfil,
 .barra-topo.buscando .barra-relogio { display: none; }
@@ -82,7 +81,6 @@
 .barra-topo.busca-fechando > .barra-logo,
 .barra-topo.busca-fechando .barra-abas,
 .barra-topo.busca-fechando .barra-divisor,
-.barra-topo.busca-fechando .barra-radio,
 .barra-topo.busca-fechando .barra-chat,
 .barra-topo.busca-fechando .barra-perfil,
 .barra-topo.busca-fechando .barra-relogio { animation: busca-volta 0.3s 0.1s ease-out both; }
@@ -120,7 +118,7 @@ html.busca-aberta .barra-topo.buscando { touch-action: none; }
 .barra-topo.buscando { z-index: 960; }
 /* Com a busca aberta no computador, o resto da tela (destaque, fileiras) some por
    trás da barra: a faixa acima do painel fica com o fundo liso, sem a imagem. */
-html.busca-aberta .tela-com-barra:has(> .barra-topo.buscando) > :not(.barra-topo) { visibility: hidden; }
+html.busca-aberta:has(.barra-topo.buscando) .tela-raiz { visibility: hidden; }
 .busca-painel {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 950;
   overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;

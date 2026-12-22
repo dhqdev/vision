@@ -102,7 +102,7 @@ func (s *Server) handlePatchSystemAddon(w http.ResponseWriter, r *http.Request) 
 	if in.Section != nil {
 		sec := strings.TrimSpace(strings.ToLower(*in.Section))
 		if sec != "" && !aggregator.ValidSection(sec) {
-			badRequest(w, r, "section must be one of movie, series, anime, tv, radio, other (or empty for automatic)")
+			badRequest(w, r, "section must be one of movie, series, anime, tv, other (or empty for automatic)")
 			return
 		}
 		in.Section = &sec
@@ -187,7 +187,7 @@ func (s *Server) handlePublicSystemAddons(w http.ResponseWriter, r *http.Request
 
 var kindLabels = map[string]string{
 	"movie": "Filmes", "series": "Séries", "anime": "Anime", "tv": "TV ao vivo", "channel": "Canais",
-	"radio": "Rádio", "music": "Música", "podcast": "Podcasts", "events": "Eventos", "other": "Outros",
+	"music": "Música", "podcast": "Podcasts", "events": "Eventos", "other": "Outros",
 }
 
 func kindLabel(k string) string {

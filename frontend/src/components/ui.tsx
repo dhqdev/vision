@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage } from "../api";
-import { href } from "../router";
-import type { MetaPreview } from "../types";
 import "../styles/toast.css";
 
 /** Loads data with loading/error state; reload() re-runs the loader. */
@@ -49,38 +47,6 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }
 
-export function PosterCard({ item, subtitle }: { item: MetaPreview; subtitle?: ReactNode }) {
-  const [broken, setBroken] = useState(false);
-  const landscape = item.posterShape === "landscape";
-  const square = item.posterShape === "square";
-  return (
-    <a className={"poster-card" + (landscape ? " landscape" : square ? " square" : "")} href={href("detail", item.type, item.id)} title={item.name}>
-      <div className="poster">
-        {item.poster && !broken ? (
-          <img src={item.poster} alt="" loading="lazy" onError={() => setBroken(true)} />
-        ) : (
-          <div className="poster-fallback">{item.name.slice(0, 2).toUpperCase()}</div>
-        )}
-        {item.imdbRating && <span className="rating">★ {item.imdbRating}</span>}
-      </div>
-      <div className="poster-title">{item.name}</div>
-      <div className="poster-sub">{subtitle ?? item.releaseInfo}</div>
-    </a>
-  );
-}
-
-export function Row({ title, extra, children }: { title: ReactNode; extra?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="row">
-      <div className="row-head">
-        <h2>{title}</h2>
-        {extra}
-      </div>
-      <div className="row-items">{children}</div>
-    </section>
-  );
-}
-
 export function formatBytes(n?: number): string {
   if (!n) return "";
   const u = ["B", "KB", "MB", "GB", "TB"];
@@ -99,19 +65,6 @@ export function formatDuration(ms: number): string {
   const m = Math.floor((s % 3600) / 60);
   const sec = s % 60;
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}` : `${m}:${String(sec).padStart(2, "0")}`;
-}
-
-export const TYPE_LABELS: Record<string, string> = {
-  movie: "Filmes",
-  series: "Séries",
-  anime: "Animes",
-  channel: "Canais",
-  tv: "TV",
-  other: "Outros",
-};
-
-export function typeLabel(t: string): string {
-  return TYPE_LABELS[t] ?? t;
 }
 
 export function Toast({ message, onDone }: { message: string | null; onDone: () => void }) {

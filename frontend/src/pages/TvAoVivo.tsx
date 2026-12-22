@@ -13,13 +13,14 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { enc, errorMessage, get, veFontes } from "../api";
-import { CuboCarregando, EsqueletoLinhas } from "../components/Carregando";
-import { GradeProgramacao, LogoCanal, hora, progresso, useAgora } from "../components/GuiaTv";
+import { EsqueletoLinhas } from "../components/Carregando";
+import { GradeProgramacao, LogoCanal, corDe, hora, progresso, useAgora } from "../components/GuiaTv";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
+import { Trilho } from "../components/Trilho";
 import { ErrorBox, useLoad } from "../components/ui";
+import { pausarClima } from "../epoca/efeitos";
 import { buscarFontes, tentativasDe, tocarAoVivo, type Fase, type Tentativa } from "../lib/aoVivo";
-import { silenciarRadio } from "../lib/radio";
 import { idAtivo } from "../perfis/perfis";
 import { withQuery, type Route } from "../router";
 import type { MetaPreview, TvChannelsResponse, TvProgram } from "../types";
@@ -140,7 +141,6 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
     let vivo = true;
     setFase({ tipo: "buscando" });
     setTentativas([]);
-    silenciarRadio();
     buscarFontes(canal, "tv")
       .then((r) => {
         if (!vivo) return;
@@ -151,6 +151,9 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
       .catch(() => vivo && setFase({ tipo: "fora", motivo: "Não deu para buscar as fontes deste canal." }));
     return () => { vivo = false; parar?.(); };
   }, [id, rodada, longe]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Com o canal passando, a neve (ou o confete) da época para de cair por cima da imagem.
+  useEffect(() => (fase.tipo === "tocando" ? pausarClima() : undefined), [fase.tipo]);
 
   // A programação do canal (a faixa do alto e o "a seguir").
   useEffect(() => {
@@ -243,14 +246,8 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
 
   const status = (() => {
     switch (fase.tipo) {
-      case "buscando": return <><CuboCarregando tamanho="mini" /><span>Procurando as fontes de <b>{canal.name}</b>…</span></>;
-      case "conectando": return (
-        <><CuboCarregando tamanho="mini" />
-          <span>{veFontes()
-            ? (fase.troca ? <>A fonte anterior não respondeu. Tentando <b>{fase.fonte}</b></> : <>Conectando em <b>{fase.fonte}</b></>)
-            : (fase.troca ? <>Trocando de fonte para continuar <b>{canal.name}</b>…</> : <>Sintonizando <b>{canal.name}</b>…</>)}
-            {veFontes() && <small>fonte {fase.n} de {fase.de}</small>}</span></>
-      );
+      case "buscando":
+      case "conectando": return null; // a tela de sintonia (abaixo) mostra
       case "bloqueado": return (
         <button type="button" className="tvo-play-grande" onClick={() => void video.current?.play()} aria-label={`Tocar ${canal.name}`}>
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5z" /></svg>
@@ -278,7 +275,22 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
       <div className="tvo-veu-topo" aria-hidden="true" />
       <div className="tvo-veu-fundo" aria-hidden="true" />
 
-      {fase.tipo !== "tocando" && <div className={`tvo-status${fase.tipo === "bloqueado" ? " so-botao" : ""}`} role="status" aria-live="polite">{status}</div>}
+      {/* Sintonizando: o logo do canal grande, na cor dele, com um anel pulsando (no lugar da tela preta). */}
+      {(fase.tipo === "buscando" || fase.tipo === "conectando") && (
+        <div className="tvo-sintonia" style={{ "--matiz": corDe(canal.name) } as React.CSSProperties} role="status" aria-live="polite">
+          <div className="tvo-sintonia-logo"><i aria-hidden="true" /><i aria-hidden="true" /><LogoCanal c={canal} /></div>
+          <strong>{canal.name}</strong>
+          {atual && <span className="tvo-sintonia-programa">{atual.title}</span>}
+          <span className="tvo-sintonia-texto">
+            {fase.tipo === "buscando" ? "Procurando o sinal…"
+              : veFontes() ? (fase.troca ? <>A fonte anterior não respondeu. Tentando <b>{fase.fonte}</b></> : <>Conectando em <b>{fase.fonte}</b></>)
+                : fase.troca ? "Trocando de fonte…" : "Sintonizando…"}
+            {veFontes() && fase.tipo === "conectando" && <small> · fonte {fase.n} de {fase.de}</small>}
+          </span>
+          <span className="tvo-sintonia-pontos" aria-hidden="true"><i /><i /><i /></span>
+        </div>
+      )}
+      {(fase.tipo === "fora" || fase.tipo === "bloqueado") && <div className={`tvo-status${fase.tipo === "bloqueado" ? " so-botao" : ""}`} role="status" aria-live="polite">{status}</div>}
 
       {/* A faixa do programa, no alto do vídeo */}
       <section className={`tvo-programa${mostrar ? " visivel" : ""}${expandido ? " expandido" : ""}`} aria-label={`Agora em ${canal.name}`}>
@@ -526,13 +538,13 @@ function PainelCanais(p: PropsPainel) {
         {p.busca && <button type="button" onClick={() => { p.aoBuscar(""); campo.current?.focus(); }} aria-label="Limpar a busca"><IconeFechar /></button>}
       </label>
 
-      <div className="tvo-painel-pilulas" role="group" aria-label="Categorias">
+      <Trilho rotulo="Categorias" className="tvo-painel-pilulas-caixa" faixaClassName="tvo-painel-pilulas" ativo={p.busca ? "" : p.filtro}>
         {p.pilulas.map((c) => (
           <button key={c.id} type="button" className={p.filtro === c.id && !p.busca ? "ativa" : ""} aria-pressed={p.filtro === c.id && !p.busca} onClick={() => { p.aoBuscar(""); escolherPilula(c.id); }}>
             {c.id === "favoritos" && <IconeEstrela cheia={p.filtro === c.id} />}{c.nome}
           </button>
         ))}
-      </div>
+      </Trilho>
 
       <div className="tvo-painel-lista" ref={lista}>
         {p.erro && <ErrorBox error={p.erro} onRetry={p.aoTentar} />}
@@ -782,7 +794,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
       : semCanais ? "Nenhum canal disponível agora. Tente de novo daqui a pouco." : "Nenhum canal nesta categoria.";
 
   return (
-    <Tela className="tela-tvo" busca={!celular}>
+    <Tela className="tela-tvo">
       <div className={`tvo${celular ? " celular" : ""}${painelAberto ? " painel-aberto" : ""}${canalNaTela ? " tocando" : ""}`}>
         {(!celular || canalNaTela) && (
           <Palco key="palco" canal={canalNaTela} numero={canalNaTela ? numeroDe(canalNaTela) : undefined} celular={celular} painelAberto={painelAberto}

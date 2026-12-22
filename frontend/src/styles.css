@@ -329,10 +329,7 @@
   gap: 0.9rem;
 }
 
-/* Rows & posters ---------------------------------------------------------- */
-.row {
-  margin-bottom: 1.5rem;
-}
+/* Linhas e grades -------------------------------------------------------- */
 .row-head {
   display: flex;
   align-items: baseline;
@@ -340,92 +337,10 @@
   gap: 1rem;
   flex-wrap: wrap;
 }
-.row-items {
-  display: flex;
-  gap: 0.8rem;
-  overflow-x: auto;
-  padding: 0.3rem 0 0.6rem;
-  scroll-snap-type: x proximity;
-}
-.row-items > * {
-  scroll-snap-align: start;
-}
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 1rem;
-}
-.poster-card {
-  width: 150px;
-  flex: 0 0 auto;
-  color: var(--text);
-}
-.grid .poster-card {
-  width: 100%;
-}
-.poster-card:hover {
-  text-decoration: none;
-}
-.poster {
-  position: relative;
-  aspect-ratio: 2 / 3;
-  border-radius: 8px;
-  overflow: hidden;
-  background: var(--bg-3);
-  border: 1px solid var(--border);
-  transition: transform 0.15s, border-color 0.15s;
-}
-.poster-card.landscape .poster {
-  aspect-ratio: 16 / 9;
-}
-.poster-card.landscape {
-  width: 260px;
-}
-.poster-card.square .poster {
-  aspect-ratio: 1;
-}
-.poster-card:hover .poster {
-  transform: translateY(-3px);
-  border-color: var(--accent);
-}
-.poster img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.poster-fallback {
-  height: 100%;
-  display: grid;
-  place-items: center;
-  font-size: 2rem;
-  color: var(--muted);
-}
-.rating {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  background: rgba(0, 0, 0, 0.7);
-  border-radius: 6px;
-  padding: 0 0.35rem;
-  font-size: 0.75rem;
-}
-.poster-title {
-  margin-top: 0.35rem;
-  font-size: 0.9rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.poster-sub {
-  font-size: 0.78rem;
-  color: var(--muted);
-  min-height: 1.1em;
-}
-.cw-item {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
 }
 .progress {
   height: 4px;
@@ -805,9 +720,6 @@ video::cue {
   }
   .grid {
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  }
-  .poster-card {
-    width: 120px;
   }
 }
 

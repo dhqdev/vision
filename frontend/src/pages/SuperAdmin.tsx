@@ -189,7 +189,6 @@ function SystemAddons({ onToast, version }: { onToast: (m: string) => void; vers
                             <option value="series">Séries</option>
                             <option value="anime">Anime</option>
                             <option value="tv">TV ao vivo</option>
-                            <option value="radio">Rádio</option>
                             <option value="other">Mais (fora das abas)</option>
                           </select>
                         </label>

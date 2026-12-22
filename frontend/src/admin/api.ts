@@ -6,14 +6,6 @@ import type { TokenPair, User } from "../types";
 
 const CHAVE_2FA = "vision.2fa";
 
-/** O passe (ou o token do aparelho lembrado) que vai no cabeçalho X-Vision-2FA. */
-export function passe2fa(): string | null {
-  try {
-    return localStorage.getItem(CHAVE_2FA);
-  } catch {
-    return null;
-  }
-}
 export function guardarPasse2fa(token?: string | null) {
   try {
     if (token) localStorage.setItem(CHAVE_2FA, token);

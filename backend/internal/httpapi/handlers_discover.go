@@ -475,7 +475,7 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		tg.order = order
 		items = append([]StreamItem{*tg}, items...)
 	}
-	// Live channels and radio stations: the same channel in other add-ons, as
+	// Live channels: the same channel in other add-ons, as
 	// fallback sources after the original ones (?name= is the channel name).
 	fallbacks := 0
 	if name := strings.TrimSpace(q.Get("name")); name != "" && len(name) <= 120 {

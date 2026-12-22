@@ -1,7 +1,37 @@
-/* Troca de aba (plataforma/transicaoTela.ts): a tela nova entra deslizando de
-   leve para o lado da aba escolhida. Só transform e opacity. */
-@keyframes tela-entra-direita { from { opacity: 0; transform: translateX(26px); } to { opacity: 1; transform: none; } }
-@keyframes tela-entra-esquerda { from { opacity: 0; transform: translateX(-26px); } to { opacity: 1; transform: none; } }
+/* Troca de aba: as duas telas lado a lado, como se a página rolasse para o
+   lado. A antiga (mesmo elemento, nada recarrega) sai por um lado e a nova
+   entra pelo outro. Só transform: o compositor anima mesmo com o processador
+   ocupado montando a tela nova. A barra do topo fica parada (está no App).
 
-html[data-direcao-tela='frente'] .tela { animation-name: tela-entra-direita; animation-duration: 0.26s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
-html[data-direcao-tela='tras'] .tela { animation-name: tela-entra-esquerda; animation-duration: 0.26s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+   Durante o deslize as duas ficam presas na janela (position: fixed), cada uma
+   do tamanho da tela: o que é fixo dentro delas (barra de gêneros, voltar,
+   fundo) já aparece no lugar certo, sem pular quando o deslize acaba. */
+.tela-raiz.tela-saindo,
+.tela-raiz.tela-entrando {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  will-change: transform;
+  animation-duration: 0.44s;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  animation-fill-mode: both;
+}
+.tela-raiz.tela-saindo { pointer-events: none; }
+/* A que sai continua mostrando o pedaço em que a página estava rolada. */
+.tela-raiz.tela-saindo > :first-child { margin-top: var(--rolagem, 0px); }
+
+.tela-raiz.tela-entrando.para-frente { animation-name: tela-entra-da-direita; }
+.tela-raiz.tela-saindo.para-frente { animation-name: tela-sai-pela-esquerda; }
+.tela-raiz.tela-entrando.para-tras { animation-name: tela-entra-da-esquerda; }
+.tela-raiz.tela-saindo.para-tras { animation-name: tela-sai-pela-direita; }
+
+@keyframes tela-entra-da-direita { from { transform: translate3d(100%, 0, 0); } to { transform: none; } }
+@keyframes tela-entra-da-esquerda { from { transform: translate3d(-100%, 0, 0); } to { transform: none; } }
+@keyframes tela-sai-pela-esquerda { from { transform: none; } to { transform: translate3d(-100%, 0, 0); } }
+@keyframes tela-sai-pela-direita { from { transform: none; } to { transform: translate3d(100%, 0, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tela-raiz.tela-saindo { display: none; }
+  .tela-raiz.tela-entrando { position: static; animation: none; }
+}

@@ -186,7 +186,7 @@ body { background: #0a0a0f; }
   .barra-topo-veu { display: none; }
 
   /* Topo do Início: fixo, transparente por cima do cartaz; ao rolar, ganha um
-     vidro escuro por trás e os atalhos recolhem. O enfeite e o varal da data
+     vidro escuro por trás. O enfeite e o varal da data
      vão junto, inteiros (antes o topo rolava para baixo de um véu e partia). */
   .inicio-topo {
     position: fixed;
@@ -221,30 +221,6 @@ body { background: #0a0a0f; }
   .inicio-topo-logo { position: relative; display: grid; place-items: center; }
   /* O enfeite da data não é a marca: fica no tamanho dele (o svg da marca tem 30 px). */
   .inicio-topo-marca .enfeite-epoca { width: var(--largura, 22px); height: auto; }
-  .inicio-topo-atalhos {
-    display: flex;
-    gap: 8px;
-    max-height: 44px;
-    padding-top: 10px;
-    overflow: hidden;
-    transition: max-height 0.3s ease, padding 0.3s ease, opacity 0.2s ease;
-  }
-  .inicio-topo-atalhos button {
-    height: 32px;
-    padding: 0 14px;
-    border-radius: 999px;
-    font-size: 0.84rem;
-    font-weight: 600;
-    color: #fff;
-    background: rgba(255, 255, 255, 0.12);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    -webkit-tap-highlight-color: transparent;
-    transition: transform 0.15s ease, background 0.15s ease;
-  }
-  .inicio-topo-atalhos button:active { transform: scale(0.94); background: rgba(255, 255, 255, 0.2); }
-  html.rolou-pagina .inicio-topo-atalhos { max-height: 0; padding-top: 0; opacity: 0; pointer-events: none; }
   .inicio-topo-botoes { gap: 8px; }
   .inicio-topo-botoes button {
     background: rgba(255, 255, 255, 0.12);
@@ -469,7 +445,7 @@ html.busca-aberta .botao-topo { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .fundo-ambiente img { animation: none; opacity: 0.6; }
   .rodape-sprite { animation: none !important; }
-  .inicio-topo::before, .inicio-topo::after, .inicio-topo-atalhos { transition: none; }
+  .inicio-topo::before, .inicio-topo::after { transition: none; }
   .barra-topo .barra-abas button.on { animation: none; }
   .botao-topo { transition: none; }
 }

@@ -81,33 +81,37 @@
 }
 
 /* Celular: a aba aberta é uma pílula branca com o ícone e o nome; as outras,
-   só o ícone. A pílula desliza e as colunas abrem espaço junto. */
+   só o ícone. Tudo anima só com transform e opacity (no compositor): a troca
+   de tela pesa no processador e antes travava a barra no meio do caminho.
+   As colunas mudam de largura na hora; os ícones saem do lugar antigo e
+   deslizam até o novo (FLIP, em NavegacaoMobile) e a pílula, que tem sempre a
+   largura da coluna aberta, só desliza. */
 @media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
-  .navegacao-mobile { transition: grid-template-columns 0.42s cubic-bezier(0.3, 1.1, 0.4, 1); }
   .navegacao-mobile .navegacao-mobile-indicador {
-    --u: calc((100% - 12px) / (var(--itens) - 1 + var(--f, 1)));
-    left: calc(6px + var(--ativo) * var(--u));
-    width: calc(var(--f, 1) * var(--u));
-    transform: none;
+    left: 6px;
+    width: calc(var(--f, 1) * (100% - 12px) / (var(--itens) - 1 + var(--f, 1)));
+    /* 100% aqui é a largura da própria pílula (= --f colunas): anda --ativo colunas. */
+    transform: translateX(calc(var(--ativo) * 100% / var(--f, 1)));
     background: #fff;
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-    transition: left 0.42s cubic-bezier(0.3, 1.1, 0.4, 1), width 0.42s cubic-bezier(0.3, 1.1, 0.4, 1), opacity 0.2s ease;
+    transition: transform 0.42s cubic-bezier(0.3, 1.1, 0.4, 1), opacity 0.2s ease;
   }
   .navegacao-mobile .navegacao-mobile-item { flex-direction: row; gap: 0; overflow: hidden; }
+  .navegacao-mobile-conteudo { display: inline-flex; align-items: center; will-change: transform; }
   .navegacao-mobile .navegacao-mobile-item.ativa,
   .navegacao-mobile .navegacao-mobile-item.ativa svg { color: #0a0b10; }
   .navegacao-mobile-rotulo {
-    max-width: 0;
-    opacity: 0;
-    overflow: hidden;
+    display: none;
+    margin-left: 6px;
     white-space: nowrap;
     font-size: 13px;
     font-weight: 700;
     letter-spacing: -0.01em;
-    transition: max-width 0.42s cubic-bezier(0.3, 1.1, 0.4, 1), opacity 0.2s ease, margin 0.42s cubic-bezier(0.3, 1.1, 0.4, 1);
   }
-  .navegacao-mobile-item.ativa .navegacao-mobile-rotulo { max-width: 84px; opacity: 1; margin-left: 6px; transition-delay: 0s, 0.1s, 0s; }
+  .navegacao-mobile-item.ativa .navegacao-mobile-rotulo { display: inline; animation: rotulo-entra 0.3s 0.1s ease both; }
+  @keyframes rotulo-entra { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
-    .navegacao-mobile, .navegacao-mobile .navegacao-mobile-indicador, .navegacao-mobile-rotulo { transition: none; }
+    .navegacao-mobile .navegacao-mobile-indicador { transition: none; }
+    .navegacao-mobile-item.ativa .navegacao-mobile-rotulo { animation: none; }
   }
 }

@@ -1845,8 +1845,8 @@
   pointer-events: auto;
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 76px;
+  height: 76px;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -1857,29 +1857,29 @@
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
   transition: transform 0.12s ease, background 0.12s ease;
 }
-.centro-btn svg { width: 50px; height: 50px; }
+.centro-btn svg { width: 62px; height: 62px; }
 .centro-btn:active { transform: scale(0.88); }
 .centro-btn:focus, .centro-btn:focus-visible { outline: none; }
 /* Controles escondidos: os botões do meio não podem pegar o toque (ele é da tela). */
 .player-controls:not(.visible) .centro-btn { pointer-events: none; }
 
-.centro-btn.centro-play { width: 84px; height: 84px; }
-.centro-btn.centro-play svg { width: 60px; height: 60px; }
+.centro-btn.centro-play { width: 88px; height: 88px; }
+.centro-btn.centro-play svg { width: 62px; height: 62px; }
 /* Carregando: o cubo de carregamento ocupa o meio; o play some, os pulos ficam. */
 .centro-btn.centro-play.carregando { opacity: 0; pointer-events: none; }
 
 /* Tablet: tudo um pouco maior. */
 @media (min-width: 700px) and (min-height: 500px) {
-  .centro-btn { width: 80px; height: 80px; }
-  .centro-btn svg { width: 64px; height: 64px; }
+  .centro-btn { width: 96px; height: 96px; }
+  .centro-btn svg { width: 78px; height: 78px; }
   .centro-btn.centro-play { width: 104px; height: 104px; }
   .centro-btn.centro-play svg { width: 74px; height: 74px; }
 }
 
 /* Celular deitado (pouca altura): um pouco menor para não encostar no título e na barra. */
 @media (max-height: 420px) {
-  .centro-btn { width: 56px; height: 56px; }
-  .centro-btn svg { width: 40px; height: 40px; }
+  .centro-btn { width: 64px; height: 64px; }
+  .centro-btn svg { width: 50px; height: 50px; }
   .centro-btn.centro-play { width: 72px; height: 72px; }
   .centro-btn.centro-play svg { width: 52px; height: 52px; }
 }

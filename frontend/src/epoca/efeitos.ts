@@ -35,6 +35,28 @@ function assinar(f: () => void) {
   return () => { ouvintes.delete(f); window.removeEventListener('storage', deOutraAba); };
 }
 
+// Vídeo passando numa tela (a TV ao vivo): o que cai para enquanto ele toca.
+let videosTocando = 0;
+const ouvintesDoVideo = new Set<() => void>();
+const avisarVideo = () => ouvintesDoVideo.forEach((f) => f());
+/** Para o clima enquanto um vídeo toca; devolve a função que solta a pausa. */
+export function pausarClima(): () => void {
+  videosTocando++;
+  avisarVideo();
+  let solto = false;
+  return () => {
+    if (solto) return;
+    solto = true;
+    videosTocando = Math.max(0, videosTocando - 1);
+    avisarVideo();
+  };
+}
+const assinarVideo = (f: () => void) => { ouvintesDoVideo.add(f); return () => { ouvintesDoVideo.delete(f); }; };
+/** Algum vídeo está tocando na tela (o clima fica parado). */
+export function useClimaPausado(): boolean {
+  return useSyncExternalStore(assinarVideo, () => videosTocando > 0, () => false);
+}
+
 /** O clima de hoje: a data comemorativa da vez (uns dias antes dela até o dia). */
 export function climaDaEpoca(): Clima | null {
   const e = epocaAtual();

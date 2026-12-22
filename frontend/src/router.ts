@@ -36,6 +36,10 @@ if (typeof window !== "undefined") {
   window.addEventListener("hashchange", marcarEntrada);
 }
 
+/** Onde a página estava rolada antes da última troca de tela (a tela que sai desliza dali). */
+let rolagemAntes = 0;
+export const rolagemDaTelaAnterior = () => rolagemAntes;
+
 export function useRoute(): Route {
   const [route, setRoute] = useState(parse);
   useEffect(() => {
@@ -43,7 +47,10 @@ export function useRoute(): Route {
     const on = () => {
       const novo = parse();
       // Abrir ou fechar a ficha (ou o player) não leva a tela de baixo para o topo.
-      if (novo.path !== antes && !sobrepoe(novo.path) && !sobrepoe(antes)) window.scrollTo(0, 0);
+      if (novo.path !== antes && !sobrepoe(novo.path) && !sobrepoe(antes)) {
+        rolagemAntes = window.scrollY;
+        window.scrollTo(0, 0);
+      }
       antes = novo.path;
       setRoute(novo);
     };

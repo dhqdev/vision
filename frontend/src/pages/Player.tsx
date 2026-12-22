@@ -23,6 +23,10 @@ import { alternativesFor, idiomaDaFonte, idiomasDasFontes, startPlayback, EVENTO
 import { BarraDeTempo, formatarTempo } from "../components/player/BarraDeTempo";
 import type { FontePrevia } from "../components/player/PreviaQuadro";
 import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
+import { IconeMaisTitulos, SugestoesDoPlayer, useSugestoes } from "../components/player/Sugestoes";
+import { lembrarPrevia, rotaFicha } from "../lib/abrir";
+import { aquecer } from "../lib/aquecer";
+import type { MetaPreview } from "../types";
 import "../styles/player.css";
 import "../styles/player-vs.css";
 import "../styles/player-barra.css";
@@ -147,6 +151,12 @@ function PlayerView({ state }: { state: PlayState }) {
   const sessaoRef = useRef<string | null>(null);
   const [preparando, setPreparando] = useState(false);
   const [tentativaHls, setTentativaHls] = useState(0);
+  /** Recarrega a mesma URL (reconectar do mesmo ponto não muda o endereço). */
+  const [recarga, setRecarga] = useState(0);
+  /** Troca de faixa de áudio do arquivo ainda sem tocar: se falhar, volta para a de antes. */
+  const faixaPendente = useRef<{ antes: number | null; modo: "direct" | "transcode" } | null>(null);
+  /** Voltou para a fonte direta: o ponto onde continuar quando ela carregar. */
+  const pularAoCarregar = useRef<number | null>(null);
   const reinicios = useRef(0);
   const [semSom, setSemSom] = useState(false);
   const [torrent, setTorrent] = useState<TorrentAgora | null>(null);
@@ -154,9 +164,9 @@ function PlayerView({ state }: { state: PlayState }) {
   /** A fonte direta falhou: tenta a mesma pelo servidor do Vision (cabeçalhos, CORS, http) antes de trocar. */
   const [viaServidor, setViaServidor] = useState(false);
   const podeViaServidor = (pb.kind === "hls" || pb.kind === "http") && !!pb.proxyUrl && pb.proxyUrl !== pb.url;
-  /** Canal ou estação ao vivo: sem barra de tempo, sem pular, sem progresso salvo. */
+  /** Canal ao vivo: sem barra de tempo, sem pular, sem progresso salvo. */
   const [infinito, setInfinito] = useState(false);
-  const aoVivo = ["tv", "channel", "events", "radio", "music"].includes(state.type) || infinito;
+  const aoVivo = ["tv", "channel", "events"].includes(state.type) || infinito;
   const [transcodeStart, setTranscodeStart] = useState(0);
   const [probeDuration, setProbeDuration] = useState(0);
   const [probeWarning, setProbeWarning] = useState<string | null>(null);
@@ -164,6 +174,8 @@ function PlayerView({ state }: { state: PlayState }) {
   const [toast, setToast] = useState<string | null>(null);
   const [subtitle, setSubtitle] = useState<string>("");
   const [ended, setEnded] = useState(false);
+  /** O painel de sugestões: aberto pelo botão ou sozinho no fim do filme. */
+  const [sugestoes, setSugestoes] = useState<false | "botao" | "fim">(false);
   const resumeApplied = useRef(false);
   const lastReport = useRef(0);
   const started = useRef(false); // playback really started
@@ -237,6 +249,20 @@ function PlayerView({ state }: { state: PlayState }) {
       reportPlayback(false);
       relatarErro("reproducao", why, `${state.name}${state.episodeLabel ? ` · ${state.episodeLabel}` : ""} · ${state.item.addon?.name ?? "?"} · ${pb.kind}${mode === "transcode" ? " (convertido)" : ""}`);
       const alts = state.alternatives ?? [];
+      // Uma troca pedida (idioma, servidor) que não abriu: mais uma fonte do mesmo
+      // idioma e, se também não abrir, de volta ao que tocava, do mesmo ponto.
+      const volta = state.voltarPara;
+      if (volta) {
+        const outra = alts.find((x) => x.playback.url !== volta.item.playback.url && idiomaDaFonte(x) === idiomaDaFonte(state.item));
+        if (outra && !volta.falhas) {
+          setMessage(fontes ? `${why} Tentando outra fonte (${outra.addon.name})…` : "Tentando outra versão…");
+          setTimeout(() => startPlayback({ ...state, item: outra, alternatives: alts.filter((x) => x !== outra), voltarPara: { ...volta, falhas: 1 } }), 900);
+          return;
+        }
+        setMessage(`Trocar para ${volta.rotulo} não deu certo agora. Voltando para o que estava passando…`);
+        setTimeout(() => startPlayback({ ...state, item: volta.item, alternatives: volta.alternatives, voltarPara: undefined, noMeio: true }), 1200);
+        return;
+      }
       if (alts.length === 0) {
         setMessage(fontes
           ? `${why} Nenhuma outra fonte disponível agora: tente mais tarde ou copie o link para o VLC.`
@@ -250,7 +276,7 @@ function PlayerView({ state }: { state: PlayState }) {
         ? `${why} Trocando automaticamente para a próxima melhor fonte (${alts[0].addon.name})…`
         : "Esta versão não respondeu. Trocando sozinho para outra…");
       setTimeout(() => {
-        startPlayback({ ...state, item: alts[0], alternatives: alts.slice(1) });
+        startPlayback({ ...state, item: alts[0], alternatives: alts.slice(1), voltarPara: undefined, noMeio: undefined });
       }, 1200);
     },
     [state, reportPlayback, podeViaServidor, viaServidor, mode, pb.kind, fontes],
@@ -315,7 +341,10 @@ function PlayerView({ state }: { state: PlayState }) {
   useEffect(() => {
     if (pb.kind === "youtube") return;
     let inicio = Date.now();
-    const limite = pb.kind === "torrent" ? 150_000 : aoVivo ? 20_000 : 60_000;
+    // Numa troca pedida a espera é curta: dá para voltar ao que já tocava.
+    const troca = !!state.voltarPara;
+    const limite = pb.kind === "torrent" ? (troca ? 50_000 : 150_000) : aoVivo ? 20_000 : troca ? 20_000 : 60_000;
+    const semPeers = troca ? 18_000 : 35_000;
     const id = setInterval(() => {
       const v = videoRef.current;
       if (started.current || (v && v.currentTime > 0)) { clearInterval(id); return; }
@@ -323,7 +352,7 @@ function PlayerView({ state }: { state: PlayState }) {
       if (navigator.onLine === false) { inicio = Date.now(); return; }
       const passou = Date.now() - inicio;
       const t = torrentRef.current;
-      if (pb.kind === "torrent" && passou > 35_000 && (!t || (t.peers === 0 && t.activePeers === 0))) {
+      if (pb.kind === "torrent" && passou > semPeers && (!t || (t.peers === 0 && t.activePeers === 0))) {
         clearInterval(id);
         fallbackRef.current("Ninguém está compartilhando este torrent agora.");
       } else if (passou > limite) {
@@ -340,6 +369,8 @@ function PlayerView({ state }: { state: PlayState }) {
   }, [settings.data, pb.transcodeUrl, pb.kind]);
 
   const resumeAt = useMemo(() => {
+    // Numa troca no meio do vídeo, o ponto exato de onde estava.
+    if (state.noMeio && state.resumeAt !== undefined) return state.resumeAt;
     // A biblioteca manda quando já chegou; antes dela, vale o ponto que a ficha
     // já sabia (o vídeo não fica esperando a biblioteca para começar).
     if (!library.loading && library.data) {
@@ -348,7 +379,7 @@ function PlayerView({ state }: { state: PlayState }) {
       return 0;
     }
     return state.resumeAt ?? 0;
-  }, [library.loading, library.data, state.videoId, state.resumeAt]);
+  }, [library.loading, library.data, state.videoId, state.resumeAt, state.noMeio]);
 
   const src = useMemo(() => {
     if (pb.kind === "youtube") return "";
@@ -394,6 +425,13 @@ function PlayerView({ state }: { state: PlayState }) {
       .catch((e: unknown) => {
         if (ctrl.signal.aborted) return;
         setPreparando(false);
+        if (desfazerTrocaRef.current()) return;
+        if (started.current) {
+          // Já tocava (um salto, uma troca): avisa em vez de girar para sempre.
+          setCarregando(false);
+          setMessage(e instanceof Error && fontes ? e.message : "O vídeo não respondeu agora. Tente de novo em instantes.");
+          return;
+        }
         fallbackRef.current(e instanceof Error ? e.message : "Falha ao preparar o vídeo.");
       });
     return () => ctrl.abort();
@@ -461,7 +499,7 @@ function PlayerView({ state }: { state: PlayState }) {
       video.removeAttribute("src");
       video.load();
     };
-  }, [src, pb.kind, mode, fallback]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [src, pb.kind, mode, fallback, recarga]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
    * O iPhone não deixa começar com som sem um toque (e o toque em Assistir já
@@ -587,12 +625,30 @@ function PlayerView({ state }: { state: PlayState }) {
     if (v && v.duration === Infinity && mode === "direct") setInfinito(true);
     // HLS do servidor: começa do início da sessão, não do fim do que já foi convertido.
     if (v && mode === "transcode" && usaHls && v.currentTime > 1 && !started.current) v.currentTime = 0;
+    if (v && mode === "direct" && pularAoCarregar.current !== null) { v.currentTime = pularAoCarregar.current; pularAoCarregar.current = null; }
     if (!v || aoVivo || resumeApplied.current || !resumeAt) return;
     resumeApplied.current = true;
     if (mode === "direct") v.currentTime = resumeAt;
     else if (transcodeStart === 0) setTranscodeStart(resumeAt);
     setToast(`Retomando em ${formatDuration(resumeAt * 1000)}`);
   }
+
+  /** A troca de faixa de áudio não abriu: volta para a faixa de antes, do mesmo ponto. */
+  function desfazerTrocaDeFaixa(): boolean {
+    const pendente = faixaPendente.current;
+    if (!pendente) return false;
+    faixaPendente.current = null;
+    const p = position();
+    setAudioArquivo(pendente.antes);
+    setTranscodeStart(p);
+    if (pendente.modo !== mode) { pularAoCarregar.current = p; setMode(pendente.modo); }
+    else if (usaHls) setTentativaHls((n) => n + 1);
+    else setRecarga((n) => n + 1);
+    setToast("Não deu para trocar o áudio agora. Voltamos para o anterior.");
+    return true;
+  }
+  const desfazerTrocaRef = useRef(desfazerTrocaDeFaixa);
+  desfazerTrocaRef.current = desfazerTrocaDeFaixa;
 
   function onError() {
     const v = videoRef.current;
@@ -601,6 +657,7 @@ function PlayerView({ state }: { state: PlayState }) {
       setOffline(true);
       return;
     }
+    if (desfazerTrocaDeFaixa()) return;
     // Já estava tocando e a conexão caiu (4G, servidor reiniciado): retoma do
     // mesmo ponto em vez de trocar de fonte.
     if (started.current && !aoVivo && reinicios.current < 3 && v) {
@@ -623,6 +680,10 @@ function PlayerView({ state }: { state: PlayState }) {
       setMessage(fontes ? "O navegador não conseguiu reproduzir este formato. Tentando com transcodificação (ffmpeg)…" : "Ajustando o vídeo para este aparelho…");
       setTranscodeStart(position());
       setMode("transcode");
+    } else if (started.current) {
+      // Já tocou e não voltou nem reconectando: avisa em vez de girar para sempre.
+      setCarregando(false);
+      setMessage(fontes ? "A fonte parou de responder. Tente outro servidor nos ajustes ou volte e tente de novo." : "O vídeo parou de responder. Tente de novo em instantes ou escolha outro servidor nos ajustes.");
     } else {
       fallback("Falha ao reproduzir esta fonte.");
     }
@@ -637,6 +698,7 @@ function PlayerView({ state }: { state: PlayState }) {
     if (mode === "transcode") {
       setTranscodeStart(p);
       if (usaHls) setTentativaHls((n) => n + 1);
+      else setRecarga((n) => n + 1);
     } else {
       v.load();
       if (!aoVivo) v.currentTime = p;
@@ -675,6 +737,7 @@ function PlayerView({ state }: { state: PlayState }) {
     const reconecta = window.setTimeout(() => {
       if (navigator.onLine === false) return;
       if (aoVivo && pb.kind === "hls") { fallbackRef.current("O canal parou de responder."); return; }
+      if (desfazerTrocaRef.current()) return; // a faixa nova não chegou: volta para a de antes
       setToast("A conexão está fraca. Reconectando…");
       retomarRef.current();
     }, 25_000);
@@ -692,12 +755,14 @@ function PlayerView({ state }: { state: PlayState }) {
   }, [state, aoVivo]);
   const usarMaisLeve = async () => {
     if (!maisLeve) return;
-    await report(true); // a posição salva faz a outra versão continuar daqui
-    startPlayback({ ...state, resumeAt: undefined, item: maisLeve, alternatives: [state.item, ...(state.alternatives ?? []).filter((a) => a !== maisLeve)] });
+    const p = position();
+    await salvarPosicao();
+    startPlayback({ ...state, resumeAt: p, item: maisLeve, alternatives: [state.item, ...(state.alternatives ?? []).filter((a) => a !== maisLeve)], voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: "a versão mais leve" }, noMeio: true });
   };
 
   async function onEnded() {
     setEnded(true);
+    if (!state.next && comSugestoes) setSugestoes("fim");
     await report(true);
     if (timer?.tipo === "episodio") {
       setTimer(null);
@@ -730,6 +795,8 @@ function PlayerView({ state }: { state: PlayState }) {
         alternatives: alternativesFor(r, pick),
         next: undefined,
         resumeAt: 0,
+        voltarPara: undefined,
+        noMeio: undefined,
       });
     } catch {
       replaceRoute(withQuery(href("detail", state.type, state.id).slice(1), { video: state.next.videoId }));
@@ -843,9 +910,14 @@ function PlayerView({ state }: { state: PlayState }) {
   };
 
   /** Troca para outra fonte (qualidade ou versão), continuando do mesmo ponto. */
+  /** Grava onde parou sem segurar a troca: no máximo 1,5 s esperando o servidor. */
+  const salvarPosicao = () => Promise.race([report(true), new Promise<void>((r) => setTimeout(r, 1500))]);
   const trocarPara = async (item: StreamItem) => {
-    await report(true);
-    startPlayback({ ...state, resumeAt: position(), item, alternatives: [state.item, ...(state.alternatives ?? []).filter((x) => x !== item)] });
+    const p = position();
+    setAjustes(false);
+    setToast("Trocando de fonte…");
+    await salvarPosicao();
+    startPlayback({ ...state, resumeAt: p, item, alternatives: [state.item, ...(state.alternatives ?? []).filter((x) => x !== item)], voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: "outra fonte" }, noMeio: true });
   };
   const alternativas = state.alternatives ?? [];
   const tocavel = (x: StreamItem) => ["http", "hls"].includes(x.playback.kind) || (x.playback.kind === "torrent" && !!x.playback.url);
@@ -931,10 +1003,17 @@ function PlayerView({ state }: { state: PlayState }) {
     const achado = listaDeIdiomas.find((x) => x.lang === l);
     if (!achado) return;
     void patch("/api/settings", { audioLanguage: l }).catch(() => undefined);
+    // Responde na hora: fecha o painel, avisa e troca do mesmo ponto. Se o
+    // outro idioma não abrir logo, o player volta para este (voltarPara).
+    const p = position();
+    const nome = rotuloDoIdioma(l).titulo;
+    setAjustes(false);
+    setToast(`Trocando o áudio para ${nome}…`);
     void (async () => {
-      await report(true);
-      const reservas = fontesDoTitulo ? alternativesFor(fontesDoTitulo, achado.item) : [state.item, ...alternativas.filter((x) => x !== achado.item)];
-      startPlayback({ ...state, resumeAt: position(), item: achado.item, alternatives: reservas });
+      await salvarPosicao();
+      const reservas = (fontesDoTitulo ? alternativesFor(fontesDoTitulo, achado.item) : alternativas.filter((x) => x !== achado.item))
+        .filter((x) => x !== state.item && x.playback.url !== state.item.playback.url);
+      startPlayback({ ...state, resumeAt: p, item: achado.item, alternatives: reservas, voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: nome }, noMeio: true });
     })();
   };
 
@@ -969,6 +1048,7 @@ function PlayerView({ state }: { state: PlayState }) {
     if (!usaFaixasDoArquivo) { escolherFaixa(id); return; }
     const n = Number(id.slice(1));
     if (n === faixaTocando || !pb.transcodeUrl) return;
+    faixaPendente.current = { antes: audioArquivo, modo: mode };
     setAudioArquivo(n);
     setTranscodeStart(position());
     if (mode !== "transcode") setMode("transcode");
@@ -1009,11 +1089,11 @@ function PlayerView({ state }: { state: PlayState }) {
     return () => clearTimeout(t);
   }, [sinal]);
   /** Avançar/voltar: a lateral acende e toques seguidos somam os segundos. */
-  const marcarSalto = (lado: "volta" | "avanca", s: number, origem?: { onda?: Ponto; botao?: Ponto }) => {
+  const marcarSalto = (lado: "volta" | "avanca", s: number, origem?: { botao?: Ponto }) => {
     const agora = performance.now();
     setSalto((a) => a && a.lado === lado && agora - a.em < 900
-      ? { ...a, total: a.total + s, n: a.n + 1, em: agora, onda: origem?.onda, botao: origem?.botao }
-      : { lado, total: s, n: (a?.n ?? 0) + 1, em: agora, onda: origem?.onda, botao: origem?.botao });
+      ? { ...a, total: a.total + s, n: a.n + 1, em: agora, botao: origem?.botao }
+      : { lado, total: s, n: (a?.n ?? 0) + 1, em: agora, botao: origem?.botao });
   };
   /** O centro de um botão em frações do player (para o efeito sair dele). */
   const pontoDe = (el: HTMLElement): Ponto | undefined => {
@@ -1059,7 +1139,7 @@ function PlayerView({ state }: { state: PlayState }) {
     setAtual(t);
   }, [duration, mode, usaHls, sessao, transcodeStart]);
 
-  const pular = useCallback((s: number, origem?: { onda?: Ponto; botao?: Ponto }) => {
+  const pular = useCallback((s: number, origem?: { botao?: Ponto }) => {
     irPara(position() + s);
     marcarSalto(s < 0 ? "volta" : "avanca", Math.abs(s), origem);
   }, [irPara, position]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1160,6 +1240,18 @@ function PlayerView({ state }: { state: PlayState }) {
   }, [alternarPlay, pular, pulo, alternarTelaCheia, sair, ajustes, mostrarControles]);
 
   const total = duration();
+  // Sugestões: só filmes e séries; a lista vem perto do fim (para o painel do fim abrir cheio).
+  const comSugestoes = !aoVivo && ["movie", "series", "anime"].includes(state.type);
+  const itensSugeridos = useSugestoes(state.type, state.id, comSugestoes && (!!sugestoes || (total > 0 && atual / total > 0.8)));
+  const fecharSugestoes = useCallback(() => setSugestoes(false), []);
+  const escolherSugestao = (m: MetaPreview) => {
+    aquecer(m.type, m.id, { ano: m.releaseInfo });
+    lembrarPrevia(m);
+    void Promise.race([report(true), new Promise<void>((r) => setTimeout(r, 1500))]).then(() => {
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      replaceRoute(rotaFicha(m.type, m.id));
+    });
+  };
   const mostrado = atual;
   const ePlayerYoutube = pb.kind === "youtube" && !!pb.embedUrl;
 
@@ -1173,19 +1265,18 @@ function PlayerView({ state }: { state: PlayState }) {
     if (toque) {
       const r = raiz.current?.getBoundingClientRect();
       const fx = e && r ? (e.clientX - r.left) / r.width : 0.5;
-      const fy = e && r ? (e.clientY - r.top) / r.height : 0.5;
       const lado = aoVivo || ePlayerYoutube ? 0 : fx < 0.36 ? -1 : fx > 0.64 ? 1 : 0;
       const t = toques.current;
       const agora = performance.now();
       const alternar = () => { if (controles) setControles(false); else mostrarControles(); };
       if (lado && t.lado === lado && agora < t.sequencia) {
-        pular(lado * pulo, { onda: { x: fx, y: fy } });
+        pular(lado * pulo);
         t.sequencia = agora + 700;
         return;
       }
       if (lado && t.lado === lado && agora - t.em < 300) {
         window.clearTimeout(t.timer);
-        pular(lado * pulo, { onda: { x: fx, y: fy } });
+        pular(lado * pulo);
         t.sequencia = agora + 700;
         t.em = 0;
         return;
@@ -1216,6 +1307,7 @@ function PlayerView({ state }: { state: PlayState }) {
   }, [aoVivo, pb, viaServidor, apple]);
 
   const textoCarregando = (() => {
+    if (state.voltarPara && !started.current && !preparando && !(pb.kind === "torrent" && fontes)) return `Trocando para ${state.voltarPara.rotulo}…`;
     if (!fontes) {
       if (lento) return "Sua internet está lenta. Carregando o vídeo…";
       return preparando || !started.current ? "Preparando o vídeo…" : undefined;
@@ -1237,7 +1329,7 @@ function PlayerView({ state }: { state: PlayState }) {
       <div className="movie-player-container">
         <div
           ref={raiz}
-          className={`movie-player${telaCheia ? " fullscreen" : ""}${controles || carregando ? " com-controles" : " hide-cursor"}${toque ? " toque" : ""}${segurando ? " segurando-barra" : ""}`}
+          className={`movie-player${sugestoes ? " com-sugestoes" : ""}${telaCheia ? " fullscreen" : ""}${controles || carregando ? " com-controles" : " hide-cursor"}${toque ? " toque" : ""}${segurando ? " segurando-barra" : ""}`}
           onPointerMove={(e) => { if (e.pointerType === "mouse") mostrarControles(); }}
           onPointerDown={ligarSom}
           onClick={ePlayerYoutube ? undefined : (e) => aoClicarTela(e)}
@@ -1271,7 +1363,7 @@ function PlayerView({ state }: { state: PlayState }) {
                 onPlay={() => setTocando(true)}
                 onPause={() => { setTocando(false); void report(true); }}
                 onWaiting={() => setCarregando(true)}
-                onPlaying={() => { setCarregando(false); setTocando(true); fecharAbertura(); }}
+                onPlaying={() => { setCarregando(false); setTocando(true); fecharAbertura(); faixaPendente.current = null; }}
                 onCanPlay={() => setCarregando(false)}
                 onVolumeChange={(e) => { setVolume(e.currentTarget.volume); setMudo(e.currentTarget.muted); }}
                 onError={onError}
@@ -1293,6 +1385,7 @@ function PlayerView({ state }: { state: PlayState }) {
             </div>
           )}
           {salto && <SaltoLateral salto={salto} />}
+          {sugestoes && <SugestoesDoPlayer itens={itensSugeridos && itensSugeridos.filter((m) => m.id !== state.id && m.name !== state.name)} fim={sugestoes === "fim"} aoFechar={fecharSugestoes} aoEscolher={escolherSugestao} />}
 
           {abertura !== "nao" && !ePlayerYoutube && (
             <div className={`pv-abertura${abertura === "saindo" ? " saindo" : ""}`} role="status" aria-live="polite" aria-label={textoCarregando || "Abrindo o vídeo"}>
@@ -1369,7 +1462,7 @@ function PlayerView({ state }: { state: PlayState }) {
               </div>
             </div>
           )}
-          {ended && !state.next && (
+          {ended && !state.next && sugestoes !== "fim" && (
             <div className="vs-player-aviso fim" role="status" onClick={(e) => e.stopPropagation()}>
               <p>Fim. O progresso foi salvo na sua lista.</p>
             </div>
@@ -1386,6 +1479,11 @@ function PlayerView({ state }: { state: PlayState }) {
                 {subtitulo && <span className="movie-category">{subtitulo}</span>}
               </div>
               <div className="top-actions">
+                {comSugestoes && (
+                  <button className="control-btn pv-botao-sugestoes" onClick={(e) => { e.stopPropagation(); setSugestoes("botao"); }} title="Mais títulos" aria-label="Mais títulos parecidos">
+                    <IconeMaisTitulos /><span>Mais títulos</span>
+                  </button>
+                )}
                 {transmitir && !ePlayerYoutube && (
                   <button className="control-btn" onClick={(e) => { e.stopPropagation(); transmitirAgora(); }} title="Transmitir para a TV" aria-label="Transmitir para a TV">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17.5a3.5 3.5 0 0 1 3.5 3.5M3 13.6A7.4 7.4 0 0 1 10.4 21M3 9.7A11.3 11.3 0 0 1 14.3 21" /><path d="M6 5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-2.6" /></svg>
@@ -1427,10 +1525,10 @@ function PlayerView({ state }: { state: PlayState }) {
                     </button>
                     {!toque && (
                       <>
-                        {!aoVivo && <><button className="control-btn" onClick={(e) => { girarIcone(e.currentTarget, -1); pular(-pulo); }} title={`Voltar ${pulo}s (←)`}>
+                        {!aoVivo && <><button className="control-btn control-pulo" onClick={(e) => { girarIcone(e.currentTarget, -1); pular(-pulo); }} title={`Voltar ${pulo}s (←)`}>
                           <IconePulo sentido={-1} segundos={pulo} traco={1.6} />
                         </button>
-                        <button className="control-btn" onClick={(e) => { girarIcone(e.currentTarget, 1); pular(pulo); }} title={`Avançar ${pulo}s (→)`}>
+                        <button className="control-btn control-pulo" onClick={(e) => { girarIcone(e.currentTarget, 1); pular(pulo); }} title={`Avançar ${pulo}s (→)`}>
                           <IconePulo sentido={1} segundos={pulo} traco={1.6} />
                         </button></>}
                         <div className="volume-control">

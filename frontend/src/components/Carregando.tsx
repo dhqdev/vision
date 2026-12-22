@@ -80,11 +80,3 @@ export function EsqueletoLinhas({ linhas = 6, icone = true, formato = "lista", r
     </Raiz>
   );
 }
-
-export function EsqueletoTexto({ linhas = 3, rotulo, className }: Comum & { linhas?: number }) {
-  return (
-    <Raiz rotulo={rotulo} className={`esq-texto${className ? ` ${className}` : ""}`}>
-      {Array.from({ length: linhas }, (_, i) => <i key={i} className="esq-b" style={{ width: i === linhas - 1 ? "58%" : `${92 - (i % 3) * 6}%` }} />)}
-    </Raiz>
-  );
-}

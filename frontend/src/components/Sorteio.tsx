@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { abrirFicha, assistir } from "../lib/abrir";
+import { abrirTitulo, assistir } from "../lib/abrir";
 import type { MetaPreview } from "../types";
 import "../styles/sorteio.css";
 
@@ -111,7 +111,7 @@ export function Sorteio({ titulos, descricao, aoFechar }: {
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.5 4.9v14.2a.9.9 0 0 0 1.4.8l11-7.1a.9.9 0 0 0 0-1.6l-11-7.1a.9.9 0 0 0-1.4.8z" /></svg>
                   Assistir
                 </button>
-                <button type="button" className="sorteio-vidro" disabled={!parou} onClick={() => { fechar(); abrirFicha(escolhida.type, escolhida.id, escolhida.releaseInfo); }}>Detalhes</button>
+                <button type="button" className="sorteio-vidro" disabled={!parou} onClick={() => { fechar(); abrirTitulo(escolhida); }}>Detalhes</button>
                 <button type="button" className="sorteio-vidro" disabled={!parou} onClick={() => setRodada((n) => n + 1)}>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6" /><path d="M20 4v4.5h-4.5" /></svg>
                   Sortear de novo

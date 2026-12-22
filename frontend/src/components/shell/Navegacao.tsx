@@ -13,10 +13,10 @@ import { useChat } from "../../chat/estado";
 import { MarcaVision } from "../Marca";
 import {
   IconeAddons, IconeAjustes, IconeBusca, IconeAoVivo, IconeCodigo, IconeEscudo, IconeFilmes, IconeInicio, IconeInicioCheio, IconeLista, IconeMensagens,
-  IconeRadio, IconeSair, IconeSeries,
+  IconeSair, IconeSeries,
 } from "../Icones";
 import { temSecao, useSecoes } from "../../lib/secoes";
-import { trocarTela } from "../tela";
+import { poucoMovimento, trocarTela } from "../tela";
 import { EnfeiteDaMarca, Luzinhas } from "../../epoca/Ambiente";
 import { useClima } from "../../epoca/efeitos";
 import { BuscaUniversal } from "./Busca";
@@ -34,7 +34,6 @@ const ABAS: Aba[] = [
   { secao: "filmes", rota: "/discover?section=movie", rotulo: "Filmes", icone: <IconeFilmes />, precisa: "movie" },
   { secao: "series", rota: "/discover?section=series", rotulo: "Séries", icone: <IconeSeries />, precisa: "series" },
   { secao: "tv", rota: "/tv", rotulo: "TV ao vivo", curto: "TV", icone: <IconeAoVivo />, precisa: "tv" },
-  { secao: "radio", rota: "/radio", rotulo: "Rádio", icone: <IconeRadio />, precisa: "radio" },
   { secao: "lista", rota: "/library", rotulo: "Minha lista", curto: "Lista", icone: <IconeLista /> },
 ];
 
@@ -124,7 +123,7 @@ function MenuPerfil({ user, aoFechar }: { user: User; aoFechar: () => void }) {
   );
 }
 
-export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = true }: { secao: Secao; user: User; mostrarBusca?: boolean }) {
+export const BarraTopo = memo(function BarraTopo({ secao, user }: { secao: Secao; user: User }) {
   const barra = useRef<HTMLElement>(null);
   const [aperto, setAperto] = useState(0);
   const [menu, setMenu] = useState(false);
@@ -226,7 +225,7 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
             </nav>
             <span className="barra-divisor" aria-hidden="true" />
             <div className="barra-direita">
-              {mostrarBusca && <BuscaUniversal variante="topo" />}
+              <BuscaUniversal variante="topo" />
               <button className={`barra-ajustes${secao === "ajustes" ? " on" : ""}`} onClick={(e) => { e.currentTarget.blur(); navigate("/ajustes"); }}
                 aria-label="Ajustes" title="Ajustes" aria-current={secao === "ajustes" ? "page" : undefined}>
                 <IconeAjustes />
@@ -246,20 +245,14 @@ export const BarraTopo = memo(function BarraTopo({ secao, user, mostrarBusca = t
 });
 
 /**
- * No celular, poucos ícones: Início, Filmes, Séries, Buscar e Minha lista. As
- * outras seções (Anime, TV ao vivo, Rádio) ficam nos atalhos do topo do Início;
- * Ajustes fica no avatar de lá.
+ * No celular, a barra de baixo: Início, Filmes, Séries, TV ao vivo, Buscar e
+ * Minha lista (o Anime fica dentro de Séries; os Ajustes, no avatar do Início).
  */
 const ICONE_CELULAR: Partial<Record<Exclude<Secao, null>, ReactNode>> = { inicio: <IconeInicioCheio /> };
 const BUSCA_CELULAR: Aba = { secao: "busca", rota: "/search", rotulo: "Buscar", icone: <IconeBusca /> };
-const NA_BARRA_DO_CELULAR = new Set<Secao>(["inicio", "filmes", "series", "lista"]);
+const NA_BARRA_DO_CELULAR = new Set<Secao>(["inicio", "filmes", "series", "tv", "lista"]);
 /** Quantas colunas a aba aberta ocupa na barra de baixo (as outras ocupam uma). */
 const LARGURA_DA_ABERTA = 2.1;
-
-/** As seções que não cabem na barra de baixo do celular (viram atalhos no topo do Início). */
-export function useOutrasSecoes(): Aba[] {
-  return useAbas().filter((a) => !NA_BARRA_DO_CELULAR.has(a.secao));
-}
 
 /** A barra de baixo do celular, a mesma em todas as telas — como nos apps. */
 export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }) {
@@ -278,13 +271,36 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
   const trocando = useRef(0);
   useEffect(() => () => cancelAnimationFrame(trocando.current), []);
 
+  // FLIP: as colunas mudam na hora e cada ícone sai de onde estava e desliza
+  // até o lugar novo, só com transform (roda no compositor, sem travar).
+  const navRef = useRef<HTMLElement>(null);
+  const posicoes = useRef<number[] | null>(null);
+  const medirPosicoes = () => [...(navRef.current?.querySelectorAll<HTMLElement>(".navegacao-mobile-conteudo") ?? [])].map((e) => e.getBoundingClientRect().left);
+  useLayoutEffect(() => {
+    const els = [...(navRef.current?.querySelectorAll<HTMLElement>(".navegacao-mobile-conteudo") ?? [])];
+    const agora = els.map((e) => e.getBoundingClientRect().left);
+    const antes = posicoes.current;
+    posicoes.current = agora;
+    if (!antes || antes.length !== agora.length || poucoMovimento()) return;
+    els.forEach((e, n) => {
+      const dx = antes[n] - agora[n];
+      if (Math.abs(dx) < 0.5) return;
+      e.animate([{ transform: `translateX(${dx}px)` }, { transform: "translateX(0)" }], { duration: 420, easing: "cubic-bezier(0.3, 1.1, 0.4, 1)" });
+    });
+  }, [indice, ITENS_CELULAR.length]);
+  useEffect(() => {
+    const f = () => { posicoes.current = medirPosicoes(); };
+    window.addEventListener("resize", f);
+    return () => window.removeEventListener("resize", f);
+  }, []);
+
   return (
     <>
       <div className="ilha-ovion" aria-hidden="true" />
-      <nav className="navegacao-mobile" aria-label="Seções" data-neve={clima ? "baixo" : undefined}
+      <nav ref={navRef} className="navegacao-mobile" aria-label="Seções" data-neve={clima ? "baixo" : undefined}
         style={{
           "--itens": ITENS_CELULAR.length, "--ativo": Math.max(0, indice), "--f": indice < 0 ? 1 : LARGURA_DA_ABERTA,
-          // A aba aberta fica mais larga (ícone e nome na pílula branca); as colunas deslizam juntas.
+          // A aba aberta fica mais larga (ícone e nome na pílula branca).
           gridTemplateColumns: ITENS_CELULAR.map((_, n) => `${n === indice ? LARGURA_DA_ABERTA : 1}fr`).join(" "),
         } as React.CSSProperties}>
         <span className={`navegacao-mobile-indicador${indice < 0 ? " some" : ""}`} aria-hidden="true" />
@@ -303,6 +319,7 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
                 const aqui = "#" + item.rota === window.location.hash || (item.rota === "/" && (window.location.hash === "" || window.location.hash === "#/"));
                 if (aqui) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
                 const de = indiceDaRota;
+                posicoes.current = medirPosicoes(); // de onde cada ícone sai (mesmo no meio de outra animação)
                 flushSync(() => setPedido({ para: n, de: chaveRota }));
                 cancelAnimationFrame(trocando.current);
                 trocando.current = requestAnimationFrame(() => {
@@ -312,8 +329,10 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
                 });
               }}
             >
-              {item.icone}
-              <span className="navegacao-mobile-rotulo" aria-hidden="true">{item.curto ?? item.rotulo}</span>
+              <span className="navegacao-mobile-conteudo">
+                {item.icone}
+                <span className="navegacao-mobile-rotulo" aria-hidden="true">{item.curto ?? item.rotulo}</span>
+              </span>
               {/* Mensagem nova: um ponto no Início (o avatar de lá abre os Ajustes, com "Falar com o suporte"). */}
               {item.secao === "inicio" && chat.naoLidas > 0 && <span className="ch-ponto" aria-hidden="true" />}
             </button>

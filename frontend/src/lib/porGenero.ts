@@ -6,9 +6,9 @@
  * gêneros do onboarding.
  */
 import { enc, get } from "../api";
-import { nomeNoCatalogo, type Genero } from "../onboarding/generos";
+import { generoDoNome, nomeNoCatalogo, type Genero } from "../onboarding/generos";
 import { withQuery } from "../router";
-import type { CatalogInfo, CatalogRow, MetaPreview } from "../types";
+import type { CatalogInfo, CatalogRow, MetaPreview, TmdbDetails } from "../types";
 
 export type TipoVod = "movie" | "series";
 
@@ -63,4 +63,39 @@ export async function titulosDoGenero(g: Genero, tipos: TipoVod[] = ["movie", "s
     }
   }
   return out;
+}
+
+const parecidos = new Map<string, Promise<{ nome: string; itens: MetaPreview[] }>>();
+
+/**
+ * Títulos parecidos com um filme ou série: os do gênero dele (pela ficha do
+ * TMDB, /api/details), do mesmo tipo, sem ele mesmo. Os dois primeiros gêneros
+ * que os catálogos conhecem, intercalados. Usado no "Porque você assistiu" do
+ * Início e nas sugestões do player.
+ */
+export function parecidosCom(tipo: string, id: string): Promise<{ nome: string; itens: MetaPreview[] }> {
+  const k = `${tipo}/${id}`;
+  let p = parecidos.get(k);
+  if (!p) {
+    p = (async () => {
+      const d = await get<{ details: TmdbDetails }>(`/api/details/${enc(tipo)}/${enc(id)}`).then((r) => r.details).catch(() => null);
+      const generos = (d?.genres ?? []).map(generoDoNome).filter((x, i, a): x is Genero => !!x && a.indexOf(x) === i).slice(0, 2);
+      const tipos: TipoVod[] = tipo === "series" ? ["series"] : tipo === "movie" ? ["movie"] : ["movie", "series"];
+      const listas = await Promise.all(generos.map((g) => titulosDoGenero(g, tipos).catch(() => [] as MetaPreview[])));
+      const itens: MetaPreview[] = [];
+      const vistos = new Set([id, d?.imdbId].filter(Boolean));
+      for (let i = 0; i < Math.max(0, ...listas.map((l) => l.length)); i++) {
+        for (const l of listas) {
+          const m = l[i];
+          if (!m || vistos.has(m.id)) continue;
+          vistos.add(m.id);
+          itens.push(m);
+        }
+      }
+      return { nome: d?.title ?? "", itens: itens.slice(0, 24) };
+    })();
+    p.catch(() => parecidos.delete(k));
+    parecidos.set(k, p);
+  }
+  return p;
 }

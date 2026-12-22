@@ -14,6 +14,7 @@ import "../styles/telas.css";
 import "../styles/cartao-deitado.css";
 import "../styles/previa.css";
 import "../styles/inicio.css";
+import { imagemPara } from "../lib/imagens";
 
 export interface Destaque {
   titulo: string;
@@ -110,7 +111,7 @@ export function CartaoRanking({ posicao, titulo, capa, aoAbrir }: { posicao: num
     <button className="cartao-ranking" onClick={aoAbrir} title={titulo} aria-label={`${posicao}º: ${titulo}`}>
       <span className="cartao-ranking-num" aria-hidden="true">{posicao}</span>
       <div className="cartao-capa-img">
-        {capa ? <Imagem src={capa} /> : <span aria-hidden="true">{titulo.charAt(0)}</span>}
+        {capa ? <Imagem src={imagemPara(capa, "capa") ?? capa} /> : <span aria-hidden="true">{titulo.charAt(0)}</span>}
       </div>
     </button>
   );
@@ -181,7 +182,7 @@ export function CartaoCapa({ titulo, capa, rotulo, progresso, aoAbrir, aoRemover
   const card = (
     <button className={`cartao-capa${formato === "landscape" ? " cartao-capa-larga" : formato === "square" ? " cartao-capa-quadrada" : ""}`} onClick={aoAbrir} title={titulo}>
       <div className="cartao-capa-img">
-        {capa ? <Imagem src={capa} /> : <span aria-hidden="true">{titulo.charAt(0)}</span>}
+        {capa ? <Imagem src={imagemPara(capa, "capa") ?? capa} /> : <span aria-hidden="true">{titulo.charAt(0)}</span>}
         {selo && <em className="cartao-capa-selo">{selo}</em>}
         {progresso != null && <i className="cartao-capa-prog"><b style={{ width: `${Math.round(Math.min(1, progresso) * 100)}%` }} /></i>}
         {extra}
@@ -283,8 +284,8 @@ export function CartaoDeitado({ meta, rotulo, progresso, aoAbrir, aoAssistir, ao
         aria-label={meta.name}
       >
         <span className={`cartao-deitado-img${carregou ? " carregou" : ""}`}>
-          {larga ? <Imagem key={larga} src={larga} onLoad={() => setCarregou(true)} />
-            : capa ? <Imagem key={capa} className="so-capa" src={capa} onLoad={() => setCarregou(true)} /> : null}
+          {larga ? <Imagem key={larga} src={imagemPara(larga, "fundo") ?? larga} onLoad={() => setCarregou(true)} />
+            : capa ? <Imagem key={capa} className="so-capa" src={imagemPara(capa, "capa") ?? capa} onLoad={() => setCarregou(true)} /> : null}
           {progresso != null && <i className="cartao-deitado-prog"><b style={{ width: `${Math.round(Math.min(1, progresso) * 100)}%` }} /></i>}
           <em className="cartao-deitado-nome">{meta.name}</em>
         </span>
@@ -328,8 +329,8 @@ function PainelPrevia({ d, aoSair }: { d: DadosPrevia; aoSair: () => void }) {
     <div ref={caixa} className="previa" style={{ left: esquerda, top: topo, width: largura, transformOrigin: origem, ["--previa-ini" as string]: String(r.width / largura) }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse") aoSair(); }} role="dialog" aria-label={m.name}>
       <button type="button" className="previa-img" onClick={() => { aoSair(); d.aoAbrir(); }} tabIndex={-1} aria-label={`Mais informações de ${m.name}`}>
-        {d.larga ? <img src={d.larga} alt="" referrerPolicy="no-referrer" />
-          : m.poster ? <img className="so-capa" src={m.poster} alt="" referrerPolicy="no-referrer" /> : null}
+        {d.larga ? <img src={imagemPara(d.larga, "fundo")} alt="" referrerPolicy="no-referrer" />
+          : m.poster ? <img className="so-capa" src={imagemPara(m.poster, "capa")} alt="" referrerPolicy="no-referrer" /> : null}
         <em>{m.name}</em>
         {d.progresso != null && <i className="previa-prog"><b style={{ width: `${Math.round(Math.min(1, d.progresso) * 100)}%` }} /></i>}
       </button>

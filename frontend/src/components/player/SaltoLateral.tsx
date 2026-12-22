@@ -1,8 +1,7 @@
 /**
- * O efeito de avançar e voltar: a lateral da tela acende numa meia-lua de luz,
- * uma onda sai do ponto do toque, três setas correm para o lado do pulo e o
- * total aparece embaixo. Toques seguidos somam ("30 segundos") sem reiniciar
- * o efeito, como nos apps de vídeo.
+ * O efeito de avançar e voltar: três setas correm para o lado do pulo e o
+ * total aparece embaixo, sem clarear a tela. Toques seguidos somam
+ * ("30 segundos") sem reiniciar o efeito, como nos apps de vídeo.
  */
 export interface Ponto { x: number; y: number }
 
@@ -10,10 +9,8 @@ export interface Salto {
   lado: "volta" | "avanca";
   /** Segundos somados nesta sequência de toques. */
   total: number;
-  /** Muda a cada toque (refaz a onda). */
+  /** Muda a cada toque (refaz as setas). */
   n: number;
-  /** Onde foi o toque (frações do player): a onda nasce ali. */
-  onda?: Ponto;
   /** Veio de um botão de pular à vista: o contador fica logo abaixo dele, sem cobrir o ícone. */
   botao?: Ponto;
 }
@@ -23,11 +20,8 @@ const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
 export function SaltoLateral({ salto }: { salto: Salto }) {
   const sinal = salto.lado === "avanca" ? "+" : "−";
   const centro: Ponto = salto.botao ?? { x: salto.lado === "volta" ? 0.2 : 0.8, y: 0.5 };
-  const onda = salto.onda ?? centro;
   return (
     <div className={`pv-salto ${salto.lado}${salto.botao ? " do-botao" : ""}`} aria-hidden="true">
-      <span className="pv-salto-luz" />
-      <span key={salto.n} className="pv-salto-onda" style={{ left: pct(onda.x), top: pct(onda.y) }} />
       <span className="pv-salto-miolo" style={{ left: pct(centro.x), top: pct(centro.y) }}>
         {!salto.botao && (
           <span key={`s${salto.n}`} className="pv-salto-setas">

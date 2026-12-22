@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
 import { del, enc, get, post } from "../../api";
 import { navigate, withQuery } from "../../router";
 import type { CatalogRow, MetaPreview } from "../../types";
-import { abrirFicha } from "../../lib/abrir";
+import { abrirTitulo } from "../../lib/abrir";
 import { CartaoCapa, Fileira } from "../Cartoes";
 import { EsqueletoFileiras } from "../Carregando";
 import { poucoMovimento } from "../tela";
@@ -297,7 +297,7 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
     try { localStorage.setItem(ABERTOS, JSON.stringify(nova)); } catch { /* armazenamento cheio */ }
     setAbertos(nova);
     aoEscolher?.();
-    abrirFicha(m.type, m.id);
+    abrirTitulo(m);
   };
 
   const cartao = (m: MetaPreview | Aberto) => (

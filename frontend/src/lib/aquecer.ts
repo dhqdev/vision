@@ -20,7 +20,7 @@ const VALIDADE = 90_000;
 const guardados = new Map<string, { em: number; p: Promise<unknown>; usado?: number }>();
 const REENTREGA = 1500;
 
-const AO_VIVO = new Set(["tv", "channel", "events", "radio", "music"]);
+const AO_VIVO = new Set(["tv", "channel", "events"]);
 
 /** O endereço das fontes como a ficha pede (tem que ser idêntico para aproveitar). */
 export function urlDasFontes(type: string, videoId: string, year?: number): string {

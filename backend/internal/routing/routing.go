@@ -1,5 +1,5 @@
 // Package routing ranks the system add-ons per kind of content (movie,
-// series, anime, live TV, radio, music...) from live measurements, so every
+// series, anime, live TV, music...) from live measurements, so every
 // request goes to the best add-on first and the user never has to choose.
 //
 // Every stream request, health check and playback report is an observation
@@ -43,7 +43,7 @@ const (
 	BaseCooldown       = time.Minute
 	MaxCooldown        = 30 * time.Minute
 	maxChanges         = 100
-	unknownQuality     = 0.6 // live TV/radio rarely tell their resolution
+	unknownQuality     = 0.6 // live TV rarely tells its resolution
 )
 
 // Sources of an observation.
@@ -387,7 +387,7 @@ func (t *Tracker) Kinds() []string {
 }
 
 func kindOrder(k string) int {
-	for i, v := range []string{"movie", "series", "anime", "tv", "channel", "radio", "music", "podcast"} {
+	for i, v := range []string{"movie", "series", "anime", "tv", "channel", "music", "podcast"} {
 		if v == k {
 			return i
 		}

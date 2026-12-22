@@ -196,16 +196,3 @@ html.rolou-pagina .barra-topo-veu:not(.oculta) { opacity: 1; }
   .vs-voltar-celular svg { width: 22px; height: 22px; margin-left: -2px; }
 }
 
-
-
-.barra-radio {
-  display: flex; align-items: center; gap: 2px; max-width: 200px; padding: 2px 4px 2px 10px; border-radius: 16px;
-  background: rgba(var(--ovion-acento-rgb, 79, 227, 208), 0.12); border: 1px solid rgba(var(--ovion-acento-rgb, 79, 227, 208), 0.3);
-}
-.barra-radio-nome { display: flex; align-items: center; gap: 7px; font-size: 0.78rem; font-weight: 600; min-width: 0; }
-.barra-radio-nome span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.barra-radio .equalizador { height: 14px; }
-.barra-radio .equalizador i { width: 3px; }
-.barra-radio-parar { width: 24px; height: 24px; border-radius: 50%; font-size: 0.6rem; color: #fff; }
-.barra-radio-parar:hover { background: rgba(255, 255, 255, 0.18); }
-@media (max-width: 1200px) { .barra-radio-nome span:last-child { display: none; } }

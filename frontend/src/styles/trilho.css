@@ -1,0 +1,58 @@
+/* Faixa que rola para o lado, com setas nas pontas (components/Trilho.tsx). */
+.trilho { position: relative; min-width: 0; flex: none; }
+.trilho-faixa {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.trilho-faixa::-webkit-scrollbar { display: none; }
+.trilho-faixa > * { flex: none; }
+.trilho-faixa.arrastando { cursor: grabbing; user-select: none; }
+.trilho-faixa.arrastando > * { pointer-events: none; }
+/* O que está escondido nas pontas some num degradê. */
+.trilho[data-esq] .trilho-faixa { -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 44px); mask-image: linear-gradient(90deg, transparent 0, #000 44px); }
+.trilho[data-dir] .trilho-faixa { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent 100%); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent 100%); }
+.trilho[data-esq][data-dir] .trilho-faixa {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 44px, #000 calc(100% - 44px), transparent 100%);
+}
+
+.trilho-seta {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-top: -15px;
+  padding: 0;
+  border-radius: 50%;
+  color: #0a0b10;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.8);
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.trilho-seta svg { width: 16px; height: 16px; }
+.trilho-seta.esq { left: -4px; }
+.trilho-seta.dir { right: -4px; }
+.trilho-seta:active { transform: scale(0.9); }
+/* Com mouse, as setas aparecem quando há o que ver daquele lado. */
+@media (hover: hover) and (pointer: fine) {
+  .trilho[data-esq] .trilho-seta.esq,
+  .trilho[data-dir] .trilho-seta.dir { opacity: 0.92; pointer-events: auto; transform: none; }
+  .trilho .trilho-seta:hover { opacity: 1; transform: scale(1.08); }
+  .trilho-faixa { cursor: grab; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trilho-seta { transition: none; }
+}

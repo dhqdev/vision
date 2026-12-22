@@ -39,8 +39,6 @@
 .esq-bloco { display: grid; place-items: center; padding: 6px 0; }
 .esq-bloco .esq-b { width: 100%; height: 160px; border-radius: 14px; }
 .esq-bloco .esq-quadrado { width: min(240px, 70vw); height: auto; aspect-ratio: 1; }
-.esq-texto { display: grid; gap: 10px; padding: 4px 0; }
-.esq-texto .esq-b { height: 12px; }
 
 /* Tela inteira. */
 .esq-tela { min-height: 100vh; min-height: 100dvh; padding: 18px clamp(1rem, 4vw, 4rem) 0; background: var(--ovion-fundo, #0b0a12); overflow: hidden; }
@@ -59,7 +57,7 @@
 }
 
 /* Grades e fileiras soltas nas telas: a mesma borda das telas. */
-.vod-esqueleto-grade, .novelinhas-esqueleto, .radios-esqueleto { padding: 4px clamp(1rem, 3vw, 3rem) 24px; box-sizing: border-box; }
+.vod-esqueleto-grade, .novelinhas-esqueleto { padding: 4px clamp(1rem, 3vw, 3rem) 24px; box-sizing: border-box; }
 .vod-esqueleto-grade, .novelinhas-esqueleto { grid-column: 1 / -1; }
 .vod-esqueleto .fileira > header, .vod-esqueleto .fileira-trilho { padding-left: clamp(1.2rem, 3.5vw, 3.5rem); padding-right: clamp(1.2rem, 3.5vw, 3.5rem); }
 .vod-esqueleto .fileira-trilho { gap: 16px; }

@@ -431,7 +431,6 @@
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .fav-canal-botao:hover, .fav-canal-botao:focus-visible { transform: translateY(-3px); border-color: rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08); }
 .fav-canal:hover .grade-tirar { opacity: 1; }
-.fav-radios { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
 @media (hover: none) { .fav-canal .grade-tirar { opacity: 1; } }
 @media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
   .fav-pilulas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 4px; padding: 0 16px; }
@@ -439,6 +438,5 @@
   .fav-pilula { flex: 0 0 auto; }
   .fav-secao { margin-top: 22px; scroll-margin-top: 16px; }
   .fav-canais { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .fav-radios { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; }
 }
 .fav-secao .grade { margin: 0; }

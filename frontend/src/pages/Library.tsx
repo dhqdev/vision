@@ -12,7 +12,7 @@ import { IconePlay } from "../components/Icones";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
-import { abrirFicha, assistir } from "../lib/abrir";
+import { abrirTitulo, assistir } from "../lib/abrir";
 import { marcarNaLista } from "../lib/biblioteca";
 import { navigate } from "../router";
 import type { LibraryItem } from "../types";
@@ -69,7 +69,7 @@ export default function Library() {
             ) : (
               <CartaoDeitado key={`${it.type}/${it.id}`} meta={{ id: it.id, type: it.type, name: it.name, poster: it.poster, posterShape: it.posterShape }}
                 rotulo={ep ?? rotuloTipo(it.type)} progresso={fracaoAssistida(it)}
-                aoAbrir={() => abrirFicha(it.type, it.id)} aoAssistir={() => assistir(it.type, it.id, video)} aoRemover={() => void dispensar()} />
+                aoAbrir={() => abrirTitulo(it)} aoAssistir={() => assistir(it.type, it.id, video)} aoRemover={() => void dispensar()} />
             );
           })}
         </Fileira>
@@ -115,7 +115,7 @@ export default function Library() {
                 formato={it.posterShape}
                 progresso={it.state.timeOffset > 0 ? fracaoAssistida(it) : undefined}
                 rotulo={it.removed ? "No histórico" : it.state.timesWatched > 0 ? `Assistido ${it.state.timesWatched}×` : rotuloEpisodio(it) ?? rotuloTipo(it.type)}
-                aoAbrir={() => abrirFicha(it.type, it.id)}
+                aoAbrir={() => abrirTitulo(it)}
               />
               <button
                 type="button"

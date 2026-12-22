@@ -99,7 +99,7 @@ type SystemPatch struct {
 	Enabled      *bool   `json:"enabled"`
 	Note         *string `json:"note"`
 	TransportURL *string `json:"transportUrl"`
-	// Section forces the app section (movie, series, anime, tv, radio, other);
+	// Section forces the app section (movie, series, anime, tv, other);
 	// "" goes back to automatic. The HTTP layer validates the value.
 	Section *string `json:"section"`
 }
@@ -535,7 +535,7 @@ func hasStreamResource(m *stremio.Manifest, typ string) bool {
 
 // streamSamples picks, for each kind the add-on streams, a title to test:
 // well-known IMDb titles for movies and series, otherwise the first item of
-// the add-on's own catalog of that kind (live TV, radio, music...).
+// the add-on's own catalog of that kind (live TV, music...).
 func (s *Service) streamSamples(ctx context.Context, transportURL string, m *stremio.Manifest) []stremio.ResourcePath {
 	var out []stremio.ResourcePath
 	seen := map[string]bool{}
@@ -660,11 +660,12 @@ func (s *Service) SeedSystem(ctx context.Context, entries []string) {
 	}
 	_ = s.store.SetState(ctx, stateSeededV2, now) // a fresh install already has the whole list
 	_ = s.store.SetState(ctx, stateRetiredV3, now)
+	_ = s.store.SetState(ctx, stateNoRadioV4, now)
 	s.log.Info("default system add-ons installed", "count", added)
 }
 
 // stateSeededV2 marks the second wave of default system add-ons (live TV,
-// radio, anime and more stream sources) as applied on an existing install.
+// anime and more stream sources) as applied on an existing install.
 const stateSeededV2 = "system_addons_seeded_v2"
 
 // seededInV2 are the defaults added in the second wave: installs that were
@@ -674,7 +675,35 @@ var seededInV2 = map[string]bool{
 	"streaming-catalogs": true, "anime-kitsu": true, "anime-catalogs": true, "comet": true, "peerflix": true,
 	"torrentsdb": true, "pluto-tv": true, "tvvio": true, "tvplay": true, "guirepo-tv": true, "ntc-tv": true,
 	"iptv-org": true, "stremtv-us": true, "all-iptv": true, "nuvio-live-sports": true, "iracemaflix": true,
-	"radios": true, "badradio": true,
+}
+
+// stateNoRadioV4 marks the one-time removal of the radio add-ons: Vision no
+// longer offers radio (the section left the app in 2026-12).
+const stateNoRadioV4 = "system_addons_no_radio_v4"
+
+// radioAddons are the radio defaults that earlier versions installed.
+var radioAddons = map[string]bool{"radios": true, "badradio": true, "radio-br": true}
+
+// removeRadio uninstalls, once, the radio add-ons of the system list.
+func (s *Service) removeRadio(ctx context.Context, rows []store.SystemAddon) {
+	if _, err := s.store.GetState(ctx, stateNoRadioV4); err == nil {
+		return
+	}
+	n := 0
+	for _, r := range rows {
+		if !radioAddons[r.RegistryID] {
+			continue
+		}
+		if err := s.store.DeleteSystemAddon(ctx, r.Key); err == nil {
+			n++
+		}
+	}
+	if err := s.store.SetState(ctx, stateNoRadioV4, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		s.log.Warn("mark radio add-ons removed", "err", err)
+	}
+	if n > 0 {
+		s.log.Info("radio add-ons removed (Vision no longer offers radio)", "count", n)
+	}
 }
 
 // movedURLs are add-ons that changed address: the system entry follows.
@@ -742,6 +771,7 @@ func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
 		rows = fresh // a moved add-on has a new key
 	}
 	s.retireBroken(ctx, rows)
+	s.removeRadio(ctx, rows)
 	if _, err := s.store.GetState(ctx, stateSeededV2); err == nil {
 		return
 	}
@@ -774,7 +804,7 @@ func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
 		s.log.Warn("mark system add-ons v2 seeded", "err", err)
 	}
 	if added > 0 {
-		s.log.Info("new default system add-ons installed (live TV, radio, anime, more sources)", "count", added)
+		s.log.Info("new default system add-ons installed (live TV, anime, more sources)", "count", added)
 	}
 }
 

@@ -197,7 +197,6 @@
 .lm-precos .pr-faq summary { min-height: 56px; }
 .lm-precos .pr-faq summary i::before, .lm-precos .pr-faq summary i::after { background: #fff; }
 .lm-precos .pr-passo button { width: 40px; height: 40px; }
-.lm-precos .fx-estrela { min-height: 52px; }
 
 /* ── final ── */
 .lm-final { position: relative; text-align: center; padding: clamp(90px, 13vw, 180px) 20px; overflow: hidden; }

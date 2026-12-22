@@ -433,10 +433,11 @@ paths:
   /api/sections:
     get:
       tags: [Descoberta]
-      summary: Seções do app (Filmes, Séries, Anime, TV ao vivo, Rádio, Mais) com o número de catálogos e add-ons
+      summary: Seções do app (Filmes, Séries, Anime, TV ao vivo, Mais) com o número de catálogos e add-ons
       description: |
-        Cada catálogo cai numa seção pelo tipo (`tv`/`channel`/`events` → TV ao vivo, `radio`/`music` →
-        Rádio, `anime` → Anime) e pelo add-on (Kitsu, catálogos de anime → Anime). O super admin pode
+        Cada catálogo cai numa seção pelo tipo (`tv`/`channel`/`events` → TV ao vivo, `anime` → Anime)
+        e pelo add-on (Kitsu, catálogos de anime → Anime). Rádio, música e podcasts (`radio`/`music`)
+        ficam de fora: não aparecem em nenhuma lista. O super admin pode
         forçar a seção de um add-on do sistema (`PATCH /api/superadmin/addons/{key}`). Só aparecem as
         seções que têm catálogos.
       responses:
@@ -487,8 +488,8 @@ paths:
         - { name: type, in: query, schema: { type: string } }
         - name: section
           in: query
-          description: "Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)"
-          schema: { type: string, enum: [home, movie, series, anime, tv, radio, other] }
+          description: "Seção do app: `movie`, `series`, `anime`, `tv`, `other` ou `home` (filmes + séries + anime)"
+          schema: { type: string, enum: [home, movie, series, anime, tv, other] }
       responses:
         "200": { description: OK }
   /api/board:
@@ -504,8 +505,8 @@ paths:
         - { name: type, in: query, schema: { type: string } }
         - name: section
           in: query
-          description: "Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)"
-          schema: { type: string, enum: [home, movie, series, anime, tv, radio, other] }
+          description: "Seção do app: `movie`, `series`, `anime`, `tv`, `other` ou `home` (filmes + séries + anime)"
+          schema: { type: string, enum: [home, movie, series, anime, tv, other] }
         - { name: limit, in: query, description: itens por linha, schema: { type: integer, default: 20 } }
         - { name: perAddon, in: query, description: "no máximo N catálogos de cada add-on (destaques da TV ao vivo)", schema: { type: integer, minimum: 0, maximum: 50 } }
       responses:
@@ -532,8 +533,8 @@ paths:
         - { name: type, in: query, schema: { type: string } }
         - name: section
           in: query
-          description: "Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)"
-          schema: { type: string, enum: [home, movie, series, anime, tv, radio, other] }
+          description: "Seção do app: `movie`, `series`, `anime`, `tv`, `other` ou `home` (filmes + séries + anime)"
+          schema: { type: string, enum: [home, movie, series, anime, tv, other] }
         - { name: limit, in: query, schema: { type: integer, default: 50 } }
         - name: save
           in: query
@@ -632,7 +633,7 @@ paths:
         `recommended` é a melhor fonte que toca no navegador e `alternatives` os índices das
         próximas, para o player trocar sozinho se uma falhar. `routing.best` é o add-on líder do tipo.
 
-        **Canais (TV ao vivo / rádio)**: com `name` (nome do canal), o mesmo canal é procurado nos
+        **Canais (TV ao vivo)**: com `name` (nome do canal), o mesmo canal é procurado nos
         outros add-ons da seção e os streams encontrados entram no fim da lista com `fallback`
         (add-on, id e grau de semelhança do nome) — se o canal cair num add-on, o player segue em outro.
         `fallbacks` diz quantos foram somados.
@@ -666,7 +667,7 @@ paths:
         - { name: quality, in: query, schema: { type: string, enum: [4K, 1080p, 720p, 480p] } }
         - { name: hideP2P, in: query, schema: { type: boolean } }
         - { name: name, in: query, description: "nome do canal/estação para buscar o mesmo canal em outros add-ons", schema: { type: string, maxLength: 120 } }
-        - { name: section, in: query, description: "seção onde procurar o mesmo canal (padrão `tv`)", schema: { type: string, enum: [tv, radio] } }
+        - { name: section, in: query, description: "seção onde procurar o mesmo canal (padrão `tv`)", schema: { type: string, enum: [tv] } }
         - { name: limit, in: query, description: "máximo de fontes na resposta (0 = todas)", schema: { type: integer, minimum: 0, maximum: 1000, default: 0 } }
         - { name: year, in: query, description: "ano do filme: arquivos que citam outro ano (a continuação num pacote) perdem pontos na escolha automática", schema: { type: integer } }
         - { name: audio, in: query, description: "versão preferida para a escolha automática (padrão: a das preferências)", schema: { type: string, enum: [dublado, legendado] } }
@@ -1413,7 +1414,7 @@ paths:
                 section:
                   type: string
                   description: "Seção do app onde os catálogos aparecem; vazio = automático"
-                  enum: ["", movie, series, anime, tv, radio, other]
+                  enum: ["", movie, series, anime, tv, other]
       responses:
         "200": { description: SystemAddon }
         "409": { description: Add-on protegido (Cinemeta) não pode ser desativado }
@@ -1436,7 +1437,7 @@ paths:
       tags: [Super Admin]
       summary: Melhor add-on agora, por tipo de conteúdo (ranking automático)
       description: |
-        Para cada tipo (filme, série, anime, TV ao vivo, rádio, música...): o líder atual,
+        Para cada tipo (filme, série, anime, TV ao vivo...): o líder atual,
         o ranking com as medições (nota 0–100, latência, respostas OK, fontes, qualidade,
         reprodução, disjuntor) e as trocas automáticas recentes. A nota vem das buscas reais,
         das verificações periódicas e dos relatos do player.

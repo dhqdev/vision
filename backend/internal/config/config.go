@@ -131,9 +131,6 @@ var DefaultSystemAddons = []string{
 	"all-iptv",
 	"nuvio-live-sports",
 	"iracemaflix",
-	// radio
-	"radios",
-	"badradio",
 }
 
 // DefaultTMDBKey is the reserve TMDB key (the same one the Ovion app uses):

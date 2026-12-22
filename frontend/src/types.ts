@@ -149,7 +149,7 @@ export interface CatalogRow {
   pending?: boolean;
 }
 
-/** Uma seção do app (Filmes, Séries, Anime, TV ao vivo, Rádio, Mais). */
+/** Uma seção do app (Filmes, Séries, Anime, TV ao vivo, Mais). */
 export interface SectionInfo {
   id: string;
   name: string;

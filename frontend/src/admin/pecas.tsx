@@ -291,7 +291,7 @@ export const horasCurto = (s: number) => (s >= 3600 ? `${(s / 3600).toLocaleStri
 const NOME_FONTE: Record<string, string> = { torrent: "Torrent", http: "Link direto", hls: "HLS", telegram: "Telegram", transcode: "Convertido", proxy: "Proxy", outro: "Outro" };
 export const nomeFonte = (s: string) => NOME_FONTE[s] ?? s;
 
-const NOME_TIPO: Record<string, string> = { movie: "Filme", series: "Série", tv: "TV", channel: "Canal", anime: "Anime", radio: "Rádio" };
+const NOME_TIPO: Record<string, string> = { movie: "Filme", series: "Série", tv: "TV", channel: "Canal", anime: "Anime" };
 export const nomeTipo = (t: string) => NOME_TIPO[t] ?? t;
 
 /** Temporada e episódio de um id "tt123:2:5". */

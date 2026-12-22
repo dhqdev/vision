@@ -13,22 +13,24 @@ import (
 )
 
 // Sections of the app. Every catalog of every add-on lands in one of them, so
-// the client only sees "Filmes", "Séries", "Anime", "TV ao vivo" and "Rádio",
-// never add-ons. The super admin can force an add-on into a section.
+// the client only sees "Filmes", "Séries", "Anime" and "TV ao vivo", never
+// add-ons. The super admin can force an add-on into a section.
 const (
 	SectionMovies = "movie"
 	SectionSeries = "series"
 	SectionAnime  = "anime"
 	SectionTV     = "tv"
-	SectionRadio  = "radio"
 	SectionOther  = "other"
+	// sectionAudio: radio stations, music and podcasts. Vision does not offer
+	// them: their catalogs never reach the client (lists, home or search).
+	sectionAudio = "audio"
 )
 
 // SectionInfo describes a section for the navigation.
 type SectionInfo struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
-	Live     bool   `json:"live"` // channels/stations: open straight in the player, no details page
+	Live     bool   `json:"live"` // channels: open straight in the player, no details page
 	Catalogs int    `json:"catalogs"`
 	Addons   int    `json:"addons"`
 }
@@ -39,28 +41,27 @@ var SectionOrder = []SectionInfo{
 	{ID: SectionSeries, Name: "Séries"},
 	{ID: SectionAnime, Name: "Anime"},
 	{ID: SectionTV, Name: "TV ao vivo", Live: true},
-	{ID: SectionRadio, Name: "Rádio", Live: true},
 	{ID: SectionOther, Name: "Mais"},
 }
 
 // ValidSection tells whether s can be forced by the super admin.
 func ValidSection(s string) bool {
 	switch s {
-	case SectionMovies, SectionSeries, SectionAnime, SectionTV, SectionRadio, SectionOther:
+	case SectionMovies, SectionSeries, SectionAnime, SectionTV, SectionOther:
 		return true
 	}
 	return false
 }
 
-// IsLiveSection tells whether items of the section are channels/stations.
-func IsLiveSection(s string) bool { return s == SectionTV || s == SectionRadio }
+// IsLiveSection tells whether items of the section are channels.
+func IsLiveSection(s string) bool { return s == SectionTV }
 
 var liveTypes = map[string]bool{
 	"tv": true, "channel": true, "channels": true, "events": true, "event": true, "sport": true, "sports": true,
 	"live": true, "livetv": true, "live tv": true, "iptv": true, "kick": true, "twitch": true,
 }
 
-var radioTypes = map[string]bool{"radio": true, "radios": true, "music": true, "audio": true, "podcast": true, "podcasts": true}
+var audioTypes = map[string]bool{"radio": true, "radios": true, "music": true, "audio": true, "podcast": true, "podcasts": true}
 
 func contains(s string, words ...string) bool {
 	for _, w := range words {
@@ -92,8 +93,8 @@ func SectionOf(a addons.Installed, c stremio.Catalog) string {
 	typ := strings.ToLower(strings.TrimSpace(c.Type))
 	text := strings.ToLower(c.ID + " " + c.Name)
 	switch {
-	case radioTypes[typ] || contains(text, "radio", "rádio", "shoutcast", "estações"):
-		return SectionRadio
+	case audioTypes[typ] || contains(text, "radio", "rádio", "shoutcast", "estações"):
+		return sectionAudio
 	case typ == "anime":
 		return SectionAnime
 	case liveTypes[typ]:
@@ -135,12 +136,14 @@ func Sections(list []addons.Installed) []SectionInfo {
 	return out
 }
 
-// inSection filters catalogs by section ("" keeps all; "home" keeps what the
-// home screen shows: movies, series and anime).
+// inSection filters catalogs by section ("" keeps all but audio; "home" keeps
+// what the home screen shows: movies, series and anime).
 func inSection(a addons.Installed, c stremio.Catalog, section string) bool {
 	switch section {
 	case "":
-		return true
+		return SectionOf(a, c) != sectionAudio
+	case sectionAudio:
+		return false
 	case "home":
 		s := SectionOf(a, c)
 		return s == SectionMovies || s == SectionSeries || s == SectionAnime
@@ -148,7 +151,7 @@ func inSection(a addons.Installed, c stremio.Catalog, section string) bool {
 	return SectionOf(a, c) == section
 }
 
-// ChannelMatch is the same channel (or radio station) found in another add-on.
+// ChannelMatch is the same channel found in another add-on.
 type ChannelMatch struct {
 	Addon addons.Installed
 	Meta  stremio.MetaPreview

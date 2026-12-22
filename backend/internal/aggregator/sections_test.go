@@ -34,8 +34,8 @@ func TestSectionOf(t *testing.T) {
 		{inst("pluto", "Pluto TV"), cat("tv", "pluto", "Canais"), SectionTV},
 		{inst("guirepo", "GuiRepo"), cat("channel", "c", "Canais"), SectionTV},
 		{inst("sports", "Sports"), cat("events", "e", "Ao vivo"), SectionTV},
-		{inst("radios", "Radios"), cat("music", "shout", "Top"), SectionRadio},
-		{inst("x", "Something"), cat("tv", "r", "Rádios do Brasil"), SectionRadio},
+		{inst("radios", "Radios"), cat("music", "shout", "Top"), sectionAudio},
+		{inst("x", "Something"), cat("tv", "r", "Rádios do Brasil"), sectionAudio},
 		{inst("com.youtube", "YouTube"), cat("channel", "yt", "Canais"), SectionOther},
 		{inst("x", "Other"), cat("collections", "p", "Coleções"), SectionOther},
 	}
@@ -56,6 +56,8 @@ func TestSectionsAndFilters(t *testing.T) {
 		inst("cinemeta", "Cinemeta", cat("movie", "top", "Popular"), cat("series", "top", "Popular")),
 		inst("kitsu", "Kitsu", cat("anime", "t", "Trending")),
 		inst("pluto", "Pluto", cat("tv", "p", "Canais"), cat("tv", "q", "Esportes")),
+		// Radio left the app: its catalogs are counted nowhere and listed nowhere.
+		inst("radios", "Radios", cat("music", "shout", "Top"), cat("tv", "r", "Rádios do Brasil")),
 	}
 	secs := Sections(list)
 	var ids []string
@@ -73,6 +75,12 @@ func TestSectionsAndFilters(t *testing.T) {
 	}
 	if n := len(Catalogs(list, "", SectionTV)); n != 2 {
 		t.Errorf("tv catalogs = %d", n)
+	}
+	if n := len(Catalogs(list, "", "")); n != 5 {
+		t.Errorf("all catalogs = %d, want 5 (no radio)", n)
+	}
+	if n := len(Catalogs(list, "", sectionAudio)); n != 0 {
+		t.Errorf("audio catalogs = %d, want 0", n)
 	}
 	first := FirstCatalogs(list, SectionTV, 1)
 	if len(first) != 1 || len(first[0].Manifest.Catalogs) != 1 || first[0].Manifest.Catalogs[0].ID != "p" {

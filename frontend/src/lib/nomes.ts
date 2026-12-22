@@ -29,7 +29,6 @@ const NOMES: Record<string, string> = {
   "last videos": "Vídeos recentes",
   channels: "Canais",
   "all channels": "Todos os canais",
-  radios: "Rádios",
 };
 
 /** "Popular" → "Populares"; "Kitsu Trending" → "Em alta no Kitsu"; "X - movie" → "X". */

@@ -1,5 +1,5 @@
 /**
- * Toca um canal (TV) ou uma estação (rádio) com troca automática: tenta a
+ * Toca um canal de TV com troca automática: tenta a
  * melhor fonte; se ela não começar em alguns segundos (ou der erro), tenta a
  * mesma pelo servidor do Vision (cabeçalhos, CORS, http→https) e depois as
  * próximas — inclusive o mesmo canal achado em outros add-ons (`fallback`).
@@ -43,7 +43,7 @@ export function tentativasDe(r: StreamsResponse, maximo = 12): Tentativa[] {
 }
 
 /** As fontes de um canal, procurando o mesmo canal nos outros add-ons da seção. */
-export function buscarFontes(m: MetaPreview, secao: "tv" | "radio") {
+export function buscarFontes(m: MetaPreview, secao: "tv") {
   const path = `/api/streams/${enc(m.type)}/${enc(m.id)}`;
   return get<StreamsResponse>(withQuery(path, { name: m.name.slice(0, 120), section: secao, hideP2P: true }));
 }

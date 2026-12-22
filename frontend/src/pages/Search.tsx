@@ -12,19 +12,20 @@ import { chaveCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
-import { abrirFicha } from "../lib/abrir";
+import { abrirTitulo } from "../lib/abrir";
 import { navigate, withQuery, type Route } from "../router";
 import type { CatalogRow, MetaPreview } from "../types";
 import "../styles/vod.css";
 import "../styles/telas-vs.css";
+import { imagemPara } from "../lib/imagens";
 
 function Resultado({ m }: { m: MetaPreview }) {
   const [quebrou, setQuebrou] = useState(false);
   return (
-    <button type="button" className="vod-card-poster" onClick={() => abrirFicha(m.type, m.id)} title={m.name}>
+    <button type="button" className="vod-card-poster" onClick={() => abrirTitulo(m)} title={m.name}>
       <div className="vod-card-poster-thumb">
         {m.poster && !quebrou
-          ? <img src={m.poster} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setQuebrou(true)} />
+          ? <img src={imagemPara(m.poster, "capa")} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setQuebrou(true)} />
           : <span className="vod-poster-letra">{m.name.charAt(0)}</span>}
       </div>
       <strong className="vod-card-poster-nome">{m.name}</strong>

@@ -22,7 +22,7 @@ import { secaoDoDescobrir } from "../components/shell/secao";
 import { Tela, useCasca } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
-import { abrirFicha } from "../lib/abrir";
+import { abrirTitulo } from "../lib/abrir";
 import { useBoard, visiveis } from "../lib/board";
 import { naLista, useBiblioteca } from "../lib/biblioteca";
 import { navigate, withQuery, type Route } from "../router";
@@ -32,6 +32,7 @@ import { Sorteio } from "../components/Sorteio";
 import type { CatalogInfo, CatalogRow, MetaPreview } from "../types";
 import "../styles/vod.css";
 import "../styles/telas-vs.css";
+import { imagemPara } from "../lib/imagens";
 
 const PLURAL: Record<string, string> = { movie: "Filmes", series: "Séries", anime: "Anime", channel: "Canais", tv: "TV ao vivo" };
 export const pluralTipo = (t: string) => PLURAL[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
@@ -40,11 +41,11 @@ export function Capa({ m, aoPassar }: { m: MetaPreview; aoPassar?: (fundo: strin
   const [quebrou, setQuebrou] = useState(false);
   const fav = naLista(m.type, m.id);
   return (
-    <button type="button" className="vod-card-poster" onClick={() => abrirFicha(m.type, m.id)} title={m.name}
+    <button type="button" className="vod-card-poster" onClick={() => abrirTitulo(m)} title={m.name}
       onMouseEnter={() => aoPassar?.(m.background ?? null)} onMouseLeave={() => aoPassar?.(null)}>
       <div className="vod-card-poster-thumb">
         {m.poster && !quebrou
-          ? <img src={m.poster} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setQuebrou(true)} />
+          ? <img src={imagemPara(m.poster, "capa")} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setQuebrou(true)} />
           : <span className="vod-poster-letra">{m.name.charAt(0)}</span>}
         {fav && <span className="vod-badge-favorito" title="Na Minha lista">★</span>}
       </div>

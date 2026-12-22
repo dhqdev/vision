@@ -3,7 +3,7 @@
  * deitados no computador e no tablet, capas em pé no celular.
  */
 import { veFontes } from "../api";
-import { abrirFicha, assistir } from "../lib/abrir";
+import { abrirTitulo, assistir } from "../lib/abrir";
 import { navigate, withQuery } from "../router";
 import type { CatalogRow, MetaPreview } from "../types";
 import { nomeCatalogo } from "../lib/nomes";
@@ -15,10 +15,10 @@ export const rotuloItem = (m: MetaPreview) => [rotuloTipo(m.type), m.releaseInfo
 
 export function CartaoDoCatalogo({ m, deitado }: { m: MetaPreview; deitado: boolean }) {
   return deitado ? (
-    <CartaoDeitado meta={m} rotulo={rotuloItem(m)} aoAbrir={() => abrirFicha(m.type, m.id)} aoAssistir={() => assistir(m.type, m.id)} />
+    <CartaoDeitado meta={m} rotulo={rotuloItem(m)} aoAbrir={() => abrirTitulo(m)} aoAssistir={() => assistir(m.type, m.id)} />
   ) : (
     <CartaoCapa titulo={m.name} capa={m.poster} rotulo={m.releaseInfo || rotuloTipo(m.type)} formato={m.posterShape}
-      aoAbrir={() => abrirFicha(m.type, m.id)} />
+      aoAbrir={() => abrirTitulo(m)} />
   );
 }
 

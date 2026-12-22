@@ -671,7 +671,7 @@ func (s *Service) AutoArchive(ctx context.Context, q Request, watched time.Durat
 		return
 	}
 	if q.ItemType != "movie" && q.ItemType != "series" && q.ItemType != "anime" {
-		return // live channels and radio are not archived
+		return // live channels are not archived
 	}
 	if q.VideoID == "" {
 		q.VideoID = q.ItemID

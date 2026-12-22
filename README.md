@@ -157,11 +157,11 @@ No primeiro boot o Vision instala sozinho, para **todos os usuários**:
 | Torrentio, Comet, Peerflix, TorrentsDB, Brazuca Torrents | streams de filmes, séries e animes (P2P; com debrid se configurado) |
 | Public Domain Movies, Iracemaflix | filmes livres e nacionais |
 | Pluto TV, Tvvio, TVPlay, GuiRepo TV, NTC TV, IPTV (iptv-org), StremTV, All IPTV, Nuvio Live Sports | a seção **TV ao vivo** (canais brasileiros e do mundo, esportes) |
-| Radios (SHOUTcast), BadRadio | a seção **Rádio** |
 
-Cada catálogo cai numa seção do app — **Filmes, Séries, Anime, TV ao vivo e
-Rádio** — pelo tipo e pelo add-on (`GET /api/sections`); o super admin pode
-fixar a seção de um add-on no painel. Na TV ao vivo e no Rádio, se um canal
+Cada catálogo cai numa seção do app — **Filmes, Séries, Anime e TV ao vivo**
+— pelo tipo e pelo add-on (`GET /api/sections`); o super admin pode fixar a
+seção de um add-on no painel. Rádio, música e podcasts ficam de fora (os
+catálogos desse tipo não aparecem em lugar nenhum). Na TV ao vivo, se um canal
 cair, o player procura **o mesmo canal em outro add-on** e troca sozinho.
 
 Todos foram testados de ponta a ponta (manifesto → catálogo → detalhes →
@@ -270,18 +270,18 @@ partir do servidor e mostra quantos estão no ar por categoria, com o botão
 
 ### Escolha automática do melhor add-on
 
-O usuário final não escolhe add-on: abre o filme, a série, o canal ou a rádio
+O usuário final não escolhe add-on: abre o filme, a série ou o canal
 e clica em **▶ Assistir agora**. O servidor decide sozinho.
 
 1. **Nota por tipo de conteúdo.** Cada add-on do sistema recebe uma nota de 0
-   a 100 separada para filmes, séries, anime, TV ao vivo, rádio, música...
+   a 100 separada para filmes, séries, anime, TV ao vivo...
    A nota soma confiabilidade (40), velocidade (25), quantidade de fontes (20)
    e qualidade (15). Quando o player avisa se o vídeo tocou ou não, isso
    também entra na nota (25%).
 2. **De onde vêm as medições.** Cada busca de streams feita pelos usuários
    conta. A verificação automática (`VISION_ADDON_CHECK_INTERVAL`) testa
    também cada tipo: um filme e um episódio conhecidos, e, para TV ao vivo,
-   rádio e música, o primeiro item do próprio catálogo do add-on.
+   o primeiro item do próprio catálogo do add-on.
 3. **Troca automática.** O líder de cada tipo só muda quando outro passa à
    frente com folga (5 pontos). Isso evita ficar trocando por ruído. Se o líder
    cair, a troca é imediata. Toda troca fica no histórico com o motivo.
@@ -309,7 +309,7 @@ ranking.
 [stremio-addons.net](https://stremio-addons.net) (a fonte dela é o repositório
 [Stremio-Community/stremio-addons-list](https://github.com/Stremio-Community/stremio-addons-list)),
 nas mesmas categorias do site: anime, doramas, bollywood, debrid, streams HTTP,
-TV ao vivo, metadados, outros, filmes, música, rádios, legendas, torrents,
+TV ao vivo, metadados, outros, filmes, música, legendas, torrents,
 rastreamento, séries e usenet. A lista vem embutida no binário; para atualizar:
 
 ```bash

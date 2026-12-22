@@ -552,7 +552,7 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 
 | Método | Rota | Acesso | O que faz |
 |---|---|---|---|
-| `GET` | `/api/sections` | usuário logado | Seções do app (Filmes, Séries, Anime, TV ao vivo, Rádio, Mais) com o número de catálogos e add-ons |
+| `GET` | `/api/sections` | usuário logado | Seções do app (Filmes, Séries, Anime, TV ao vivo, Mais) com o número de catálogos e add-ons |
 | `GET` | `/api/types` | usuário logado | Tipos de conteúdo oferecidos pelos catálogos instalados |
 | `GET` | `/api/tv/channels` | usuário logado | Canais de TV ao vivo por categoria, com o que passa agora e a seguir |
 | `GET` | `/api/tv/guide` | usuário logado | Programação de canais, hora a hora (a grade do guia) |
@@ -575,11 +575,12 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 
 ### `GET /api/sections`
 
-Seções do app (Filmes, Séries, Anime, TV ao vivo, Rádio, Mais) com o número de catálogos e add-ons  
+Seções do app (Filmes, Séries, Anime, TV ao vivo, Mais) com o número de catálogos e add-ons  
 Acesso: **usuário logado**
 
-Cada catálogo cai numa seção pelo tipo (`tv`/`channel`/`events` → TV ao vivo, `radio`/`music` →
-Rádio, `anime` → Anime) e pelo add-on (Kitsu, catálogos de anime → Anime). O super admin pode
+Cada catálogo cai numa seção pelo tipo (`tv`/`channel`/`events` → TV ao vivo, `anime` → Anime)
+e pelo add-on (Kitsu, catálogos de anime → Anime). Rádio, música e podcasts (`radio`/`music`)
+ficam de fora: não aparecem em nenhuma lista. O super admin pode
 forçar a seção de um add-on do sistema (`PATCH /api/superadmin/addons/{key}`). Só aparecem as
 seções que têm catálogos.
 
@@ -646,7 +647,7 @@ Acesso: **usuário logado**
 Parâmetros:
 
 - `type` (string, na query)
-- `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `radio`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)
+- `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `other` ou `home` (filmes + séries + anime)
 
 Respostas:
 
@@ -665,7 +666,7 @@ mesmo vencidos (e atualizados em segundo plano), e falhas recentes não são rep
 Parâmetros:
 
 - `type` (string, na query)
-- `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `radio`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)
+- `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `other` ou `home` (filmes + séries + anime)
 - `limit` (integer, na query): padrão `20`; itens por linha
 - `perAddon` (integer, na query): no máximo N catálogos de cada add-on (destaques da TV ao vivo)
 
@@ -700,7 +701,7 @@ Parâmetros:
 
 - `q` (string, na query, obrigatório)
 - `type` (string, na query)
-- `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `radio`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `radio`, `other` ou `home` (filmes + séries + anime)
+- `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `other` ou `home` (filmes + séries + anime)
 - `limit` (integer, na query): padrão `50`
 - `save` (boolean, na query): padrão `True`; `false` não grava o termo no histórico (busca ao vivo, enquanto se digita)
 
@@ -822,7 +823,7 @@ terminam em segundo plano (`pending`). Cada stream tem `score` (0–100: ranking
 `recommended` é a melhor fonte que toca no navegador e `alternatives` os índices das
 próximas, para o player trocar sozinho se uma falhar. `routing.best` é o add-on líder do tipo.
 
-**Canais (TV ao vivo / rádio)**: com `name` (nome do canal), o mesmo canal é procurado nos
+**Canais (TV ao vivo)**: com `name` (nome do canal), o mesmo canal é procurado nos
 outros add-ons da seção e os streams encontrados entram no fim da lista com `fallback`
 (add-on, id e grau de semelhança do nome) — se o canal cair num add-on, o player segue em outro.
 `fallbacks` diz quantos foram somados.
@@ -858,7 +859,7 @@ Parâmetros:
 - `quality` (string, na query): valores: `4K`, `1080p`, `720p`, `480p`
 - `hideP2P` (boolean, na query)
 - `name` (string, na query): nome do canal/estação para buscar o mesmo canal em outros add-ons
-- `section` (string, na query): valores: `tv`, `radio`; seção onde procurar o mesmo canal (padrão `tv`)
+- `section` (string, na query): valores: `tv`; seção onde procurar o mesmo canal (padrão `tv`)
 - `limit` (integer, na query): padrão `0`; máximo de fontes na resposta (0 = todas)
 - `year` (integer, na query): ano do filme: arquivos que citam outro ano (a continuação num pacote) perdem pontos na escolha automática
 - `audio` (string, na query): valores: `dublado`, `legendado`; versão preferida para a escolha automática (padrão: a das preferências)
@@ -1945,7 +1946,7 @@ Corpo (JSON):
 - `enabled` (boolean)
 - `note` (string)
 - `transportUrl` (string)
-- `section` (string): valores: ``, `movie`, `series`, `anime`, `tv`, `radio`, `other`; Seção do app onde os catálogos aparecem; vazio = automático
+- `section` (string): valores: ``, `movie`, `series`, `anime`, `tv`, `other`; Seção do app onde os catálogos aparecem; vazio = automático
 
 Respostas:
 
@@ -1984,7 +1985,7 @@ Respostas:
 Melhor add-on agora, por tipo de conteúdo (ranking automático)  
 Acesso: **público**
 
-Para cada tipo (filme, série, anime, TV ao vivo, rádio, música...): o líder atual,
+Para cada tipo (filme, série, anime, TV ao vivo...): o líder atual,
 o ranking com as medições (nota 0–100, latência, respostas OK, fontes, qualidade,
 reprodução, disjuntor) e as trocas automáticas recentes. A nota vem das buscas reais,
 das verificações periódicas e dos relatos do player.

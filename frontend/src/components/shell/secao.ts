@@ -1,7 +1,7 @@
 /** Qual aba da navegação está acesa para uma rota do Vision. */
 import type { Route } from "../../router";
 
-export type Secao = "inicio" | "filmes" | "series" | "anime" | "tv" | "radio" | "lista" | "busca" | "addons" | "ajustes" | null;
+export type Secao = "inicio" | "filmes" | "series" | "anime" | "tv" | "lista" | "busca" | "addons" | "ajustes" | null;
 
 /** A seção do catálogo (movie, series, anime) que a tela Descobrir mostra. */
 export function secaoDoDescobrir(route: Route): "movie" | "series" | "anime" | "" {
@@ -27,8 +27,6 @@ export function secaoDa(route: Route): Secao {
     }
     case "tv":
       return "tv";
-    case "radio":
-      return "radio";
     case "library":
       return "lista";
     case "search":

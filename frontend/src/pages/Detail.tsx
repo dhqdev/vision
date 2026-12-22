@@ -12,12 +12,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { absoluteUrl, currentUser, enc, errorMessage, get, patch, post, put, del, veFontes } from "../api";
 import { Toast, copyText, formatBytes, useLoad } from "../components/ui";
-import { EsqueletoTexto } from "../components/Carregando";
 import { useConsulta, useEhCelular } from "../components/tela";
 import { Comentarios } from "../components/Comentarios";
 import { Estudios, FichaInfo, duracao } from "../components/FichaInfo";
 import { marcarNaLista } from "../lib/biblioteca";
 import { aquecer, aquecerVideo, aquecido, urlDaFicha, urlDasFontes } from "../lib/aquecer";
+import { previaGuardada, type PreviaDaFicha } from "../lib/abrir";
 import { nomeIdioma, rotuloDoIdioma } from "../lib/idiomas";
 import { Bandeira } from "../components/Bandeira";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
@@ -43,6 +43,14 @@ export interface PlayState {
   /** Imagem larga e logo do título: a tela de abertura do player enquanto o vídeo chega. */
   fundo?: string;
   logo?: string;
+  /**
+   * Uma troca que a pessoa pediu no meio do vídeo (idioma, servidor, qualidade):
+   * o que tocava antes. Se a nova fonte não abrir logo, o player volta para ela,
+   * do mesmo ponto, em vez de ficar carregando.
+   */
+  voltarPara?: { item: StreamItem; alternatives?: StreamItem[]; /** "Inglês", "outra fonte"… */ rotulo: string; falhas?: number };
+  /** Veio de uma troca no meio do vídeo: resumeAt é o ponto exato (vale mais que a biblioteca). */
+  noMeio?: boolean;
 }
 
 /** O player já aberto troca de vídeo na hora (fonte, qualidade, próximo episódio). */
@@ -67,11 +75,61 @@ function episodeLabel(v: Video) {
   return v.title ?? v.name ?? v.id;
 }
 
-const AO_VIVO = new Set(["tv", "channel", "events", "radio", "music"]);
+const AO_VIVO = new Set(["tv", "channel", "events"]);
 const TIPO: Record<string, string> = { movie: "FILME", series: "SÉRIE", anime: "ANIME", channel: "CANAL", tv: "TV" };
 const rotaDaFicha = (type: string, id: string, video?: string) => withQuery(href("detail", type, id).slice(1), { video });
 
 /** "136" → "2h 16min". */
+
+/**
+ * A ficha enquanto os dados chegam: o que o cartão já sabia (fundo, capa, logo
+ * ou nome, ano, nota, sinopse) no lugar exato da ficha pronta, e um brilho
+ * correndo só onde ainda falta. Sem pulo quando a ficha chega.
+ */
+function FichaCarregando({ previa, type, aoFechar }: { previa: PreviaDaFicha | null; type: string; aoFechar: () => void }) {
+  const fundo = previa?.background;
+  const capa = previa?.poster;
+  const [logoQuebrou, setLogoQuebrou] = useState(false);
+  return (
+    <>
+      <div className="vod-ficha-hero com-fundo vs-ficha-carregando" aria-busy="true">
+        <div className={`vod-ficha-banner${fundo ? "" : " esperando"}`}>
+          {capa && <img className="vod-ficha-banner-reserva" src={capa} alt="" referrerPolicy="no-referrer" />}
+          {fundo && <img className="vod-ficha-banner-img" src={fundo} alt="" decoding="async" fetchPriority="high" referrerPolicy="no-referrer"
+            ref={(el) => { if (el?.complete && el.naturalWidth) el.classList.add("carregou", "ja"); }}
+            onLoad={(e) => e.currentTarget.classList.add("carregou")} />}
+        </div>
+        <div className="vod-ficha-hero-veu" />
+        <button className="vod-btn-fechar" onClick={aoFechar} aria-label="Fechar">×</button>
+        <div className="vod-ficha-hero-corpo">
+          <div className="vod-ficha-hero-capa">{capa ? <img src={capa} alt="" referrerPolicy="no-referrer" /> : <span className="vs-brilho vs-brilho-capa" />}</div>
+          <div className="vod-ficha-hero-detalhes">
+            <span className="vod-ficha-tag-tipo">{TIPO[type] ?? type.toUpperCase()}</span>
+            {previa?.logo && !logoQuebrou
+              ? <h2 className="vod-ficha-titulo vs-ficha-logo"><img src={previa.logo} alt={previa.name} referrerPolicy="no-referrer" onError={() => setLogoQuebrou(true)} /></h2>
+              : previa?.name ? <h2 className="vod-ficha-titulo">{previa.name}</h2> : <span className="vs-brilho vs-brilho-titulo" />}
+            <div className="vod-ficha-selos">
+              {previa?.imdbRating && Number(previa.imdbRating) > 0 && <span className="vod-selo-nota">★ {previa.imdbRating}</span>}
+              {previa?.releaseInfo && <span className="vod-selo">{previa.releaseInfo}</span>}
+              <span className="vs-brilho vs-brilho-selo" /><span className="vs-brilho vs-brilho-selo" />
+            </div>
+            {previa?.genres?.length ? <p className="vod-ficha-generos-linha">{previa.genres.slice(0, 3).join("  ·  ")}</p> : null}
+            <div className="vod-ficha-botoes">
+              <span className="vod-btn-assistir vs-btn-esperando" aria-hidden="true"><span className="vs-ficha-pontos"><i /><i /><i /></span></span>
+              <div className="vod-ficha-icones" aria-hidden="true">
+                {[0, 1, 2].map((i) => <span key={i} className="vod-acao-icone"><span className="vod-acao-icone-bola vs-brilho" /></span>)}
+              </div>
+            </div>
+            {previa?.description
+              ? <div className="vs-ficha-sinopse-caixa"><p className="vod-ficha-sinopse">{previa.description}</p></div>
+              : <div className="vs-brilho-linhas" aria-hidden="true"><span className="vs-brilho" /><span className="vs-brilho" /><span className="vs-brilho" /></div>}
+          </div>
+        </div>
+      </div>
+      <div className="vod-ficha-corpo"><span className="visualmente-oculto" role="status">Buscando os dados de {previa?.name ?? "o título"}…</span></div>
+    </>
+  );
+}
 
 /** Classificação indicativa do Brasil, com a cor oficial. */
 function Classificacao({ valor }: { valor: string }) {
@@ -317,14 +375,7 @@ export default function Detail({ route }: { route: Route }) {
 
   let corpo;
   if (meta.loading) {
-    corpo = (
-      <>
-        <div className="vod-ficha-hero com-fundo"><div className="vod-ficha-banner esperando" /><div className="vod-ficha-hero-veu" />
-          <button className="vod-btn-fechar" onClick={fechar} aria-label="Fechar">×</button>
-        </div>
-        <div className="vod-ficha-corpo"><EsqueletoTexto linhas={4} rotulo="Buscando os dados do título" /></div>
-      </>
-    );
+    corpo = <FichaCarregando previa={previaGuardada(type, id)} type={type} aoFechar={fechar} />;
   } else if (meta.error || !m) {
     corpo = (
       <div className="vs-ficha-erro">
@@ -757,7 +808,7 @@ function Streams({
       // 1.800+ torrents, ~5 MB que o celular baixava só para mostrar a lista.
       limit: 80,
       // Canal ao vivo: o servidor junta o mesmo canal achado nos outros add-ons (troca automática).
-      ...(AO_VIVO.has(type) ? { name: title.slice(0, 120), section: type === "radio" || type === "music" ? "radio" : "tv" } : {}),
+      ...(AO_VIVO.has(type) ? { name: title.slice(0, 120), section: "tv" } : {}),
     })),
     [type, videoId, sort, quality, hideP2P, year],
   );

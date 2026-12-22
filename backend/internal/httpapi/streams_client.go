@@ -252,11 +252,11 @@ func (s *Server) addonKeyOf(list []addons.Installed, reported string) (addons.In
 	return addons.Installed{}, false
 }
 
-// isLiveType tells the live types (channels, events, radio): no audio
+// isLiveType tells the live types (channels, events): no audio
 // versions, no file size.
 func isLiveType(typ string) bool {
 	switch typ {
-	case "tv", "channel", "events", "radio", "music":
+	case "tv", "channel", "events":
 		return true
 	}
 	return false

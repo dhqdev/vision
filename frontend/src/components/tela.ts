@@ -26,17 +26,20 @@ export const useEhCelular = () => useConsulta(CONSULTA_CELULAR);
 export const ehToque = () => bate(CONSULTA_TOQUE);
 export const poucoMovimento = () => bate("(prefers-reduced-motion: reduce)");
 
-/** Troca de aba com a tela nova entrando para o lado da aba escolhida (transicaoTela do Ovion). */
-let pendente: "frente" | "tras" | null = null;
+/**
+ * Troca de aba: a tela nova entra deslizando do lado da aba escolhida e a
+ * antiga sai pelo outro, como páginas lado a lado (o App monta as duas).
+ */
+export type Direcao = "frente" | "tras";
+let pendente: Direcao | null = null;
 export function trocarTela(trocar: () => void, direcao: -1 | 0 | 1 = 0): void {
   if (poucoMovimento()) { trocar(); return; }
   pendente = direcao > 0 ? "frente" : direcao < 0 ? "tras" : null;
   trocar();
 }
-/** O App chama ao montar a tela nova. */
+/** Para onde a troca em andamento desliza (o App lê ao trocar de tela). */
+export const direcaoPendente = (): Direcao | null => pendente;
+/** O App chama depois de montar a tela nova. */
 export function telaTrocou(): void {
-  const h = document.documentElement;
-  if (pendente) h.dataset.direcaoTela = pendente;
-  else delete h.dataset.direcaoTela;
   pendente = null;
 }

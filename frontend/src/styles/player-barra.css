@@ -152,7 +152,7 @@
   .pv-barra.dedo .pv-previa-quadro { width: 240px; }
 }
 
-/* ───────── Avançar / voltar: a lateral acende ───────── */
+/* ───────── Avançar / voltar: o contador, sem clarão branco na tela ───────── */
 .pv-salto {
   position: absolute;
   inset: 0;
@@ -161,25 +161,6 @@
   pointer-events: none;
   color: #fff;
   animation: pv-salto-entra 0.18s ease-out;
-}
-.pv-salto-luz {
-  position: absolute;
-  top: -6%;
-  bottom: -6%;
-  width: 40%;
-  background: radial-gradient(120% 70% at var(--pv-luz-x) 50%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07) 60%, rgba(255, 255, 255, 0.04));
-}
-.pv-salto.volta .pv-salto-luz { left: 0; --pv-luz-x: 0%; border-radius: 0 50% 50% 0 / 0 50% 50% 0; }
-.pv-salto.avanca .pv-salto-luz { right: 0; --pv-luz-x: 100%; border-radius: 50% 0 0 50% / 50% 0 0 50%; }
-.pv-salto.do-botao .pv-salto-luz { opacity: 0.75; }
-.pv-salto-onda {
-  position: absolute;
-  width: 96px;
-  height: 96px;
-  margin: -48px 0 0 -48px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 70%);
-  animation: pv-onda 0.62s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
 }
 .pv-salto-miolo {
   position: absolute;
@@ -207,9 +188,10 @@
 .pv-salto-setas i:nth-child(2) { animation-delay: 0.12s; }
 .pv-salto-setas i:nth-child(3) { animation-delay: 0.24s; }
 .pv-salto-total {
-  padding: 3px 10px;
+  padding: 5px 14px;
   border-radius: 999px;
-  font-size: 1rem;
+  background: rgba(10, 10, 14, 0.5);
+  font-size: 1.05rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -217,16 +199,16 @@
 }
 .pv-salto.do-botao .pv-salto-total { background: rgba(10, 10, 14, 0.45); font-size: 0.92rem; }
 @keyframes pv-salto-entra { from { opacity: 0; } }
-@keyframes pv-onda {
-  from { transform: scale(0.3); opacity: 1; }
-  to { transform: scale(4); opacity: 0; }
-}
 @keyframes pv-seta {
   0% { opacity: 0.25; }
   35% { opacity: 1; }
   100% { opacity: 0.25; }
 }
 @keyframes pv-total { from { transform: scale(0.7); opacity: 0.4; } }
+
+/* Os botões de pular da barra: maiores que os outros ícones. */
+.control-btn.control-pulo { width: 48px; height: 48px; }
+.control-btn.control-pulo svg { width: 32px; height: 32px; }
 
 /* A seta dos botões de pular gira em torno do centro do círculo. */
 .pv-giro { transform-box: view-box; transform-origin: 12px 12px; }
@@ -240,7 +222,7 @@
 .player-sinal .player-sinal-bola { background: rgba(10, 10, 14, 0.42); }
 
 @media (prefers-reduced-motion: reduce) {
-  .pv-salto, .pv-salto-onda, .pv-salto-setas i, .pv-salto-total, .centro-play svg { animation: none; }
+  .pv-salto, .pv-salto-setas i, .pv-salto-total, .centro-play svg { animation: none; }
   .pv-salto-setas i { opacity: 1; }
 }
 
@@ -393,3 +375,82 @@
 .abrindo-video-fechar:hover { background: rgba(255, 255, 255, 0.18); }
 .abrindo-video-fechar:active { transform: scale(0.92); }
 @media (prefers-reduced-motion: reduce) { .abrindo-video { animation: none; } }
+
+/* ───────── Sugestões: mais títulos dentro do player ───────── */
+.pv-botao-sugestoes { width: auto; gap: 8px; padding: 0 14px 0 10px; border-radius: 999px; }
+.pv-botao-sugestoes span { font-size: 0.86rem; font-weight: 600; white-space: nowrap; }
+@media (max-width: 700px) {
+  .pv-botao-sugestoes { width: 40px; padding: 0; }
+  .pv-botao-sugestoes span { display: none; }
+}
+.pv-sugestoes {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: flex-end;
+  background: linear-gradient(0deg, rgba(4, 4, 8, 0.92) 0%, rgba(4, 4, 8, 0.6) 45%, rgba(4, 4, 8, 0.15) 100%);
+  animation: pv-sug-fundo 0.25s ease both;
+  cursor: default;
+}
+.pv-sugestoes.fim { background: rgba(4, 4, 8, 0.82); align-items: center; }
+/* Com as sugestões abertas, os controles do player saem da frente. */
+.movie-player.com-sugestoes .player-controls,
+.movie-player.com-sugestoes .controles-centro { opacity: 0; pointer-events: none; }
+@keyframes pv-sug-fundo { from { opacity: 0; } }
+.pv-sugestoes-painel {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 clamp(16px, 4vw, 48px) calc(clamp(18px, 4vh, 40px) + env(safe-area-inset-bottom, 0px));
+  color: #fff;
+  animation: pv-sug-sobe 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes pv-sug-sobe { from { transform: translateY(40px); opacity: 0; } }
+.pv-sugestoes-painel header { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.pv-sugestoes-painel h3 { margin: 0; font-size: clamp(1.1rem, 2.4vw, 1.6rem); font-weight: 800; letter-spacing: -0.02em; }
+.pv-sugestoes-painel header p { margin: 2px 0 0; font-size: 0.86rem; color: rgba(255, 255, 255, 0.6); }
+.pv-sugestoes-fechar {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
+  color: #fff; background: rgba(255, 255, 255, 0.12); cursor: pointer; transition: background 0.15s ease, transform 0.15s ease;
+}
+.pv-sugestoes-fechar:hover { background: rgba(255, 255, 255, 0.22); }
+.pv-sugestoes-fechar:active { transform: scale(0.92); }
+.pv-sugestoes-fechar svg { width: 18px; height: 18px; }
+.pv-sugestoes-lista { display: flex; gap: clamp(10px, 1.4vw, 16px); padding: 4px 2px 6px; }
+.pv-sugestao {
+  flex: none; display: flex; flex-direction: column; gap: 4px; width: clamp(108px, 13vw, 168px); padding: 0; border: 0;
+  background: none; color: #fff; text-align: left; cursor: pointer; animation: pv-sug-sobe 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.pv-sugestoes.fim .pv-sugestao { width: clamp(120px, 15vw, 200px); }
+.pv-sugestao-capa {
+  position: relative; display: grid; place-items: center; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 12px;
+  background: linear-gradient(135deg, #1d1b2b, #101018); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2), box-shadow 0.22s ease;
+}
+.pv-sugestao-capa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pv-sugestao-capa b { font-size: 2rem; color: rgba(255, 255, 255, 0.4); }
+.pv-sugestao-nota {
+  position: absolute; left: 6px; top: 6px; padding: 2px 7px; border-radius: 999px; font-style: normal; font-size: 0.7rem; font-weight: 700;
+  background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.pv-sugestao:hover .pv-sugestao-capa, .pv-sugestao:focus-visible .pv-sugestao-capa { transform: translateY(-4px) scale(1.03); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.6), 0 0 0 2px #fff; }
+.pv-sugestao:focus-visible { outline: none; }
+.pv-sugestao:active .pv-sugestao-capa { transform: scale(0.97); }
+.pv-sugestao-nome { overflow: hidden; font-size: 0.84rem; font-weight: 600; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
+.pv-sugestao small { font-size: 0.74rem; color: rgba(255, 255, 255, 0.55); }
+.pv-sugestoes-lista.carregando { overflow: hidden; }
+.pv-sugestao-esqueleto {
+  flex: none; width: clamp(108px, 13vw, 168px); aspect-ratio: 2 / 3; border-radius: 12px;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0.06) 30%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0.06) 70%) 0 0 / 300% 100%;
+  animation: pv-sug-brilho 1.4s ease-in-out infinite;
+}
+@keyframes pv-sug-brilho { from { background-position: 100% 0; } to { background-position: 0 0; } }
+.pv-sugestoes-vazio { margin: 0; padding: 18px 0; color: rgba(255, 255, 255, 0.65); font-size: 0.92rem; }
+@media (max-height: 420px) {
+  .pv-sugestao, .pv-sugestoes.fim .pv-sugestao, .pv-sugestao-esqueleto { width: 92px; }
+  .pv-sugestoes-painel header { margin-bottom: 8px; }
+  .pv-sugestoes-painel header p { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pv-sugestoes, .pv-sugestoes-painel, .pv-sugestao, .pv-sugestao-esqueleto { animation: none; }
+}

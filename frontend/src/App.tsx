@@ -3,24 +3,22 @@ import { contaDoAdmin, currentUser, onAuthChange, voltarParaAdmin } from "./api"
 import { RaizChat } from "./chat/RaizChat";
 import { PreviaCartao } from "./components/Cartoes";
 import { CuboCarregando } from "./components/Carregando";
-import { MiniRadio } from "./components/MiniRadio";
 import { AvisoConexao } from "./components/shell/Conexao";
 import { BotaoTopo, FundoAmbiente } from "./components/shell/Fundo";
 import { Rodape } from "./components/shell/Rodape";
-import { administra, NavegacaoMobile } from "./components/shell/Navegacao";
+import { administra, BarraTopo, NavegacaoMobile } from "./components/shell/Navegacao";
 import { secaoDa } from "./components/shell/secao";
 import { ContextoCasca, Tela } from "./components/shell/Tela";
-import { telaTrocou } from "./components/tela";
+import { direcaoPendente, poucoMovimento, telaTrocou, type Direcao } from "./components/tela";
 import { Toast } from "./components/ui";
 import { Ambiente } from "./epoca/Ambiente";
-import { useClima } from "./epoca/efeitos";
+import { useClima, useClimaPausado } from "./epoca/efeitos";
 import { carregarBiblioteca, esquecerBiblioteca } from "./lib/biblioteca";
 import { EscolhaPerfil } from "./perfis/EscolhaPerfil";
 import { Onboarding } from "./onboarding/Onboarding";
 import { carregarPerfis } from "./perfis/perfis";
 import Addons from "./pages/Addons";
 import Admin from "./pages/Admin";
-import AoVivo from "./pages/AoVivo";
 import Ajustes from "./pages/Ajustes";
 import Streaming from "./pages/Streaming";
 import Console from "./pages/Console";
@@ -35,7 +33,7 @@ import Search from "./pages/Search";
 import SettingsPage from "./pages/SettingsPage";
 import SuperAdmin from "./pages/SuperAdmin";
 import TvAoVivo from "./pages/TvAoVivo";
-import { replaceRoute, sobrepoe, useRoute, type Route } from "./router";
+import { replaceRoute, rolagemDaTelaAnterior, sobrepoe, useRoute, type Route } from "./router";
 import type { User } from "./types";
 
 const Mensagens = lazy(() => import("./pages/Mensagens"));
@@ -80,8 +78,6 @@ function telaDa(route: Route, user: User): ReactNode {
       return <Discover route={route} />;
     case "tv":
       return <TvAoVivo key="tv" route={route} />;
-    case "radio":
-      return <AoVivo key="radio" route={route} secao="radio" />;
     case "search":
       return <Search route={route} />;
     case "library":
@@ -91,7 +87,7 @@ function telaDa(route: Route, user: User): ReactNode {
     case "ajustes":
       return <Ajustes user={user} />;
     case "addons":
-      return administra(user) ? <Miolo><Addons /></Miolo> : <Restrito texto="Os add-ons são cuidados pela administração: todo o conteúdo já está nas abas Filmes, Séries, Anime, TV ao vivo e Rádio." />;
+      return administra(user) ? <Miolo><Addons /></Miolo> : <Restrito texto="Os add-ons são cuidados pela administração: todo o conteúdo já está nas abas Filmes, Séries e TV ao vivo." />;
     case "settings":
       return <Miolo><SettingsPage /></Miolo>;
     case "console":
@@ -125,10 +121,16 @@ function telaDa(route: Route, user: User): ReactNode {
 /** As telas de catálogo terminam com o rodapé (e a cena de Natal, na época). */
 const COM_RODAPE = new Set(["inicio", "discover", "library", "search"]);
 
+/** A tela que sai deslizando enquanto a nova entra (troca de aba). */
+interface Saida { chave: string; rota: Route; dir: Direcao; y: number }
+/** Quanto dura o deslize (o mesmo das animações em transicao.css). */
+const DESLIZE_MS = 440;
+
 export default function App() {
   const [user, setUser] = useState<User | null>(currentUser);
   const route = useRoute();
   const clima = useClima();
+  const climaPausado = useClimaPausado();
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => onAuthChange(setUser), []);
@@ -157,9 +159,31 @@ export default function App() {
   const fundo = porCima ? fundoRef.current : route;
   const chaveTela = fundo ? fundo.parts[0] ?? "inicio" : "";
 
+  // Troca de aba: a tela de antes continua montada (o mesmo elemento, sem
+  // recarregar nada) e sai deslizando para um lado enquanto a nova entra pelo
+  // outro, como páginas lado a lado. Só transform: roda no compositor.
+  const ultima = useRef<{ chave: string; rota: Route } | null>(null);
+  const [vista, setVista] = useState(chaveTela);
+  const [saida, setSaida] = useState<Saida | null>(null);
+  if (vista !== chaveTela) {
+    setVista(chaveTela);
+    const antes = ultima.current;
+    const dir = direcaoPendente();
+    setSaida(antes && antes.chave && chaveTela && dir && !poucoMovimento()
+      ? { chave: antes.chave, rota: antes.rota, dir, y: rolagemDaTelaAnterior() }
+      : null);
+  }
+  useLayoutEffect(() => {
+    if (fundo) ultima.current = { chave: chaveTela, rota: fundo };
+  });
   useLayoutEffect(() => {
     if (chaveTela) telaTrocou();
   }, [chaveTela]);
+  useEffect(() => {
+    if (!saida) return;
+    const t = window.setTimeout(() => setSaida(null), DESLIZE_MS + 40);
+    return () => window.clearTimeout(t);
+  }, [saida]);
 
   if (!user) {
     return route.parts[0] === "login" || ehApp() ? <Login /> : <Landing />;
@@ -173,16 +197,24 @@ export default function App() {
     <ContextoCasca.Provider value={{ secao, user }}>
       <div className={`app-vision${noPlayer ? " no-player" : ""}`}>
         <FundoAmbiente />
-        {fundo ? (
-          <div key={chaveTela} className="tela-raiz">
+        {/* A barra do topo fica parada: só a pílula desliza até a aba nova. */}
+        {fundo && <BarraTopo secao={secao} user={user} />}
+        {fundo ? [
+          saida && (
+            <div key={saida.chave} className={`tela-raiz tela-saindo para-${saida.dir}`} aria-hidden="true" inert
+              style={{ "--rolagem": `${-saida.y}px` } as React.CSSProperties}>
+              {telaDa(saida.rota, user)}
+              {COM_RODAPE.has(saida.chave) && <Rodape />}
+            </div>
+          ),
+          <div key={chaveTela} className={`tela-raiz${saida ? ` tela-entrando para-${saida.dir}` : ""}`}>
             {telaDa(fundo, user)}
             {COM_RODAPE.has(chaveTela) && <Rodape />}
-          </div>
-        ) : <div className="tela-raiz tela-raiz-vazia" />}
+          </div>,
+        ] : <div className="tela-raiz tela-raiz-vazia" />}
         {route.parts[0] === "detail" && <Detail key={route.parts.join("/")} route={route} />}
         {noPlayer && <Player />}
         {!noPlayer && <NavegacaoMobile secao={secao} route={fundo ?? route} />}
-        <MiniRadio escondido={fundo?.parts[0] === "radio"} />
         <PreviaCartao />
         <RaizChat />
         <Toast message={notice} onDone={() => setNotice(null)} />
@@ -191,7 +223,7 @@ export default function App() {
         <FaixaEntrouComo user={user} />
         {!noPlayer && <AvisoConexao />}
         {!noPlayer && <BotaoTopo />}
-        {clima && !noPlayer && <Ambiente clima={clima} />}
+        {clima && !noPlayer && <Ambiente clima={clima} pausado={climaPausado} />}
       </div>
     </ContextoCasca.Provider>
   );

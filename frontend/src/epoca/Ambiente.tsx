@@ -265,8 +265,15 @@ function curva(p: Peca, i: number): number {
   return r - Math.sqrt(Math.max(0, r * r - (r - d) * (r - d)));
 }
 
-export function Ambiente({ clima }: { clima: Clima }) {
+export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: boolean }) {
   const tela = useRef<HTMLCanvasElement>(null);
+  // Pausado (um vídeo tocando na tela): nada cai, o montinho fica parado nas barras.
+  const pausadoAgora = useRef(pausado);
+  const aoPausar = useRef<((p: boolean) => void) | null>(null);
+  useEffect(() => {
+    pausadoAgora.current = pausado;
+    aoPausar.current?.(pausado);
+  }, [pausado]);
 
   useEffect(() => {
     const cv = tela.current;
@@ -531,10 +538,11 @@ export function Ambiente({ clima }: { clima: Clima }) {
       desenharMontes();
     };
 
+    let parado = pausadoAgora.current;
     const comecar = () => {
       if (quadro) return;
       ultimo = performance.now();
-      if (calmo) { quadro = requestAnimationFrame(() => { quadro = 0; estatico(); }); return; }
+      if (calmo || parado) { quadro = requestAnimationFrame(() => { quadro = 0; estatico(); }); return; }
       quadro = requestAnimationFrame(passo);
     };
     const parar = () => { cancelAnimationFrame(quadro); quadro = 0; };
@@ -548,9 +556,15 @@ export function Ambiente({ clima }: { clima: Clima }) {
         while (parts.length < alvo) parts.push(nova(prep, w, h, false));
       }
       listadoEm = -1e9;
-      if (calmo) comecar();
+      if (calmo || parado) comecar();
     };
-    const aoRolar = () => { if (calmo) comecar(); };
+    const aoRolar = () => { if (calmo || parado) comecar(); };
+    aoPausar.current = (p) => {
+      if (p === parado) return;
+      parado = p;
+      parar();
+      comecar();
+    };
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(aoRedimensionar) : null;
     ro?.observe(cv);
 
@@ -560,6 +574,7 @@ export function Ambiente({ clima }: { clima: Clima }) {
     window.addEventListener('scroll', aoRolar, { passive: true });
     return () => {
       parar();
+      aoPausar.current = null;
       ro?.disconnect();
       criados.forEach((c) => c.remove());
       document.removeEventListener('visibilitychange', aoMudarVisibilidade);

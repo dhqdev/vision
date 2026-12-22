@@ -5,7 +5,7 @@
  * presas com `position: sticky`, a linha vermelha do "agora" e um toque no
  * programa para ver a sinopse.
  */
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { enc, get } from "../api";
 import { CuboCarregando } from "./Carregando";
 import type { TvChannel, TvProgram } from "../types";
@@ -36,7 +36,7 @@ export function useAgora(passo = 30_000): number {
   return t;
 }
 
-function corDe(nome: string): string {
+export function corDe(nome: string): string {
   let h = 0;
   for (const c of nome) h = (h * 31 + c.charCodeAt(0)) % 360;
   return `${h}`;
@@ -51,74 +51,6 @@ export function LogoCanal({ c, className = "" }: { c: { name: string; logo?: str
     <span className={`gt-logo ${className}`} style={{ "--matiz": corDe(c.name) } as CSSProperties}>
       {src ? <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setQuebrou(true)} /> : <b aria-hidden="true">{iniciais(c.name)}</b>}
     </span>
-  );
-}
-
-/** O cartão do canal: logo, nome e o programa no ar com a barra de progresso. */
-export const CartaoCanalTv = memo(function CartaoCanalTv({ c, tocando, aoTocar }: { c: TvChannel; tocando: boolean; aoTocar: (c: TvChannel) => void }) {
-  const agora = useAgora(60_000);
-  const no = c.now && Date.parse(c.now.end) > agora ? c.now : c.next && Date.parse(c.next.start) <= agora ? c.next : c.now;
-  return (
-    <button type="button" className={`gt-cartao${tocando ? " tocando" : ""}`} onClick={() => aoTocar(c)} aria-pressed={tocando}
-      aria-label={`${tocando ? "Tocando" : "Assistir"} ${c.name}${no ? `: agora ${no.title}` : ""}`}>
-      <span className="gt-cartao-topo">
-        <LogoCanal c={c} />
-        <span className="gt-cartao-nome">
-          <strong>{c.name}</strong>
-          {tocando ? <small className="gt-noar"><i /> No ar</small> : no ? <small>{hora(no.start)} – {hora(no.end)}</small> : <small>Ao vivo</small>}
-        </span>
-      </span>
-      {no ? (
-        <span className="gt-cartao-agora">
-          <span className="gt-cartao-programa">{no.title}</span>
-          <span className="gt-barra" aria-hidden="true"><i style={{ width: `${progresso(no, agora)}%` }} /></span>
-          {c.next && c.next !== no && <span className="gt-cartao-seguir">A seguir · {hora(c.next.start)} {c.next.title}</span>}
-        </span>
-      ) : (
-        <span className="gt-cartao-agora sem">
-          <span className="gt-cartao-programa">{c.genres?.slice(0, 2).join(" · ") || "Programação ao vivo"}</span>
-        </span>
-      )}
-    </button>
-  );
-});
-
-/** A programação do canal que está tocando: agora, a seguir e o resto do dia. */
-export function ProgramacaoDoCanal({ nome }: { nome: string }) {
-  const [lista, setLista] = useState<TvProgram[] | null>(null);
-  const agora = useAgora();
-  useEffect(() => {
-    let vivo = true;
-    setLista(null);
-    get<{ programs: TvProgram[] }>(`/api/tv/guide?name=${enc(nome)}&hours=18`)
-      .then((r) => vivo && setLista(r.programs))
-      .catch(() => vivo && setLista([]));
-    return () => { vivo = false; };
-  }, [nome]);
-  const futuros = useMemo(() => (lista ?? []).filter((p) => Date.parse(p.end) > agora).slice(0, 12), [lista, agora]);
-  if (lista === null) return <div className="gt-prog-lista carregando"><CuboCarregando tamanho="mini" /> Carregando a programação…</div>;
-  if (futuros.length === 0) return null;
-  return (
-    <section className="gt-prog-lista" aria-label={`Programação de ${nome}`}>
-      <h3>Programação</h3>
-      <ol>
-        {futuros.map((p, i) => {
-          const noAr = Date.parse(p.start) <= agora;
-          return (
-            <li key={p.start + p.title} className={noAr ? "noar" : ""}>
-              <time>{hora(p.start)}</time>
-              <div>
-                <b>{p.title}</b>
-                {noAr && <span className="gt-barra" aria-hidden="true"><i style={{ width: `${progresso(p, agora)}%` }} /></span>}
-                {(noAr || i < 2) && p.description && <p>{p.description}</p>}
-                {p.category && <small>{p.category}</small>}
-              </div>
-              {noAr && <span className="gt-selo-agora">AGORA</span>}
-            </li>
-          );
-        })}
-      </ol>
-    </section>
   );
 }
 

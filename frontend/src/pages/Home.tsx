@@ -21,18 +21,18 @@ import { CartaoDoCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo
 import { IconeInfo, IconeMais, IconeOk, IconePlay } from "../components/Icones";
 import { MarcaVision } from "../components/Marca";
 import { useFundo } from "../components/shell/Fundo";
-import { Avatar, useOutrasSecoes } from "../components/shell/Navegacao";
+import { Avatar } from "../components/shell/Navegacao";
 import { FileiraStreaming } from "../components/Streamings";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
-import { abrirFicha, assistir } from "../lib/abrir";
+import { abrirTitulo, assistir } from "../lib/abrir";
 import { aquecer } from "../lib/aquecer";
 import { useBoard, visiveis } from "../lib/board";
 import { alternarNaLista, naLista, useBiblioteca } from "../lib/biblioteca";
 import { navigate } from "../router";
 import { nomeCatalogo } from "../lib/nomes";
-import { titulosDoGenero, type TipoVod } from "../lib/porGenero";
+import { parecidosCom, titulosDoGenero } from "../lib/porGenero";
 import { generoDoNome, generoPorId, type Genero } from "../onboarding/generos";
 import { useGostos } from "../perfis/gostos";
 import { EnfeiteDaMarca, Luzinhas } from "../epoca/Ambiente";
@@ -67,7 +67,6 @@ function escolherDestaque(rows: CatalogRow[], preferidos: Genero[]): MetaPreview
 /** Celular: o topo transparente por cima do cartaz (a marca, o suporte e o perfil). */
 function TopoCelular({ user }: { user: User }) {
   const clima = useClima();
-  const outras = useOutrasSecoes();
   return (
     <header className="inicio-topo">
       <div className="inicio-topo-linha">
@@ -85,14 +84,6 @@ function TopoCelular({ user }: { user: User }) {
           </button>
         </div>
       </div>
-      {/* As seções que não estão na barra de baixo (somem ao rolar, como nos apps). */}
-      {outras.length > 0 && (
-        <nav className="inicio-topo-atalhos" aria-label="Mais seções">
-          {outras.map((a) => (
-            <button key={a.rota} type="button" onClick={() => navigate(a.rota)}>{a.rotulo}</button>
-          ))}
-        </nav>
-      )}
       {clima && <Luzinhas clima={clima} quantas={12} className="inicio-topo-luzinhas" />}
     </header>
   );
@@ -158,7 +149,7 @@ export default function Home({ user }: { user: User }) {
           {naMinhaLista ? <IconeOk /> : <IconeMais />}
         </button>
         <i aria-hidden="true" />
-        <button type="button" aria-label="Mais informações" onClick={() => abrirFicha(destaque.type, destaque.id, destaque.releaseInfo)}>
+        <button type="button" aria-label="Mais informações" onClick={() => abrirTitulo(destaque)}>
           <IconeInfo />
         </button>
       </span>
@@ -172,7 +163,7 @@ export default function Home({ user }: { user: User }) {
         onClick={() => { void alternarNaLista(destaque).catch(() => undefined); }}>
         {naMinhaLista ? <IconeOk /> : <IconeMais />} Minha lista
       </button>
-      <button type="button" className="heroi-btn heroi-btn-vidro" onClick={() => abrirFicha(destaque.type, destaque.id, destaque.releaseInfo)}>
+      <button type="button" className="heroi-btn heroi-btn-vidro" onClick={() => abrirTitulo(destaque)}>
         <IconeInfo /> Mais informações
       </button>
     </>
@@ -244,14 +235,9 @@ export default function Home({ user }: { user: User }) {
     if (!ultimo) return;
     let vivo = true;
     const de = chave(ultimo);
-    (async () => {
-      const d = await get<{ details: TmdbDetails }>(`/api/details/${enc(ultimo.type)}/${enc(ultimo.id)}`).then((r) => r.details).catch(() => null);
-      const g = (d?.genres ?? []).map(generoDoNome).find((x): x is Genero => !!x);
-      if (!g) return;
-      const itens = (await titulosDoGenero(g, [ultimo.type as TipoVod]).catch(() => [] as MetaPreview[]))
-        .filter((m) => m.id !== ultimo.id && (!d?.imdbId || m.id !== d.imdbId)).slice(0, 20);
-      if (vivo && itens.length >= 4) setParecidos({ de, nome: d?.title || ultimo.name, itens });
-    })();
+    parecidosCom(ultimo.type, ultimo.id).then((r) => {
+      if (vivo && r.itens.length >= 4) setParecidos({ de, nome: r.nome || ultimo.name, itens: r.itens.slice(0, 20) });
+    }).catch(() => undefined);
     return () => { vivo = false; };
   }, [ultimo?.type, ultimo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const fileiraParecidos = parecidos && ultimo && parecidos.de === chave(ultimo) ? parecidos : null;
@@ -265,7 +251,7 @@ export default function Home({ user }: { user: User }) {
       {celular && <TopoCelular user={user} />}
       {celular
         ? <HeroiCartaz item={heroi} logo={pt?.logo || destaque?.logo} linha={linhaCartaz} acoes={acoes}
-            aoAbrir={() => { if (destaque) abrirFicha(destaque.type, destaque.id, destaque.releaseInfo); }} />
+            aoAbrir={() => { if (destaque) abrirTitulo(destaque); }} />
         : <Heroi item={heroi} logo={pt?.logo || destaque?.logo} acoes={acoes} />}
 
       {noAddons && (
@@ -285,7 +271,7 @@ export default function Home({ user }: { user: User }) {
               <CartaoDeitado key={`${it.type}/${it.id}`}
                 meta={{ id: it.id, type: it.type, name: it.name, poster: it.poster, posterShape: it.posterShape }}
                 rotulo={ep ?? rotuloTipo(it.type)} progresso={fracaoAssistida(it)}
-                aoAbrir={() => abrirFicha(it.type, it.id)} aoAssistir={() => assistir(it.type, it.id, video)}
+                aoAbrir={() => abrirTitulo(it)} aoAssistir={() => assistir(it.type, it.id, video)}
                 aoRemover={() => void dispensar(it)} />
             ) : (
               <CartaoCapa key={`${it.type}/${it.id}`} titulo={it.name} capa={it.poster}
@@ -305,7 +291,7 @@ export default function Home({ user }: { user: User }) {
       {ranking && (
         <Fileira titulo={`Top 10 · ${nomeCatalogo(ranking.name)}`} className="fileira-ranking">
           {ranking.items.slice(0, 10).map((m, n) => (
-            <CartaoRanking key={`${m.type}/${m.id}`} posicao={n + 1} titulo={m.name} capa={m.poster} aoAbrir={() => abrirFicha(m.type, m.id)} />
+            <CartaoRanking key={`${m.type}/${m.id}`} posicao={n + 1} titulo={m.name} capa={m.poster} aoAbrir={() => abrirTitulo(m)} />
           ))}
         </Fileira>
       )}

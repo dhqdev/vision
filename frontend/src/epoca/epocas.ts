@@ -88,8 +88,3 @@ export function epocaAtual(): Epoca {
   } catch { /* sem location */ }
   return epocaEm(new Date());
 }
-
-/** Ano que aparece nos enfeites de Ano Novo (em dezembro, o que vem). */
-export function anoDoReveillon(agora = new Date()): number {
-  return agora.getMonth() === 11 ? agora.getFullYear() + 1 : agora.getFullYear();
-}

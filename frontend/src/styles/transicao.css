@@ -35,3 +35,21 @@
   .tela-raiz.tela-saindo { display: none; }
   .tela-raiz.tela-entrando { position: static; animation: none; }
 }
+
+/* ── O player fechando (App.tsx): sai por cima do catálogo ── */
+.player-casca { display: contents; }
+.player-fechando > .movie-player-overlay {
+  pointer-events: none; overflow: hidden; will-change: transform, opacity;
+  animation: player-fecha 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+/* Com a janela flutuante aberta: encolhe para o canto onde ela fica. */
+.player-fechando.janela > .movie-player-overlay {
+  transform-origin: calc(100% - 28px) calc(100% - 28px);
+  animation-name: player-para-janela; animation-duration: 0.42s;
+}
+@keyframes player-fecha { to { opacity: 0; transform: scale(0.94); } }
+@keyframes player-para-janela {
+  55% { opacity: 1; }
+  to { opacity: 0; transform: scale(0.26); border-radius: 22px; }
+}
+@media (prefers-reduced-motion: reduce) { .player-fechando > .movie-player-overlay { animation: none; opacity: 0; } }

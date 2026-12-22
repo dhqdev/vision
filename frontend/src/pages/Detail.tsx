@@ -14,6 +14,7 @@ import { absoluteUrl, currentUser, enc, errorMessage, get, patch, post, put, del
 import { Toast, copyText, formatBytes, useLoad } from "../components/ui";
 import { useConsulta, useEhCelular } from "../components/tela";
 import { Comentarios } from "../components/Comentarios";
+import { MaisDoGenero } from "../components/MaisDoGenero";
 import { Estudios, FichaInfo, duracao } from "../components/FichaInfo";
 import { marcarNaLista } from "../lib/biblioteca";
 import { aquecer, aquecerVideo, aquecido, urlDaFicha, urlDasFontes } from "../lib/aquecer";
@@ -51,6 +52,12 @@ export interface PlayState {
   voltarPara?: { item: StreamItem; alternatives?: StreamItem[]; /** "Inglês", "outra fonte"… */ rotulo: string; falhas?: number };
   /** Veio de uma troca no meio do vídeo: resumeAt é o ponto exato (vale mais que a biblioteca). */
   noMeio?: boolean;
+  /** O idioma de áudio pedido ("pt-BR", "original", "es"…): o player põe a faixa do arquivo nesse idioma. */
+  idioma?: string;
+  /** A língua original do título (TMDB: "en", "ja"…): qual faixa é a do "Original · Legendado". */
+  linguaOriginal?: string;
+  /** Um aviso para mostrar quando esta fonte abrir ("Esta versão veio sem áudio em Francês…"). */
+  aviso?: string;
 }
 
 /** O player já aberto troca de vídeo na hora (fonte, qualidade, próximo episódio). */
@@ -293,7 +300,7 @@ export default function Detail({ route }: { route: Route }) {
     }
   };
 
-  const tocar = (item: StreamItem, alternatives: StreamItem[]) => {
+  const tocar = (item: StreamItem, alternatives: StreamItem[], idioma?: string) => {
     if (!m) return;
     // O player abre por cima e cobre a abertura; ela sai logo depois, por baixo dele.
     window.setTimeout(() => setAbrindo(false), 900);
@@ -311,6 +318,8 @@ export default function Detail({ route }: { route: Route }) {
       resumeAt: pontoDeRetomada(lib, videoId),
       fundo: d?.backdrop || m.background || undefined,
       logo: d?.logo || m.logo || undefined,
+      idioma,
+      linguaOriginal: d?.originalLanguage || undefined,
     });
   };
 
@@ -639,6 +648,7 @@ export default function Detail({ route }: { route: Route }) {
           )}
 
           {!AO_VIVO.has(type) && <Comentarios type={type} id={id} titulo={titulo} />}
+          {!AO_VIVO.has(type) && <MaisDoGenero type={type} id={id} />}
         </div>
       </>
     );
@@ -709,11 +719,20 @@ export function idiomaDaFonte(s: StreamItem): string {
   return s.audio === "dublado" ? "pt-BR" : s.audio ? "original" : "";
 }
 
+/** A fonte toca neste idioma: o dela, ou uma das faixas de uma multiáudio (🇬🇧 / 🇪🇸 / 🇫🇷). */
+export function fonteTemIdioma(s: StreamItem, l: string): boolean {
+  return idiomaDaFonte(s) === l || (l !== "original" && l !== "pt-BR" && !!s.langs?.includes(l));
+}
+
 /** A melhor fonte de cada idioma de áudio, na ordem do servidor (português, original, outros). */
 export function idiomasDasFontes(r: StreamsResponse | null | undefined): { lang: string; item: StreamItem }[] {
   if (!r) return [];
   const lista = r.languages?.list;
-  if (lista?.length) return lista.map((l) => ({ lang: l.lang, item: r.streams[l.index] })).filter((l) => !!l.item);
+  if (lista?.length) {
+    const todos = lista.map((l) => ({ lang: l.lang, item: r.streams[l.index] })).filter((l) => !!l.item);
+    // "Português" duas vezes (dublado e de Portugal) confunde: fica o dublado.
+    return todos.some((l) => l.lang === "pt-BR") ? todos.filter((l) => l.lang !== "pt") : todos;
+  }
   const out: { lang: string; item: StreamItem }[] = [];
   if (r.audio && r.audio.dublado >= 0 && r.streams[r.audio.dublado]) out.push({ lang: "pt-BR", item: r.streams[r.audio.dublado] });
   if (r.audio && r.audio.legendado >= 0 && r.streams[r.audio.legendado]) out.push({ lang: "original", item: r.streams[r.audio.legendado] });
@@ -734,18 +753,20 @@ function melhorImagem(r: StreamsResponse): { res: number; hdr: string } {
   return { res, hdr };
 }
 
-export function alternativesFor(r: StreamsResponse, chosen: StreamItem): StreamItem[] {
+export function alternativesFor(r: StreamsResponse, chosen: StreamItem, idioma?: string): StreamItem[] {
   const ranked = (r.alternatives ?? []).map((i) => r.streams[i]).filter(Boolean);
   let rest = r.recommended ? [r.recommended, ...ranked] : ranked;
   if (chosen.audio) {
     // O idioma escolhido (dublado, legendado, espanhol…) vem antes: uma fonte que
-    // falha não pode trocar o áudio do filme no meio.
-    const l = idiomaDaFonte(chosen);
+    // falha não pode trocar o áudio do filme no meio. As feitas para o idioma
+    // antes das multiáudio, que só o trazem entre outros.
+    const l = idioma || idiomaDaFonte(chosen);
+    const peso = (s: StreamItem) => (idiomaDaFonte(s) === l ? 0 : 1);
     const mesma = r.streams
-      .filter((s) => s.playable && idiomaDaFonte(s) === l)
-      .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+      .filter((s) => s.playable && fonteTemIdioma(s, l))
+      .sort((a, b) => peso(a) - peso(b) || (b.score ?? 0) - (a.score ?? 0));
     rest = [...rest, ...mesma].filter((s, i, a) => a.indexOf(s) === i);
-    rest = [...rest.filter((s) => idiomaDaFonte(s) === l), ...rest.filter((s) => idiomaDaFonte(s) !== l)];
+    rest = [...rest.filter((s) => fonteTemIdioma(s, l)), ...rest.filter((s) => !fonteTemIdioma(s, l))];
   }
   return rest.filter((s) => s !== chosen && !(s.playback.url === chosen.playback.url && s.addon.key === chosen.addon.key)).slice(0, 8);
 }
@@ -785,7 +806,7 @@ function Streams({
   /** O play pedido não aconteceu (nenhuma fonte toca, erro): a abertura sai. */
   naoAbriu: () => void;
   semFonteDireta: () => void;
-  onPlay: (s: StreamItem, alternatives: StreamItem[]) => void;
+  onPlay: (s: StreamItem, alternatives: StreamItem[], idioma?: string) => void;
   onToast: (m: string) => void;
   /** Super admin: guarda esta fonte no canal do Telegram. */
   onArchive?: (s: StreamItem) => void;
@@ -819,7 +840,7 @@ function Streams({
   // A ficha está aberta: o vídeo recomendado já começa a carregar por trás.
   useEffect(() => { if (!AO_VIVO.has(type)) aquecerVideo(data?.recommended); }, [data, type]);
   const rec = data?.recommended ?? null;
-  const play = (s: StreamItem) => data && onPlay(s, alternativesFor(data, s));
+  const play = (s: StreamItem, l?: string | null) => data && onPlay(s, alternativesFor(data, s, l ?? undefined), l ?? undefined);
   // Só o super admin vê de onde vem o vídeo; o cliente vê só o filme.
   const fontes = !!data?.sources;
   // Os idiomas do áudio: português (dublado), original (legendado) e os outros
@@ -828,7 +849,12 @@ function Streams({
   const temDuas = idiomas.length > 1;
   const escolhida = (idioma ? idiomas.find((l) => l.lang === idioma)?.item : null) ?? rec;
   const versaoAtual = escolhida?.audio ?? null;
-  const idiomaAtual = escolhida ? idiomaDaFonte(escolhida) : null;
+  // O idioma de agora: o escolhido; sem escolha, o que o servidor pediu pelas
+  // preferências (uma multiáudio recomendada serve a vários), ou o da recomendada.
+  const preferido = data?.languages?.preferred;
+  const idiomaAtual = idioma && idiomas.some((l) => l.lang === idioma) ? idioma
+    : preferido && rec && fonteTemIdioma(rec, preferido) ? preferido
+    : escolhida ? idiomaDaFonte(escolhida) : null;
   const escolherIdioma = (l: string) => {
     setIdioma(l);
     // Guarda a preferência: da próxima vez o servidor já escolhe neste idioma.
@@ -849,7 +875,7 @@ function Streams({
   useEffect(() => {
     if (!tocarAgora || streams.loading || !data) return;
     aoTocarAgora();
-    if (escolhida) play(escolhida);
+    if (escolhida) play(escolhida, idiomaAtual);
     else {
       naoAbriu();
       if (data.streams.length > 0) setShowAll(true);
@@ -899,7 +925,7 @@ function Streams({
           )}
           {escolhida && (
             <div className="vs-fonte-melhor">
-              <button className="vod-btn-assistir" onClick={() => play(escolhida)}>▶ Assistir{temDuas && idiomaAtual ? (idiomaAtual === "pt-BR" ? " dublado" : idiomaAtual === "original" ? " legendado" : ` em ${nomeIdioma(idiomaAtual).toLowerCase()}`) : " agora"}</button>
+              <button className="vod-btn-assistir" onClick={() => play(escolhida, idiomaAtual)}>▶ Assistir{temDuas && idiomaAtual ? (idiomaAtual === "pt-BR" ? " dublado" : idiomaAtual === "original" ? " legendado" : ` em ${nomeIdioma(idiomaAtual).toLowerCase()}`) : " agora"}</button>
               <div>
                 <div className="vs-fonte-melhor-titulo">
                   <b>{fontes ? "Melhor fonte agora" : "Pronto para assistir"}</b>

@@ -39,6 +39,8 @@ export interface Tema {
   particulas: EspecParticula[];
   /** O que cai se junta no alto das barras e no chão do rodapé. */
   acumula: boolean;
+  /** Neve macia (redonda, esfumada, em profundidades) em vez de pixel: só o Natal. */
+  neveMacia?: boolean;
   /** Fogos de artifício estourando no alto (cores). */
   fogos?: string[];
   varal: { tipo: 'luzes' | 'bandeirinhas' | 'coracoes'; cores: string[]; fio: string };
@@ -232,7 +234,8 @@ export const TEMAS: Record<Clima, Tema> = {
     densidade: 13000, max: 100,
     particulas: [{ tipo: 'neve', peso: 1 }],
     acumula: true,
-    varal: { tipo: 'luzes', cores: ['#ff4d4d', '#3ddc84', '#ffd24d', '#4da3ff'], fio: '#1d3a26' },
+    neveMacia: true,
+    varal: { tipo: 'luzes', cores: ['#ff3b4e', '#2fe07f', '#ffc93d', '#4aa8ff', '#c46bff'], fio: '#17311f' },
     enfeite: { ...GORRO, largura: 23 },
     cena: { grupos: [[p(PINHEIRO, 5), p(PRESENTE, 4), p(PINHEIRO, 4, 'atras')], [p(BONECO, 5), p(PRESENTE_2, 4)], [p(PRESENTE, 4, 'atras'), p(PINHEIRO, 4, 'atras'), p(PINHEIRO, 6)]], chao: ['#f2f6fb', '#d6dee8'] },
     fundo: ['rgba(220, 38, 38, 0.17)', 'rgba(22, 163, 74, 0.15)'],

@@ -17,7 +17,7 @@ export function CartaoDoCatalogo({ m, deitado }: { m: MetaPreview; deitado: bool
   return deitado ? (
     <CartaoDeitado meta={m} rotulo={rotuloItem(m)} aoAbrir={() => abrirTitulo(m)} aoAssistir={() => assistir(m.type, m.id)} />
   ) : (
-    <CartaoCapa titulo={m.name} capa={m.poster} rotulo={m.releaseInfo || rotuloTipo(m.type)} formato={m.posterShape}
+    <CartaoCapa titulo={m.name} capa={m.poster} rotulo={m.releaseInfo || rotuloTipo(m.type)} formato={m.posterShape} nota={m.imdbRating}
       aoAbrir={() => abrirTitulo(m)} />
   );
 }

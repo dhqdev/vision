@@ -346,10 +346,10 @@ function Compositor({ conversa, itensExtras, aoErro, focarAoAbrir }: {
           if (e.key === 'Enter' && !e.shiftKey && !toque && !e.nativeEvent.isComposing) { e.preventDefault(); mandar(); }
         }} />
       {texto.trim() || !podeGravar ? (
-        <button type="button" className="ch-redondo ch-enviar" onClick={mandar} disabled={!texto.trim()} aria-label="Enviar"
+        <button key="enviar" type="button" className="ch-redondo ch-enviar ch-troca" onClick={mandar} disabled={!texto.trim()} aria-label="Enviar"
           onPointerDown={(e) => e.preventDefault()}>{IC.enviar}</button>
       ) : (
-        <button type="button" className="ch-redondo ch-mic" onClick={() => void gravador.comecar()} aria-label="Gravar áudio">{IC.mic}</button>
+        <button key="mic" type="button" className="ch-redondo ch-mic ch-troca" onClick={() => void gravador.comecar()} aria-label="Gravar áudio">{IC.mic}</button>
       )}
     </div>
   );
@@ -362,8 +362,10 @@ type Item =
   | { k: 'm'; id: string; m: Mensagem; primeira: boolean; ultima: boolean }
   | { k: 'p'; id: string; p: Pendente; primeira: boolean; ultima: boolean };
 
-export function ConversaChat({ conversa, lado, usuarioId, visivel, vazio, itensExtras, aviso, aoAviso, focar }: {
+export function ConversaChat({ conversa, lado, usuarioId, visivel, vazio, itensExtras, aviso, aoAviso, focar, avatarOutra }: {
   conversa: EstadoConversa; lado: Lado; usuarioId?: string; visivel: boolean; vazio?: ReactNode;
+  /** A carinha de quem está do outro lado, ao lado da última bolha de cada sequência dela. */
+  avatarOutra?: ReactNode;
   itensExtras?: ItemMenu[];
   /** Aviso de erro vindo de fora (o painel ou o app mostram no mesmo lugar). */
   aviso?: string | null; aoAviso?: (m: string | null) => void; focar?: boolean;
@@ -466,6 +468,14 @@ export function ConversaChat({ conversa, lado, usuarioId, visivel, vazio, itensE
 
   const podeApagar = (m: Mensagem) => m.de === lado && (lado === 'admin' || Date.now() - m.criadoEm < 24 * 3600_000);
 
+  // As mensagens que chegam (ou saem) com a conversa aberta entram com uma animação;
+  // as que já estavam lá quando ela abriu, não.
+  const jaEstavam = useRef<number | null>(null);
+  if (jaEstavam.current === null && !conversa.carregando) {
+    jaEstavam.current = conversa.mensagens.reduce((mx, m) => Math.max(mx, m.id), 0);
+  }
+  const chegou = (id: number) => jaEstavam.current !== null && id > jaEstavam.current;
+
   const marcaLeitura = (m: Mensagem) => (m.id <= lidaOutroAte
     ? <span className="ch-lida sim" aria-label="Lida">{IC.dois}</span>
     : <span className="ch-lida" aria-label="Enviada">{IC.um}</span>);
@@ -497,7 +507,8 @@ export function ConversaChat({ conversa, lado, usuarioId, visivel, vazio, itensE
               const minha = m.de === lado;
               const so = !m.texto && !!m.anexo && /^(image|video)\//.test(m.anexo.tipo) && m.anexo.tipo !== 'application/octet-stream';
               return (
-                <div key={it.id} className={`ch-msg ${minha ? 'minha' : 'outra'}${it.primeira ? ' primeira' : ''}${it.ultima ? ' ultima' : ''}`}>
+                <div key={it.id} className={`ch-msg ${minha ? 'minha' : 'outra'}${it.primeira ? ' primeira' : ''}${it.ultima ? ' ultima' : ''}${chegou(m.id) && !m.idLocal ? ' chegou' : ''}${!minha && avatarOutra ? ' com-avatar' : ''}`}>
+                  {!minha && avatarOutra && it.ultima && <span className="ch-msg-avatar" aria-hidden="true">{avatarOutra}</span>}
                   <div className={`ch-bolha${so ? ' so-midia' : ''}${m.apagada ? ' apagada' : ''}`} {...toques(m)}>
                     {m.apagada ? <span className="ch-apagada">Mensagem apagada</span> : (
                       <>
@@ -514,7 +525,7 @@ export function ConversaChat({ conversa, lado, usuarioId, visivel, vazio, itensE
             const a = p.arquivo;
             const so = !p.texto && !!a && /^(image|video)\//.test(a.tipo);
             return (
-              <div key={it.id} className={`ch-msg minha pendente${it.primeira ? ' primeira' : ''}${it.ultima ? ' ultima' : ''}${p.erro ? ' com-erro' : ''}`}>
+              <div key={it.id} className={`ch-msg minha pendente chegou${it.primeira ? ' primeira' : ''}${it.ultima ? ' ultima' : ''}${p.erro ? ' com-erro' : ''}`}>
                 <div className={`ch-bolha${so ? ' so-midia' : ''}`}>
                   {a && <ConteudoDoAnexo a={{ id: 0, tipo: a.tipo, nome: a.nome, tamanho: a.blob.size, duracaoMs: a.duracaoMs, largura: a.largura, altura: a.altura }}
                     rota={null} local={a.url} aoVer={setVisor} />}
@@ -535,7 +546,10 @@ export function ConversaChat({ conversa, lado, usuarioId, visivel, vazio, itensE
             );
           })}
           {conversa.digitando && (
-            <div className="ch-msg outra primeira ultima"><div className="ch-bolha ch-digitando" aria-label="Digitando"><span /><span /><span /></div></div>
+            <div className={`ch-msg outra primeira ultima chegou${avatarOutra ? ' com-avatar' : ''}`}>
+              {avatarOutra && <span className="ch-msg-avatar" aria-hidden="true">{avatarOutra}</span>}
+              <div className="ch-bolha ch-digitando" aria-label="Digitando"><span /><span /><span /></div>
+            </div>
           )}
         </div>
       </div>

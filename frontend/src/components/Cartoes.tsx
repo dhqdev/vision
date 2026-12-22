@@ -1,18 +1,16 @@
 /**
  * As peças das telas em fileiras (trazidas do Ovion): o destaque no alto, as
  * fileiras com setas de vidro, os cartões em pé (capa), deitados (16:9, no
- * computador) e do Top 10, e a prévia que cresce com o mouse parado no cartão.
+ * computador) e do Top 10. Com o mouse em cima, o cartão cresce um pouco e
+ * mostra o play, o nome, o ano e a nota.
  * Os dados são os mesmos de sempre: os itens dos catálogos dos add-ons.
  */
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { MetaPreview } from "../types";
-import { alternarNaLista, naLista, useBiblioteca } from "../lib/biblioteca";
 import { aquecer } from "../lib/aquecer";
-import { IconeMais, IconeOk, IconePlay, IconeSeta } from "./Icones";
+import { IconePlay } from "./Icones";
 import "../styles/telas.css";
 import "../styles/cartao-deitado.css";
-import "../styles/previa.css";
 import "../styles/inicio.css";
 import { imagemPara } from "../lib/imagens";
 
@@ -166,10 +164,12 @@ export function Fileira({ titulo, children, aoVerTodos, rotuloVerTodos = "Ver to
   );
 }
 
-export function CartaoCapa({ titulo, capa, rotulo, progresso, aoAbrir, aoRemover, extra, selo, formato }: {
+export function CartaoCapa({ titulo, capa, rotulo, progresso, aoAbrir, aoRemover, extra, selo, formato, nota }: {
   titulo: string;
   capa?: string | null;
   rotulo?: string;
+  /** A nota (IMDb) que aparece com o mouse em cima, ao lado do ano. */
+  nota?: string;
   /** 0 a 1: a barrinha do "Continuar assistindo". */
   progresso?: number;
   aoAbrir: () => void;
@@ -186,6 +186,7 @@ export function CartaoCapa({ titulo, capa, rotulo, progresso, aoAbrir, aoRemover
         {selo && <em className="cartao-capa-selo">{selo}</em>}
         {progresso != null && <i className="cartao-capa-prog"><b style={{ width: `${Math.round(Math.min(1, progresso) * 100)}%` }} /></i>}
         {extra}
+        {!extra && capa && <SobreOCartao nome={titulo} ano={progresso != null ? rotulo : anoDe(rotulo)} nota={nota} />}
       </div>
       <strong>{titulo}</strong>
       {rotulo && <small>{rotulo}</small>}
@@ -209,37 +210,35 @@ export function CartaoCapa({ titulo, capa, rotulo, progresso, aoAbrir, aoRemover
   );
 }
 
-/* ───────────── prévia do cartão (computador) ───────────── */
+/* ───────────── por cima do cartão (computador) ───────────── */
 
-interface DadosPrevia {
-  meta: MetaPreview;
-  larga: string | null;
-  rotulo?: string;
-  progresso?: number;
-  el: HTMLElement;
-  aoAbrir: () => void;
-  aoAssistir?: () => void;
-}
+/** O mouse parado no cartão: a ficha e as fontes já vão sendo pedidas. */
+const ESPERA_AQUECER = 350;
 
-let previaAtual: DadosPrevia | null = null;
-const ouvintesPrevia = new Set<() => void>();
-const avisarPrevia = () => ouvintesPrevia.forEach((f) => f());
-const assinarPrevia = (f: () => void) => { ouvintesPrevia.add(f); return () => { ouvintesPrevia.delete(f); }; };
-const lerPrevia = () => previaAtual;
-function abrirPrevia(d: DadosPrevia) {
-  previaAtual = d;
-  avisarPrevia();
-  // O mouse parou no cartão: a ficha e as fontes já vão sendo pedidas.
-  aquecer(d.meta.type, d.meta.id, { ano: d.meta.releaseInfo });
-}
-export function fecharPrevia(de?: HTMLElement) {
-  if (!previaAtual || (de && previaAtual.el !== de)) return;
-  previaAtual = null;
-  avisarPrevia();
-}
+/** O ano do título ("2016–2019" → "2016"). */
+const anoDe = (r?: string) => r?.match(/\b(19|20)\d{2}\b/)?.[0] ?? r ?? "";
 
-/** Espera do mouse parado antes de abrir a prévia (passar por cima não abre). */
-const ESPERA_PREVIA = 420;
+/**
+ * O que aparece com o mouse em cima: o play no meio, o nome e a linha do ano
+ * com a nota. O cartão só cresce um pouco (nada de painel por cima da fileira).
+ */
+function SobreOCartao({ nome, ano, nota, aoAssistir }: { nome: string; ano?: string; nota?: string; aoAssistir?: () => void }) {
+  const play = <IconePlay tamanho={22} />;
+  return (
+    <span className="cartao-sobre" aria-hidden="true">
+      {aoAssistir
+        ? <button type="button" className="cartao-sobre-play" tabIndex={-1} title={`Assistir ${nome}`} onClick={(e) => { e.stopPropagation(); aoAssistir(); }}>{play}</button>
+        : <i className="cartao-sobre-play">{play}</i>}
+      <b className="cartao-sobre-nome">{nome}</b>
+      {(ano || nota) && (
+        <small className="cartao-sobre-linha">
+          {ano && <span>{ano}</span>}
+          {nota && <span className="cartao-sobre-nota"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8Z" /></svg>{nota}</span>}
+        </small>
+      )}
+    </span>
+  );
+}
 
 export function CartaoDeitado({ meta, rotulo, progresso, aoAbrir, aoAssistir, aoRemover }: {
   meta: MetaPreview;
@@ -251,38 +250,20 @@ export function CartaoDeitado({ meta, rotulo, progresso, aoAbrir, aoAssistir, ao
   aoAssistir?: () => void;
   aoRemover?: () => void;
 }) {
-  const raiz = useRef<HTMLDivElement>(null);
   const larga = meta.background || (meta.posterShape === "landscape" ? meta.poster ?? null : null);
   const capa = meta.poster || null;
   const [carregou, setCarregou] = useState(false);
   const espera = useRef(0);
-  const dados = useRef({ meta, larga, rotulo, progresso, aoAbrir, aoAssistir });
-  useEffect(() => { dados.current = { meta, larga, rotulo, progresso, aoAbrir, aoAssistir }; });
-  useEffect(() => {
-    const el = raiz.current;
-    return () => { window.clearTimeout(espera.current); if (el) fecharPrevia(el); };
-  }, []);
-  const entrar = (e: PointerEvent<HTMLButtonElement>) => {
+  useEffect(() => () => window.clearTimeout(espera.current), []);
+  const entrar = (e: PointerEvent<HTMLElement>) => {
     if (e.pointerType !== "mouse") return;
-    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
     window.clearTimeout(espera.current);
-    espera.current = window.setTimeout(() => {
-      const el = raiz.current;
-      if (!el?.matches(":hover")) return;
-      abrirPrevia({ ...dados.current, el });
-    }, ESPERA_PREVIA);
+    espera.current = window.setTimeout(() => aquecer(meta.type, meta.id, { ano: meta.releaseInfo }), ESPERA_AQUECER);
   };
 
   return (
-    <div className="cartao-deitado" ref={raiz}>
-      <button
-        type="button"
-        className="cartao-deitado-abrir"
-        onClick={() => { fecharPrevia(); aoAbrir(); }}
-        onPointerEnter={entrar}
-        onPointerLeave={() => window.clearTimeout(espera.current)}
-        aria-label={meta.name}
-      >
+    <div className="cartao-deitado" onPointerEnter={entrar} onPointerLeave={() => window.clearTimeout(espera.current)}>
+      <button type="button" className="cartao-deitado-abrir" onClick={aoAbrir} aria-label={meta.name}>
         <span className={`cartao-deitado-img${carregou ? " carregou" : ""}`}>
           {larga ? <Imagem key={larga} src={imagemPara(larga, "fundo") ?? larga} onLoad={() => setCarregou(true)} />
             : capa ? <Imagem key={capa} className="so-capa" src={imagemPara(capa, "capa") ?? capa} onLoad={() => setCarregou(true)} /> : null}
@@ -294,6 +275,9 @@ export function CartaoDeitado({ meta, rotulo, progresso, aoAbrir, aoAssistir, ao
           {rotulo && <small>{rotulo}</small>}
         </span>
       </button>
+      <span className="cartao-deitado-sobre">
+        <SobreOCartao nome={meta.name} ano={progresso != null ? rotulo : anoDe(meta.releaseInfo)} nota={meta.imdbRating} aoAssistir={aoAssistir ?? aoAbrir} />
+      </span>
       {aoRemover && (
         <button type="button" className="cartao-deitado-remover" title="Remover de Continuar assistindo"
           aria-label={`Remover ${meta.name} de Continuar assistindo`} tabIndex={-1}
@@ -301,76 +285,4 @@ export function CartaoDeitado({ meta, rotulo, progresso, aoAbrir, aoAssistir, ao
       )}
     </div>
   );
-}
-
-function PainelPrevia({ d, aoSair }: { d: DadosPrevia; aoSair: () => void }) {
-  const caixa = useRef<HTMLDivElement>(null);
-  useBiblioteca();
-  const m = d.meta;
-  const lista = naLista(m.type, m.id);
-  const r = d.el.getBoundingClientRect();
-  const largura = Math.round(Math.max(330, Math.min(r.width * 1.5, 520)));
-  const altImg = (largura * 9) / 16;
-  const esquerda = Math.round(Math.min(Math.max(12, r.left + r.width / 2 - largura / 2), window.innerWidth - largura - 12));
-  const [topo, setTopo] = useState(() => Math.max(8, Math.round(r.top + r.height / 2 - altImg / 2)));
-  useLayoutEffect(() => {
-    const h = caixa.current?.offsetHeight ?? 0;
-    if (h && topo + h > window.innerHeight - 8) setTopo(Math.max(8, window.innerHeight - 8 - h));
-  }, [topo]);
-  const origem = `${Math.round(r.left + r.width / 2 - esquerda)}px ${Math.round(r.top + r.height / 2 - topo)}px`;
-
-  const meta: ReactNode[] = [<span key="t">{rotuloTipo(m.type)}</span>];
-  if (m.imdbRating) meta.push(<b key="n" className="previa-nota">★ {m.imdbRating}</b>);
-  if (m.runtime) meta.push(<span key="d">{m.runtime}</span>);
-  if (m.releaseInfo) meta.push(<span key="a">{m.releaseInfo}</span>);
-  const generos = (m.genres ?? []).slice(0, 3);
-
-  return (
-    <div ref={caixa} className="previa" style={{ left: esquerda, top: topo, width: largura, transformOrigin: origem, ["--previa-ini" as string]: String(r.width / largura) }}
-      onPointerLeave={(e) => { if (e.pointerType === "mouse") aoSair(); }} role="dialog" aria-label={m.name}>
-      <button type="button" className="previa-img" onClick={() => { aoSair(); d.aoAbrir(); }} tabIndex={-1} aria-label={`Mais informações de ${m.name}`}>
-        {d.larga ? <img src={imagemPara(d.larga, "fundo")} alt="" referrerPolicy="no-referrer" />
-          : m.poster ? <img className="so-capa" src={imagemPara(m.poster, "capa")} alt="" referrerPolicy="no-referrer" /> : null}
-        <em>{m.name}</em>
-        {d.progresso != null && <i className="previa-prog"><b style={{ width: `${Math.round(Math.min(1, d.progresso) * 100)}%` }} /></i>}
-      </button>
-      <div className="previa-corpo">
-        <div className="previa-botoes">
-          <button type="button" className="previa-play" onClick={() => { aoSair(); (d.aoAssistir ?? d.aoAbrir)(); }} title="Assistir" aria-label={`Assistir ${m.name}`}><IconePlay /></button>
-          <button type="button" className={`previa-redondo${lista ? " ativo" : ""}`} onClick={() => { void alternarNaLista(m).catch(() => undefined); }}
-            title={lista ? "Tirar da Minha lista" : "Adicionar à Minha lista"} aria-pressed={lista}>{lista ? <IconeOk /> : <IconeMais />}</button>
-          <button type="button" className="previa-redondo previa-detalhes" onClick={() => { aoSair(); d.aoAbrir(); }} title="Mais informações" aria-label="Mais informações"><IconeSeta /></button>
-        </div>
-        <div className="previa-meta">{meta}</div>
-        {d.rotulo && <div className="previa-rotulo">{d.rotulo}</div>}
-        {generos.length > 0 && <div className="previa-generos">{generos.map((g) => <span key={g}>{g}</span>)}</div>}
-        {m.description && <p className="previa-sinopse">{m.description}</p>}
-      </div>
-    </div>
-  );
-}
-
-/** Montada uma vez no App; abre com o mouse parado num cartão deitado. */
-export function PreviaCartao() {
-  const d = useSyncExternalStore(assinarPrevia, lerPrevia, lerPrevia);
-  useEffect(() => {
-    if (!d) return;
-    const fechar = () => fecharPrevia();
-    const aoRolar = (e: Event) => { if (!(e.target instanceof Node) || !document.querySelector(".previa")?.contains(e.target)) fechar(); };
-    window.addEventListener("scroll", aoRolar, true);
-    window.addEventListener("blur", fechar);
-    window.addEventListener("resize", fechar);
-    window.addEventListener("hashchange", fechar);
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") fechar(); };
-    window.addEventListener("keydown", tecla);
-    return () => {
-      window.removeEventListener("scroll", aoRolar, true);
-      window.removeEventListener("blur", fechar);
-      window.removeEventListener("resize", fechar);
-      window.removeEventListener("hashchange", fechar);
-      window.removeEventListener("keydown", tecla);
-    };
-  }, [d]);
-  if (!d || !d.el.isConnected) return null;
-  return createPortal(<PainelPrevia key={`${d.meta.type}|${d.meta.id}`} d={d} aoSair={() => fecharPrevia()} />, document.body);
 }

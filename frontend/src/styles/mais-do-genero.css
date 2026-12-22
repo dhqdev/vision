@@ -1,0 +1,32 @@
+/* "Mais títulos como este" (MaisDoGenero.tsx), embaixo dos comentários da ficha. */
+.mdg { margin-top: 2.8rem; }
+.mdg-topo { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 1.1rem; }
+.mdg-titulos h3 { margin: 0; font-size: 1.2rem; letter-spacing: -0.01em; }
+.mdg-titulos p { margin: 4px 0 0; font-size: 0.86rem; color: rgba(255, 255, 255, 0.55); }
+.mdg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.mdg-chips button {
+  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.05); color: rgba(255, 255, 255, 0.8);
+  font: inherit; font-size: 0.84rem; font-weight: 600; cursor: pointer; transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.15s;
+}
+.mdg-chips button i { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--g1, #a78bfa), var(--g2, #4c1d95)); }
+.mdg-chips button:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+.mdg-chips button:active { transform: scale(0.96); }
+.mdg-chips button.on { background: #fff; color: #0b0a12; border-color: #fff; }
+.mdg-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; }
+.mdg-item { min-width: 0; animation: mdg-entra 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.mdg-grade .cartao-capa { width: 100%; }
+.mdg-esq span { display: block; aspect-ratio: 2 / 3; border-radius: 14px; background: rgba(255, 255, 255, 0.07); animation: esq-pulsa 1.6s ease-in-out infinite; }
+.mdg-esq i, .mdg-esq b { display: block; height: 10px; margin-top: 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.07); width: 80%; }
+.mdg-esq b { width: 40%; }
+.mdg-vazio { color: rgba(255, 255, 255, 0.55); font-size: 0.9rem; }
+@keyframes mdg-entra { from { opacity: 0; transform: translateY(10px); } }
+@media (max-width: 700px) {
+  .mdg { margin-top: 2.2rem; }
+  .mdg-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 10px; }
+  .mdg-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+  .mdg-chips::-webkit-scrollbar { display: none; }
+  .mdg-chips button { flex: 0 0 auto; }
+}
+@media (min-width: 1400px) { .mdg-grade { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
+@media (prefers-reduced-motion: reduce) { .mdg-item { animation: none; } }

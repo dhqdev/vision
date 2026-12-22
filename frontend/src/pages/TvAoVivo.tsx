@@ -20,7 +20,7 @@ import { useEhCelular } from "../components/tela";
 import { Trilho } from "../components/Trilho";
 import { ErrorBox, useLoad } from "../components/ui";
 import { pausarClima } from "../epoca/efeitos";
-import { buscarFontes, tentativasDe, tocarAoVivo, type Fase, type Tentativa } from "../lib/aoVivo";
+import { aquecerAoParar, aquecerCanal, buscarFontes, carregarHls, naoAquecer, tentativasDe, tocarAoVivo, type Fase, type Tentativa } from "../lib/aoVivo";
 import { idAtivo } from "../perfis/perfis";
 import { withQuery, type Route } from "../router";
 import type { MetaPreview, TvChannelsResponse, TvProgram } from "../types";
@@ -141,13 +141,34 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
     let vivo = true;
     setFase({ tipo: "buscando" });
     setTentativas([]);
-    buscarFontes(canal, "tv")
-      .then((r) => {
+    const tentadas = new Set<string>();
+    // Todas as fontes falharam: pede a lista de novo uma vez (o servidor pode ter
+    // achado o canal em outros add-ons nesse meio-tempo) e tenta só as novas.
+    let pediuDeNovo = false;
+    const tocar = (t: Tentativa[]) => {
+      t.forEach((x) => tentadas.add(x.url));
+      setTentativas(t);
+      parar?.();
+      parar = tocarAoVivo(el, canal.type, t, (f) => {
         if (!vivo) return;
-        const t = tentativasDe(r);
-        setTentativas(t);
-        parar = tocarAoVivo(el, canal.type, t, (f) => vivo && setFase(f));
-      })
+        if (f.tipo === "fora" && !pediuDeNovo) {
+          pediuDeNovo = true;
+          setFase({ tipo: "buscando" });
+          buscarFontes(canal, "tv", { novas: true })
+            .then((r) => {
+              if (!vivo) return;
+              const novas = tentativasDe(r).filter((x) => !tentadas.has(x.url));
+              if (novas.length) tocar(novas);
+              else setFase(f);
+            })
+            .catch(() => vivo && setFase(f));
+          return;
+        }
+        setFase(f);
+      });
+    };
+    buscarFontes(canal, "tv", { novas: rodada > 0 })
+      .then((r) => { if (vivo) tocar(tentativasDe(r)); })
       .catch(() => vivo && setFase({ tipo: "fora", motivo: "Não deu para buscar as fontes deste canal." }));
     return () => { vivo = false; parar?.(); };
   }, [id, rodada, longe]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -386,6 +407,7 @@ const LinhaCanal = memo(function LinhaCanal({ c, numero, noAr, fav, agora, aoToc
   const { atual, seguinte } = noArAgora(c, agora);
   return (
     <div className={`tvo-linha${noAr ? " no-ar" : ""}`} data-canal={chave(c)} role="button" tabIndex={0} aria-pressed={noAr}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse" && !noAr) aquecerAoParar(c); }} onPointerLeave={naoAquecer}
       aria-label={`${noAr ? "Tocando" : "Assistir"} ${c.name}${atual ? `: agora ${atual.title}` : ""}`}
       onClick={() => aoTocar(c)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); aoTocar(c); } }}>
       <span className="tvo-linha-numero">{numero ?? ""}</span>
@@ -751,6 +773,19 @@ export default function TvAoVivo({ route }: { route: Route }) {
     setCanal(c);
     gravar(CHAVE_ULTIMO, enxuto(c));
   }, []);
+  // O player (hls.js) já vem quando a tela abre; com um canal passando, as
+  // fontes do anterior e do próximo já ficam buscadas (zapping sem espera).
+  useEffect(() => { void carregarHls().catch(() => undefined); }, []);
+  useEffect(() => {
+    if (!atual || !plana.length) return;
+    const t = window.setTimeout(() => {
+      const i = plana.findIndex((c) => chave(c) === atual);
+      if (i < 0) return;
+      aquecerCanal(plana[(i + 1) % plana.length]);
+      if (plana.length > 2) aquecerCanal(plana[(i - 1 + plana.length) % plana.length]);
+    }, 2500);
+    return () => window.clearTimeout(t);
+  }, [atual, plana]);
   const zapear = useCallback((passo: number) => {
     const l = plana.length ? plana : categorias.flatMap((c) => c.channels);
     if (!l.length) return;

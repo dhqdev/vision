@@ -4,7 +4,7 @@
  * sua fileira. As mesmas chamadas de antes: /api/search?q= (que guarda o
  * termo no histórico), /api/search/history e o DELETE do histórico.
  */
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { del, enc, get, veFontes } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
 import { EsqueletoGrade } from "../components/Carregando";
@@ -18,6 +18,9 @@ import type { CatalogRow, MetaPreview } from "../types";
 import "../styles/vod.css";
 import "../styles/telas-vs.css";
 import { imagemPara } from "../lib/imagens";
+import { generoDaBusca, rotaDoGenero, titulosDoGenero } from "../lib/porGenero";
+import { ordenarPorRelevancia } from "../lib/relevancia";
+import { GradeDeGeneros } from "../components/shell/Busca";
 
 function Resultado({ m }: { m: MetaPreview }) {
   const [quebrou, setQuebrou] = useState(false);
@@ -49,7 +52,12 @@ export default function Search({ route }: { route: Route }) {
     if (input.trim()) navigate(withQuery("/search", { q: input.trim() }));
   }
 
-  const merged = results.data?.merged ?? [];
+  // "terror", "filmes de comédia": os títulos do gênero numa grade antes dos resultados por nome.
+  const generoBuscado = useMemo(() => generoDaBusca(q), [q]);
+  const doGenero = useLoad(async () => (generoBuscado ? titulosDoGenero(generoBuscado.genero, generoBuscado.tipos) : null), [q]);
+  const itensDoGenero = doGenero.data ?? [];
+
+  const merged = useMemo(() => ordenarPorRelevancia(results.data?.merged ?? [], q), [results.data, q]);
   const rows = results.data?.rows ?? [];
   const comErro = rows.filter((r) => r.error);
 
@@ -85,20 +93,41 @@ export default function Search({ route }: { route: Route }) {
           </section>
         )}
         {!q && history.data && history.data.history.length === 0 && (
-          <div className="tela-vazio"><h2>O que vamos assistir?</h2><p>Digite o nome de um filme, série, anime ou canal.</p></div>
+          <div className="tela-vazio"><h2>O que vamos assistir?</h2><p>Digite o nome de um filme, série, anime ou canal, ou um gênero como “terror”.</p></div>
+        )}
+        {!q && (
+          <section className="vs-busca-generos">
+            <h2 className="grade-titulo">Explorar por gênero</h2>
+            <GradeDeGeneros aoEscolher={(g) => navigate(withQuery("/search", { q: g.nome }))} />
+          </section>
+        )}
+
+        {generoBuscado && doGenero.loading && <EsqueletoGrade quantos={8} rotulo={`Buscando ${generoBuscado.rotulo.toLowerCase()}`} className="vs-busca-esqueleto" />}
+        {generoBuscado && itensDoGenero.length > 0 && (
+          <section className="vs-busca-genero">
+            <div className="vs-busca-cabeca">
+              <h2 className="grade-titulo">{generoBuscado.rotulo} <small>gênero</small></h2>
+              <div className="pilulas">
+                <button type="button" onClick={() => void rotaDoGenero(generoBuscado.genero, generoBuscado.tipos[0]).then((r) => r && navigate(r))}>Ver todos</button>
+              </div>
+            </div>
+            <div className="vod-grade-cards">
+              {itensDoGenero.slice(0, 24).map((m) => <Resultado key={`g/${m.type}/${m.id}`} m={m} />)}
+            </div>
+          </section>
         )}
 
         {q && results.loading && <EsqueletoGrade quantos={12} rotulo={`Buscando “${q}”`} className="vs-busca-esqueleto" />}
         {results.error && <ErrorBox error={results.error} onRetry={results.reload} />}
         {results.data && rows.length === 0 && <div className="tela-vazio"><h2>Sem busca</h2><p>{veFontes() ? "Nenhum add-on instalado oferece busca." : "A busca não está disponível agora. Tente de novo em instantes."}</p></div>}
-        {results.data && rows.length > 0 && merged.length === 0 && (
+        {results.data && rows.length > 0 && merged.length === 0 && !itensDoGenero.length && (
           <div className="tela-vazio"><h2>Nada encontrado para “{q}”</h2><p>Tente outra palavra ou só parte do nome.</p></div>
         )}
 
         {!results.loading && merged.length > 0 && (
           <>
             <div className="vs-busca-cabeca">
-              <h2 className="grade-titulo">Resultados para “{q}” <small>{merged.length}</small></h2>
+              <h2 className="grade-titulo">{generoBuscado && itensDoGenero.length ? "Com esse nome" : <>Resultados para “{q}”</>} <small>{merged.length}</small></h2>
               {veFontes() && <div className="pilulas">
                 <button type="button" className={porAddon ? "" : "on"} onClick={() => setPorAddon(false)}>Todos juntos</button>
                 <button type="button" className={porAddon ? "on" : ""} onClick={() => setPorAddon(true)}>Por add-on</button>

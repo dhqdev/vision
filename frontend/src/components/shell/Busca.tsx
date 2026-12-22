@@ -7,12 +7,15 @@
  * `topo`: compacta, na barra do topo do notebook e do tablet.
  * `tela`: larga, no alto das abas do celular.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { del, enc, get, post } from "../../api";
 import { navigate, withQuery } from "../../router";
 import type { CatalogRow, MetaPreview } from "../../types";
 import { abrirTitulo } from "../../lib/abrir";
+import { generoDaBusca, generosQueComecamCom, rotaDoGenero, titulosDoGenero } from "../../lib/porGenero";
+import { ordenarPorRelevancia } from "../../lib/relevancia";
+import { GENEROS, type Genero } from "../../onboarding/generos";
 import { CartaoCapa, Fileira } from "../Cartoes";
 import { EsqueletoFileiras } from "../Carregando";
 import { poucoMovimento } from "../tela";
@@ -264,12 +267,27 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
     setRecentes((l) => [q, ...l.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 20));
   }, []);
 
+  // Digitou um gênero ("terror", "filmes de comédia"): os títulos dele vêm primeiro.
+  const generoBuscado = useMemo(() => generoDaBusca(t), [t]);
+  const chaveGenero = generoBuscado ? `${generoBuscado.genero.id}:${generoBuscado.tipos.join(",")}` : "";
+  const [doGenero, setDoGenero] = useState<{ chave: string; itens: MetaPreview[] } | null>(null);
+  useEffect(() => {
+    if (!generoBuscado) return;
+    let vivo = true;
+    void titulosDoGenero(generoBuscado.genero, generoBuscado.tipos)
+      .then((itens) => { if (vivo) setDoGenero({ chave: chaveGenero, itens }); })
+      .catch(() => { if (vivo) setDoGenero({ chave: chaveGenero, itens: [] }); });
+    return () => { vivo = false; };
+  }, [chaveGenero]); // eslint-disable-line react-hooks/exhaustive-deps
+  const itensDoGenero = generoBuscado && doGenero?.chave === chaveGenero ? doGenero.itens : null;
+  const sugeridos = useMemo(() => (generoBuscado ? [] : generosQueComecamCom(t)), [t, generoBuscado]);
+
   const atual = resposta && resposta.q === t ? resposta.r : null;
-  const buscando = t.length >= 2 && !atual && !erro;
+  const buscando = t.length >= 2 && !atual && !erro && !(itensDoGenero && itensDoGenero.length);
   const grupos = useMemo(() => {
     if (!atual) return [] as [string, MetaPreview[]][];
     const porTipo = new Map<string, MetaPreview[]>();
-    for (const m of atual.merged ?? []) {
+    for (const m of ordenarPorRelevancia(atual.merged ?? [], t)) {
       const l = porTipo.get(m.type) ?? [];
       l.push(m);
       porTipo.set(m.type, l);
@@ -279,9 +297,9 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
       const ia = ordem.indexOf(a[0]), ib = ordem.indexOf(b[0]);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
-  }, [atual]);
-  const semBusca = !!atual && atual.rows.length === 0;
-  const nada = !!atual && !semBusca && grupos.length === 0;
+  }, [atual, t]);
+  const semBusca = !!atual && atual.rows.length === 0 && !itensDoGenero?.length;
+  const nada = !!atual && !semBusca && grupos.length === 0 && !itensDoGenero?.length;
 
   // Parou de digitar e achou alguma coisa: o termo entra nas buscas recentes.
   useEffect(() => {
@@ -321,13 +339,34 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
             </div>
           </>
         )}
-        {!t && !recentes.length && !abertos.length && <p className="busca-dica">Filmes, séries e tudo o que os seus add-ons oferecem.</p>}
+        {!t && !recentes.length && !abertos.length && <p className="busca-dica">Busque pelo nome ou por um gênero: “terror”, “filmes de comédia”, “séries de crime”…</p>}
+        {sugeridos.length > 0 && (
+          <div className="busca-generos" role="group" aria-label="Gêneros">
+            {sugeridos.map((g) => <ChipGenero key={g.id} g={g} aoEscolher={() => aoTrocarTermo(g.nome)} />)}
+          </div>
+        )}
         {t.length === 1 && <p className="busca-dica">Continue digitando…</p>}
         {erro && <div className="tela-vazio"><h2>Não deu para buscar</h2><p>{erro}</p></div>}
         {semBusca && <div className="tela-vazio"><h2>Sem busca disponível</h2><p>Nenhum add-on instalado oferece busca. Instale um em Add-ons.</p></div>}
         {nada && <div className="tela-vazio"><h2>Nada encontrado</h2><p>Nada para “{t}”. Tente outro nome.</p></div>}
       </div>
       {!t && abertos.length > 0 && <Fileira titulo="Vistos na busca">{abertos.map(cartao)}</Fileira>}
+      {!t && (
+        <div className="tela-miolo busca-miolo">
+          <h2 className="grade-titulo">Explorar por gênero</h2>
+          <GradeDeGeneros aoEscolher={(g) => aoTrocarTermo(g.nome)} />
+        </div>
+      )}
+      {generoBuscado && itensDoGenero === null && <EsqueletoFileiras quantas={1} rotulo={`Buscando ${generoBuscado.rotulo.toLowerCase()}`} />}
+      {generoBuscado && itensDoGenero && itensDoGenero.length > 0 && (
+        <Fileira titulo={generoBuscado.rotulo} className="busca-fileira-genero"
+          aoVerTodos={() => {
+            guardar(t);
+            void rotaDoGenero(generoBuscado.genero, generoBuscado.tipos[0]).then((r) => { aoEscolher?.(); navigate(r ?? withQuery("/search", { q: t })); });
+          }}>
+          {itensDoGenero.slice(0, 30).map(cartao)}
+        </Fileira>
+      )}
       {buscando && <EsqueletoFileiras quantas={2} rotulo={`Buscando “${t}” nos add-ons`} />}
       {grupos.map(([tipo, itens]) => (
         <Fileira key={tipo} titulo={tituloDoTipo(tipo)}
@@ -336,5 +375,29 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
         </Fileira>
       ))}
     </>
+  );
+}
+
+/* ───────────── gêneros ───────────── */
+
+function ChipGenero({ g, aoEscolher }: { g: Genero; aoEscolher: () => void }) {
+  return (
+    <button type="button" className="busca-genero" onClick={aoEscolher} style={{ "--g1": g.cor[0], "--g2": g.cor[1] } as CSSProperties}>
+      <i aria-hidden="true" />{g.nome}
+    </button>
+  );
+}
+
+/** Os gêneros em blocos coloridos: tocar busca pelo gênero. */
+export function GradeDeGeneros({ aoEscolher }: { aoEscolher: (g: Genero) => void }) {
+  return (
+    <div className="busca-generos-grade">
+      {GENEROS.filter((g) => g.id !== "kids").map((g) => (
+        <button key={g.id} type="button" className="busca-genero-bloco" onClick={() => aoEscolher(g)}
+          style={{ "--g1": g.cor[0], "--g2": g.cor[1] } as CSSProperties}>
+          <span>{g.nome}</span>
+        </button>
+      ))}
+    </div>
   );
 }

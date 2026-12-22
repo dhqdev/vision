@@ -5,6 +5,7 @@
  * presas com `position: sticky`, a linha vermelha do "agora" e um toque no
  * programa para ver a sinopse.
  */
+import { aquecerAoParar, naoAquecer } from "../lib/aoVivo";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { enc, get } from "../api";
 import { CuboCarregando } from "./Carregando";
@@ -150,7 +151,8 @@ export function GradeProgramacao({ canais, tocando, aoTocar }: { canais: TvChann
             const id = `${c.type}/${c.id}`;
             return (
               <div key={id} className={`gt-linha${tocando === id ? " tocando" : ""}`}>
-                <button type="button" className="gt-linha-canal" onClick={() => aoTocar(c)} title={`Assistir ${c.name}`}>
+                <button type="button" className="gt-linha-canal" onClick={() => aoTocar(c)} title={`Assistir ${c.name}`}
+                  onPointerEnter={(e) => { if (e.pointerType === "mouse") aquecerAoParar(c); }} onPointerLeave={naoAquecer}>
                   <LogoCanal c={c} />
                   <span>{c.name}</span>
                 </button>

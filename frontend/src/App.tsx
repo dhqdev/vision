@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { contaDoAdmin, currentUser, onAuthChange, voltarParaAdmin } from "./api";
 import { RaizChat } from "./chat/RaizChat";
-import { PreviaCartao } from "./components/Cartoes";
 import { CuboCarregando } from "./components/Carregando";
 import { AvisoConexao } from "./components/shell/Conexao";
 import { BotaoTopo, FundoAmbiente } from "./components/shell/Fundo";
@@ -14,6 +13,7 @@ import { Toast } from "./components/ui";
 import { Ambiente } from "./epoca/Ambiente";
 import { useClima, useClimaPausado } from "./epoca/efeitos";
 import { carregarBiblioteca, esquecerBiblioteca } from "./lib/biblioteca";
+import { emJanelaFlutuante } from "./lib/janelaFlutuante";
 import { EscolhaPerfil } from "./perfis/EscolhaPerfil";
 import { Onboarding } from "./onboarding/Onboarding";
 import { carregarPerfis } from "./perfis/perfis";
@@ -125,6 +125,8 @@ const COM_RODAPE = new Set(["inicio", "discover", "library", "search"]);
 interface Saida { chave: string; rota: Route; dir: Direcao; y: number }
 /** Quanto dura o deslize (o mesmo das animações em transicao.css). */
 const DESLIZE_MS = 440;
+/** O player saindo por cima do catálogo (styles/transicao.css). */
+const FECHAR_PLAYER_MS = 420;
 
 export default function App() {
   const [user, setUser] = useState<User | null>(currentUser);
@@ -185,6 +187,23 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [saida]);
 
+  // O player fechando: fica mais um instante por cima do catálogo, saindo. Com o
+  // vídeo seguindo na janela flutuante, ele encolhe para o canto onde ela fica.
+  const noPlayerAgora = route.parts[0] === "player";
+  const [playerNaTela, setPlayerNaTela] = useState(noPlayerAgora);
+  const [aberturasDoPlayer, setAberturasDoPlayer] = useState(0);
+  const [fechandoPlayer, setFechandoPlayer] = useState<"" | "leve" | "janela">("");
+  if (playerNaTela !== noPlayerAgora) {
+    setPlayerNaTela(noPlayerAgora);
+    if (noPlayerAgora) { setAberturasDoPlayer((n) => n + 1); setFechandoPlayer(""); }
+    else if (!poucoMovimento()) setFechandoPlayer(emJanelaFlutuante(document.querySelector<HTMLVideoElement>("video.movie-video")) ? "janela" : "leve");
+  }
+  useEffect(() => {
+    if (!fechandoPlayer) return;
+    const t = window.setTimeout(() => setFechandoPlayer(""), FECHAR_PLAYER_MS);
+    return () => window.clearTimeout(t);
+  }, [fechandoPlayer]);
+
   if (!user) {
     return route.parts[0] === "login" || ehApp() ? <Login /> : <Landing />;
   }
@@ -213,9 +232,12 @@ export default function App() {
           </div>,
         ] : <div className="tela-raiz tela-raiz-vazia" />}
         {route.parts[0] === "detail" && <Detail key={route.parts.join("/")} route={route} />}
-        {noPlayer && <Player />}
+        {(noPlayer || fechandoPlayer) && (
+          <div key={aberturasDoPlayer} className={`player-casca${noPlayer ? "" : ` player-fechando ${fechandoPlayer}`}`} inert={!noPlayer || undefined}>
+            <Player />
+          </div>
+        )}
         {!noPlayer && <NavegacaoMobile secao={secao} route={fundo ?? route} />}
-        <PreviaCartao />
         <RaizChat />
         <Toast message={notice} onDone={() => setNotice(null)} />
         <EscolhaPerfil key={user.id} />

@@ -42,10 +42,39 @@ export function tentativasDe(r: StreamsResponse, maximo = 12): Tentativa[] {
   return out.slice(0, maximo);
 }
 
+/**
+ * As fontes de cada canal ficam guardadas uns minutos: voltar a um canal (ou
+ * passar por ele de novo trocando de canal) começa sem esperar o servidor, e
+ * passar o mouse num canal já busca as dele (aquecerCanal).
+ */
+const FONTES_VALEM = 3 * 60_000;
+const fontesGuardadas = new Map<string, { em: number; p: Promise<StreamsResponse> }>();
+
 /** As fontes de um canal, procurando o mesmo canal nos outros add-ons da seção. */
-export function buscarFontes(m: MetaPreview, secao: "tv") {
+export function buscarFontes(m: MetaPreview, secao: "tv", { novas = false } = {}): Promise<StreamsResponse> {
+  const k = `${secao}:${m.type}:${m.id}`;
+  const guardada = fontesGuardadas.get(k);
+  if (!novas && guardada && Date.now() - guardada.em < FONTES_VALEM) return guardada.p;
   const path = `/api/streams/${enc(m.type)}/${enc(m.id)}`;
-  return get<StreamsResponse>(withQuery(path, { name: m.name.slice(0, 120), section: secao, hideP2P: true }));
+  const p = get<StreamsResponse>(withQuery(path, { name: m.name.slice(0, 120), section: secao, hideP2P: true }));
+  fontesGuardadas.set(k, { em: Date.now(), p });
+  p.catch(() => { if (fontesGuardadas.get(k)?.p === p) fontesGuardadas.delete(k); });
+  if (fontesGuardadas.size > 80) fontesGuardadas.delete(fontesGuardadas.keys().next().value!);
+  return p;
+}
+
+/** Busca as fontes de um canal antes de ele ser escolhido (mouse em cima, o próximo da lista). */
+export function aquecerCanal(m: MetaPreview) {
+  void buscarFontes(m, "tv").catch(() => undefined);
+  void carregarHls();
+}
+
+/** O hls.js (carregado sob demanda), pedido uma vez só. */
+let hlsPronto: Promise<typeof import("hls.js")> | null = null;
+export function carregarHls() {
+  hlsPronto ??= import("hls.js");
+  hlsPronto.catch(() => { hlsPronto = null; });
+  return hlsPronto;
 }
 
 const relatar = (s: StreamItem, tipo: string, ok: boolean) => {
@@ -58,7 +87,7 @@ export const nomeDaFonte = (s: StreamItem) => s.addon.name + (s.stream.name && s
  * Liga as tentativas ao elemento de mídia. Devolve a função que para tudo.
  * `espera`: quanto cada fonte tem para começar a tocar.
  */
-export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tentativa[], aoMudar: (f: Fase) => void, espera = 15000): () => void {
+export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tentativa[], aoMudar: (f: Fase) => void, espera = 10000): () => void {
   let parado = false;
   let n = -1;
   let timer = 0;
@@ -115,7 +144,7 @@ export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tent
       let desfeito = false;
       let hlsDestroy = () => {};
       soltar = () => { desfeito = true; hlsDestroy(); };
-      import("hls.js").then(({ default: Hls }) => {
+      carregarHls().then(({ default: Hls }) => {
         if (desfeito || parado) return;
         if (!Hls.isSupported()) {
           // Sem MSE (iPhone antigo): HLS nativo, se houver.
@@ -124,7 +153,14 @@ export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tent
           tocar();
           return;
         }
-        const hls = new Hls({ lowLatencyMode: true, liveDurationInfinity: true, manifestLoadingMaxRetry: 1, levelLoadingMaxRetry: 2, fragLoadingMaxRetry: 2 });
+        // Para começar rápido: a primeira lista e o primeiro pedaço com prazo
+        // curto (a fonte que não responde passa a vez logo), o primeiro pedaço
+        // já pedido junto com a lista e pouco buffer antes de tocar.
+        const hls = new Hls({
+          lowLatencyMode: true, liveDurationInfinity: true, startFragPrefetch: true,
+          manifestLoadingMaxRetry: 1, manifestLoadingTimeOut: 7000, levelLoadingMaxRetry: 2, levelLoadingTimeOut: 7000,
+          fragLoadingMaxRetry: 2, fragLoadingTimeOut: 12000, maxBufferLength: 20, backBufferLength: 30,
+        });
         hlsDestroy = () => hls.destroy();
         hls.on(Hls.Events.ERROR, (_e, d) => {
           if (!d.fatal || parado) return;
@@ -152,3 +188,11 @@ export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tent
     el.load();
   };
 }
+
+/** Mouse parado em cima de um canal por um instante: já busca as fontes dele. */
+let esperaAquecer = 0;
+export function aquecerAoParar(m: MetaPreview) {
+  window.clearTimeout(esperaAquecer);
+  esperaAquecer = window.setTimeout(() => aquecerCanal(m), 220);
+}
+export function naoAquecer() { window.clearTimeout(esperaAquecer); }

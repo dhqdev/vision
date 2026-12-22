@@ -49,13 +49,6 @@
   .cartao-capa.cartao-capa-quadrada { width: 132px; }
 }
 
-/* Prévia do cartão: nota e sinopse que vêm do catálogo do add-on. */
-.previa-nota { color: #facc15; font-weight: 700; }
-.previa-sinopse {
-  margin-top: 10px; font-size: 0.86rem; line-height: 1.45; color: rgba(255, 255, 255, 0.66);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-}
-
 /* Telas antigas do Vision (formulários, tabelas) dentro do layout novo. */
 .tela-vs > .page { max-width: 1240px; margin: 0 auto; }
 @media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {

@@ -11,7 +11,7 @@
  * acima da borda: anda junto com ela na rolagem do celular (a barra do Safari
  * encolhendo não o separa da barra) e some com ela (busca aberta).
  */
-import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { ehTv } from './aparelho';
 import { TEMAS, type Clima, type Desenho, type EspecParticula, type Tema } from './temas';
 import '../styles/epoca.css';
@@ -74,6 +74,64 @@ function sprite(d: Desenho, celula: number): HTMLCanvasElement {
   return cv;
 }
 
+/**
+ * A neve do Natal não é em pixel: floco redondo e macio (borda esfumada), em
+ * três profundidades, e de vez em quando um cristal de seis pontas girando.
+ * As imagens ficam prontas uma vez só, já na densidade da tela.
+ */
+const flocos = new Map<number, HTMLCanvasElement>();
+function flocoMacio(diam: number): HTMLCanvasElement {
+  const chave = Math.round(diam * 2);
+  const pronto = flocos.get(chave);
+  if (pronto) return pronto;
+  const esc = 3;
+  const lado = Math.ceil(diam * esc) + 2;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = lado;
+  const c = cv.getContext('2d');
+  if (c) {
+    const r = lado / 2;
+    const g = c.createRadialGradient(r, r, 0, r, r, r);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.92)');
+    g.addColorStop(1, 'rgba(235,244,255,0)');
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(r, r, r, 0, Math.PI * 2);
+    c.fill();
+  }
+  flocos.set(chave, cv);
+  return cv;
+}
+let cristalPronto: HTMLCanvasElement | null = null;
+function cristalDesenhado(): HTMLCanvasElement {
+  if (cristalPronto) return cristalPronto;
+  const lado = 60;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = lado;
+  const c = cv.getContext('2d');
+  if (c) {
+    c.translate(lado / 2, lado / 2);
+    c.strokeStyle = '#ffffff';
+    c.lineCap = 'round';
+    c.shadowColor = 'rgba(200, 225, 255, 0.9)';
+    c.shadowBlur = 4;
+    for (let k = 0; k < 6; k++) {
+      c.save();
+      c.rotate((k * Math.PI) / 3);
+      c.lineWidth = 3;
+      c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -24); c.stroke();
+      c.lineWidth = 2.4;
+      c.beginPath(); c.moveTo(0, -10); c.lineTo(-6, -16); c.moveTo(0, -10); c.lineTo(6, -16); c.stroke();
+      c.beginPath(); c.moveTo(0, -17); c.lineTo(-4, -21); c.moveTo(0, -17); c.lineTo(4, -21); c.stroke();
+      c.restore();
+    }
+    c.beginPath(); c.arc(0, 0, 3.2, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
+  }
+  cristalPronto = cv;
+  return cv;
+}
+
 /** A cor principal de um desenho (a que vai para o montinho quando ele pousa). */
 const corDe = (d: Desenho) => d.cores.X ?? Object.values(d.cores)[0] ?? '#ffffff';
 
@@ -124,6 +182,8 @@ interface Particula {
   vira: boolean; sobe: boolean;
   /** Floco grande (cristal): brilha devagar enquanto cai. */
   cristal: boolean;
+  /** Neve macia (Natal): floco redondo esfumado; o cristal gira (rot, em rad). */
+  macio: boolean; rot: number;
   /** Faísca: segundos de vida que restam e o total. */
   vida: number; total: number;
 }
@@ -159,8 +219,38 @@ function nova(p: Preparo, w: number, h: number, entrando: boolean): Particula {
     tipo: e.tipo, x: Math.random() * w, y: 0, vy: 0, vx: -3 + Math.random() * 7,
     fase: Math.random() * Math.PI * 2, giro: 0.5 + Math.random() * 0.8, amp: 6 + Math.random() * 14,
     tam: 2, larg: 2, alto: 2, brilho: false, alfa: 1, cor: '#ffffff', tinta: 0, img: null, vira: !!e.vira, sobe, vida: 0, total: 0, cristal: false,
+    macio: false, rot: Math.random() * Math.PI,
   };
-  if (e.tipo === 'neve') {
+  if (e.tipo === 'neve' && p.tema.neveMacia) {
+    // Três profundidades: longe (pequeno, apagado, devagar), meio e perto (grande e rápido).
+    const sorte = Math.random();
+    base.tinta = p.indice.get('#ffffff') ?? 0;
+    base.macio = true;
+    if (sorte < 0.06) {
+      base.cristal = true;
+      base.img = cristalDesenhado();
+      base.tam = entre(13, 19);
+      base.vy = entre(16, 26);
+      base.amp = entre(14, 28);
+      base.giro = entre(0.3, 0.7);
+      base.alfa = entre(0.75, 0.95);
+    } else if (sorte < 0.5) {
+      base.tam = entre(2, 3.2);
+      base.vy = entre(12, 22);
+      base.amp = entre(4, 10);
+      base.alfa = entre(0.35, 0.6);
+    } else if (sorte < 0.88) {
+      base.tam = entre(3.6, 5.2);
+      base.vy = entre(22, 34);
+      base.alfa = entre(0.65, 0.9);
+    } else {
+      base.tam = entre(6.5, 9);
+      base.vy = entre(36, 52);
+      base.amp = entre(16, 30);
+      base.alfa = entre(0.55, 0.8);
+    }
+    if (!base.cristal) base.img = flocoMacio(base.tam);
+  } else if (e.tipo === 'neve') {
     const sorte = Math.random();
     base.tinta = p.indice.get('#ffffff') ?? 0;
     if (sorte < 0.13) {
@@ -210,7 +300,7 @@ function nova(p: Preparo, w: number, h: number, entrando: boolean): Particula {
     base.cor = cores[Math.floor(Math.random() * cores.length)];
     base.total = base.vida = entre(3, 7);
   }
-  if (e.tipo !== 'desenho' && !base.cristal) base.larg = base.alto = base.tam;
+  if (base.macio || (e.tipo !== 'desenho' && !base.cristal)) base.larg = base.alto = base.tam;
   if (sobe) {
     base.vy = -base.vy;
     base.y = entrando ? h + 10 + Math.random() * 40 : Math.random() * h;
@@ -294,7 +384,7 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
       cv.width = Math.round(w * dpr);
       cv.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.imageSmoothingEnabled = false;
+      ctx.imageSmoothingEnabled = !!tema.neveMacia;
     };
     ajustar();
 
@@ -398,6 +488,7 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
         c.imageSmoothingEnabled = false;
         c.clearRect(0, 0, e.larg, e.alt);
         const m = p.monte.h;
+        if (tema.neveMacia) { neveFofa(c, p); continue; }
         for (let i = 0; i < m.length; i++) {
           const celulas = Math.min(MONTE_MAX, Math.round(m[i]));
           if (!celulas) continue;
@@ -417,7 +508,64 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
       }
     };
 
+    /** O montinho do Natal: uma camada de neve lisa e fofa, com brilho em cima e sombra azulada embaixo. */
+    const neveFofa = (c: CanvasRenderingContext2D, p: Peca) => {
+      const m = p.monte.h;
+      const n = m.length;
+      const base = (i: number) => ACIMA + curva(p, Math.max(0, Math.min(n - 1, i))) + 1;
+      const topo = (i: number) => base(i) - Math.min(MONTE_MAX, m[Math.max(0, Math.min(n - 1, i))]) * CELULA;
+      const px = (i: number) => Math.min(p.w, i * CELULA + CELULA / 2);
+      c.beginPath();
+      c.moveTo(0, base(0));
+      c.lineTo(0, topo(0));
+      for (let i = 0; i < n - 1; i++) {
+        const xm = (px(i) + px(i + 1)) / 2;
+        c.quadraticCurveTo(px(i), topo(i), xm, (topo(i) + topo(i + 1)) / 2);
+      }
+      c.lineTo(p.w, topo(n - 1));
+      c.lineTo(p.w, base(n - 1));
+      for (let i = n - 1; i >= 0; i--) c.lineTo(px(i), base(i));
+      c.closePath();
+      const g = c.createLinearGradient(0, ACIMA - MONTE_MAX * CELULA, 0, ACIMA + 2);
+      g.addColorStop(0, '#ffffff');
+      g.addColorStop(0.7, '#eef4fc');
+      g.addColorStop(1, '#bccbe0');
+      c.save();
+      c.shadowColor = 'rgba(0, 0, 0, 0.28)';
+      c.shadowBlur = 3;
+      c.shadowOffsetY = 1;
+      c.fillStyle = g;
+      c.fill();
+      c.restore();
+      // O brilho da neve em cima.
+      c.beginPath();
+      c.moveTo(px(0), topo(0) + 0.6);
+      for (let i = 0; i < n - 1; i++) {
+        const xm = (px(i) + px(i + 1)) / 2;
+        c.quadraticCurveTo(px(i), topo(i) + 0.6, xm, (topo(i) + topo(i + 1)) / 2 + 0.6);
+      }
+      c.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+      c.lineWidth = 1;
+      c.stroke();
+    };
+
     const desenhar = (f: Particula, t: number) => {
+      if (f.macio && f.img) {
+        const x = f.x + Math.sin(f.fase) * f.amp;
+        if (f.cristal) {
+          f.rot += 0.004;
+          ctx.globalAlpha = f.alfa * (0.75 + 0.25 * Math.abs(Math.sin(t * 0.0014 + f.fase)));
+          ctx.save();
+          ctx.translate(x + f.tam / 2, f.y + f.tam / 2);
+          ctx.rotate(f.rot);
+          ctx.drawImage(f.img, -f.tam / 2, -f.tam / 2, f.tam, f.tam);
+          ctx.restore();
+          return;
+        }
+        ctx.globalAlpha = f.alfa;
+        ctx.drawImage(f.img, x, f.y, f.tam, f.tam);
+        return;
+      }
       const x = Math.round(f.x + Math.sin(f.fase) * f.amp);
       const y = Math.round(f.y);
       if (f.tipo === 'confete') {
@@ -597,10 +745,17 @@ const RECORTE_CORACAO = 'polygon(20% 0, 40% 0, 40% 20%, 60% 20%, 60% 0, 80% 0, 8
  */
 export function Luzinhas({ clima, quantas = 18, className = '' }: { clima: Clima; quantas?: number; className?: string }) {
   const { tipo, cores, fio } = TEMAS[clima].varal;
-  const arcos = Array.from({ length: quantas }, (_, i) => `M${i * 20} 1 Q${i * 20 + 10} 9 ${i * 20 + 20} 1`).join(' ');
+  // As luzes pendem mais (o fio cai entre os ganchos); bandeirinhas e corações ficam esticados.
+  const luzes = tipo === 'luzes';
+  const queda = luzes ? 13 : 9;
+  const arcos = Array.from({ length: quantas }, (_, i) => `M${i * 20} 1 Q${i * 20 + 10} ${queda} ${i * 20 + 20} 1`).join(' ');
   return (
     <span className={`luzinhas varal-${tipo} ${className}`.trim()} aria-hidden="true" style={{ '--quantas': quantas, '--fio': fio } as CSSProperties}>
-      <svg viewBox={`0 0 ${quantas * 20} 10`} preserveAspectRatio="none"><path d={arcos} /></svg>
+      <svg viewBox={`0 0 ${quantas * 20} ${queda + 1}`} preserveAspectRatio="none">
+        <path d={arcos} />
+        {/* O fio de luzinha é trançado: um segundo fio, mais fino, por cima. */}
+        {luzes && <path className="fio-2" d={arcos} />}
+      </svg>
       {Array.from({ length: quantas }, (_, i) => (
         <i key={i} style={{ '--n': i, '--cor': cores[i % cores.length], ...(tipo === 'coracoes' ? { clipPath: RECORTE_CORACAO } : {}) } as CSSProperties} />
       ))}
@@ -610,9 +765,53 @@ export function Luzinhas({ clima, quantas = 18, className = '' }: { clima: Clima
 
 /** O enfeite da data em cima da marca: gorro, chapéu de festa, cocar, orelhas, coração... */
 export function EnfeiteDaMarca({ clima, className = '' }: { clima: Clima; className?: string }) {
+  if (clima === 'natal') return <GorroNatal className={className} />;
   const e = TEMAS[clima].enfeite;
   return (
     <DesenhoPixel d={e} className={`enfeite-epoca enfeite-${clima}${e.classe ? ` ${e.classe}` : ''} ${className}`.trim()}
       style={{ '--largura': `${e.largura}px` } as CSSProperties} />
+  );
+}
+
+/**
+ * O gorro do Natal, desenhado (não em pixel): veludo vermelho, aba felpuda e o
+ * pompom na ponta caída, balançando de leve.
+ */
+function GorroNatal({ className = '' }: { className?: string }) {
+  // Cada gorro com os seus degradês: há dois na página (barra do topo e topo do celular).
+  const id = useId().replace(/:/g, '');
+  return (
+    <svg className={`enfeite-epoca enfeite-natal gorro-natal ${className}`.trim()} viewBox="0 0 44 36" style={{ '--largura': '30px' } as CSSProperties} aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}v`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#ff4b55" />
+          <stop offset="0.55" stopColor="#d91c2f" />
+          <stop offset="1" stopColor="#8f0f22" />
+        </linearGradient>
+        <radialGradient id={`${id}p`} cx="0.38" cy="0.3" r="0.8">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.7" stopColor="#f1f4f8" />
+          <stop offset="1" stopColor="#c9d3df" />
+        </radialGradient>
+      </defs>
+      <g className="gorro-corpo">
+        <path d="M6 28 Q8.5 11 23 6.2 Q33.5 3.6 38.6 13.6 Q33.6 10.2 28.4 12.2 Q29.6 20 34.5 28 Z" fill={`url(#${id}v)`} />
+        <path d="M28.4 12.2 Q33.6 10.2 38.6 13.6 Q33.2 12.6 29.2 15 Z" fill="#7a0c1c" opacity="0.75" />
+        <path d="M9.6 24.5 Q11.6 13.4 21.4 8.6" fill="none" stroke="#fff" strokeOpacity="0.28" strokeWidth="1.6" strokeLinecap="round" />
+      </g>
+      <g className="gorro-pompom">
+        <circle cx="38.6" cy="15.6" r="4.4" fill={`url(#${id}p)`} />
+        <circle cx="36.6" cy="13.6" r="1.6" fill="#fff" opacity="0.9" />
+      </g>
+      <g fill={`url(#${id}p)`}>
+        <rect x="3" y="25" width="34" height="8.4" rx="4.2" />
+        <circle cx="7" cy="29.6" r="4.2" />
+        <circle cx="13.4" cy="30.4" r="3.6" />
+        <circle cx="20" cy="30" r="3.8" />
+        <circle cx="26.6" cy="30.4" r="3.6" />
+        <circle cx="33" cy="29.6" r="4.2" />
+      </g>
+      <path d="M6 26.6 Q20 24.2 34 26.6" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+    </svg>
   );
 }

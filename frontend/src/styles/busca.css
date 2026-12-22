@@ -179,3 +179,35 @@ html.busca-aberta:has(.barra-topo.buscando) .tela-raiz { visibility: hidden; }
   .busca-campo-universal { margin-top: 0.2rem; }
   .tela-miolo:has(> .busca-campo-universal) > .tela-titulo { margin: 0.6rem 0 0.6rem; font-size: 1.5rem; }
 }
+
+/* ── Gêneros na busca: sugestões enquanto digita e a grade "Explorar por gênero" ── */
+.busca-generos { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+.busca-genero {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px 0 12px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.06); color: #fff;
+  font: inherit; font-weight: 650; font-size: 0.92rem; cursor: pointer; transition: background 0.15s, transform 0.15s;
+}
+.busca-genero i { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--g1), var(--g2)); box-shadow: 0 0 10px var(--g1); }
+.busca-genero:hover { background: rgba(255, 255, 255, 0.12); }
+.busca-genero:active { transform: scale(0.96); }
+.busca-generos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 24px; }
+.busca-genero-bloco {
+  position: relative; overflow: hidden; height: 74px; padding: 12px 14px; border: 0; border-radius: 14px; cursor: pointer;
+  display: flex; align-items: flex-end; text-align: left; color: #fff; font: inherit;
+  background: linear-gradient(135deg, var(--g1), var(--g2));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s;
+}
+.busca-genero-bloco::after {
+  content: ""; position: absolute; right: -18px; top: -22px; width: 84px; height: 84px; border-radius: 26px;
+  background: rgba(255, 255, 255, 0.14); transform: rotate(24deg); transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.busca-genero-bloco span { position: relative; z-index: 1; font-weight: 800; font-size: 1.02rem; letter-spacing: -0.01em; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
+.busca-genero-bloco:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 10px 24px -10px var(--g1); }
+.busca-genero-bloco:hover::after { transform: rotate(34deg) scale(1.1); }
+.busca-genero-bloco:active { transform: scale(0.97); }
+@media (max-width: 600px) {
+  .busca-generos-grade { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .busca-genero-bloco { height: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { .busca-genero-bloco, .busca-genero-bloco::after { transition: none; } }

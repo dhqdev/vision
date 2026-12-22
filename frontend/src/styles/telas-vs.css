@@ -100,3 +100,5 @@
   .tela-vs .addon-actions { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-end; }
   .tela-vs > .page { padding-bottom: calc(var(--nav-mobile-espaco, 84px) + 16px); }
 }
+.vs-busca-genero { margin-bottom: 1.4rem; }
+.vs-busca-generos { margin-top: 1.4rem; }

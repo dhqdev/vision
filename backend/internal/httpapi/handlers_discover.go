@@ -347,6 +347,9 @@ type StreamItem struct {
 	// Lang: the audio language a viewer picks ("pt-BR", "original", "es"...);
 	// empty for live channels.
 	Lang string `json:"lang,omitempty"`
+	// Langs: every audio language the release names (a multi-audio one has
+	// several): the player picks the file's track in the language asked for.
+	Langs []string `json:"langs,omitempty"`
 	// Label: what the viewer sees for this source ("Full HD · Dublado").
 	Label string `json:"label"`
 	// Ref: the original stream, sealed (clients only, who get a clean stream):
@@ -407,6 +410,17 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 	if !live {
 		wantAudio = preferredAudio(r, settings.AudioLanguage)
 		wantLang = preferredLang(r, settings.AudioLanguage)
+	}
+	// Live channels: the same channel in other add-ons (fallback sources after
+	// the original ones; ?name= is the channel name). The search runs while the
+	// original add-on answers, and never holds the channel back for long.
+	var fallbacks <-chan []channelFallback
+	if name := strings.TrimSpace(q.Get("name")); name != "" && len(name) <= 120 {
+		section := sectionParam(r)
+		if !aggregator.IsLiveSection(section) {
+			section = aggregator.SectionTV
+		}
+		fallbacks = s.findChannelFallbacks(r.Context(), owner(r), list, section, id, name)
 	}
 	results, err := s.Agg.Streams(r.Context(), list, typ, id)
 	if err != nil && !errors.Is(err, aggregator.ErrNoAddon) {
@@ -475,22 +489,28 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		tg.order = order
 		items = append([]StreamItem{*tg}, items...)
 	}
-	// Live channels: the same channel in other add-ons, as
-	// fallback sources after the original ones (?name= is the channel name).
-	fallbacks := 0
-	if name := strings.TrimSpace(q.Get("name")); name != "" && len(name) <= 120 {
-		section := sectionParam(r)
-		if !aggregator.IsLiveSection(section) {
-			section = aggregator.SectionTV
+	nFallbacks := 0
+	if fallbacks != nil {
+		// With an original source that plays, the fallbacks get a short wait
+		// (the search keeps going and is cached for the next time).
+		wait := fallbackWaitNoSource
+		if slices.ContainsFunc(items, func(it StreamItem) bool { return it.Playable }) {
+			wait = fallbackWaitWithSource
 		}
-		for _, fb := range s.channelFallbacks(r, list, section, typ, id, name, opts) {
+		var found []channelFallback
+		select {
+		case found = <-fallbacks:
+		case <-time.After(wait):
+		case <-r.Context().Done():
+		}
+		for _, fb := range s.describeFallbacks(found, opts) {
 			if hideP2P && fb.P2P {
 				continue
 			}
 			order++
 			fb.order = order
 			items = append(items, fb)
-			fallbacks++
+			nFallbacks++
 		}
 	}
 	for i := range items {
@@ -499,6 +519,7 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		}
 		if items[i].Audio != "" {
 			items[i].Lang = langOf(items[i])
+			items[i].Langs = audioLangs(items[i])
 		}
 		items[i].Label = streamLabel(items[i], live)
 	}
@@ -540,10 +561,13 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		// Fallbacks keep the same audio first: a dubbed film should not
 		// switch to the original audio just because one source failed.
 		same, sameLang := items[best].Audio, items[best].Lang
+		if wantLang != "" && hasLang(items[best], wantLang) {
+			sameLang = wantLang
+		}
 		sort.SliceStable(ranked, func(a, b int) bool {
 			sa, sb := items[ranked[a]].Audio == same, items[ranked[b]].Audio == same
 			if sa && sb {
-				sa, sb = items[ranked[a]].Lang == sameLang, items[ranked[b]].Lang == sameLang
+				sa, sb = hasLang(items[ranked[a]], sameLang), hasLang(items[ranked[b]], sameLang)
 			}
 			if sa != sb {
 				return sa
@@ -558,10 +582,24 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 	langs, langIdx := []string{}, []int{}
 	if !live {
 		dubbed, subbed = bestOf(items, audioDubbed), bestOf(items, audioSubbed)
-		for i := range items {
-			if l := items[i].Lang; l != "" && !slices.Contains(langs, l) {
+		add := func(l string) {
+			if l != "" && !slices.Contains(langs, l) {
 				if b := bestOfLang(items, l); b >= 0 {
 					langs, langIdx = append(langs, l), append(langIdx, b)
+				}
+			}
+		}
+		for i := range items {
+			add(items[i].Lang)
+		}
+		// Languages only a multi-audio release carries (the player switches
+		// to that track of the file).
+		for i := range items {
+			if items[i].Playable {
+				for _, l := range items[i].Langs {
+					if knownLang(l) {
+						add(l)
+					}
 				}
 			}
 		}
@@ -599,7 +637,7 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		"addons": summaries, "total": total, "count": count, "shown": len(items), "streams": items,
 		"recommended": recommended, "recommendedIndex": best, "alternatives": alternatives,
 		"routing": map[string]any{"kind": kind, "best": leaderRef},
-		"noAddon": errors.Is(err, aggregator.ErrNoAddon), "fallbacks": fallbacks,
+		"noAddon": errors.Is(err, aggregator.ErrNoAddon), "fallbacks": nFallbacks,
 		"audio":     map[string]any{"dublado": dubbed, "legendado": subbed, "preferred": wantAudio},
 		"languages": languageList(items, langs, langIdx, wantLang),
 		"sources":   sources,
@@ -618,12 +656,14 @@ type streamLanguage struct {
 func languageList(items []StreamItem, langs []string, idx []int, preferred string) map[string]any {
 	out := make([]streamLanguage, 0, len(langs))
 	for i, l := range langs {
-		if idx[i] < 0 {
+		// Portuguese of Portugal next to the Brazilian dub would read as the
+		// same option twice ("Português"): the dub is the one offered.
+		if idx[i] < 0 || (l == "pt" && slices.Contains(langs, "pt-BR")) {
 			continue
 		}
 		c := 0
 		for j := range items {
-			if items[j].Lang == l {
+			if hasLang(items[j], l) {
 				c++
 			}
 		}
@@ -682,57 +722,6 @@ func trimStreams(items []StreamItem, limit, best int, alternatives []int) ([]Str
 		best = pos[best]
 	}
 	return out, best, alts
-}
-
-// channelFallbacks finds the channel in the other add-ons of the section and
-// returns their streams, scored below the original ones.
-func (s *Server) channelFallbacks(r *http.Request, list []addons.Installed, section, typ, id, name string, opts streaming.DescribeOptions) []StreamItem {
-	matches := s.Agg.SameChannel(r.Context(), list, section, name, "", 5)
-	type res struct {
-		m       aggregator.ChannelMatch
-		streams []stremio.Stream
-	}
-	out := make([]res, 0, len(matches))
-	ch := make(chan res, len(matches))
-	n := 0
-	for _, m := range matches {
-		if m.Meta.ID == id {
-			continue // the item being played
-		}
-		n++
-		go func(m aggregator.ChannelMatch) {
-			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-			defer cancel()
-			st, _ := s.Agg.StreamsOf(ctx, m.Addon, m.Meta.Type, m.Meta.ID)
-			ch <- res{m, st}
-		}(m)
-	}
-	for range n {
-		out = append(out, <-ch)
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].m.Score > out[j].m.Score })
-	items := []StreamItem{}
-	for _, x := range out {
-		addon := aggregator.AddonRef{Key: x.m.Addon.Key, ID: x.m.Addon.Manifest.ID, Name: x.m.Addon.Manifest.Name, Logo: x.m.Addon.Manifest.Logo}
-		score, _ := s.Router.Score(routing.Kind(x.m.Meta.Type), x.m.Addon.Key)
-		for i, st := range x.streams {
-			if i >= 3 {
-				break
-			}
-			o := opts
-			o.VideoID = x.m.Meta.ID
-			pb := s.Signer.Describe(st, o)
-			it := StreamItem{
-				Addon: addon, Stream: st, Playback: pb, Info: streaming.ParseInfo(st), P2P: pb.Kind == streaming.KindTorrent,
-				Playable: playable(pb), Fallback: &FallbackOf{Type: x.m.Meta.Type, ID: x.m.Meta.ID, Name: x.m.Meta.Name, Score: x.m.Score},
-			}
-			// Below any original source: 0.5 of the usual score, the best name match first.
-			it.Score = math.Round(autoScore(it, score, 0)*0.5*x.m.Score*10) / 10
-			items = append(items, it)
-		}
-	}
-	_ = typ
-	return items
 }
 
 // playable tells whether the web player can start the stream.

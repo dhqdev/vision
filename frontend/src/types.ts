@@ -271,6 +271,8 @@ export interface StreamInfo {
   cached?: boolean;
   debrid?: string;
   languages?: string[];
+  /** "Dual áudio": duas faixas (no Brasil, português e o original). */
+  dual?: boolean;
   provider?: string;
   filename?: string;
 }
@@ -303,6 +305,8 @@ export interface StreamItem {
   label?: string;
   /** Idioma do áudio: "pt-BR" (dublado), "original" (legendado) ou outro ("es", "en"…). */
   lang?: string;
+  /** Todos os idiomas de áudio que a fonte cita (uma multiáudio tem vários). */
+  langs?: string[];
 }
 
 export type Audio = "dublado" | "legendado";

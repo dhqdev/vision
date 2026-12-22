@@ -454,3 +454,28 @@
 @media (prefers-reduced-motion: reduce) {
   .pv-sugestoes, .pv-sugestoes-painel, .pv-sugestao, .pv-sugestao-esqueleto { animation: none; }
 }
+
+/* ── Janela flutuante aberta: o player mostra o que está acontecendo e deixa sair ── */
+.pv-janela {
+  position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; overflow: hidden;
+  background: #07060d; animation: pv-janela-entra 0.35s ease both;
+}
+.pv-janela-fundo { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(28px) saturate(1.2) brightness(0.45); transform: scale(1.05); }
+.pv-janela-miolo { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 420px; padding: 24px; text-align: center; }
+.pv-janela-icone { display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 6px; border-radius: 24px; color: #fff; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.pv-janela-icone svg { width: 46px; height: 46px; }
+.pv-janela-mini { color: #a78bfa; animation: pv-janela-mini 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.pv-janela-miolo strong { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.01em; }
+.pv-janela-miolo p { margin: 0; color: rgba(255, 255, 255, 0.7); line-height: 1.45; }
+.pv-janela-botoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+.pv-janela-btn {
+  height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.08);
+  color: #fff; font: inherit; font-weight: 700; cursor: pointer; transition: transform 0.15s, background 0.15s;
+}
+.pv-janela-btn:hover { background: rgba(255, 255, 255, 0.16); }
+.pv-janela-btn:active { transform: scale(0.96); }
+.pv-janela-btn.claro { background: #fff; color: #0b0a12; border-color: #fff; }
+.pv-janela-btn.claro:hover { background: #ece8ff; }
+@keyframes pv-janela-entra { from { opacity: 0; } }
+@keyframes pv-janela-mini { 50% { transform: translate(-3px, -2px) scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { .pv-janela, .pv-janela-mini { animation: none; } }

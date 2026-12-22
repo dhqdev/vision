@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/dhqdev/vision/backend/internal/streaming"
@@ -69,5 +70,29 @@ func TestAudioLanguages(t *testing.T) {
 	}
 	if !knownLang("fr") || knownLang("original") || knownLang("pt-BR") {
 		t.Fatal("knownLang")
+	}
+
+	// A multi-audio release names every language; it serves French only when
+	// no release made for French is there.
+	multi := StreamItem{Info: streaming.ParseInfo(stremio.Stream{Title: "Film.2024.1080p\n🇬🇧 / 🇪🇸 / 🇫🇷 / 🇲🇽"}), Playable: true, Score: 50}
+	multi.Audio = audioOf(multi.Info, "")
+	multi.Lang, multi.Langs = langOf(multi), audioLangs(multi)
+	if multi.Lang != "es" || !slices.Equal(multi.Langs, []string{"en", "es", "fr"}) {
+		t.Fatalf("multi: lang %q langs %v", multi.Lang, multi.Langs)
+	}
+	dub := StreamItem{Info: streaming.ParseInfo(stremio.Stream{Title: "Filme 2024 1080p DUAL 5.1"}), Playable: true}
+	dub.Audio = audioOf(dub.Info, "")
+	if l := audioLangs(dub); len(l) == 0 || l[0] != "pt-BR" {
+		t.Fatalf("dual langs %v", l)
+	}
+	only := StreamItem{Lang: "fr", Langs: []string{"fr"}, Playable: true, Score: 40}
+	if b := bestOfLang([]StreamItem{multi, only}, "fr"); b != 1 {
+		t.Fatalf("French: %d, want the French release", b)
+	}
+	if b := bestOfLang([]StreamItem{multi}, "fr"); b != 0 {
+		t.Fatalf("French only in the multi-audio release: %d", b)
+	}
+	if !hasLang(multi, "fr") || hasLang(multi, "de") {
+		t.Fatal("hasLang")
 	}
 }

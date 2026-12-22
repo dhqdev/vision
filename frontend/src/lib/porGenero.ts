@@ -6,7 +6,7 @@
  * gêneros do onboarding.
  */
 import { enc, get } from "../api";
-import { generoDoNome, nomeNoCatalogo, type Genero } from "../onboarding/generos";
+import { GENEROS, generoDoNome, nomeNoCatalogo, type Genero } from "../onboarding/generos";
 import { withQuery } from "../router";
 import type { CatalogInfo, CatalogRow, MetaPreview, TmdbDetails } from "../types";
 
@@ -65,7 +65,8 @@ export async function titulosDoGenero(g: Genero, tipos: TipoVod[] = ["movie", "s
   return out;
 }
 
-const parecidos = new Map<string, Promise<{ nome: string; itens: MetaPreview[] }>>();
+export interface Parecidos { nome: string; itens: MetaPreview[]; /** Os gêneros do título (até 3), na ordem da ficha. */ generos: Genero[] }
+const parecidos = new Map<string, Promise<Parecidos>>();
 
 /**
  * Títulos parecidos com um filme ou série: os do gênero dele (pela ficha do
@@ -73,13 +74,14 @@ const parecidos = new Map<string, Promise<{ nome: string; itens: MetaPreview[] }
  * que os catálogos conhecem, intercalados. Usado no "Porque você assistiu" do
  * Início e nas sugestões do player.
  */
-export function parecidosCom(tipo: string, id: string): Promise<{ nome: string; itens: MetaPreview[] }> {
+export function parecidosCom(tipo: string, id: string): Promise<Parecidos> {
   const k = `${tipo}/${id}`;
   let p = parecidos.get(k);
   if (!p) {
     p = (async () => {
       const d = await get<{ details: TmdbDetails }>(`/api/details/${enc(tipo)}/${enc(id)}`).then((r) => r.details).catch(() => null);
-      const generos = (d?.genres ?? []).map(generoDoNome).filter((x, i, a): x is Genero => !!x && a.indexOf(x) === i).slice(0, 2);
+      const todos = (d?.genres ?? []).map(generoDoNome).filter((x, i, a): x is Genero => !!x && a.indexOf(x) === i).slice(0, 3);
+      const generos = todos.slice(0, 2);
       const tipos: TipoVod[] = tipo === "series" ? ["series"] : tipo === "movie" ? ["movie"] : ["movie", "series"];
       const listas = await Promise.all(generos.map((g) => titulosDoGenero(g, tipos).catch(() => [] as MetaPreview[])));
       const itens: MetaPreview[] = [];
@@ -92,10 +94,79 @@ export function parecidosCom(tipo: string, id: string): Promise<{ nome: string; 
           itens.push(m);
         }
       }
-      return { nome: d?.title ?? "", itens: itens.slice(0, 24) };
+      return { nome: d?.title ?? "", itens: itens.slice(0, 24), generos: todos };
     })();
     p.catch(() => parecidos.delete(k));
     parecidos.set(k, p);
   }
   return p;
+}
+
+/* ───────────── a busca entende gênero ───────────── */
+
+const sem = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** Outros jeitos de dizer cada gênero (sem acento, minúsculo). */
+const APELIDOS: Record<string, string[]> = {
+  acao: ["acao", "action", "luta", "tiroteio"],
+  comedia: ["comedia", "comedy", "humor", "engracado", "engracados", "comedias", "besteirol"],
+  drama: ["drama", "dramas"],
+  terror: ["terror", "horror", "medo", "assustador", "assustadores", "sobrenatural"],
+  suspense: ["suspense", "thriller", "misterio", "mistery", "mystery", "investigacao"],
+  ficcao: ["ficcao", "ficcao cientifica", "sci fi", "scifi", "science fiction", "espaco", "espacial", "futurista"],
+  romance: ["romance", "romantico", "romanticos", "romantica", "romanticas", "amor"],
+  animacao: ["animacao", "animacoes", "animation", "desenho", "desenhos", "desenho animado", "desenhos animados"],
+  crime: ["crime", "crimes", "policial", "policiais", "mafia", "gangster"],
+  documentario: ["documentario", "documentarios", "documentary", "doc", "docs", "doc serie"],
+  familia: ["familia", "family", "para a familia"],
+  fantasia: ["fantasia", "fantasy", "magia", "fantasticos"],
+  aventura: ["aventura", "aventuras", "adventure"],
+  guerra: ["guerra", "guerras", "war", "militar"],
+  reality: ["reality", "reality show", "realities", "reality tv"],
+  kids: ["infantil", "infantis", "kids", "criancas", "crianca", "children"],
+};
+
+/** "filmes de terror", "séries de comédia", "terror", "anime de ação"… */
+export interface GeneroBuscado { genero: Genero; tipos: TipoVod[]; rotulo: string }
+
+/**
+ * Se o que foi digitado é um gênero (sozinho ou com "filmes de"/"séries de"), qual.
+ * Também aceita o começo do nome a partir de 4 letras ("comé", "documen").
+ */
+export function generoDaBusca(termo: string): GeneroBuscado | null {
+  let t = sem(termo);
+  if (t.length < 3) return null;
+  let tipos: TipoVod[] = ["movie", "series"];
+  const tipo = /^(filmes?|series?|seriados?|novelas?)\s+(de\s+|do\s+|da\s+)?/.exec(t);
+  if (tipo) {
+    tipos = tipo[1].startsWith("film") ? ["movie"] : ["series"];
+    t = t.slice(tipo[0].length).trim();
+  } else {
+    const fim = /\s+(filmes?|series?)$/.exec(t);
+    if (fim) { tipos = fim[1].startsWith("film") ? ["movie"] : ["series"]; t = t.slice(0, fim.index).trim(); }
+  }
+  if (t.length < 3) return null;
+  const nomes = (g: Genero) => [...(APELIDOS[g.id] ?? []), ...[g.nome, ...g.pt, ...g.addon].map(sem)];
+  let achou = GENEROS.find((g) => nomes(g).includes(t));
+  if (!achou && t.length >= 4) achou = GENEROS.find((g) => nomes(g).some((n) => n.startsWith(t)));
+  if (!achou) return null;
+  const rotulo = tipos.length === 2 ? achou.nome : `${tipos[0] === "movie" ? "Filmes" : "Séries"} de ${achou.nome.toLowerCase()}`;
+  return { genero: achou, tipos, rotulo };
+}
+
+/** Os gêneros cujo nome começa com o que foi digitado (para sugerir enquanto digita). */
+export function generosQueComecamCom(termo: string): Genero[] {
+  const t = sem(termo);
+  if (t.length < 2) return [];
+  return GENEROS.filter((g) => [g.nome, ...(APELIDOS[g.id] ?? [])].some((n) => sem(n).startsWith(t))).slice(0, 4);
+}
+
+/** A tela do Descobrir aberta neste gênero (o catálogo que o conhece), se algum conhece. */
+export async function rotaDoGenero(g: Genero, tipo: TipoVod): Promise<string | null> {
+  const cats = await catalogosComGenero();
+  for (const c of cats.filter((x) => x.type === tipo)) {
+    const nome = nomeNoCatalogo(g, c.genres ?? []);
+    if (nome) return withQuery("/discover", { section: tipo, catalog: `${c.addon.key}/${c.type}/${c.id}`, genre: nome });
+  }
+  return null;
 }

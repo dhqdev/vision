@@ -70,23 +70,71 @@ func langOf(it StreamItem) string {
 	return "original"
 }
 
+// audioLangs are all the audio languages a source names, as the viewer picks
+// them: Portuguese for a dubbed one, then each language of a multi-audio
+// release (🇬🇧 / 🇪🇸 / 🇫🇷...). The player uses them to pick the right track
+// of the file: the default track of a multi-audio release is often another.
+func audioLangs(it StreamItem) []string {
+	out := []string{}
+	add := func(l string) {
+		if l != "" && !slices.Contains(out, l) {
+			out = append(out, l)
+		}
+	}
+	if it.Audio == audioDubbed {
+		add("pt-BR")
+	}
+	for _, l := range it.Info.Languages {
+		switch l {
+		case "multi", "pt-BR-sub":
+			continue
+		case "es-MX":
+			l = "es"
+		}
+		add(l)
+	}
+	return out
+}
+
 // knownLang tells whether a language can be asked for (?lang= or the settings).
 func knownLang(l string) bool {
 	return l == "en" || slices.Contains(otherLangs, l)
 }
 
 // bestOfLang returns the index of the best playable stream in a language, or -1.
+// A release made for that language comes first; one that only carries it
+// among others (multi-audio) counts less, and the more languages it has, the
+// less: its default track is likely another one, and the player has to
+// convert it to switch.
 func bestOfLang(items []StreamItem, lang string) int {
-	best := -1
+	best, bestKey := -1, 0.0
 	for i := range items {
-		if !items[i].Playable || items[i].Lang != lang {
+		it := &items[i]
+		if !it.Playable {
 			continue
 		}
-		if best < 0 || items[i].Score > items[best].Score {
-			best = i
+		key := it.Score
+		switch {
+		case it.Lang == lang:
+		case knownLang(lang) && slices.Contains(it.Langs, lang):
+			key -= 30
+		default:
+			continue
+		}
+		if n := len(it.Langs); n > 2 {
+			key -= float64(n-2) * 3
+		}
+		if best < 0 || key > bestKey {
+			best, bestKey = i, key
 		}
 	}
 	return best
+}
+
+// hasLang tells whether a source can play in a language: its own, or one of
+// the tracks a multi-audio release names.
+func hasLang(it StreamItem, lang string) bool {
+	return it.Lang == lang || (knownLang(lang) && slices.Contains(it.Langs, lang))
 }
 
 // preferredLang is a language other than Portuguese and the original audio

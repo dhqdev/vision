@@ -87,8 +87,34 @@ export function idiomaPreferido(v?: string | null): string {
 /** Como uma versão aparece na escolha de idioma: "Português · Dublado", "Original · Legendado". */
 export function rotuloDoIdioma(l: string): { titulo: string; detalhe: string } {
   if (l === "pt-BR") return { titulo: "Português", detalhe: "Dublado" };
+  if (l === "pt") return { titulo: "Português", detalhe: "Áudio em português" };
   if (l === "original") return { titulo: "Original", detalhe: "Legendado em português" };
   return { titulo: nomeIdioma(l), detalhe: "Áudio" };
+}
+
+const SEM_IDIOMA = new Set(["", "und", "mul", "zxx", "mis"]);
+const base = (c: string) => c.split("-")[0].toLowerCase();
+
+/**
+ * Uma faixa de áudio do arquivo é do idioma pedido ("pt-BR", "original", "es"…)?
+ * null quando a faixa não diz o idioma: aí não dá para saber. "original" é a
+ * língua do título quando se sabe (TMDB); senão, qualquer uma que não seja português.
+ */
+export function faixaEhDoIdioma(lingua: string | undefined, idioma: string, original?: string): boolean | null {
+  const c = codigoIdioma(lingua);
+  if (SEM_IDIOMA.has(c)) return null;
+  if (idioma === "pt-BR" || idioma === "pt") return ehPortugues(c);
+  if (idioma === "original") return original ? base(c) === base(original) : !ehPortugues(c);
+  return base(c) === base(idioma);
+}
+
+/** O idioma de uma faixa do arquivo como a pessoa escolhe ("pt-BR", "original", "es"…); "" se ela não diz. */
+export function idiomaDaFaixa(lingua: string | undefined, original?: string): string {
+  const c = codigoIdioma(lingua);
+  if (SEM_IDIOMA.has(c)) return "";
+  if (ehPortugues(c)) return "pt-BR";
+  if (original && base(c) === base(original)) return "original";
+  return base(c);
 }
 
 /** Canais de áudio como aparecem na tela (2 → "2.0", 6 → "5.1"). */

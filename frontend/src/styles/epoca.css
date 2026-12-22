@@ -11,6 +11,8 @@
   animation: ambiente-entra 1.6s ease both;
 }
 @keyframes ambiente-entra { from { opacity: 0; } }
+/* A neve do Natal é macia (redonda, esfumada): sem o serrilhado do pixel. */
+.ambiente-epoca.clima-natal { image-rendering: auto; }
 
 /* O montinho de cada peça (barra do topo, barra do celular, chão do rodapé):
    um canvas dentro dela, logo acima da borda, que anda junto com ela. */
@@ -56,50 +58,67 @@
   box-shadow: 0 0 6px 1px var(--cor);
 }
 
-/* As lâmpadas de Natal: redondas, com brilho, e uma luz que corre de um lado
-   para o outro do varal sem parar (em vez de piscar). --luz-t vai de 0 a 1 e
-   volta; cada lâmpada acende conforme a luz passa perto dela. */
-@property --luz-t {
-  syntax: "<number>";
-  inherits: true;
-  initial-value: 0;
-}
-.luzinhas.varal-luzes {
-  height: 20px;
-  animation: luz-varre 5.2s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
-}
-@keyframes luz-varre {
-  from { --luz-t: 0; }
-  to { --luz-t: 1; }
-}
+/* As lâmpadas de Natal: bulbos de vidro pendurados no fio trançado, que
+   balançam de leve. Uma onda de luz corre pelo varal: cada lâmpada acende
+   forte (com o halo) quando ela passa e volta a ficar acesa fraquinha.
+   Só opacity e transform animam: roda no compositor, sem pintar de novo. */
+.luzinhas.varal-luzes { height: 30px; }
+.luzinhas.varal-luzes svg { height: 14px; }
+.luzinhas.varal-luzes path { stroke-width: 1.8; stroke-linecap: round; }
+.luzinhas.varal-luzes path.fio-2 { stroke: rgba(255, 255, 255, 0.16); stroke-width: 0.7; stroke-dasharray: 2 3; }
 .luzinhas.varal-luzes i {
-  /* Onde a luz está, em lâmpadas, e quanto esta lâmpada acende (0 a 1). */
-  --pos: calc(var(--luz-t) * (var(--quantas) + 3) - 1.5);
-  --perto: calc(1 - min(1, max(var(--n) - var(--pos), var(--pos) - var(--n)) / 2.6));
-  top: 6px;
-  width: 7px;
-  height: 9px;
-  margin-left: -3.5px;
-  border-radius: 50% 50% 46% 46% / 42% 42% 58% 58%;
+  top: 8px;
+  width: 8px;
+  height: 12px;
+  margin-left: -4px;
+  border-radius: 50% 50% 50% 50% / 38% 38% 62% 62%;
   background:
-    radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.85) 0 18%, transparent 36%),
-    var(--cor);
-  opacity: calc(0.5 + 0.5 * var(--perto));
-  box-shadow:
-    0 0 calc(3px + 9px * var(--perto)) calc(1px * var(--perto)) var(--cor),
-    0 0 calc(14px * var(--perto)) calc(3px * var(--perto)) color-mix(in srgb, var(--cor) 45%, transparent);
-  filter: saturate(calc(0.75 + 0.45 * var(--perto)));
+    radial-gradient(ellipse at 34% 28%, rgba(255, 255, 255, 0.95) 0 14%, rgba(255, 255, 255, 0.25) 26%, transparent 42%),
+    radial-gradient(ellipse at 50% 70%, color-mix(in srgb, var(--cor) 70%, #fff) 0, var(--cor) 55%, color-mix(in srgb, var(--cor) 65%, #000) 100%);
+  box-shadow: 0 0 5px 0 color-mix(in srgb, var(--cor) 70%, transparent);
+  transform-origin: 50% -3px;
+  animation:
+    luz-balanca calc(2.6s + var(--n) * 0.07s) ease-in-out calc(var(--n) * -0.53s) infinite alternate,
+    luz-acende 3.6s ease-in-out calc(var(--n) * 0.16s - 6s) infinite;
 }
-/* O soquete escuro em cima de cada lâmpada. */
+/* O soquete verde-escuro em cima de cada lâmpada. */
 .luzinhas.varal-luzes i::before {
   content: "";
   position: absolute;
-  top: -3px;
+  top: -4px;
   left: 1.5px;
-  width: 4px;
-  height: 3px;
-  border-radius: 1px;
-  background: var(--fio, #24402c);
+  width: 5px;
+  height: 5px;
+  border-radius: 1.5px 1.5px 1px 1px;
+  background: linear-gradient(90deg, #0f2416, color-mix(in srgb, var(--fio, #1d3a26) 80%, #fff 20%) 55%, #0f2416);
+}
+/* O halo de luz em volta, que acende junto com a onda. */
+.luzinhas.varal-luzes i::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 60%;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--cor) 70%, transparent) 0, color-mix(in srgb, var(--cor) 22%, transparent) 38%, transparent 68%);
+  opacity: 0;
+  animation: luz-halo 3.6s ease-in-out calc(var(--n) * 0.16s - 6s) infinite;
+}
+@keyframes luz-balanca {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(7deg); }
+}
+@keyframes luz-acende {
+  0%, 100% { opacity: 0.62; }
+  12% { opacity: 1; }
+  30% { opacity: 0.62; }
+}
+@keyframes luz-halo {
+  0%, 100% { opacity: 0.15; }
+  12% { opacity: 1; }
+  30% { opacity: 0.15; }
 }
 
 /* Bandeirinhas de São João (e do Carnaval): triângulos que balançam no vento. */
@@ -172,9 +191,23 @@
   50% { transform: rotate(-12deg); }
 }
 
+/* O gorro do Natal (desenhado): o pompom balança na ponta caída. */
+.gorro-natal { overflow: visible; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
+.gorro-natal .gorro-corpo, .gorro-natal .gorro-pompom { transform-box: view-box; transform-origin: 30px 10px; }
+.gorro-natal .gorro-corpo { animation: gorro-ponta 3.4s ease-in-out infinite; }
+.gorro-natal .gorro-pompom { animation: gorro-pompom 3.4s ease-in-out infinite; }
+@keyframes gorro-ponta {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(4deg); }
+}
+@keyframes gorro-pompom {
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  50% { transform: rotate(4deg) translate(0.4px, 0.8px); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ambiente-epoca { animation: none; }
-  .luzinhas.varal-luzes { animation: none; --luz-t: 0.5; }
   .luzinhas.varal-luzes i { opacity: 1; }
-  .luzinhas i, .enfeite-epoca { animation: none !important; }
+  .luzinhas.varal-luzes i::after { animation: none; opacity: 0.5; }
+  .luzinhas i, .enfeite-epoca, .gorro-natal * { animation: none !important; }
 }

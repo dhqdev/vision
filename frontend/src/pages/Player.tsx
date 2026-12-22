@@ -8,7 +8,7 @@
  * tocou (ranking dos add-ons), troca automática para a próxima melhor fonte,
  * progresso a cada 10 s na biblioteca, próximo episódio, legendas dos add-ons.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { absoluteUrl, currentUser, enc, get, mediaUrl, patch, post } from "../api";
 import { relatarErro } from "../lib/erros";
 import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
@@ -16,16 +16,17 @@ import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
 import type { LibraryItem, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
 import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type Pagina, type TimerDormir } from "../components/AjustesDoPlayer";
-import { canais, codigoIdioma, ehPortugues, nomeIdioma, rotuloDoIdioma } from "../lib/idiomas";
+import { canais, codigoIdioma, ehPortugues, faixaEhDoIdioma, idiomaDaFaixa, nomeIdioma, rotuloDoIdioma } from "../lib/idiomas";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
-import { alternativesFor, idiomaDaFonte, idiomasDasFontes, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
+import { alternativesFor, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
 import { BarraDeTempo, formatarTempo } from "../components/player/BarraDeTempo";
 import type { FontePrevia } from "../components/player/PreviaQuadro";
 import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
 import { IconeMaisTitulos, SugestoesDoPlayer, useSugestoes } from "../components/player/Sugestoes";
 import { lembrarPrevia, rotaFicha } from "../lib/abrir";
 import { aquecer } from "../lib/aquecer";
+import { emJanelaFlutuante, encerrarJanela, entregarParaJanela } from "../lib/janelaFlutuante";
 import type { MetaPreview } from "../types";
 import "../styles/player.css";
 import "../styles/player-vs.css";
@@ -105,7 +106,10 @@ export default function Player() {
       </div>
     );
   }
-  return <PlayerView key={`${vez}:${state.videoId}:${state.item.playback.url ?? ""}`} state={state} />;
+  // O aviso vale uma vez (não volta num recarregar nem passa para a próxima fonte).
+  const { aviso, ...semAviso } = state;
+  if (aviso) sessionStorage.setItem("vision.play", JSON.stringify(semAviso));
+  return <PlayerView key={`${vez}:${state.videoId}:${state.item.playback.url ?? ""}`} state={semAviso} aviso={aviso} />;
 }
 
 /** A qualidade como a pessoa lê, pela resolução da fonte. */
@@ -124,7 +128,7 @@ function tituloDaFaixa(f: { lingua: string; canais?: number }, i: number): strin
   return [nome, canais(f.canais)].filter(Boolean).join(" ");
 }
 
-function PlayerView({ state }: { state: PlayState }) {
+function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
   const pb = state.item.playback;
   // Só o super admin vê de onde vem o vídeo (add-on, torrent, tipo de fonte).
   const fontes = !!currentUser()?.superAdmin;
@@ -167,11 +171,21 @@ function PlayerView({ state }: { state: PlayState }) {
   /** Canal ao vivo: sem barra de tempo, sem pular, sem progresso salvo. */
   const [infinito, setInfinito] = useState(false);
   const aoVivo = ["tv", "channel", "events"].includes(state.type) || infinito;
+  /** O idioma de áudio pedido: o da ficha ou do painel ("pt-BR", "original", "es"…). */
+  const idiomaPedido = aoVivo ? "" : state.idioma || idiomaDaFonte(state.item);
+  /**
+   * Saiu do player com a janela flutuante aberta: o <video> foi para ela
+   * (lib/janelaFlutuante) e segue tocando. O que o player encerraria ao sair
+   * (hls.js, sessão do servidor, aviso de fim) fica guardado aqui e só roda
+   * quando a janela fechar.
+   */
+  const entrega = useRef<(() => void)[] | null>(null);
+  const aoSair = (f: () => void) => { if (entrega.current) entrega.current.push(f); else f(); };
   const [transcodeStart, setTranscodeStart] = useState(0);
   const [probeDuration, setProbeDuration] = useState(0);
   const [probeWarning, setProbeWarning] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(aviso ?? null);
   const [subtitle, setSubtitle] = useState<string>("");
   const [ended, setEnded] = useState(false);
   /** O painel de sugestões: aberto pelo botão ou sozinho no fim do filme. */
@@ -253,7 +267,7 @@ function PlayerView({ state }: { state: PlayState }) {
       // idioma e, se também não abrir, de volta ao que tocava, do mesmo ponto.
       const volta = state.voltarPara;
       if (volta) {
-        const outra = alts.find((x) => x.playback.url !== volta.item.playback.url && idiomaDaFonte(x) === idiomaDaFonte(state.item));
+        const outra = alts.find((x) => x.playback.url !== volta.item.playback.url && fonteTemIdioma(x, idiomaPedido || idiomaDaFonte(state.item)));
         if (outra && !volta.falhas) {
           setMessage(fontes ? `${why} Tentando outra fonte (${outra.addon.name})…` : "Tentando outra versão…");
           setTimeout(() => startPlayback({ ...state, item: outra, alternatives: alts.filter((x) => x !== outra), voltarPara: { ...volta, falhas: 1 } }), 900);
@@ -279,7 +293,7 @@ function PlayerView({ state }: { state: PlayState }) {
         startPlayback({ ...state, item: alts[0], alternatives: alts.slice(1), voltarPara: undefined, noMeio: undefined });
       }, 1200);
     },
-    [state, reportPlayback, podeViaServidor, viaServidor, mode, pb.kind, fontes],
+    [state, reportPlayback, podeViaServidor, viaServidor, mode, pb.kind, fontes, idiomaPedido],
   );
 
   const conferiuFaixas = useRef(false);
@@ -447,8 +461,8 @@ function PlayerView({ state }: { state: PlayState }) {
   }, [mode]);
   useEffect(() => () => {
     const id = sessaoRef.current;
-    if (id) void fetch(mediaUrl(`/api/stream/hls/${id}`), { method: "DELETE", keepalive: true }).catch(() => undefined);
-  }, []);
+    if (id) aoSair(() => void fetch(mediaUrl(`/api/stream/hls/${id}`), { method: "DELETE", keepalive: true }).catch(() => undefined));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Attach the source (hls.js for HLS when the browser lacks native support).
   useEffect(() => {
@@ -489,16 +503,16 @@ function PlayerView({ state }: { state: PlayState }) {
       });
       return () => {
         destroyed = true;
-        destroy();
+        aoSair(destroy);
       };
     }
     video.src = src;
     video.load();
     tocarMesmoBloqueado(video);
-    return () => {
+    return () => aoSair(() => {
       video.removeAttribute("src");
       video.load();
-    };
+    });
   }, [src, pb.kind, mode, fallback, recarga]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
@@ -615,9 +629,9 @@ function PlayerView({ state }: { state: PlayState }) {
       window.clearTimeout(primeiro);
       window.clearInterval(id);
       avisarAgora.current = () => undefined;
-      if (started.current) void post("/api/playback/heartbeat", corpo({ ended: true })).catch(() => undefined);
+      if (started.current) aoSair(() => void post("/api/playback/heartbeat", corpo({ ended: true })).catch(() => undefined));
     };
-  }, [sessaoAviso, state, pb.kind]);
+  }, [sessaoAviso, state, pb.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function onLoadedMetadata() {
     const v = videoRef.current;
@@ -630,7 +644,7 @@ function PlayerView({ state }: { state: PlayState }) {
     resumeApplied.current = true;
     if (mode === "direct") v.currentTime = resumeAt;
     else if (transcodeStart === 0) setTranscodeStart(resumeAt);
-    setToast(`Retomando em ${formatDuration(resumeAt * 1000)}`);
+    setToast(aviso ?? `Retomando em ${formatDuration(resumeAt * 1000)}`);
   }
 
   /** A troca de faixa de áudio não abriu: volta para a faixa de antes, do mesmo ponto. */
@@ -982,47 +996,15 @@ function PlayerView({ state }: { state: PlayState }) {
       .catch(() => undefined)
       .finally(() => setProcurandoIdiomas(false));
   }, [ajustes, aoVivo, state.type, state.videoId, state.item.audio]);
-  const idiomaAgora = idiomaDaFonte(state.item);
-  const listaDeIdiomas = useMemo(() => {
-    const doServidor = idiomasDasFontes(fontesDoTitulo).filter((l) => tocavel(l.item));
-    if (doServidor.length) return doServidor;
-    // Antes da lista chegar: o idioma de agora e os das fontes reservas.
-    const vistos = new Map<string, StreamItem>();
-    for (const x of [state.item, ...alternativas]) {
-      const l = idiomaDaFonte(x);
-      if (l && !vistos.has(l) && (x === state.item || tocavel(x))) vistos.set(l, x);
-    }
-    return [...vistos].map(([lang, item]) => ({ lang, item }));
-  }, [fontesDoTitulo, state.item, alternativas]); // eslint-disable-line react-hooks/exhaustive-deps
-  const idiomas: Escolha[] = aoVivo || !idiomaAgora ? [] : listaDeIdiomas.map(({ lang }) => {
-    const r = rotuloDoIdioma(lang);
-    return { id: lang, titulo: r.titulo, detalhe: r.detalhe === "Áudio" ? undefined : r.detalhe, lingua: lang === "original" ? "" : lang };
-  });
-  const escolherIdioma = (l: string) => {
-    if (l === idiomaAgora) return;
-    const achado = listaDeIdiomas.find((x) => x.lang === l);
-    if (!achado) return;
-    void patch("/api/settings", { audioLanguage: l }).catch(() => undefined);
-    // Responde na hora: fecha o painel, avisa e troca do mesmo ponto. Se o
-    // outro idioma não abrir logo, o player volta para este (voltarPara).
-    const p = position();
-    const nome = rotuloDoIdioma(l).titulo;
-    setAjustes(false);
-    setToast(`Trocando o áudio para ${nome}…`);
-    void (async () => {
-      await salvarPosicao();
-      const reservas = (fontesDoTitulo ? alternativesFor(fontesDoTitulo, achado.item) : alternativas.filter((x) => x !== achado.item))
-        .filter((x) => x !== state.item && x.playback.url !== state.item.playback.url);
-      startPlayback({ ...state, resumeAt: p, item: achado.item, alternatives: reservas, voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: nome }, noMeio: true });
-    })();
-  };
-
-  // Faixas de áudio do próprio arquivo: o servidor lê com o ffprobe depois que o
-  // vídeo começa (sem atrasar o começo). Trocar de faixa passa pela conversão do
+  // Faixas de áudio do próprio arquivo: o servidor lê com o ffprobe. Uma fonte
+  // que pode ter mais de um idioma (multiáudio, dual) ou um idioma pedido que não
+  // é o principal dela é conferida já no começo; as outras, depois que o vídeo
+  // começa (sem atrasar o começo). Trocar de faixa passa pela conversão do
   // servidor, do mesmo ponto (o Chrome não troca a faixa de um MKV sozinho).
+  const conferirCedo = !!idiomaPedido && ((state.item.langs?.length ?? 0) > 1 || !!state.item.info?.dual || idiomaPedido !== idiomaDaFonte(state.item));
   const sondou = useRef(false);
   useEffect(() => {
-    if (!tocando || sondou.current || aoVivo || !pb.probeUrl || (pb.kind !== "http" && pb.kind !== "torrent")) return;
+    if ((!tocando && !conferirCedo) || sondou.current || aoVivo || !pb.probeUrl || (pb.kind !== "http" && pb.kind !== "torrent")) return;
     sondou.current = true;
     const t = window.setTimeout(() => {
       get<{ streams: { type: string; language?: string; channels?: number; title?: string; default?: boolean }[] }>(pb.probeUrl ?? "")
@@ -1033,9 +1015,9 @@ function PlayerView({ state }: { state: PlayState }) {
           setFaixasArquivo(lista);
         })
         .catch(() => undefined);
-    }, mode === "transcode" ? 500 : 4000);
+    }, conferirCedo ? 0 : mode === "transcode" ? 500 : 4000);
     return () => window.clearTimeout(t);
-  }, [tocando, aoVivo, pb.probeUrl, pb.kind, mode]);
+  }, [tocando, conferirCedo, aoVivo, pb.probeUrl, pb.kind, mode]);
   const faixaPadrao = Math.max(0, faixasArquivo.findIndex((f) => f.padrao));
   // O servidor converte a faixa padrão do arquivo quando nenhuma foi pedida.
   const faixaTocando = audioArquivo ?? faixaPadrao;
@@ -1044,16 +1026,131 @@ function PlayerView({ state }: { state: PlayState }) {
     ? faixasArquivo.map((f) => ({ id: `a${f.n}`, titulo: tituloDaFaixa(f, f.n), detalhe: f.titulo || undefined, lingua: f.lingua }))
     : faixasAudio;
   const faixaDoPainel = usaFaixasDoArquivo ? `a${faixaTocando}` : faixaAudio;
+  /** Troca a faixa de áudio do arquivo (pela conversão do servidor), do mesmo ponto; se não abrir, volta para a de antes. */
+  const trocarFaixaDoArquivo = (n: number, aviso: string) => {
+    if (n === faixaTocando || !pb.transcodeUrl) return false;
+    faixaPendente.current = { antes: audioArquivo, modo: mode };
+    setAudioArquivo(n);
+    setTranscodeStart(started.current ? position() : resumeAt);
+    if (mode !== "transcode") setMode("transcode");
+    setToast(aviso);
+    return true;
+  };
   const escolherFaixaDoPainel = (id: string) => {
     if (!usaFaixasDoArquivo) { escolherFaixa(id); return; }
     const n = Number(id.slice(1));
-    if (n === faixaTocando || !pb.transcodeUrl) return;
-    faixaPendente.current = { antes: audioArquivo, modo: mode };
-    setAudioArquivo(n);
-    setTranscodeStart(position());
-    if (mode !== "transcode") setMode("transcode");
-    setToast(`Áudio: ${tituloDaFaixa(faixasArquivo[n] ?? { lingua: "" }, n)}`);
+    if (trocarFaixaDoArquivo(n, `Áudio: ${tituloDaFaixa(faixasArquivo[n] ?? { lingua: "" }, n)}`)) {
+      const l = idiomaDaFaixa(faixasArquivo[n]?.lingua, state.linguaOriginal);
+      if (l) setIdiomaAgora(l);
+    }
   };
+
+  /** As faixas de áudio que se conhece agora (do HLS ou do arquivo), com o idioma de cada uma. */
+  const faixasComIdioma = (): { n: number; lingua: string; hls: boolean }[] =>
+    faixasAudio.length > 1
+      ? faixasAudio.map((f, i) => ({ n: i, lingua: f.lingua ?? "", hls: true }))
+      : faixasArquivo.map((f) => ({ n: f.n, lingua: f.lingua, hls: false }));
+  /** Põe a faixa de áudio deste idioma, se o arquivo tiver uma (sem trocar de fonte). */
+  const porFaixaDoIdioma = (l: string, aviso: string): boolean => {
+    const faixas = faixasComIdioma();
+    const certa = faixas.find((f) => faixaEhDoIdioma(f.lingua, l, state.linguaOriginal) === true);
+    if (!certa) return false;
+    if (certa.hls) {
+      if (String(certa.n) !== (faixaAudio || "0")) { escolherFaixa(String(certa.n)); setToast(aviso); }
+    } else if (certa.n !== faixaTocando) trocarFaixaDoArquivo(certa.n, aviso);
+    setIdiomaAgora(l);
+    return true;
+  };
+
+  // O idioma do áudio que está tocando: o pedido; muda com a troca de faixa ou de idioma.
+  const [idiomaAgora, setIdiomaAgora] = useState(idiomaPedido);
+  // Conferir o áudio (uma vez por fonte): o arquivo diz o idioma de cada faixa.
+  // Uma multiáudio começa na faixa padrão, que muitas vezes é outro idioma: aqui
+  // ela passa sozinha para a pedida. E uma fonte que não tem o idioma pedido em
+  // nenhuma faixa veio com o nome errado: troca por outra do mesmo idioma.
+  const conferiuAudio = useRef(false);
+  useEffect(() => {
+    if (conferiuAudio.current || aoVivo || !idiomaPedido) return;
+    const faixas = faixasComIdioma();
+    if (!faixas.length) return;
+    conferiuAudio.current = true;
+    const nome = rotuloDoIdioma(idiomaPedido).titulo;
+    const atual = faixas.find((f) => (f.hls ? String(f.n) === (faixaAudio || "0") : f.n === faixaTocando));
+    if (atual && faixaEhDoIdioma(atual.lingua, idiomaPedido, state.linguaOriginal) === true) return;
+    if (porFaixaDoIdioma(idiomaPedido, idiomaPedido === "original" ? "Áudio original" : `Áudio em ${nome}`)) return;
+    // Todas as faixas dizem o idioma e nenhuma é a pedida.
+    if (!faixas.every((f) => faixaEhDoIdioma(f.lingua, idiomaPedido, state.linguaOriginal) === false)) return;
+    idiomaErradoRef.current(nome);
+  }, [faixasArquivo, faixasAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A fonte não tem o idioma pedido: outra do mesmo idioma, ou de volta ao que tocava. */
+  const idiomaErrado = (nome: string) => {
+    const usadas = new Set([state.item.playback.url, state.voltarPara?.item.playback.url]);
+    const outras = alternativas.filter((x) => !usadas.has(x.playback.url) && tocavel(x) && fonteTemIdioma(x, idiomaPedido));
+    const p = started.current ? position() : resumeAt;
+    if (outras.length) {
+      void salvarPosicao();
+      startPlayback({ ...state, resumeAt: p, item: outras[0], alternatives: alternativas.filter((x) => x !== outras[0] && x !== state.item), noMeio: true,
+        aviso: `A outra versão veio sem áudio em ${nome}: trocamos por esta.` });
+      return;
+    }
+    const volta = state.voltarPara;
+    if (volta) {
+      startPlayback({ ...state, resumeAt: p, item: volta.item, alternatives: volta.alternatives, voltarPara: undefined, idioma: undefined, noMeio: true,
+        aviso: `Não achamos áudio em ${nome} agora: voltamos para o que estava passando.` });
+      return;
+    }
+    setToast(`Não achamos uma versão com áudio em ${nome}: esta está em outro idioma.`);
+  };
+  const idiomaErradoRef = useRef(idiomaErrado);
+  idiomaErradoRef.current = idiomaErrado;
+
+  const listaDeIdiomas = useMemo(() => {
+    const doServidor = idiomasDasFontes(fontesDoTitulo).filter((l) => tocavel(l.item));
+    let lista: { lang: string; item: StreamItem }[];
+    if (doServidor.length) lista = doServidor;
+    else {
+      // Antes da lista chegar: o idioma de agora e os das fontes reservas.
+      const vistos = new Map<string, StreamItem>();
+      if (idiomaPedido) vistos.set(idiomaPedido, state.item);
+      for (const x of alternativas) {
+        const l = idiomaDaFonte(x);
+        if (l && !vistos.has(l) && tocavel(x)) vistos.set(l, x);
+      }
+      lista = [...vistos].map(([lang, item]) => ({ lang, item }));
+    }
+    // Os idiomas das faixas deste arquivo: trocar para eles é só trocar a faixa.
+    for (const f of faixasComIdioma()) {
+      const l = idiomaDaFaixa(f.lingua, state.linguaOriginal);
+      if (l && !lista.some((x) => x.lang === l || (l === "pt-BR" && x.lang === "pt"))) lista.push({ lang: l, item: state.item });
+    }
+    return lista;
+  }, [fontesDoTitulo, state.item, alternativas, faixasArquivo, faixasAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+  const idiomas: Escolha[] = aoVivo || !idiomaAgora ? [] : listaDeIdiomas.map(({ lang }) => {
+    const r = rotuloDoIdioma(lang);
+    return { id: lang, titulo: r.titulo, detalhe: r.detalhe === "Áudio" ? undefined : r.detalhe, lingua: lang === "original" ? "" : lang };
+  });
+  const escolherIdioma = (l: string) => {
+    if (l === idiomaAgora) return;
+    const achado = listaDeIdiomas.find((x) => x.lang === l);
+    if (!achado) return;
+    void patch("/api/settings", { audioLanguage: l }).catch(() => undefined);
+    const nome = rotuloDoIdioma(l).titulo;
+    setAjustes(false);
+    // O arquivo já tem esse idioma (dual, multiáudio): troca só a faixa, na hora.
+    if (porFaixaDoIdioma(l, `Áudio: ${nome}`)) return;
+    // Outra fonte: responde na hora (fecha o painel, avisa) e troca do mesmo
+    // ponto. Se o outro idioma não abrir logo, o player volta para este (voltarPara).
+    const p = position();
+    setToast(`Trocando o áudio para ${nome}…`);
+    void (async () => {
+      await salvarPosicao();
+      const reservas = (fontesDoTitulo ? alternativesFor(fontesDoTitulo, achado.item, l) : alternativas.filter((x) => x !== achado.item))
+        .filter((x) => x !== state.item && x.playback.url !== state.item.playback.url);
+      startPlayback({ ...state, resumeAt: p, item: achado.item, alternatives: reservas, idioma: l, voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: nome }, noMeio: true });
+    })();
+  };
+
   const mudarAjustes = (parcial: Partial<AjustesPlayer>) => {
     const novo = gravarAjustes(parcial);
     setPrefs(novo);
@@ -1175,9 +1272,15 @@ function PlayerView({ state }: { state: PlayState }) {
     if (!v) return;
     const entrou = () => setPip(true);
     const saiu = () => setPip(false);
+    const safari = () => setPip(emJanelaFlutuante(v));
     v.addEventListener("enterpictureinpicture", entrou);
     v.addEventListener("leavepictureinpicture", saiu);
-    return () => { v.removeEventListener("enterpictureinpicture", entrou); v.removeEventListener("leavepictureinpicture", saiu); };
+    v.addEventListener("webkitpresentationmodechanged", safari);
+    return () => {
+      v.removeEventListener("enterpictureinpicture", entrou);
+      v.removeEventListener("leavepictureinpicture", saiu);
+      v.removeEventListener("webkitpresentationmodechanged", safari);
+    };
   }, []);
   const alternarPip = async () => {
     const v = videoRef.current as (HTMLVideoElement & { webkitSetPresentationMode?: (m: string) => void; webkitPresentationMode?: string }) | null;
@@ -1215,6 +1318,34 @@ function PlayerView({ state }: { state: PlayState }) {
     if (v.webkitShowPlaybackTargetPicker) { v.webkitShowPlaybackTargetPicker(); return; }
     v.remote?.prompt().catch(() => setToast("Não deu para transmitir este vídeo."));
   };
+
+  // Janela flutuante: o que ela precisa para seguir sozinha depois que o player sair.
+  const durTotal = duration();
+  const paraJanela = useRef({ inicio: 0, salvar: (_t: number) => {}, voltar: (_t: number) => {} });
+  paraJanela.current = {
+    inicio: mode === "transcode" ? transcodeStart : 0,
+    salvar: (t) => {
+      if (aoVivo || !durTotal || t <= 0) return;
+      void post(`/api/library/${enc(state.type)}/${enc(state.id)}/progress`, {
+        name: state.name, poster: state.poster, posterShape: state.posterShape, videoId: state.videoId,
+        timeOffset: Math.floor(t * 1000), duration: Math.floor(durTotal * 1000), stream: state.item.stream,
+      }).catch(() => undefined);
+    },
+    voltar: (t) => startPlayback(aoVivo ? { ...state } : { ...state, resumeAt: t, noMeio: true }),
+  };
+  useLayoutEffect(() => {
+    // Abriu outro vídeo: o que ainda tocava na janela flutuante para.
+    encerrarJanela();
+    const montado = videoRef.current;
+    return () => {
+      // Roda antes de o React tirar a tela: o <video> ainda está na página.
+      const v = videoRef.current ?? montado;
+      if (!v || !emJanelaFlutuante(v)) return;
+      const encerrar: (() => void)[] = [];
+      entrega.current = encerrar;
+      entregarParaJanela({ video: v, encerrar, ...paraJanela.current });
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sair = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
@@ -1385,6 +1516,22 @@ function PlayerView({ state }: { state: PlayState }) {
             </div>
           )}
           {salto && <SaltoLateral salto={salto} />}
+          {pip && (
+            <div className="pv-janela" role="status" aria-live="polite">
+              {(state.fundo || state.poster) && <img className="pv-janela-fundo" src={state.fundo || state.poster} alt="" referrerPolicy="no-referrer" decoding="async" />}
+              <div className="pv-janela-miolo">
+                <span className="pv-janela-icone" aria-hidden="true">
+                  <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="9" width="38" height="28" rx="5" /><rect className="pv-janela-mini" x="24" y="22" width="15" height="11" rx="2.5" fill="currentColor" stroke="none" /></svg>
+                </span>
+                <strong>Tocando na janela flutuante</strong>
+                <p>Pode navegar pelo Vision à vontade: o vídeo continua no cantinho da tela.</p>
+                <div className="pv-janela-botoes">
+                  <button type="button" className="pv-janela-btn claro" onClick={sair}>Explorar o catálogo</button>
+                  <button type="button" className="pv-janela-btn" onClick={() => void alternarPip()}>Trazer de volta</button>
+                </div>
+              </div>
+            </div>
+          )}
           {sugestoes && <SugestoesDoPlayer itens={itensSugeridos && itensSugeridos.filter((m) => m.id !== state.id && m.name !== state.name)} fim={sugestoes === "fim"} aoFechar={fecharSugestoes} aoEscolher={escolherSugestao} />}
 
           {abertura !== "nao" && !ePlayerYoutube && (

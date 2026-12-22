@@ -652,9 +652,12 @@ paths:
 
         **Idiomas**: cada fonte também tem `lang`, o idioma do áudio (`pt-BR` = dublado,
         `original` = legendado, ou `en`, `es`, `fr`, `it`, `de`, `ja`, `ko`, `hi`, `ru`, `zh`, `pt`
-        quando o nome da fonte cita o idioma). `languages.list` traz a melhor fonte de cada idioma
-        (`lang`, `index`, `count`), português e original primeiro. `?lang=` ou uma preferência
-        `audioLanguage` com um desses códigos escolhe a recomendada nesse idioma (sem ele, a original).
+        quando o nome da fonte cita o idioma) e `langs`, todos os idiomas de áudio que ela cita (uma
+        fonte multiáudio, 🇬🇧 / 🇪🇸 / 🇫🇷, tem vários: o player escolhe a faixa do arquivo no idioma
+        pedido). `languages.list` traz a melhor fonte de cada idioma (`lang`, `index`, `count`),
+        português e original primeiro; uma fonte feita para o idioma vale mais que uma multiáudio, e
+        `pt` some da lista quando há dublado. `?lang=` ou uma preferência `audioLanguage` com um desses
+        códigos escolhe a recomendada nesse idioma (sem ele, a original).
 
         **Cliente**: só o super admin vê de onde vêm os vídeos (`sources: true`). Para os outros,
         `addons` vem vazio, `routing.best` nulo, e cada fonte sai sem nome de add-on, nome do

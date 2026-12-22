@@ -16,6 +16,8 @@ APP=com.tekvosoft.vision.tv
 naFrente() {
   adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity|mFocusedActivity" | grep -q $APP && return
   echo "::warning::o Vision saiu da frente"; adb logcat -d 2>/dev/null | grep -E "$APP|lowmemorykiller|lmkd|Force stopping" | tail -25 | cut -c1-260
+  adb shell dumpsys activity exit-info $APP 2>/dev/null | head -40        # o motivo, no Android 11 ou mais novo
+  adb logcat -b crash -d 2>/dev/null | tail -45 | cut -c1-200
   adb shell am start -n $APP/.MainActivity > /dev/null; sleep 12
 }
 CIMA=19 BAIXO=20 ESQ=21 DIR=22 OK=23 VOLTAR=4

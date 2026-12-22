@@ -77,6 +77,16 @@ jobs:
         run: |
           ditto -x -k apps/saida/Vision-na-TV-Mac.zip aberto
           bash apps/testes/abre.sh "aberto/Vision na TV.app/Contents/MacOS/vision-na-tv"
+      - name: Abrir a janela no Mac
+        if: ${{ !inputs.so_montar }}
+        run: |
+          open "aberto/Vision na TV.app"; sleep 15
+          screencapture -x -t jpg janela.jpg && sips -Z 1280 janela.jpg > /dev/null || true
+          if [ "$GITHUB_REF" != refs/heads/main ] && [ -s janela.jpg ]; then echo "FOTO janela-mac.jpg $(base64 -i janela.jpg | tr -d '\n')"; fi
+          pgrep -f -- "--app=http://127.0.0.1" > /dev/null || { echo "::error::a janela não abriu"; exit 1; }
+          pkill -f -- "--app=http://127.0.0.1"
+          for _ in $(seq 1 25); do pgrep -x vision-na-tv > /dev/null || { echo "fechou junto com a janela"; exit 0; }; sleep 1; done
+          echo "::error::o programa não fechou com a janela"; exit 1
       # Junta tudo num pacote só, que a Release põe no site.
       - uses: actions/upload-artifact@v7
         with:
@@ -121,6 +131,23 @@ jobs:
           f=apps/saida/Vision-na-TV-Linux; [ "$RUNNER_OS" = Windows ] && f=apps/saida/Vision-na-TV-Windows.exe
           chmod +x "$f"
           bash apps/testes/abre.sh "$f"
+      # Como o cliente vê: abre a janela; fechou a janela, o programa acaba sozinho.
+      - name: Abrir a janela no Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process apps/saida/Vision-na-TV-Windows.exe -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $i.Save("$env:TEMP/janela.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+          if ($env:GITHUB_REF -ne 'refs/heads/main') { "FOTO janela-windows.jpg " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:TEMP/janela.jpg")) }
+          $j = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in 'msedge.exe', 'chrome.exe' -and $_.CommandLine -like '*--app=http://127.0.0.1*' })
+          if ($j.Count -eq 0) { throw "a janela não abriu" }
+          $j | ForEach-Object { Stop-Process $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          if (-not $p.WaitForExit(25000)) { $p.Kill(); throw "o programa não fechou com a janela" }
 
   emulador:
     name: Android TV ${{ matrix.api }}
@@ -162,6 +189,7 @@ jobs:
       - name: Instalar pelo instalador e usar pelo controle
         id: primeira
         continue-on-error: true
+        timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
         with: &emulador
           api-level: ${{ matrix.api }}
@@ -174,7 +202,8 @@ jobs:
           script: bash apps/testes/emulador.sh
       # Às vezes o emulador não liga no GitHub: mais uma chance, e aí vale o resultado.
       - name: Segunda tentativa
-        if: steps.primeira.outcome == 'failure'
+        if: steps.primeira.outcome != 'success'
+        timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
         with: *emulador
       # Numa branch de trabalho, as fotos (pequenas) vão também no registro da execução.

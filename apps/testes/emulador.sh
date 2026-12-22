@@ -7,6 +7,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 F=/tmp/fotos; mkdir -p "$F"
 falhou=0
+adb() { timeout 45 "$(type -P adb)" "$@"; }        # um comando preso não prende o teste
 erro() { echo "::error::$*"; falhou=1; }
 foto() { adb exec-out screencap -p > "$F/$1.png"; echo "foto $1"; }
 tecla() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.7; done; }
@@ -23,9 +24,9 @@ for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:18100/healthz >/dev/null 2>&
 adb devices; adb shell getprop ro.build.version.release; adb shell dumpsys package com.google.android.webview com.android.webview | grep -m1 versionName
 # O instalador fala direto com a porta da TV; só cabe um de cada vez.
 adb kill-server; sleep 2
-(cd apps/instalador && VISION_EMULADOR=127.0.0.1:5555 VISION_APK=/tmp/apk/VisionTV.apk go test -count=1 -v -run NoEmulador ./motor) | tee "$F/instalador.txt"
+(cd apps/instalador && VISION_EMULADOR=127.0.0.1:5555 VISION_APK=/tmp/apk/VisionTV.apk go test -count=1 -timeout 5m -v -run NoEmulador ./motor) | tee "$F/instalador.txt"
 [ "${PIPESTATUS[0]}" = 0 ] || erro "o instalador não conseguiu instalar"
-adb start-server; adb wait-for-device; adb logcat -c 2>/dev/null
+adb start-server > /dev/null 2>&1; adb wait-for-device; adb logcat -c 2>/dev/null
 
 sleep 4; foto 01-sem-internet                     # o servidor ainda não está ao alcance da TV
 adb reverse tcp:18100 tcp:18100

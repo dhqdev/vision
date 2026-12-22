@@ -38,6 +38,11 @@ function buscar(url: string) {
   if (guardados.size > 40) guardados.delete(guardados.keys().next().value as string);
 }
 
+/** A pessoa mudou o idioma preferido: as fontes já pedidas foram escolhidas no idioma de antes. */
+export function esquecerAquecidos() {
+  guardados.clear();
+}
+
 /** Entrega (uma vez) o que foi aquecido para este endereço, ou null. */
 export function aquecido<T>(url: string): Promise<T> | null {
   const g = guardados.get(url);

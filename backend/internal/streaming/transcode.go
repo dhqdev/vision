@@ -111,6 +111,9 @@ type ProbeResult struct {
 	BrowserPlayable bool          `json:"browserPlayable"`
 	VideoCopy       bool          `json:"videoCopy"`
 	VideoCodec      string        `json:"videoCodec,omitempty"`
+	// Picked is the audio track (index among the audio tracks) the server
+	// converts when only a language was asked for (?lang=, ?orig=).
+	Picked int `json:"picked"`
 }
 
 // errors.
@@ -225,7 +228,7 @@ func (t *Transcoder) probe(ctx context.Context, src string) (*ProbeResult, error
 	videoOK, audioOK := false, true
 	for _, s := range raw.Streams {
 		ps := ProbeStream{Index: s.Index, Type: s.CodecType, Codec: s.CodecName, Profile: s.Profile, Width: s.Width,
-			Height: s.Height, Channels: s.Channels, Language: s.Tags["language"], Title: s.Tags["title"], Default: s.Disposition["default"] == 1}
+			Height: s.Height, Channels: s.Channels, Language: trackLanguage(s.CodecType, s.Tags["language"], s.Tags["title"]), Title: s.Tags["title"], Default: s.Disposition["default"] == 1}
 		res.Streams = append(res.Streams, ps)
 		switch s.CodecType {
 		case "video":
@@ -247,8 +250,9 @@ func (t *Transcoder) probe(ctx context.Context, src string) (*ProbeResult, error
 	return res, nil
 }
 
-// defaultAudio is the audio track a browser plays from the file itself: the
-// first one flagged default, else the first (an index among the audio tracks).
+// defaultAudio is the file's own choice of audio track: the first one flagged
+// default, else the first (an index among the audio tracks). Chrome, Edge and
+// Firefox ignore the flag and play the first track of the file.
 func defaultAudio(probe *ProbeResult) int {
 	if probe == nil {
 		return 0
@@ -300,8 +304,8 @@ func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *Probe
 }
 
 // ServeHTTP streams fragmented MP4. Query: src (Vision stream path), t (start
-// seconds), audio (audio stream index among audio tracks; default: the
-// file's default track).
+// seconds), audio (audio stream index among audio tracks) or lang and orig (the
+// language asked for and the title's own; default: the file's default track).
 func (t *Transcoder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	src := q.Get("src")
@@ -318,14 +322,18 @@ func (t *Transcoder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start, _ := strconv.ParseFloat(q.Get("t"), 64)
-	audio := -1 // the file's default track
+	audio := -1 // by language, else the file's default track
 	if v := q.Get("audio"); v != "" {
 		audio, _ = strconv.Atoi(v)
 	}
 	probe, err := t.Probe(r.Context(), src)
 	if err != nil {
 		probe = nil
-	} else if probe.Duration > 0 {
+	}
+	if audio < 0 {
+		audio = PickAudio(probe, q.Get("lang"), q.Get("orig"))
+	}
+	if probe != nil && probe.Duration > 0 {
 		w.Header().Set("X-Vision-Duration", strconv.FormatFloat(probe.Duration, 'f', 3, 64))
 	}
 	args, copyVideo := t.encodeArgs(u, start, audio, probe, false)

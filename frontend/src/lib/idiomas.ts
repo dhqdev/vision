@@ -17,6 +17,7 @@ const CURTOS: Record<string, string> = {
   dut: "nl", nld: "nl", nl: "nl", swe: "sv", sv: "sv", dan: "da", da: "da", nor: "no", no: "no",
   fin: "fi", fi: "fi", gre: "el", ell: "el", el: "el", heb: "he", he: "he", tha: "th", th: "th",
   ukr: "uk", uk: "uk", cze: "cs", ces: "cs", cs: "cs", hun: "hu", hu: "hu", rum: "ro", ron: "ro", ro: "ro",
+  nob: "no", nb: "no", cmn: "zh", yue: "zh", cn: "zh", per: "fa", fas: "fa", fa: "fa", lit: "lt", lt: "lt", bul: "bg", bg: "bg",
   ind: "id", id: "id", vie: "vi", vi: "vi", tam: "ta", ta: "ta", tel: "te", te: "te",
 };
 
@@ -104,16 +105,45 @@ export function faixaEhDoIdioma(lingua: string | undefined, idioma: string, orig
   const c = codigoIdioma(lingua);
   if (SEM_IDIOMA.has(c)) return null;
   if (idioma === "pt-BR" || idioma === "pt") return ehPortugues(c);
-  if (idioma === "original") return original ? base(c) === base(original) : !ehPortugues(c);
+  if (idioma === "original") return original ? base(c) === base(codigoIdioma(original)) : !ehPortugues(c);
   return base(c) === base(idioma);
 }
+
+/** Faixa de comentário do diretor ou de audiodescrição: só serve se não houver outra do idioma. */
+const FAIXA_EXTRA = /comment|coment[aá]ri|descri[cçp]|narra[cç][aã]o/i;
+
+/**
+ * A melhor faixa do idioma pedido entre as do arquivo (undefined se não houver).
+ * Sem saber a língua original do título, o inglês vem antes de uma dublagem
+ * qualquer (russo, espanhol…). As mesmas regras do servidor (PickAudio).
+ */
+export function faixaDoIdioma<T extends { lingua: string; titulo?: string; padrao?: boolean }>(faixas: T[], idioma: string, original?: string): T | undefined {
+  let melhor: T | undefined;
+  let nota = 0;
+  for (const f of faixas) {
+    if (faixaEhDoIdioma(f.lingua, idioma, original) !== true) continue;
+    let n = 10;
+    if (idioma === "original" && !original && base(codigoIdioma(f.lingua)) === "en") n += 2;
+    if (f.padrao) n += 3;
+    if (FAIXA_EXTRA.test(f.titulo ?? "")) n -= 8;
+    if (n > nota) { nota = n; melhor = f; }
+  }
+  return melhor;
+}
+
+/**
+ * O idioma que vale como preferência para os próximos títulos: só dublado ou
+ * original. Espanhol, japonês… escolhidos num título valem só para ele (senão
+ * o próximo filme abriria nesse idioma); como padrão, ficam nos Ajustes.
+ */
+export const valeParaTodos = (l: string) => l === "pt-BR" || l === "original";
 
 /** O idioma de uma faixa do arquivo como a pessoa escolhe ("pt-BR", "original", "es"…); "" se ela não diz. */
 export function idiomaDaFaixa(lingua: string | undefined, original?: string): string {
   const c = codigoIdioma(lingua);
   if (SEM_IDIOMA.has(c)) return "";
   if (ehPortugues(c)) return "pt-BR";
-  if (original && base(c) === base(original)) return "original";
+  if (original && base(c) === base(codigoIdioma(original))) return "original";
   return base(c);
 }
 

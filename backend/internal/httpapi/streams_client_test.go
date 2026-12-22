@@ -96,3 +96,26 @@ func TestAudioLanguages(t *testing.T) {
 		t.Fatal("hasLang")
 	}
 }
+
+// Asking for the original audio must not bring a Spanish or Russian dub just
+// because it scored higher.
+func TestOriginalAudioIsNotAForeignDub(t *testing.T) {
+	items := []StreamItem{
+		{Audio: audioSubbed, Lang: "es", Langs: []string{"es"}, Playable: true, Score: 90},
+		{Audio: audioSubbed, Lang: "original", Playable: true, Score: 40},
+		{Audio: audioSubbed, Lang: "ru", Langs: []string{"en", "ru"}, Playable: true, Score: 60},
+		{Audio: audioDubbed, Lang: "pt-BR", Playable: true, Score: 99},
+	}
+	if b := bestOf(items, audioSubbed); b != 2 {
+		t.Fatalf("original = %d, want the one with English", b)
+	}
+	if b := bestOf(items[:2], audioSubbed); b != 1 {
+		t.Fatalf("original = %d, want the one with no language named", b)
+	}
+	if b := bestOf(items[:1], audioSubbed); b != 0 {
+		t.Fatalf("nothing else: %d", b)
+	}
+	if b := bestOf(items, audioDubbed); b != 3 {
+		t.Fatalf("dubbed = %d", b)
+	}
+}

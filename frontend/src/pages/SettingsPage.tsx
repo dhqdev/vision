@@ -1,3 +1,4 @@
+import { esquecerAquecidos } from "../lib/aquecer";
 import { IDIOMAS_DE_AUDIO, idiomaPreferido } from "../lib/idiomas";
 import { useEffect, useState, type FormEvent } from "react";
 import { del, errorMessage, get, logout, patch, put, setSession, updateUser, veFontes } from "../api";
@@ -27,6 +28,7 @@ export default function SettingsPage() {
     if (!form) return;
     try {
       setForm(await patch<Settings>("/api/settings", form));
+      esquecerAquecidos();
       setToast("Preferências salvas");
     } catch (err) {
       setToast(errorMessage(err));

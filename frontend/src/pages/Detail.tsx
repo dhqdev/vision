@@ -17,9 +17,9 @@ import { Comentarios } from "../components/Comentarios";
 import { MaisDoGenero } from "../components/MaisDoGenero";
 import { Estudios, FichaInfo, duracao } from "../components/FichaInfo";
 import { marcarNaLista } from "../lib/biblioteca";
-import { aquecer, aquecerVideo, aquecido, urlDaFicha, urlDasFontes } from "../lib/aquecer";
+import { aquecer, aquecerVideo, aquecido, esquecerAquecidos, urlDaFicha, urlDasFontes } from "../lib/aquecer";
 import { previaGuardada, type PreviaDaFicha } from "../lib/abrir";
-import { nomeIdioma, rotuloDoIdioma } from "../lib/idiomas";
+import { nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
 import { Bandeira } from "../components/Bandeira";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
 import type { AddonRef, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
@@ -857,7 +857,9 @@ function Streams({
     : escolhida ? idiomaDaFonte(escolhida) : null;
   const escolherIdioma = (l: string) => {
     setIdioma(l);
-    // Guarda a preferência: da próxima vez o servidor já escolhe neste idioma.
+    // Guarda a preferência (dublado ou original): da próxima vez o servidor já escolhe neste idioma.
+    if (!valeParaTodos(l)) return;
+    esquecerAquecidos();
     void patch("/api/settings", { audioLanguage: l }).catch(() => undefined);
   };
   // Cliente: as outras opções são só qualidades/versões diferentes, sem repetir.

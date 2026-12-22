@@ -77,12 +77,15 @@ func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusServiceUnavailable, "transcode_unavailable", "ffmpeg is not available on this server")
 		return
 	}
-	res, err := s.Transcoder.Probe(r.Context(), r.URL.Query().Get("src"))
+	q := r.URL.Query()
+	res, err := s.Transcoder.Probe(r.Context(), q.Get("src"))
 	if err != nil {
 		writeError(w, r, http.StatusBadGateway, "probe_failed", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	out := *res // the cached result is shared
+	out.Picked = streaming.PickAudio(res, q.Get("lang"), q.Get("orig"))
+	writeJSON(w, http.StatusOK, out)
 }
 
 // handleHLSStart starts an HLS session (fragmented MP4 segments written by
@@ -97,13 +100,13 @@ func (s *Server) handleHLSStart(w http.ResponseWriter, r *http.Request) {
 	if start < 0 || math.IsNaN(start) || math.IsInf(start, 0) {
 		start = 0
 	}
-	audio := -1 // the file's default track
+	audio := -1 // by language, else the file's default track
 	if v := q.Get("audio"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 64 {
 			audio = n
 		}
 	}
-	res, err := s.Transcoder.StartHLS(r.Context(), q.Get("src"), start, audio, q.Get("replace"))
+	res, err := s.Transcoder.StartHLS(r.Context(), q.Get("src"), start, audio, streaming.AudioWish{Lang: q.Get("lang"), Original: q.Get("orig")}, q.Get("replace"))
 	switch {
 	case err == nil:
 		w.Header().Set("Cache-Control", "no-store")

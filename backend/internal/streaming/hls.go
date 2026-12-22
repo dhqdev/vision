@@ -207,8 +207,9 @@ type HLSStart struct {
 }
 
 // StartHLS starts ffmpeg for src at start seconds and waits for the first
-// segment. replace is the id of the session this one supersedes (a seek).
-func (t *Transcoder) StartHLS(ctx context.Context, src string, start float64, audio int, replace string) (*HLSStart, error) {
+// segment. A negative audio picks the track by language (want). replace is the
+// id of the session this one supersedes (a seek).
+func (t *Transcoder) StartHLS(ctx context.Context, src string, start float64, audio int, want AudioWish, replace string) (*HLSStart, error) {
 	u, err := t.sourceURL(src)
 	if err != nil {
 		return nil, err
@@ -234,6 +235,9 @@ func (t *Transcoder) StartHLS(ctx context.Context, src string, start float64, au
 	dir, err := os.MkdirTemp("", hlsDirPrefix+id[:8]+"-")
 	if err != nil {
 		return nil, err
+	}
+	if audio < 0 {
+		audio = PickAudio(probe, want.Lang, want.Original)
 	}
 	args, copyVideo := t.encodeArgs(u, start, audio, probe, true)
 	args = append(args,

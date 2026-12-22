@@ -78,7 +78,7 @@ func (s *Signer) Verify(path string, q url.Values) error {
 // (players seek a transcoded stream by rewriting "t"; "replace" names the
 // HLS session a seek supersedes; "preview" asks for a lighter read for the
 // seek-bar thumbnails).
-var UnsignedParams = map[string]bool{"t": true, "audio": true, "replace": true, "preview": true}
+var UnsignedParams = map[string]bool{"t": true, "audio": true, "lang": true, "orig": true, "replace": true, "preview": true}
 
 func (s *Signer) mac(path string, q url.Values) string {
 	v := url.Values{}

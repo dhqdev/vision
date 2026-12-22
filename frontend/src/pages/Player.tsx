@@ -16,7 +16,7 @@ import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
 import type { LibraryItem, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
 import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type Pagina, type TimerDormir } from "../components/AjustesDoPlayer";
-import { canais, codigoIdioma, ehPortugues, faixaEhDoIdioma, idiomaDaFaixa, nomeIdioma, rotuloDoIdioma } from "../lib/idiomas";
+import { canais, codigoIdioma, ehPortugues, faixaDoIdioma, faixaEhDoIdioma, idiomaDaFaixa, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
 import { alternativesFor, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
@@ -25,7 +25,7 @@ import type { FontePrevia } from "../components/player/PreviaQuadro";
 import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
 import { IconeMaisTitulos, SugestoesDoPlayer, useSugestoes } from "../components/player/Sugestoes";
 import { lembrarPrevia, rotaFicha } from "../lib/abrir";
-import { aquecer } from "../lib/aquecer";
+import { aquecer, esquecerAquecidos } from "../lib/aquecer";
 import { emJanelaFlutuante, encerrarJanela, entregarParaJanela } from "../lib/janelaFlutuante";
 import type { MetaPreview } from "../types";
 import "../styles/player.css";
@@ -174,6 +174,22 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
   /** O idioma de áudio pedido: o da ficha ou do painel ("pt-BR", "original", "es"…). */
   const idiomaPedido = aoVivo ? "" : state.idioma || idiomaDaFonte(state.item);
   /**
+   * A língua original do título. Quem apertou Assistir antes da ficha chegar vem
+   * sem ela: sem isso, "Original" virava a primeira faixa que não fosse português
+   * (russo, espanhol…). null: ainda buscando; "": não se sabe.
+   */
+  const [linguaBuscada, setLinguaBuscada] = useState<string | null>(null);
+  const faltaLingua = !state.linguaOriginal && !aoVivo && (state.type === "movie" || state.type === "series");
+  useEffect(() => {
+    if (!faltaLingua) return;
+    let vivo = true;
+    get<{ details: { originalLanguage?: string } }>(`/api/details/${enc(state.type)}/${enc(state.id)}`)
+      .then((r) => { if (vivo) setLinguaBuscada(r.details.originalLanguage ?? ""); })
+      .catch(() => { if (vivo) setLinguaBuscada(""); });
+    return () => { vivo = false; };
+  }, [faltaLingua, state.type, state.id]);
+  const linguaOriginal = state.linguaOriginal || linguaBuscada || undefined;
+  /**
    * Saiu do player com a janela flutuante aberta: o <video> foi para ela
    * (lib/janelaFlutuante) e segue tocando. O que o player encerraria ao sair
    * (hls.js, sessão do servidor, aviso de fim) fica guardado aqui e só roda
@@ -240,6 +256,12 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
   /** As faixas de áudio do arquivo (ffprobe) e a escolhida: trocar passa pela conversão do servidor. */
   const [faixasArquivo, setFaixasArquivo] = useState<FaixaDoArquivo[]>([]);
   const [audioArquivo, setAudioArquivo] = useState<number | null>(null);
+  /** A faixa que o servidor põe na conversão quando só o idioma foi pedido. */
+  const [faixaDoServidor, setFaixaDoServidor] = useState<number | null>(null);
+  // Na conversão, a faixa vai pelo número ou pelo idioma (o servidor acha a certa
+  // no arquivo). Fixado ao abrir: a língua original chegando depois não recomeça o vídeo.
+  const idiomaNaUrl = useRef(idiomaPedido ? `&lang=${enc(idiomaPedido)}${state.linguaOriginal ? `&orig=${enc(state.linguaOriginal)}` : ""}` : "").current;
+  const audioNaUrl = audioArquivo !== null ? `&audio=${audioArquivo}` : idiomaNaUrl;
 
   // Tells the server whether this add-on's stream played: it feeds the
   // automatic ranking of the add-ons.
@@ -399,10 +421,10 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     if (pb.kind === "youtube") return "";
     if (mode === "transcode" && usaHls) return sessao ? mediaUrl(sessao.playlist) : "";
     if (mode === "transcode" && pb.transcodeUrl) {
-      return mediaUrl(pb.transcodeUrl) + (transcodeStart > 0 ? `&t=${Math.floor(transcodeStart)}` : "") + (audioArquivo !== null ? `&audio=${audioArquivo}` : "");
+      return mediaUrl(pb.transcodeUrl) + (transcodeStart > 0 ? `&t=${Math.floor(transcodeStart)}` : "") + audioNaUrl;
     }
     return mediaUrl(viaServidor && pb.proxyUrl ? pb.proxyUrl : pb.url);
-  }, [pb, mode, transcodeStart, viaServidor, usaHls, sessao, audioArquivo]);
+  }, [pb, mode, transcodeStart, viaServidor, usaHls, sessao, audioNaUrl]);
 
   // Safari: pede ao servidor uma sessão HLS a partir de transcodeStart (um salto
   // no tempo troca a sessão; o servidor encerra a anterior).
@@ -419,7 +441,7 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     const ctrl = new AbortController();
     setSessao(null);
     setPreparando(true);
-    const extra = `&t=${Math.floor(transcodeStart)}` + (audioArquivo !== null ? `&audio=${audioArquivo}` : "") + (sessaoRef.current ? `&replace=${sessaoRef.current}` : "");
+    const extra = `&t=${Math.floor(transcodeStart)}` + audioNaUrl + (sessaoRef.current ? `&replace=${sessaoRef.current}` : "");
     fetch(mediaUrl(pb.hlsUrl) + extra, { signal: ctrl.signal })
       .then(async (r) => {
         if (r.status === 429 && tentativaHls < 4) {
@@ -449,7 +471,7 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
         fallbackRef.current(e instanceof Error ? e.message : "Falha ao preparar o vídeo.");
       });
     return () => ctrl.abort();
-  }, [mode, usaHls, pb.hlsUrl, transcodeStart, tentativaHls, library.loading, audioArquivo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, usaHls, pb.hlsUrl, transcodeStart, tentativaHls, library.loading, audioNaUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Saiu do modo convertido ou da página: encerra a sessão HLS no servidor.
   useEffect(() => {
@@ -1007,20 +1029,23 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     if ((!tocando && !conferirCedo) || sondou.current || aoVivo || !pb.probeUrl || (pb.kind !== "http" && pb.kind !== "torrent")) return;
     sondou.current = true;
     const t = window.setTimeout(() => {
-      get<{ streams: { type: string; language?: string; channels?: number; title?: string; default?: boolean }[] }>(pb.probeUrl ?? "")
+      get<{ picked?: number; streams: { type: string; language?: string; channels?: number; title?: string; default?: boolean }[] }>((pb.probeUrl ?? "") + idiomaNaUrl)
         .then((r) => {
+          setFaixaDoServidor(r.picked ?? null);
           const lista = r.streams.filter((x) => x.type === "audio").map((x, n) => ({
             n, lingua: x.language ?? "", canais: x.channels ?? 0, titulo: x.title ?? "", padrao: !!x.default,
           }));
           setFaixasArquivo(lista);
         })
         .catch(() => undefined);
-    }, conferirCedo ? 0 : mode === "transcode" ? 500 : 4000);
+    }, conferirCedo ? 0 : mode === "transcode" ? 500 : 1500);
     return () => window.clearTimeout(t);
   }, [tocando, conferirCedo, aoVivo, pb.probeUrl, pb.kind, mode]);
   const faixaPadrao = Math.max(0, faixasArquivo.findIndex((f) => f.padrao));
-  // O servidor converte a faixa padrão do arquivo quando nenhuma foi pedida.
-  const faixaTocando = audioArquivo ?? faixaPadrao;
+  // Direto no navegador, Chrome, Edge e Firefox tocam sempre a PRIMEIRA faixa do
+  // arquivo e ignoram a marcada como padrão (só o Safari a segue). Na conversão,
+  // toca a que o servidor escolheu pelo idioma pedido.
+  const faixaTocando = audioArquivo ?? (mode === "transcode" ? faixaDoServidor ?? faixaPadrao : apple ? faixaPadrao : 0);
   const usaFaixasDoArquivo = faixasAudio.length <= 1 && faixasArquivo.length > 1;
   const faixasDoPainel: Escolha[] = usaFaixasDoArquivo
     ? faixasArquivo.map((f) => ({ id: `a${f.n}`, titulo: tituloDaFaixa(f, f.n), detalhe: f.titulo || undefined, lingua: f.lingua }))
@@ -1040,24 +1065,24 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     if (!usaFaixasDoArquivo) { escolherFaixa(id); return; }
     const n = Number(id.slice(1));
     if (trocarFaixaDoArquivo(n, `Áudio: ${tituloDaFaixa(faixasArquivo[n] ?? { lingua: "" }, n)}`)) {
-      const l = idiomaDaFaixa(faixasArquivo[n]?.lingua, state.linguaOriginal);
+      const l = idiomaDaFaixa(faixasArquivo[n]?.lingua, linguaOriginal);
       if (l) setIdiomaAgora(l);
     }
   };
 
   /** As faixas de áudio que se conhece agora (do HLS ou do arquivo), com o idioma de cada uma. */
-  const faixasComIdioma = (): { n: number; lingua: string; hls: boolean }[] =>
+  const faixasComIdioma = (): { n: number; lingua: string; hls: boolean; titulo?: string; padrao?: boolean }[] =>
     faixasAudio.length > 1
-      ? faixasAudio.map((f, i) => ({ n: i, lingua: f.lingua ?? "", hls: true }))
-      : faixasArquivo.map((f) => ({ n: f.n, lingua: f.lingua, hls: false }));
+      ? faixasAudio.map((f, i) => ({ n: i, lingua: f.lingua ?? "", hls: true, titulo: f.detalhe }))
+      : faixasArquivo.map((f) => ({ n: f.n, lingua: f.lingua, hls: false, titulo: f.titulo, padrao: f.padrao }));
   /** Põe a faixa de áudio deste idioma, se o arquivo tiver uma (sem trocar de fonte). */
   const porFaixaDoIdioma = (l: string, aviso: string): boolean => {
     const faixas = faixasComIdioma();
-    const certa = faixas.find((f) => faixaEhDoIdioma(f.lingua, l, state.linguaOriginal) === true);
+    const certa = faixaDoIdioma(faixas, l, linguaOriginal);
     if (!certa) return false;
     if (certa.hls) {
       if (String(certa.n) !== (faixaAudio || "0")) { escolherFaixa(String(certa.n)); setToast(aviso); }
-    } else if (certa.n !== faixaTocando) trocarFaixaDoArquivo(certa.n, aviso);
+    } else if (certa.n !== faixaTocando && !trocarFaixaDoArquivo(certa.n, aviso)) return false; // sem conversão no servidor
     setIdiomaAgora(l);
     return true;
   };
@@ -1071,17 +1096,18 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
   const conferiuAudio = useRef(false);
   useEffect(() => {
     if (conferiuAudio.current || aoVivo || !idiomaPedido) return;
+    if (idiomaPedido === "original" && faltaLingua && linguaBuscada === null) return; // qual é a original? já vem
     const faixas = faixasComIdioma();
     if (!faixas.length) return;
     conferiuAudio.current = true;
     const nome = rotuloDoIdioma(idiomaPedido).titulo;
     const atual = faixas.find((f) => (f.hls ? String(f.n) === (faixaAudio || "0") : f.n === faixaTocando));
-    if (atual && faixaEhDoIdioma(atual.lingua, idiomaPedido, state.linguaOriginal) === true) return;
+    if (atual && faixaEhDoIdioma(atual.lingua, idiomaPedido, linguaOriginal) === true) return;
     if (porFaixaDoIdioma(idiomaPedido, idiomaPedido === "original" ? "Áudio original" : `Áudio em ${nome}`)) return;
     // Todas as faixas dizem o idioma e nenhuma é a pedida.
-    if (!faixas.every((f) => faixaEhDoIdioma(f.lingua, idiomaPedido, state.linguaOriginal) === false)) return;
+    if (!faixas.every((f) => faixaEhDoIdioma(f.lingua, idiomaPedido, linguaOriginal) === false)) return;
     idiomaErradoRef.current(nome);
-  }, [faixasArquivo, faixasAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [faixasArquivo, faixasAudio, linguaBuscada]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A fonte não tem o idioma pedido: outra do mesmo idioma, ou de volta ao que tocava. */
   const idiomaErrado = (nome: string) => {
@@ -1121,11 +1147,11 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     }
     // Os idiomas das faixas deste arquivo: trocar para eles é só trocar a faixa.
     for (const f of faixasComIdioma()) {
-      const l = idiomaDaFaixa(f.lingua, state.linguaOriginal);
+      const l = idiomaDaFaixa(f.lingua, linguaOriginal);
       if (l && !lista.some((x) => x.lang === l || (l === "pt-BR" && x.lang === "pt"))) lista.push({ lang: l, item: state.item });
     }
     return lista;
-  }, [fontesDoTitulo, state.item, alternativas, faixasArquivo, faixasAudio]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fontesDoTitulo, state.item, alternativas, faixasArquivo, faixasAudio, linguaOriginal]); // eslint-disable-line react-hooks/exhaustive-deps
   const idiomas: Escolha[] = aoVivo || !idiomaAgora ? [] : listaDeIdiomas.map(({ lang }) => {
     const r = rotuloDoIdioma(lang);
     return { id: lang, titulo: r.titulo, detalhe: r.detalhe === "Áudio" ? undefined : r.detalhe, lingua: lang === "original" ? "" : lang };
@@ -1134,7 +1160,10 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     if (l === idiomaAgora) return;
     const achado = listaDeIdiomas.find((x) => x.lang === l);
     if (!achado) return;
-    void patch("/api/settings", { audioLanguage: l }).catch(() => undefined);
+    if (valeParaTodos(l)) {
+      esquecerAquecidos();
+      void patch("/api/settings", { audioLanguage: l }).catch(() => undefined);
+    }
     const nome = rotuloDoIdioma(l).titulo;
     setAjustes(false);
     // O arquivo já tem esse idioma (dual, multiáudio): troca só a faixa, na hora.

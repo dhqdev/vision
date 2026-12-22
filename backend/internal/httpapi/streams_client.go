@@ -225,18 +225,26 @@ func commaDecimal(s string) string {
 }
 
 // bestOf returns the index of the best playable stream of an audio version,
-// or -1.
+// or -1. For the original audio, one that names another language only (a
+// Spanish, Russian or Hindi dub) is used when there is nothing else.
 func bestOf(items []StreamItem, audio string) int {
-	best := -1
+	best, bestForeign := -1, false
 	for i := range items {
 		if !items[i].Playable || items[i].Audio != audio {
 			continue
 		}
-		if best < 0 || items[i].Score > items[best].Score {
-			best = i
+		foreign := audio == audioSubbed && foreignDub(items[i])
+		if best < 0 || (bestForeign && !foreign) || (foreign == bestForeign && items[i].Score > items[best].Score) {
+			best, bestForeign = i, foreign
 		}
 	}
 	return best
+}
+
+// foreignDub tells whether a source names languages and none of them is
+// English: most likely a dub in that language, not the original audio.
+func foreignDub(it StreamItem) bool {
+	return it.Lang != "" && it.Lang != "original" && it.Lang != "en" && !slices.Contains(it.Langs, "en")
 }
 
 // preferredAudio is the version the viewer asked for (?audio=) or keeps in

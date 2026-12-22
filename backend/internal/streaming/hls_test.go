@@ -66,7 +66,7 @@ func TestHLSSession(t *testing.T) {
 	tr, src := newTestTranscoder(t)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	res, err := tr.StartHLS(ctx, src, 0, 0, "")
+	res, err := tr.StartHLS(ctx, src, 0, 0, AudioWish{}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestHLSSession(t *testing.T) {
 	}
 	// A seek replaces the session: the old one is gone, files included.
 	dir := tr.hls.get(res.ID).dir
-	res2, err := tr.StartHLS(ctx, src, 5, 0, res.ID)
+	res2, err := tr.StartHLS(ctx, src, 5, 0, AudioWish{}, res.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

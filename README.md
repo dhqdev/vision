@@ -155,6 +155,7 @@ No primeiro boot o Vision instala sozinho, para **todos os usuários**:
 | Anime Kitsu, Anime Catalogs | a seção **Anime** |
 | OpenSubtitles v3 | legendas (oficial) |
 | Torrentio, Comet, Peerflix, TorrentsDB, Brazuca Torrents | streams de filmes, séries e animes (P2P; com debrid se configurado) |
+| FenixFlix | filmes, séries e animes dublados, em HTTP direto (sem torrent) |
 | Public Domain Movies, Iracemaflix | filmes livres e nacionais |
 | Pluto TV, Tvvio, TVPlay, GuiRepo TV, NTC TV, IPTV (iptv-org), StremTV, All IPTV, Nuvio Live Sports | a seção **TV ao vivo** (canais brasileiros e do mundo, esportes) |
 

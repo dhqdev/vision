@@ -120,6 +120,7 @@ var DefaultSystemAddons = []string{
 	"peerflix",
 	"torrentsdb",
 	"brazuca-torrents",
+	"fenixflix",
 	"public-domain-movies",
 	// live TV
 	"pluto-tv",

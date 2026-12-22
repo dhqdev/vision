@@ -10,6 +10,8 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- FenixFlix ligado para todos: filmes, séries e animes dublados, sem torrent. Quem o tinha desligado (ou não tinha) recebe ligado uma única vez, na atualização; dá para desligar no painel.
+
 ## [0.23.1] - 2026-12-22
 
 - Fileiras que nunca apareciam (TMDB, Iracemaflix): o add-on levava de 16 a 28 s, o Vision desistia aos 15 s e jogava a resposta fora, para sempre. Agora ela termina em segundo plano (até 45 s, `VISION_ADDON_SLOW_TIMEOUT`) e fica no cache.

@@ -661,6 +661,7 @@ func (s *Service) SeedSystem(ctx context.Context, entries []string) {
 	_ = s.store.SetState(ctx, stateSeededV2, now) // a fresh install already has the whole list
 	_ = s.store.SetState(ctx, stateRetiredV3, now)
 	_ = s.store.SetState(ctx, stateNoRadioV4, now)
+	_ = s.store.SetState(ctx, stateFenixV5, now)
 	s.log.Info("default system add-ons installed", "count", added)
 }
 
@@ -756,6 +757,76 @@ func (s *Service) retireBroken(ctx context.Context, rows []store.SystemAddon) {
 	}
 }
 
+// stateFenixV5 marks FenixFlix as turned on, once, in an existing install.
+const stateFenixV5 = "system_addons_fenix_v5"
+
+// movedNote is what 0.23.1 wrote on FenixFlix when it followed the new address.
+const movedNote = "Mudou de endereço."
+
+// turnOnFenix turns on FenixFlix (dubbed movies, series and anime over plain
+// HTTP) in the installs that had it off, or did not have it, while its old
+// address was down. Only once: the super admin can switch it off afterwards.
+func (s *Service) turnOnFenix(ctx context.Context, rows []store.SystemAddon, entries []string) {
+	const id = "fenixflix"
+	if _, err := s.store.GetState(ctx, stateFenixV5); err == nil {
+		return
+	}
+	var cur *store.SystemAddon
+	for i, r := range rows {
+		if r.RegistryID != id {
+			continue
+		}
+		cur = &rows[i]
+		if _, old := movedURLs[r.TransportURL]; !old {
+			break
+		}
+	}
+	switch {
+	case cur == nil:
+		if !slices.Contains(entries, id) {
+			break // the stack chose its own list
+		}
+		if err := s.addDefault(ctx, id); err != nil {
+			s.log.Warn("FenixFlix not installed (will retry next boot)", "err", err)
+			return
+		}
+		s.log.Info("FenixFlix installed")
+	case movedURLs[cur.TransportURL] != "":
+		return // still at the old address (the new one did not answer): next boot
+	case !cur.Enabled:
+		note := cur.Note
+		if strings.HasPrefix(note, retiredNote) || strings.HasPrefix(note, movedNote) {
+			note = ""
+		}
+		if err := s.store.UpdateSystemAddon(ctx, cur.Key, true, note); err != nil {
+			s.log.Warn("FenixFlix not turned on (will retry next boot)", "err", err)
+			return
+		}
+		s.log.Info("FenixFlix turned on")
+	}
+	if err := s.store.SetState(ctx, stateFenixV5, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		s.log.Warn("mark FenixFlix turned on", "err", err)
+	}
+}
+
+// addDefault installs an add-on of the catalog as a system one. Offline right
+// now, it is added anyway: the next health check fetches its manifest.
+func (s *Service) addDefault(ctx context.Context, registryID string) error {
+	u, id, err := resolveSource("", registryID)
+	if err != nil {
+		return err
+	}
+	manifest, ferr := s.fetchManifestRaw(ctx, u)
+	a := &store.SystemAddon{Key: KeyFor(u), TransportURL: u, Manifest: manifest, RegistryID: id, Enabled: true}
+	if err := s.store.InsertSystemAddon(ctx, a); err != nil && !errors.Is(err, store.ErrConflict) {
+		return err
+	}
+	if ferr != nil {
+		s.log.Warn("new default system add-on added without manifest (will retry)", "url", stremio.RedactURL(u), "err", ferr)
+	}
+	return nil
+}
+
 // UpgradeSystem applies, once, the second wave of default add-ons to an
 // install seeded before it, and follows add-ons that moved.
 func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
@@ -769,13 +840,6 @@ func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
 				s.log.Warn("moved add-on not updated (will retry next boot)", "from", stremio.RedactURL(r.TransportURL), "err", err)
 			} else {
 				s.log.Info("system add-on moved to its new address", "to", stremio.RedactURL(to))
-				if !r.Enabled && strings.HasPrefix(r.Note, retiredNote) {
-					// Switched off by us while the old address was down: say it can come back.
-					note := "Mudou de endereço. Confira o status e ative de novo se quiser usar."
-					if _, err := s.UpdateSystem(ctx, KeyFor(to), SystemPatch{Note: &note}); err != nil {
-						s.log.Warn("moved add-on note", "err", err)
-					}
-				}
 			}
 		}
 	}
@@ -784,6 +848,7 @@ func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
 	}
 	s.retireBroken(ctx, rows)
 	s.removeRadio(ctx, rows)
+	s.turnOnFenix(ctx, rows, entries)
 	if _, err := s.store.GetState(ctx, stateSeededV2); err == nil {
 		return
 	}
@@ -801,14 +866,9 @@ func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
 		if err != nil || have[u] {
 			continue
 		}
-		manifest, ferr := s.fetchManifestRaw(ctx, u)
-		a := &store.SystemAddon{Key: KeyFor(u), TransportURL: u, Manifest: manifest, RegistryID: id, Enabled: true}
-		if err := s.store.InsertSystemAddon(ctx, a); err != nil && !errors.Is(err, store.ErrConflict) {
+		if err := s.addDefault(ctx, id); err != nil {
 			s.log.Warn("new default system add-on", "url", stremio.RedactURL(u), "err", err)
 			continue
-		}
-		if ferr != nil {
-			s.log.Warn("new default system add-on added without manifest (will retry)", "url", stremio.RedactURL(u), "err", ferr)
 		}
 		added++
 	}

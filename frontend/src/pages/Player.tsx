@@ -29,6 +29,7 @@ import { lembrarPrevia, rotaFicha } from "../lib/abrir";
 import { aquecer, esquecerAquecidos, urlDaFicha } from "../lib/aquecer";
 import { emJanelaFlutuante, encerrarJanela, entregarParaJanela } from "../lib/janelaFlutuante";
 import type { MetaPreview } from "../types";
+import { pecasDaTv } from "../tv/pecas";
 import "../styles/player.css";
 import "../styles/player-vs.css";
 import "../styles/player-barra.css";
@@ -275,6 +276,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   /** Sem internet (o aparelho avisa): nada de trocar de fonte, espera voltar. */
   const [offline, setOffline] = useState(() => navigator.onLine === false);
   const toque = useMemo(ehToque, []);
+  /** Na TV, os controles são outros (tv/ControlesTv.tsx). */
+  const ControlesTv = pecasDaTv.Controles;
   const esconder = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Ajustes do player guardados no aparelho (legenda, pulo, imagem, som).
@@ -1300,13 +1303,13 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     esconder.current = setTimeout(() => {
       const v = videoRef.current;
       if (v && !v.paused) setControles(false);
-    }, 3200);
-  }, []);
+    }, ControlesTv ? 5000 : 3200);
+  }, [ControlesTv]);
   useEffect(() => { mostrarControles(); return () => { if (esconder.current) clearTimeout(esconder.current); }; }, [mostrarControles]);
   useEffect(() => { if (!tocando || ajustes) setControles(true); else mostrarControles(); }, [tocando, ajustes, mostrarControles]);
 
   // Play/pausa no computador: um sinal no meio. No toque o próprio botão do meio troca de ícone.
-  const avisar = (tipo: "play" | "pause") => { if (!toque) setSinal((s) => ({ tipo, n: (s?.n ?? 0) + 1 })); };
+  const avisar = (tipo: "play" | "pause") => { if (!toque && !ControlesTv) setSinal((s) => ({ tipo, n: (s?.n ?? 0) + 1 })); };
   useEffect(() => {
     if (!sinal) return;
     const t = setTimeout(() => setSinal(null), 650);
@@ -1491,13 +1494,19 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       else if (e.key === "ArrowRight") { e.preventDefault(); pular(pulo); }
       else if (e.key === "m" || e.key === "M") setMudo((m) => !m);
       else if (e.key === "f" || e.key === "F") alternarTelaCheia();
-      else if (e.key === "Escape" && !document.fullscreenElement) { if (ajustes) setAjustes(false); else sair(); }
+      else if (e.key === "Escape" && !document.fullscreenElement) { e.preventDefault(); if (ajustes) setAjustes(false); else sair(); }
       else return;
       mostrarControles();
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [alternarPlay, pular, pulo, alternarTelaCheia, sair, ajustes, mostrarControles]);
+
+  const tirarDoMudo = () => {
+    const v = videoRef.current;
+    if (v) { v.muted = false; setMudo(false); void v.play().catch(() => undefined); }
+    setSemSom(false);
+  };
 
   const total = duration();
   // Sugestões: só filmes e séries; a lista vem perto do fim (para o painel do fim abrir cheio).
@@ -1555,7 +1564,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
 
   /** A miniatura da barra: a mesma fonte, num segundo vídeo mudo (o arquivo inteiro, mesmo convertendo o som). */
   const previa = useMemo<FontePrevia | null>(() => {
-    if (aoVivo || pb.kind === "youtube") return null;
+    // A TV tem um decodificador de vídeo só: a miniatura parava o filme.
+    if (aoVivo || pb.kind === "youtube" || ControlesTv) return null;
     const base = viaServidor && pb.proxyUrl ? pb.proxyUrl : pb.url;
     if (!base) return null;
     if (pb.kind === "hls") return { src: mediaUrl(base), tipo: "hls", cors: isApiUrl(mediaUrl(base)) };
@@ -1564,7 +1574,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     if (apple && !pb.webReady) return null;
     const src = mediaUrl(base) + (pb.kind === "torrent" ? "&preview=1" : "");
     return { src, tipo: "progressivo", cors: isApiUrl(src) };
-  }, [aoVivo, pb, viaServidor, apple]);
+  }, [aoVivo, pb, viaServidor, apple, ControlesTv]);
 
   const textoCarregando = (() => {
     if (state.voltarPara && !started.current && !preparando && !(pb.kind === "torrent" && fontes)) return `Trocando para ${state.voltarPara.rotulo}…`;
@@ -1585,7 +1595,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     : state.item.label ?? "");
 
   return (
-    <div className="movie-player-overlay">
+    <div className="movie-player-overlay" data-tv-janela={ControlesTv ? "" : undefined}>
       <div className="movie-player-container">
         <div
           ref={raiz}
@@ -1691,15 +1701,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           )}
 
           {semSom && (
-            <button
-              className="vs-player-som"
-              onClick={(e) => {
-                e.stopPropagation();
-                const v = videoRef.current;
-                if (v) { v.muted = false; setMudo(false); void v.play().catch(() => undefined); }
-                setSemSom(false);
-              }}
-            >
+            <button className="vs-player-som" data-tv-fora="" onClick={(e) => { e.stopPropagation(); tirarDoMudo(); }}>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" /><path d="M16 9.2a4 4 0 0 1 0 5.6M18.6 6.6a7.6 7.6 0 0 1 0 10.8" />
               </svg>
@@ -1716,7 +1718,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
             </div>
           )}
 
-          {lento && maisLeve && !offline && (
+          {lento && maisLeve && !offline && !ControlesTv && (
             <div className="vs-player-lento" role="status" onClick={(e) => e.stopPropagation()}>
               <span>Sua internet está lenta.</span>
               <button onClick={() => void usarMaisLeve()}>Trocar para {maisLeve.label?.split(" · ")[0] || "uma versão mais leve"}</button>
@@ -1731,7 +1733,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           )}
 
           {ended && proximo && !settings.data?.autoplayNextEpisode && (
-            <div className="next-episode-overlay" onClick={(e) => e.stopPropagation()}>
+            <div className="next-episode-overlay" data-tv-janela="" onClick={(e) => e.stopPropagation()}>
               <div className="next-episode-card">
                 <div className="next-episode-info">
                   <span className="next-label">Próximo episódio</span>
@@ -1760,7 +1762,21 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
             </div>
           )}
 
-          <div className={`player-controls${controles || carregando || ajustes || ePlayerYoutube ? " visible" : ""}${ePlayerYoutube ? " so-topo" : ""}`}
+          {ControlesTv && (
+            <ControlesTv
+              titulo={state.name} logo={state.logo} subtitulo={state.episodeLabel ?? undefined} abrindo={abertura !== "nao" && !message}
+              visivel={controles} mostrar={mostrarControles} esconder={() => setControles(false)}
+              ocupado={!!ajustes || !!sugestoes || perguntando || (ended && !!proximo && !settings.data?.autoplayNextEpisode)}
+              tocando={tocando} aoVivo={aoVivo} atual={mostrado} total={total} carregado={mode === "direct" ? carregado : 0} velocidade={velocidadeVideo} passo={pulo}
+              irPara={irPara} alternar={() => { ligarSom(); alternarPlay(); }} mudo={semSom} ligarSom={tirarDoMudo}
+              proximo={proximo?.label} aoProximo={() => void playNext()}
+              audio={!aoVivo && (idiomas.length > 1 || faixasDoPainel.length > 1) ? (faixasDoPainel.length > 1 ? faixasDoPainel.find((f) => f.id === faixaDoPainel)?.titulo : undefined) ?? idiomas.find((x) => x.id === idiomaAgora)?.titulo : undefined}
+              legenda={subtitle ? legendas.find((l) => l.id === subtitle)?.titulo ?? "Ligadas" : legendas.length ? "Desligadas" : undefined}
+              comServidores={!aoVivo && servidores.length > 1} leve={lento && maisLeve && !offline ? maisLeve.label?.split(" · ")[0] || "uma versão mais leve" : undefined} aoLeve={() => void usarMaisLeve()}
+              abrir={abrirAjustes} aoSugestoes={comSugestoes ? () => setSugestoes("botao") : undefined} sair={sair}
+            />
+          )}
+          {!ControlesTv && <div className={`player-controls${controles || carregando || ajustes || ePlayerYoutube ? " visible" : ""}${ePlayerYoutube ? " so-topo" : ""}`}
             onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) aoClicarTela(e); }}>
             <div className="controls-top">
               <button className="control-btn back-btn" onClick={sair} title="Voltar (Esc)" aria-label="Voltar">
@@ -1879,7 +1895,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
                 </div>
               </div>
             )}
-          </div>
+          </div>}
 
           {ajustes && (
             <AjustesDoPlayer

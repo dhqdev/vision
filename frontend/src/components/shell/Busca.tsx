@@ -97,7 +97,7 @@ export function BuscaUniversal({ variante = "tela", texto = "Buscar filmes, sér
       const alvo = e.target as HTMLElement | null;
       if (alvo && painel.current?.contains(alvo) && alvo.closest(".busca-painel, .busca-painel-miolo, .busca-miolo") === alvo) fechar();
     };
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") fechar(); };
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); fechar(); } };
     document.addEventListener("pointerdown", fora, true);
     document.addEventListener("click", noFundo, true);
     window.addEventListener("keydown", tecla);

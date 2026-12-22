@@ -8,13 +8,17 @@
  * A página (o HTML) é pedida à rede, para uma versão nova entrar logo. Mas quem
  * abre o app não fica esperando: passado um instante, abre a guardada, e a nova
  * vai sendo guardada por trás para a próxima vez. A guardada só vale inteira: ela
- * entra no cache depois de todos os arquivos que usa.
+ * entra no cache depois de todos os arquivos que usa. Recarregar é pedir a nova
+ * (é como a TV se atualiza, em src/tv/atualizar.ts): aí a rede tem mais tempo.
  */
 const CACHE = 'vision-casca-v1';
 const CASCA = ['/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png'];
 const PAGINA = '/index.html';
 /** Quanto a abertura espera pela rede antes de usar a página guardada. */
 const ESPERA_DA_PAGINA_MS = 600;
+const ESPERA_AO_RECARREGAR_MS = 4000;
+/** O painel do super admin e as telas da TV: guarda quem usa, quando usa. */
+const SO_QUEM_USA = /\/(Admin|telas)-/;
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
@@ -36,8 +40,12 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
-/** Os arquivos do build citados num texto (o HTML ou o JS), sem repetir. Eles têm o hash no nome. */
-const citados = (texto) => [...new Set([...texto.matchAll(/["'`](?:\.\/|\/?assets\/)([\w.-]+\.(?:js|css))["'`]/g)].map((m) => `/assets/${m[1]}`))];
+/**
+ * Os arquivos do build citados num texto (o HTML ou o JS), sem repetir. Eles têm o
+ * hash no nome. Os "-legacy-" são das TVs antigas, que nem têm service worker.
+ */
+const citados = (texto) => [...new Set([...texto.matchAll(/["'`](?:\.\/|\/?assets\/)([\w.-]+\.(?:js|css))["'`]/g)]
+  .map((m) => `/assets/${m[1]}`).filter((u) => !u.includes('-legacy-')))];
 const ehPagina = (r) => r && r.ok && r.type === 'basic' && (r.headers.get('content-type') || '').includes('text/html');
 
 async function garantir(c, url) {
@@ -49,10 +57,20 @@ async function garantir(c, url) {
   return r;
 }
 
+/** Tudo o que uma página usa: os arquivos dela e os que eles citam. */
+async function arquivosDa(html, abrir) {
+  const todos = new Set(citados(html));
+  for (const u of [...todos]) {
+    const arquivo = u.endsWith('.js') && await abrir(u);
+    if (arquivo) for (const outro of citados(await arquivo.text())) todos.add(outro);
+  }
+  return todos;
+}
+
 /**
  * Guarda a página, depois dos arquivos dela. Os que ela só busca quando precisa
  * (o player, o chat) vão junto: quem abriu a versão guardada continua com tudo
- * dela, mesmo que o servidor já tenha trocado de versão. O painel do super admin fica de fora.
+ * dela, mesmo que o servidor já tenha trocado de versão.
  */
 async function guardarPagina(r) {
   if (!ehPagina(r)) return;
@@ -60,25 +78,15 @@ async function guardarPagina(r) {
   const c = await caches.open(CACHE);
   const antes = await c.match(PAGINA);
   const htmlAntes = antes ? await antes.text() : '';
-  const diretos = citados(html);
-  const precisa = new Set(diretos);
-  for (const u of diretos) {
-    const arquivo = await garantir(c, u);
-    if (!u.endsWith('.js')) continue;
-    for (const outro of citados(await arquivo.text())) if (!/\/Admin-/.test(outro)) precisa.add(outro);
-  }
-  await Promise.all([...precisa].map((u) => garantir(c, u)));
+  const usa = await arquivosDa(html, (u) => garantir(c, u));
+  await Promise.all([...usa].filter((u) => !SO_QUEM_USA.test(u)).map((u) => garantir(c, u)));
   if (htmlAntes !== html) await c.put(PAGINA, new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } }));
   // Ficam os arquivos desta versão e os da anterior (que ainda pode estar aberta); o resto sai.
   if (htmlAntes && htmlAntes !== html) {
-    for (const u of citados(htmlAntes)) {
-      precisa.add(u);
-      const arquivo = u.endsWith('.js') && await c.match(u);
-      if (arquivo) for (const outro of citados(await arquivo.text())) precisa.add(outro);
-    }
+    const usava = await arquivosDa(htmlAntes, (u) => c.match(u));
     for (const req of await c.keys()) {
       const { pathname } = new URL(req.url);
-      if (pathname.startsWith('/assets/') && !precisa.has(pathname)) await c.delete(req);
+      if (pathname.startsWith('/assets/') && !usa.has(pathname) && !usava.has(pathname)) await c.delete(req);
     }
   }
 }
@@ -92,12 +100,14 @@ async function paginaGuardada() {
   return { pagina, inteira: tem.every(Boolean) };
 }
 
+const ehRecarga = (req) => req.isReloadNavigation || req.cache === 'no-cache' || req.cache === 'reload';
+
 async function abrirPagina(e) {
   const daRede = (async () => (await e.preloadResponse) || fetch(e.request))();
   e.waitUntil(daRede.then((r) => guardarPagina(r.clone())).catch(() => { /* sem internet: fica a de antes */ }));
   const guardada = await paginaGuardada();
   if (!guardada) return daRede;
-  const espera = guardada.inteira ? new Promise((ok) => setTimeout(ok, ESPERA_DA_PAGINA_MS, null)) : new Promise(() => {});
+  const espera = guardada.inteira ? new Promise((ok) => setTimeout(ok, ehRecarga(e.request) ? ESPERA_AO_RECARREGAR_MS : ESPERA_DA_PAGINA_MS, null)) : new Promise(() => {});
   const r = await Promise.race([daRede.catch(() => null), espera]);
   // Demorou, caiu, ou o servidor está reiniciando (502, 503).
   return !r || r.status >= 500 ? guardada.pagina : r;

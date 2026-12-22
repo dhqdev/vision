@@ -16,6 +16,11 @@ em `Unreleased`).
 - A roda do mouse em cima de uma fileira não prende mais a página: ela só anda de lado quando a página estava parada.
 - App instalado com internet lenta: abre a versão guardada em menos de um segundo (antes esperava até 4 s) e abre também com o servidor reiniciando.
 - Ajustes e Preferências no celular: o vidro ficou igual, mas não pesa mais na rolagem.
+- Vision na TV: abrindo `vision.tekvosoft.com` numa Smart TV (LG, Samsung, Android TV, Google TV, Fire TV ou TV Box), aparece um app feito para a TV e para o controle remoto: Início com destaque e fileiras, Filmes, Séries, Anime, TV ao vivo, Busca com teclado na tela, Minha lista e Ajustes.
+- Na TV, tudo funciona com as setas, OK e Voltar: segurar OK abre as opções do título, ▲▼ trocam de canal, os números sintonizam o canal e as teclas de play e pausa do controle funcionam.
+- Player da TV com botões grandes: continuar, próximo episódio, áudio, legendas, trocar a fonte e ajustes numa gaveta ao lado.
+- Funciona também nas TVs antigas (LG e Samsung a partir de 2016), que recebem uma versão própria do app.
+- A TV se atualiza sozinha ao abrir.
 
 ## [0.25.0] - 2026-12-22
 

@@ -16,7 +16,7 @@ import { abrirTitulo, assistir } from "../lib/abrir";
 import { marcarNaLista } from "../lib/biblioteca";
 import { navigate } from "../router";
 import type { LibraryItem } from "../types";
-import { fracaoAssistida, rotuloEpisodio } from "./Home";
+import { fracaoAssistida, rotuloEpisodio } from "../lib/inicio";
 import { pluralTipo } from "./Discover";
 import "../styles/telas-vs.css";
 

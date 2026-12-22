@@ -200,7 +200,7 @@ type Visor = (a: AlvoVisor) => void;
 
 function Visualizador({ alvo, aoFechar }: { alvo: AlvoVisor; aoFechar: () => void }) {
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); aoFechar(); } };
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); aoFechar(); } };
     window.addEventListener('keydown', k, true);
     return () => window.removeEventListener('keydown', k, true);
   }, [aoFechar]);

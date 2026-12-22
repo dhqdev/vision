@@ -1,4 +1,5 @@
-import { lazy, StrictMode, Suspense } from "react";
+import "./legado/faltantes";
+import { lazy, StrictMode, Suspense, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./lib/instalar";
@@ -6,6 +7,10 @@ import { confirmarNotificacoes, ouvirToqueNaNotificacao } from "./lib/avisos";
 import { ouvirErrosDoApp } from "./lib/erros";
 import { ligarLuzDoVidro } from "./lib/luzDoVidro";
 import { recarregarSeMudouDeVersao } from "./lib/versaoNova";
+import { carregarTelasDaTv } from "./tv/carregar";
+import { manterAtualizado } from "./tv/atualizar";
+import { ligarControle } from "./tv/controle";
+import { ehTv, ligarTv } from "./tv/tv";
 import "./styles/base.css";
 import "./styles.css";
 import "./styles/transicao.css";
@@ -14,33 +19,33 @@ import "./styles/layout.css";
 import "./styles/efeitos.css";
 import "./styles/vidro.css";
 
+/* O painel do super admin é um sistema à parte, em /admin (carregado só lá). */
+const Admin = lazy(() => import("./admin/Admin"));
+const noPainel = /^\/admin(\/|$)/.test(window.location.pathname);
+const naTv = ehTv() && !noPainel;
+
 ouvirErrosDoApp();
-ligarLuzDoVidro();
 recarregarSeMudouDeVersao();
-if (!/^\/admin(\/|$)/.test(window.location.pathname)) {
+if (naTv) ligarTv();
+else ligarLuzDoVidro();
+if (!noPainel && !naTv) {
   ouvirToqueNaNotificacao();
   window.setTimeout(() => void confirmarNotificacoes(), 6000);
 }
 
-/* O painel do super admin é um sistema à parte, em /admin (carregado só lá). */
-const Admin = lazy(() => import("./admin/Admin"));
-const noPainel = /^\/admin(\/|$)/.test(window.location.pathname);
-
-const montar = () => createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    {noPainel ? (
-      <Suspense fallback={<div className="adm-portao" aria-busy="true" />}>
-        <Admin />
-      </Suspense>
-    ) : (
-      <App />
-    )}
-  </StrictMode>,
-);
-// Com a foto da barra na tela (index.html), o app deixa ela ser pintada primeiro:
-// montar tudo ocupa o aparelho por um tempo e seguraria esse quadro.
-if (document.getElementById("foto-da-barra") && !document.hidden) requestAnimationFrame(() => window.setTimeout(montar));
-else montar();
+const montar = (app: ReactNode) => createRoot(document.getElementById("root")!).render(<StrictMode>{app}</StrictMode>);
+if (noPainel) {
+  montar(<Suspense fallback={<div className="adm-portao" aria-busy="true" />}><Admin /></Suspense>);
+} else if (naTv) {
+  // A TV tem as telas próprias dela (tv/AppTv.tsx) e o controle remoto.
+  void carregarTelasDaTv().then(({ AppTv }) => { montar(<AppTv />); ligarControle(); manterAtualizado(); });
+} else if (document.getElementById("foto-da-barra") && !document.hidden) {
+  // Com a foto da barra na tela (index.html), o app deixa ela ser pintada primeiro:
+  // montar tudo ocupa o aparelho por um tempo e seguraria esse quadro.
+  requestAnimationFrame(() => window.setTimeout(() => montar(<App />)));
+} else {
+  montar(<App />);
+}
 
 // App instalável (PWA): o service worker guarda só a casca; a API vem sempre da rede.
 if (import.meta.env.PROD && "serviceWorker" in navigator) {

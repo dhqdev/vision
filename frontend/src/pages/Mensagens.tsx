@@ -240,7 +240,7 @@ function NovaConversa({ eu, aoFechar, aoEscolher }: { eu: User; aoFechar: () => 
     void get<{ users: User[] }>("/api/admin/users").then((r) => setTodos(r.users.filter((u) => u.id !== eu.id))).catch(() => setTodos([]));
   }, [eu.id]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") aoFechar(); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); aoFechar(); } };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [aoFechar]);

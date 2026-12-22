@@ -116,7 +116,7 @@ export function GradeProgramacao({ canais, tocando, aoTocar }: { canais: TvChann
 
   useEffect(() => {
     if (!aberto) return;
-    const f = (e: KeyboardEvent) => { if (e.key === "Escape") setAberto(null); };
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); setAberto(null); } };
     window.addEventListener("keydown", f);
     return () => window.removeEventListener("keydown", f);
   }, [aberto]);

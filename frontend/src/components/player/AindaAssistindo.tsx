@@ -4,6 +4,7 @@
  * o servidor não fica passando vídeo para uma sala vazia.
  */
 import { useEffect, useRef } from "react";
+import { ehTv } from "../../tv/tv";
 
 export function AindaAssistindo({ nome, logo, fundo, proximo, aoContinuar, aoParar }: {
   nome: string;
@@ -24,11 +25,13 @@ export function AindaAssistindo({ nome, logo, fundo, proximo, aoContinuar, aoPar
     const lista = () => Array.from(botoes.current?.querySelectorAll("button") ?? []);
     lista()[0]?.focus({ preventScroll: true });
     const f = (e: KeyboardEvent) => {
-      e.stopPropagation();
       if (e.key === "Escape") {
-        if (!document.fullscreenElement) parar.current(); // em tela cheia, o Esc só sai dela
+        e.stopPropagation();
+        if (!document.fullscreenElement) { e.preventDefault(); parar.current(); } // em tela cheia, o Esc só sai dela
         return;
       }
+      if (ehTv()) return; // na TV quem anda pelos botões é o controle remoto (tv/controle.ts)
+      e.stopPropagation();
       const b = lista();
       const i = b.indexOf(document.activeElement as HTMLButtonElement);
       if (e.key === "Tab") { e.preventDefault(); b[(i + (e.shiftKey ? -1 : 1) + b.length) % b.length]?.focus(); }
@@ -49,7 +52,7 @@ export function AindaAssistindo({ nome, logo, fundo, proximo, aoContinuar, aoPar
           : <span className="pv-pergunta-nome">{nome}</span>}
         <strong id="pv-pergunta-titulo">Ainda está assistindo?</strong>
         <p id="pv-pergunta-proximo">A seguir: {proximo}</p>
-        <div className="pv-janela-botoes" ref={botoes}>
+        <div className="pv-janela-botoes" ref={botoes} data-tv-linha="">
           <button type="button" className="pv-janela-btn claro" onClick={aoContinuar}>Continuar assistindo</button>
           <button type="button" className="pv-janela-btn" onClick={aoParar}>Parar por aqui</button>
         </div>

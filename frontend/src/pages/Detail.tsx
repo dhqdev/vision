@@ -22,6 +22,7 @@ import { previaGuardada, type PreviaDaFicha } from "../lib/abrir";
 import { idiomaDoTitulo, lembrarIdioma, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
 import { Bandeira } from "../components/Bandeira";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
+import { pecasDaTv } from "../tv/pecas";
 import type { AddonRef, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
 import "../styles/vod.css";
 import "../styles/ficha-vs.css";
@@ -198,7 +199,10 @@ export default function Detail({ route }: { route: Route }) {
   const seasons = useMemo(() => Array.from(new Set(videos.map((v) => v.season ?? 0))).sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : a - b)), [videos]);
   const isSeries = videos.length > 0 && type !== "movie";
   const defaultVideo = m?.behaviorHints?.defaultVideoId;
-  const videoId = videoParam || (isSeries ? "" : defaultVideo || id);
+  /** Na TV (tv/FichaTv.tsx), a série já abre com as fontes do episódio da vez. */
+  const FichaTv = pecasDaTv.Ficha;
+  const daVez = FichaTv && isSeries ? (videos.find((v) => v.id === lib?.state.videoId) ?? videos.find((v) => (v.season ?? 0) !== 0) ?? videos[0])?.id : undefined;
+  const videoId = videoParam || (isSeries ? daVez ?? "" : defaultVideo || id);
   const currentVideo = videos.find((v) => v.id === videoId);
   const [season, setSeason] = useState<number | null>(null);
   const activeSeason = season ?? currentVideo?.season ?? (lib?.state.videoId ? videos.find((v) => v.id === lib.state.videoId)?.season : undefined) ?? seasons.find((s) => s !== 0) ?? seasons[0] ?? 1;
@@ -224,7 +228,7 @@ export default function Detail({ route }: { route: Route }) {
   useEffect(() => { if (meta.error) setAbrindo(false); }, [meta.error]);
 
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".movie-player-overlay")) fechar(); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".movie-player-overlay")) { e.preventDefault(); fechar(); } };
     window.addEventListener("keydown", k);
     document.documentElement.classList.add("ficha-aberta");
     return () => { window.removeEventListener("keydown", k); document.documentElement.classList.remove("ficha-aberta"); };
@@ -392,8 +396,60 @@ export default function Detail({ route }: { route: Route }) {
   const episodiosDaTemporada = videos.filter((v) => (v.season ?? 0) === activeSeason);
   const trilha = useRef<HTMLDivElement>(null);
 
+  const fontes = m && videoId ? (
+    <Streams
+      type={type}
+      id={id}
+      videoId={videoId}
+      title={currentVideo ? episodeLabel(currentVideo) : m.name}
+      year={type === "movie" ? Number(String(m.releaseInfo ?? "").match(/\b(19|20)\d{2}\b/)?.[0]) || undefined : undefined}
+      tocarAgora={tocarAo === videoId}
+      aoTocarAgora={() => setTocarAo(null)}
+      naoAbriu={() => setAbrindo(false)}
+      semFonteDireta={() => {
+        setToast("Nenhuma fonte toca direto no navegador: escolha uma abaixo.");
+        fontesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }}
+      onPlay={tocar}
+      onToast={setToast}
+      onArchive={currentUser()?.superAdmin ? guardarNoTelegram : undefined}
+      aoCarregar={(r) => setImagem(melhorImagem(r))}
+    />
+  ) : null;
+
   let corpo;
-  if (meta.loading) {
+  if (FichaTv) {
+    const previa = meta.loading ? previaGuardada(type, id) : null;
+    const nTemporadas = seasons.filter((s) => s !== 0).length;
+    corpo = (
+      <FichaTv
+        type={type} id={id} titulo={titulo || previa?.name || ""} logo={logo || previa?.logo} fundo={fundo || previa?.background} capa={capa || previa?.poster}
+        carregando={meta.loading} erro={!meta.loading && (meta.error || !m) ? meta.error || "Não conseguimos carregar este título agora. Tente de novo em instantes." : undefined} tentar={meta.reload}
+        sinopse={sinopse} generos={generos ?? previa?.genres ?? []} ano={m?.releaseInfo || (d?.year ? String(d.year) : "") || previa?.releaseInfo}
+        nota={Number(m?.imdbRating) > 0 ? m?.imdbRating : d?.rating ? d.rating.toFixed(1) : previa?.imdbRating} idade={d?.certification}
+        tempo={isSeries && nTemporadas ? `${nTemporadas} temporada${nTemporadas > 1 ? "s" : ""}` : d?.runtime ? duracao(d.runtime) : m?.runtime}
+        selos={[imagem && imagem.res >= 2160 ? "4K" : "", imagem?.hdr ?? ""].filter(Boolean)}
+        direcao={(d?.signature?.length ? d.signature : m?.director ?? []).slice(0, 2).join(", ") || undefined}
+        serie={isSeries} temporadas={seasons.map((n) => ({ n, nome: n === 0 ? "Especiais" : `Temporada ${n}` }))} temporada={activeSeason} aoTemporada={setSeason}
+        episodios={episodiosDaTemporada.map((v) => {
+          const pt = v.episode !== undefined ? epPt.get(v.episode) : undefined;
+          const st = lib?.state;
+          return {
+            id: v.id, numero: v.episode, nome: pt?.name || v.title || v.name || `Episódio ${v.episode ?? ""}`, sinopse: pt?.overview || v.overview, imagem: v.thumbnail || pt?.still,
+            data: v.released ? new Date(v.released).toLocaleDateString("pt-BR") : undefined, duracao: pt?.runtime ? `${pt.runtime} min` : undefined,
+            assistido: watched.has(v.id), daVez: partida?.v.id === v.id, fracao: st && st.videoId === v.id && st.duration > 0 ? Math.min(1, st.timeOffset / st.duration) : 0,
+          };
+        })}
+        aoEpisodio={(ep) => { const v = videos.find((x) => x.id === ep); if (v) escolherEpisodio(v, true); }} aoMarcarEpisodio={(ep, visto) => void markWatched([ep], visto)}
+        rotulo={isSeries ? (partida ? `${partida.comecado ? "Continuar" : "Assistir"} ${partida.v.season ? `T${partida.v.season} E${partida.v.episode ?? ""}` : ""}`.trim() : "Assistir") : andamentoFilme ? "Continuar" : "Assistir"}
+        fracao={partida?.fracao || andamentoFilme?.fracao || 0} faltam={(partida?.comecado ? partida.faltam : andamentoFilme?.faltam) ?? 0}
+        podeAssistir={!!m && (!isSeries || !!partida)} assistir={assistir}
+        naLista={inLibrary} alternarLista={() => void toggleLibrary()} visto={assistiuFilme} alternarVisto={isSeries ? undefined : () => void markWatched([], !assistiuFilme)}
+        trailer={trailer} elenco={d?.cast?.length ? d.cast.map((c) => ({ nome: c.name, papel: c.role, foto: c.photo })) : (m?.cast ?? []).map((nome) => ({ nome }))}
+        fontes={fontes}
+      />
+    );
+  } else if (meta.loading) {
     corpo = <FichaCarregando previa={previaGuardada(type, id)} type={type} aoFechar={fechar} />;
   } else if (meta.error || !m) {
     corpo = (
@@ -604,24 +660,7 @@ export default function Detail({ route }: { route: Route }) {
 
           <div ref={fontesRef}>
             {videoId ? (
-              <Streams
-                type={type}
-                id={id}
-                videoId={videoId}
-                title={currentVideo ? episodeLabel(currentVideo) : m.name}
-                year={type === "movie" ? Number(String(m.releaseInfo ?? "").match(/\b(19|20)\d{2}\b/)?.[0]) || undefined : undefined}
-                tocarAgora={tocarAo === videoId}
-                aoTocarAgora={() => setTocarAo(null)}
-                naoAbriu={() => setAbrindo(false)}
-                semFonteDireta={() => {
-                  setToast("Nenhuma fonte toca direto no navegador: escolha uma abaixo.");
-                  fontesRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
-                onPlay={tocar}
-                onToast={setToast}
-                onArchive={currentUser()?.superAdmin ? guardarNoTelegram : undefined}
-                aoCarregar={(r) => setImagem(melhorImagem(r))}
-              />
+              fontes
             ) : (
               isSeries && <p className="vs-fontes-dica">Escolha um episódio para ver as fontes.</p>
             )}
@@ -668,16 +707,18 @@ export default function Detail({ route }: { route: Route }) {
   return (
     <>
       {createPortal(
-        <div className={`vod-modal-backdrop${pagina ? " ficha-pagina" : ""}`} onMouseDown={fechar}>
+        <div className={`vod-modal-backdrop${FichaTv ? " na-tv" : pagina ? " ficha-pagina" : ""}`} onMouseDown={FichaTv ? undefined : fechar}>
           <section ref={janela} className="vod-modal-janela" role="dialog" aria-modal="true" aria-label={titulo || "Ficha"}
             onMouseDown={(e) => e.stopPropagation()} onTouchStart={aoTocar} onTouchMove={aoArrastar} onTouchEnd={aoSoltar} onTouchCancel={aoSoltar}>
-            <div className="vod-modal-alca" aria-hidden="true"><i /></div>
+            {!FichaTv && <div className="vod-modal-alca" aria-hidden="true"><i /></div>}
             {/* Celular: o "×" do topo some ao rolar a ficha; este voltar fica sempre à mão. */}
-            <div className="vs-ficha-voltar-faixa">
-              <button type="button" className="vs-ficha-voltar" onClick={fechar} aria-label="Voltar">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
-              </button>
-            </div>
+            {!FichaTv && (
+              <div className="vs-ficha-voltar-faixa">
+                <button type="button" className="vs-ficha-voltar" onClick={fechar} aria-label="Voltar">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
+                </button>
+              </div>
+            )}
             {corpo}
           </section>
         </div>,
@@ -700,7 +741,7 @@ export default function Detail({ route }: { route: Route }) {
 /** A abertura do vídeo enquanto a melhor fonte é escolhida (a mesma tela do player). */
 function AbrindoVideo({ fundo, logo, nome, aoCancelar }: { fundo?: string; logo?: string; nome?: string; aoCancelar: () => void }) {
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); aoCancelar(); } };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); aoCancelar(); } };
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [aoCancelar]);
@@ -853,7 +894,8 @@ function Streams({
   useEffect(() => { if (data) avisarCarregou.current?.(data); }, [data]);
   // A ficha está aberta: o vídeo recomendado já começa a carregar por trás.
   useEffect(() => { if (!AO_VIVO.has(type)) aquecerVideo(data?.recommended); }, [data, type]);
-  const rec = data?.recommended ?? null;
+  // A mesma da lista (e não a cópia que vem à parte): assim dá para marcar qual é a recomendada.
+  const rec = (data && data.recommendedIndex !== undefined ? data.streams[data.recommendedIndex] : null) ?? data?.recommended ?? null;
   const play = (s: StreamItem, l?: string | null) => data && onPlay(s, alternativesFor(data, s, l ?? undefined), l ?? undefined);
   // Só o super admin vê de onde vem o vídeo; o cliente vê só o filme.
   const fontes = !!data?.sources;
@@ -907,6 +949,14 @@ function Streams({
 
   const aoVivo = AO_VIVO.has(type);
   const semNada = !!data && (data.noAddon || data.streams.length === 0);
+  const FontesTv = pecasDaTv.Fontes;
+  if (FontesTv) {
+    return (
+      <FontesTv carregando={streams.loading} erro={streams.error} tentar={streams.reload} semNada={semNada} semTocar={!!data && !semNada && !rec}
+        idiomas={temDuas && !aoVivo ? idiomas : []} idioma={idiomaAtual} aoIdioma={escolherIdioma} comNomes={fontes}
+        opcoes={fontes ? (data?.streams ?? []).filter((s) => s.playable).slice(0, 24) : opcoes} escolhida={escolhida} aoTocar={play} />
+    );
+  }
   return (
     <section className="vs-fontes">
       <div className="vs-fontes-cabeca">

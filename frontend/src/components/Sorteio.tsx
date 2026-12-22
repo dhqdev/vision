@@ -74,7 +74,7 @@ export function Sorteio({ titulos, descricao, aoFechar }: {
 
   const fechar = useCallback(() => aoFechar(), [aoFechar]);
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); fechar(); } };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fechar(); } };
     window.addEventListener("keydown", k, true);
     const antes = document.body.style.overflow;
     document.body.style.overflow = "hidden";

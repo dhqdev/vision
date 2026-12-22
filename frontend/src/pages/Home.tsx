@@ -3,8 +3,7 @@
  * com os botões embaixo; no computador, a imagem larga ocupando a primeira
  * tela), o Continuar assistindo, o Top 10 e as fileiras dos catálogos.
  *
- * Os dados são os mesmos de antes, das mesmas rotas: /api/types, /api/board,
- * /api/library/continue-watching e o dismiss do Continuar assistindo.
+ * Os dados vêm de lib/inicio (o mesmo Início da TV, em tv/InicioTv.tsx).
  *
  * Sugestões como no Ovion: "Porque você curte ..." com os gêneros favoritos do
  * perfil (escolhidos no onboarding ou nos Ajustes) e "Porque você assistiu ..."
@@ -12,8 +11,8 @@
  * add-ons que filtram por gênero (lib/porGenero). Com gêneros escolhidos, o
  * destaque do alto também prefere um título deles.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { enc, get, post, veFontes } from "../api";
+import type { ReactNode } from "react";
+import { veFontes } from "../api";
 import { BotaoChat } from "../chat/BotaoChat";
 import { CartaoCapa, CartaoDeitado, CartaoRanking, Fileira, Heroi, HeroiCartaz, rotuloTipo, type Destaque } from "../components/Cartoes";
 import { EsqueletoFileiras } from "../components/Carregando";
@@ -26,44 +25,15 @@ import { Avatar } from "../components/shell/Navegacao";
 import { FileiraStreaming } from "../components/Streamings";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
-import { ErrorBox, useLoad } from "../components/ui";
+import { ErrorBox } from "../components/ui";
 import { abrirTitulo, assistir } from "../lib/abrir";
-import { aquecer } from "../lib/aquecer";
-import { useBoard, visiveis } from "../lib/board";
-import { alternarNaLista, naLista, useBiblioteca } from "../lib/biblioteca";
+import { alternarNaLista, naLista } from "../lib/biblioteca";
+import { chaveDe, fracaoAssistida, rotuloEpisodio, useInicio, videoGuardado } from "../lib/inicio";
 import { navigate } from "../router";
 import { nomeCatalogo } from "../lib/nomes";
-import { parecidosCom, titulosDoGenero } from "../lib/porGenero";
-import { generoDoNome, generoPorId, type Genero } from "../onboarding/generos";
-import { useGostos } from "../perfis/gostos";
 import { EnfeiteDaMarca, Luzinhas } from "../epoca/Ambiente";
 import { useClima } from "../epoca/efeitos";
-import type { CatalogRow, LibraryItem, MetaPreview, TmdbDetails, User } from "../types";
-
-/** "tt123:1:4" → "T1 · E4" (o episódio em que parou). */
-export function rotuloEpisodio(item: { id: string; state: { videoId?: string } }): string | null {
-  const v = item.state.videoId;
-  if (!v || v === item.id) return null;
-  const m = /:(\d+):(\d+)$/.exec(v);
-  return m ? `T${Number(m[1])} · E${Number(m[2])}` : null;
-}
-
-const chave = (m: { type: string; id: string }) => `${m.type}/${m.id}`;
-
-export const fracaoAssistida = (it: LibraryItem) =>
-  it.state.duration > 0 ? Math.min(1, it.state.timeOffset / it.state.duration) : undefined;
-
-/** O destaque desta visita: um dos primeiros títulos com imagem larga (fica o mesmo até recarregar). */
-let sorteio: number | null = null;
-function escolherDestaque(rows: CatalogRow[], preferidos: Genero[]): MetaPreview | null {
-  const todos = rows.flatMap((r) => r.items.slice(0, 6)).filter((m) => m.background);
-  // Com gêneros favoritos, o destaque sai de um título deles (se algum estiver nas primeiras fileiras).
-  const doGosto = preferidos.length ? todos.filter((m) => (m.genres ?? []).some((g) => preferidos.includes(generoDoNome(g)!))) : [];
-  const candidatos = (doGosto.length ? doGosto : todos).slice(0, 8);
-  if (!candidatos.length) return rows.find((r) => r.items.length)?.items[0] ?? null;
-  if (sorteio === null) sorteio = Math.floor(Math.random() * 1000);
-  return candidatos[sorteio % candidatos.length];
-}
+import type { User } from "../types";
 
 /** Celular: o topo transparente por cima do cartaz (a marca, o suporte e o perfil). */
 function TopoCelular({ user }: { user: User }) {
@@ -102,40 +72,7 @@ const IconeMascaras = () => (
 
 export default function Home({ user }: { user: User }) {
   const celular = useEhCelular();
-  useBiblioteca();
-  const types = useLoad(() => get<{ types: string[] }>("/api/types"), []);
-  const board = useBoard({ section: "home", limit: 20 });
-  const cw = useLoad(() => get<{ items: LibraryItem[] }>("/api/library/continue-watching?limit=20"), []);
-  const [tirados, setTirados] = useState<Set<string>>(new Set());
-
-  const noAddons = types.data && types.data.types.length === 0;
-  const rows = useMemo(() => visiveis(board.rows ?? []), [board.rows]);
-  const prontas = useMemo(() => rows.filter((r) => !r.pending), [rows]);
-  const gostos = useGostos();
-  const generosFav = useMemo(() => gostos.map(generoPorId).filter((g): g is Genero => !!g), [gostos]);
-  const destaque = useMemo(() => escolherDestaque(prontas, generosFav), [prontas, generosFav]);
-  // O destaque em português (título, sinopse, fundo e logo do TMDB); sem TMDB, fica o do add-on.
-  const ficha = useLoad(async () => {
-    if (!destaque) return null;
-    const de = `${destaque.type}/${destaque.id}`;
-    if (destaque.type !== "movie" && destaque.type !== "series") return { de, pt: null };
-    const pt = await get<{ details: TmdbDetails }>(`/api/details/${enc(destaque.type)}/${enc(destaque.id)}`).then((r) => r.details).catch(() => null);
-    return { de, pt };
-  }, [destaque?.type, destaque?.id]);
-  const pt = ficha.data?.pt ?? null;
-  const continuar = (cw.data?.items ?? []).filter((it) => !tirados.has(`${it.type}/${it.id}`));
-
-  // Espera a ficha (meio segundo) antes de mostrar o destaque: sem isso ele
-  // aparecia em inglês e trocava de imagem na frente da pessoa.
-  // Com o TMDB lento ou fora do ar, ele aparece com o que o add-on já deu.
-  const [semEsperar, setSemEsperar] = useState("");
-  const idDestaque = destaque ? `${destaque.type}/${destaque.id}` : "";
-  useEffect(() => {
-    if (!idDestaque) return;
-    const t = window.setTimeout(() => setSemEsperar(idDestaque), 700);
-    return () => window.clearTimeout(t);
-  }, [idDestaque]);
-  const fichaPronta = !!destaque && (ficha.data?.de === idDestaque || !!ficha.error || semEsperar === idDestaque);
+  const { board, rows, semAddons, gostos, destaque, pt, fichaPronta, continuar, dispensar, ranking, fileirasGenero, parecidos } = useInicio();
   const heroi: Destaque | null = !destaque || !fichaPronta ? null : {
     titulo: pt?.title || destaque.name,
     selos: [rotuloTipo(destaque.type), destaque.releaseInfo || pt?.year, pt?.certification ? `${pt.certification === "L" ? "Livre" : pt.certification + " anos"}` : "", destaque.imdbRating ? `★ ${destaque.imdbRating}` : ""].filter(Boolean) as string[],
@@ -187,69 +124,8 @@ export default function Home({ user }: { user: User }) {
   ].filter(Boolean) as ReactNode[] : [];
   useFundo(heroi?.fundo || heroi?.capa);
 
-  const dispensar = async (it: LibraryItem) => {
-    setTirados((s) => new Set(s).add(`${it.type}/${it.id}`));
-    try {
-      await post(`/api/library/${enc(it.type)}/${enc(it.id)}/dismiss`);
-    } catch {
-      cw.reload();
-    }
-  };
-
   const deitado = !celular;
   const classeDeitada = deitado ? " fileira-deitada" : "";
-  const ranking = prontas.find((r) => r.items.length >= 5);
-
-  // "Porque você curte ...": até 4 gêneros favoritos, cada um com os títulos dele.
-  const chaveGostos = gostos.join(",");
-  const [filasGenero, setFilasGenero] = useState<{ de: string; filas: { g: Genero; itens: MetaPreview[] }[] } | null>(null);
-  useEffect(() => {
-    const escolhidos = generosFav.slice(0, 4);
-    if (!escolhidos.length) return;
-    let vivo = true;
-    Promise.all(escolhidos.map(async (g) => ({ g, itens: await titulosDoGenero(g).catch(() => [] as MetaPreview[]) })))
-      .then((filas) => { if (vivo) setFilasGenero({ de: chaveGostos, filas }); });
-    return () => { vivo = false; };
-  }, [chaveGostos]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Sem repetir o Top 10, nem o mesmo título em duas fileiras de gênero.
-  const fileirasGenero = useMemo(() => {
-    if (!filasGenero || filasGenero.de !== chaveGostos) return [];
-    const usados = new Set((ranking?.items ?? []).slice(0, 10).map(chave));
-    return filasGenero.filas.map(({ g, itens }) => {
-      const novos = itens.filter((m) => !usados.has(chave(m))).slice(0, 20);
-      novos.forEach((m) => usados.add(chave(m)));
-      return { g, itens: novos };
-    }).filter((f) => f.itens.length >= 4);
-  }, [filasGenero, chaveGostos, ranking]);
-
-  // O que tem mais chance de tocar (o primeiro do Continuar assistindo e o
-  // destaque) já vai sendo preparado: a ficha, as fontes e, no servidor, o
-  // começo do torrent. O Assistir então começa quase na hora.
-  const primeiro = continuar[0];
-  const videoDoPrimeiro = primeiro?.state.videoId && primeiro.state.videoId !== primeiro.id ? primeiro.state.videoId : undefined;
-  useEffect(() => {
-    if (!primeiro && !destaque) return;
-    const t = window.setTimeout(() => {
-      if (document.hidden) return;
-      if (primeiro) aquecer(primeiro.type, primeiro.id, { video: videoDoPrimeiro });
-      if (destaque) aquecer(destaque.type, destaque.id, { ano: destaque.releaseInfo });
-    }, 1200);
-    return () => window.clearTimeout(t);
-  }, [primeiro?.type, primeiro?.id, videoDoPrimeiro, destaque?.type, destaque?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // "Porque você assistiu ...": o gênero (da ficha do TMDB) do último filme ou série do Continuar assistindo.
-  const ultimo = continuar.find((it) => it.type === "movie" || it.type === "series");
-  const [parecidos, setParecidos] = useState<{ de: string; nome: string; itens: MetaPreview[] } | null>(null);
-  useEffect(() => {
-    if (!ultimo) return;
-    let vivo = true;
-    const de = chave(ultimo);
-    parecidosCom(ultimo.type, ultimo.id).then((r) => {
-      if (vivo && r.itens.length >= 4) setParecidos({ de, nome: r.nome || ultimo.name, itens: r.itens.slice(0, 20) });
-    }).catch(() => undefined);
-    return () => { vivo = false; };
-  }, [ultimo?.type, ultimo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fileiraParecidos = parecidos && ultimo && parecidos.de === chave(ultimo) ? parecidos : null;
 
   return (
     <Tela className="tela-inicio">
@@ -259,7 +135,7 @@ export default function Home({ user }: { user: User }) {
             aoAbrir={() => { if (destaque) abrirTitulo(destaque); }} />
         : <Heroi item={heroi} logo={pt?.logo || destaque?.logo} acoes={acoes} />}
 
-      {noAddons && (
+      {semAddons && (
         <div className="tela-vazio sem-lista">
           <h2>Nenhum catálogo por aqui ainda</h2>
           <p>{veFontes() ? "Instale add-ons de catálogo (por exemplo o Cinemeta) para encher o Início de filmes e séries." : "O conteúdo está sendo preparado. Volte em instantes."}</p>
@@ -271,7 +147,7 @@ export default function Home({ user }: { user: User }) {
         <Fileira titulo="Continuar assistindo" className={`fileira-continuar${classeDeitada}`}>
           {continuar.map((it) => {
             const ep = rotuloEpisodio(it);
-            const video = it.state.videoId && it.state.videoId !== it.id ? it.state.videoId : undefined;
+            const video = videoGuardado(it);
             return deitado ? (
               <CartaoDeitado key={`${it.type}/${it.id}`}
                 meta={{ id: it.id, type: it.type, name: it.name, poster: it.poster, posterShape: it.posterShape }}
@@ -303,7 +179,7 @@ export default function Home({ user }: { user: User }) {
 
       {fileirasGenero.map(({ g, itens }) => (
         <Fileira key={g.id} titulo={`Porque você curte ${g.nome}`} className={`fileira-genero${classeDeitada}`}>
-          {itens.map((m) => <CartaoDoCatalogo key={chave(m)} m={m} deitado={deitado} />)}
+          {itens.map((m) => <CartaoDoCatalogo key={chaveDe(m)} m={m} deitado={deitado} />)}
         </Fileira>
       ))}
 
@@ -318,13 +194,13 @@ export default function Home({ user }: { user: User }) {
       )}
 
       {/* O destaque toma a primeira tela: das fileiras, só a primeira (no computador, duas) entra junto com ele. */}
-      <FileirasAosPoucos rows={rows} deitado={deitado} cabem={deitado ? 2 : 1} depoisDe={3} entre={fileiraParecidos && (
-        <Fileira titulo={`Porque você assistiu ${fileiraParecidos.nome}`} className={`fileira-genero${classeDeitada}`}>
-          {fileiraParecidos.itens.map((m) => <CartaoDoCatalogo key={chave(m)} m={m} deitado={deitado} />)}
+      <FileirasAosPoucos rows={rows} deitado={deitado} cabem={deitado ? 2 : 1} depoisDe={3} entre={parecidos && (
+        <Fileira titulo={`Porque você assistiu ${parecidos.nome}`} className={`fileira-genero${classeDeitada}`}>
+          {parecidos.itens.map((m) => <CartaoDoCatalogo key={chaveDe(m)} m={m} deitado={deitado} />)}
         </Fileira>
       )} />
 
-      {board.rows && rows.length === 0 && !noAddons && (
+      {board.rows && rows.length === 0 && !semAddons && (
         <div className="tela-vazio"><h2>Nada para mostrar</h2><p>{veFontes() ? "Os add-ons instalados não têm catálogos para o Início." : "Ainda não há títulos por aqui. Volte em instantes."}</p></div>
       )}
     </Tela>

@@ -51,7 +51,7 @@ export default function PainelChat() {
   }, [fechar]);
 
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") fechar(); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); fechar(); } };
     window.addEventListener("keydown", k);
     document.documentElement.classList.add("ch-aberto");
     return () => { window.removeEventListener("keydown", k); document.documentElement.classList.remove("ch-aberto"); };

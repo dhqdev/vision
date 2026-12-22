@@ -4,10 +4,10 @@
  * mais com o nome antigo, e abrir um canal dava erro. Quando isso acontece, a
  * página recarrega na versão nova, no mesmo lugar em que a pessoa estava.
  */
-const RECARREGOU = "vision.recarregou";
+const RECARREGOU = "vision.recarregou-pedaco";
 
 async function mudouDeVersao(): Promise<boolean> {
-  const meu = document.querySelector('script[type="module"][src]')?.getAttribute("src");
+  const meu = document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute("src");
   if (!meu) return false;
   const r = await fetch("/", { cache: "no-store" });
   return r.ok && !(await r.text()).includes(meu);

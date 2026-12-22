@@ -91,7 +91,7 @@ function MenuPerfil({ user, aoFechar }: { user: User; aoFechar: () => void }) {
       const alvo = e.target as HTMLElement | null;
       if (alvo && !caixa.current?.contains(alvo) && !alvo.closest(".barra-perfil")) aoFechar();
     };
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") aoFechar(); };
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); aoFechar(); } };
     document.addEventListener("pointerdown", fora, true);
     window.addEventListener("keydown", tecla);
     window.addEventListener("hashchange", aoFechar);

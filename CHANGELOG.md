@@ -10,11 +10,37 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-22
+
 - Avisos no celular: toque no sino de um jogo e receba a notificação minutos antes; o toque nela abre o canal. No iPhone, é preciso instalar o Vision na Tela de Início.
 - Enfeites para 22 datas comemorativas, cada uma na sua época.
 - Fundo com profundidade em todas as telas.
 - O filme abre no idioma escolhido, também nos arquivos com mais de um áudio; um idioma avulso vale só para aquele filme.
 - Início e fichas mais rápidos: um add-on lento não segura mais os outros, e os catálogos sobrevivem à atualização do servidor.
+
+### Novidades
+
+- enfeites para 22 datas comemorativas, redesenhados (4d12b4f)
+- fundo com profundidade em todas as telas (céu, estrelas, luz e colinas) (b608cfd)
+- aviso no celular minutos antes do jogo, e o toque abre o canal (6fd5cad)
+
+### Correções
+
+- mais de duas pessoas ao mesmo tempo podem ver filmes dual no idioma escolhido (070cfd6)
+- desligar os avisos num perfil não desliga os dos outros que usam o mesmo celular (bff8e1c)
+- a TV ao vivo volta a esperar todos os canais; só o Início e as seções respondem antes (017d3fe)
+- o próximo episódio segue no idioma que está tocando, e o avulso fica só no perfil que escolheu (1e14e33)
+- ícones dos streamings inteiros no celular e sem setas por cima no toque (91a6e40)
+- o idioma avulso escolhido num filme volta quando a pessoa abre ele de novo (facfb0e)
+- o player confere o áudio do arquivo sempre, mesmo quando o vídeo para no começo (a5efcfb)
+- o áudio do filme toca no idioma escolhido (10100ec)
+
+### Outras mudanças
+
+- o cache dos catálogos vai para o disco aos poucos, sem dobrar a memória (1994dc4)
+- o destaque do Início não espera mais o TMDB quando ele demora (77c7bd8)
+- avisos de jogos, datas comemorativas e telas rápidas (7cd37a2)
+- um add-on lento não segura mais o Início nem a ficha, e os catálogos sobrevivem à atualização (f9c3b2a)
 
 ## [0.21.0] - 2026-12-22
 
@@ -285,7 +311,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/dhqdev/vision/releases/tag/v0.22.0
 [0.21.0]: https://github.com/dhqdev/vision/releases/tag/v0.21.0
 [0.20.0]: https://github.com/dhqdev/vision/releases/tag/v0.20.0
 [0.19.0]: https://github.com/dhqdev/vision/releases/tag/v0.19.0

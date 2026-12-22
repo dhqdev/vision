@@ -14,6 +14,8 @@ em `Unreleased`).
 - App do Vision para Android TV, Google TV, Fire TV e TV Box (Android 5 ou mais novo): fica junto dos outros apps da TV, usa as teclas do controle e abre sempre na última versão, sem reinstalar.
 - TV LG: o Vision abre na hora no navegador da TV, ou vira um app dela pelo modo desenvolvedor (o programa guia). TV Samsung: abre no navegador da TV.
 - Com vídeo tocando, a TV não apaga a tela; parado, o protetor de tela volta ao normal.
+- TV antiga ou fraca: as telas trocam sem animação, a lista de canais aparece por cima do vídeo e as capas carregam até em Android de antes do 7.1, que não conhece os certificados de hoje.
+- Na TV, o cartão que sai pela esquerda não passa mais por baixo dos ícones do menu.
 
 ## [0.27.1] - 2026-12-22
 

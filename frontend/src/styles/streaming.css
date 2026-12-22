@@ -1,5 +1,7 @@
 /* Navegar por streaming: quadrados arredondados com o logo e o nome embaixo. */
-.fileira-streaming .fileira-trilho { gap: clamp(14px, 1.6vw, 22px); }
+/* O trilho corta o que passa da borda (overflow): a folga em cima e embaixo é o
+   espaço do ícone levantado e da sombra dele; a margem negativa devolve o lugar. */
+.fileira.fileira-streaming .fileira-trilho { gap: clamp(14px, 1.6vw, 22px); padding-top: 14px; padding-bottom: 20px; margin-top: -8px; margin-bottom: -10px; }
 .st-servico {
   flex: none;
   display: flex;
@@ -36,9 +38,13 @@
   pointer-events: none;
 }
 .st-nome { font-size: 0.86rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; transition: color 0.2s ease; }
-.st-servico:hover .st-logo, .st-servico:focus-visible .st-logo { transform: translateY(-4px) scale(1.04); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
-.st-servico:hover .st-logo::after { transform: translateX(120%); }
-.st-servico:hover .st-nome { color: #fff; }
+/* Só com mouse: no celular o :hover fica preso depois do toque e o ícone parava levantado. */
+@media (hover: hover) and (pointer: fine) {
+  .st-servico:hover .st-logo { transform: translateY(-4px) scale(1.04); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+  .st-servico:hover .st-logo::after { transform: translateX(120%); }
+  .st-servico:hover .st-nome { color: #fff; }
+}
+.st-servico:focus-visible .st-logo { transform: scale(1.04); }
 .st-servico:active .st-logo { transform: scale(0.95); }
 .st-servico:focus-visible { outline: none; }
 .st-servico:focus-visible .st-logo { outline: 2px solid #fff; outline-offset: 3px; }

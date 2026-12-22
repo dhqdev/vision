@@ -1,0 +1,178 @@
+name: Apps de TV
+
+# Monta e testa os apps da TV (apps/): o APK (Android TV, Google TV, Fire TV, TV Box),
+# o .ipk da LG e o instalador do notebook (Windows, Mac e Linux).
+#
+# A CI chama com os testes: os do instalador nos três sistemas e, num emulador de Android
+# TV de verdade, o caminho inteiro (o instalador manda o APK, o Vision abre, entra com o
+# código e toca nas telas pelo controle). A Release chama só para montar, já com a versão.
+#
+# Assinatura do APK: com os segredos VISION_APK_CHAVE_B64 e VISION_APK_SENHA, sempre a
+# mesma; sem eles, uma por montagem (o instalador troca a versão antiga quando precisa).
+
+on:
+  workflow_call:
+    inputs:
+      ref: {type: string, default: ""}
+      versao: {type: string, default: ""}
+      so_montar: {type: boolean, default: false}
+  push:
+    branches: ["claude/**"]
+    paths: ["apps/**", ".github/workflows/apps-tv.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  montar:
+    name: Montar APK, LG, Windows e Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/instalador/go.mod
+          cache-dependency-path: apps/instalador/go.sum
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Montar
+        env:
+          VERSAO: ${{ inputs.versao }}
+          VISION_APK_CHAVE_B64: ${{ secrets.VISION_APK_CHAVE_B64 }}
+          VISION_APK_SENHA: ${{ secrets.VISION_APK_SENHA }}
+        run: bash apps/montar.sh "${VERSAO:-$(cat VERSION)-dev}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apps-tv-parcial${{ inputs.so_montar && '-release' || '' }}
+          path: apps/saida/
+          retention-days: 7
+
+  mac:
+    name: Montar para Mac
+    needs: montar
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/instalador/go.mod
+          cache-dependency-path: apps/instalador/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: apps-tv-parcial${{ inputs.so_montar && '-release' || '' }}
+          path: apps/saida
+      - name: Montar
+        env:
+          VERSAO: ${{ inputs.versao }}
+        run: |
+          cp apps/saida/VisionTV.apk apps/saida/VisionTV-LG.ipk apps/saida/apps.json apps/instalador/pacotes/
+          bash apps/instalador/mac/montar.sh "${VERSAO:-$(cat VERSION)}"
+      - name: Abrir o app montado
+        run: |
+          ditto -x -k apps/saida/Vision-na-TV-Mac.zip aberto
+          bash apps/testes/abre.sh "aberto/Vision na TV.app/Contents/MacOS/vision-na-tv"
+      # Junta tudo num pacote só, que a Release põe no site.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: apps-tv${{ inputs.so_montar && '-release' || '' }}
+          path: apps/saida/
+          retention-days: 7
+
+  testes:
+    name: Instalador (${{ matrix.os }})
+    if: ${{ !inputs.so_montar }}
+    needs: montar
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/instalador/go.mod
+          cache-dependency-path: apps/instalador/go.sum
+      - name: gofmt e vet
+        if: runner.os == 'Linux'
+        working-directory: apps/instalador
+        run: test -z "$(gofmt -l .)" && go vet ./...
+      - name: Testes
+        working-directory: apps/instalador
+        run: |
+          export PATH="$PATH:${ANDROID_HOME:-/nada}/platform-tools"
+          go test -count=1 ./...
+      - uses: actions/download-artifact@v8
+        with:
+          name: apps-tv-parcial${{ inputs.so_montar && '-release' || '' }}
+          path: apps/saida
+      - name: Abrir o programa montado
+        if: runner.os != 'macOS'
+        run: |
+          f=apps/saida/Vision-na-TV-Linux; [ "$RUNNER_OS" = Windows ] && f=apps/saida/Vision-na-TV-Windows.exe
+          chmod +x "$f"
+          bash apps/testes/abre.sh "$f"
+
+  emulador:
+    name: Android TV ${{ matrix.api }}
+    if: ${{ !inputs.so_montar }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {api: 34, abi: x86, alvo: android-tv}   # Google TV de hoje
+          - {api: 30, abi: x86, alvo: android-tv}   # a maioria das TVs vendidas de 2021 a 2024
+          - {api: 23, abi: x86, alvo: android-tv}   # TV Box antiga, com o navegador de 2015
+    steps:
+      - uses: actions/checkout@v7
+      - name: Ligar o KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Montar o Vision deste commit e um APK que abre ele
+        run: |
+          (cd frontend && npm ci --no-audit --no-fund && npm run build) &
+          (cd backend && go build -o /tmp/vision ./cmd/vision) &
+          VISION_URL=http://127.0.0.1:18100 bash apps/android/montar.sh /tmp/apk
+          wait
+      - name: Instalar pelo instalador e usar pelo controle
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.alvo }}
+          arch: ${{ matrix.abi }}
+          profile: tv_1080p
+          ram-size: 2560M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: false
+          script: bash apps/testes/emulador.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fotos-android-${{ matrix.api }}
+          path: /tmp/fotos/
+          retention-days: 7

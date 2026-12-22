@@ -121,14 +121,31 @@ jobs:
             echo "Publicando **$TAG** ($REASON)" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  images:
+  # Os apps da TV e o instalador do notebook. Vão dentro do site (/apps/) e na release.
+  apps:
     needs: version
     if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.skip != 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/apps-tv.yml
+    with:
+      ref: ${{ needs.version.outputs.tag }}
+      versao: ${{ needs.version.outputs.version }}
+      so_montar: true
+    secrets: inherit
+
+  images:
+    needs: [version, apps]
+    if: ${{ !cancelled() && needs.apps.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.version.outputs.tag }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: apps-tv-release
+          path: frontend/public/apps
       - name: Nomes das imagens
         id: names
         run: |
@@ -203,8 +220,8 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   binaries:
-    needs: version
-    if: ${{ !cancelled() && needs.version.result == 'success' && needs.version.outputs.skip != 'true' }}
+    needs: [version, apps]
+    if: ${{ !cancelled() && needs.apps.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -219,6 +236,10 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      - uses: actions/download-artifact@v8
+        with:
+          name: apps-tv-release
+          path: frontend/public/apps
       - name: Build da interface web
         working-directory: frontend
         env:
@@ -266,6 +287,10 @@ jobs:
         with:
           name: release-dist
           path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: apps-tv-release
+          path: apps-tv
       - name: Notas a partir do CHANGELOG
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -278,6 +303,10 @@ jobs:
           ' CHANGELOG.md > notes.md
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           {
+            echo
+            echo "### Vision na TV"
+            echo
+            echo "Baixe no notebook, abra e escolha a TV: \`Vision-na-TV-Windows.exe\`, \`Vision-na-TV-Mac.zip\` ou \`Vision-na-TV-Linux\`."
             echo
             echo "### Docker (amd64 + arm64)"
             echo
@@ -292,4 +321,6 @@ jobs:
           body_path: notes.md
           generate_release_notes: true
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
-          files: dist/*
+          files: |
+            dist/*
+            apps-tv/Vision*

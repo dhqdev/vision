@@ -1,0 +1,65 @@
+#!/bin/bash
+# O caminho inteiro num Android TV (emulador): o instalador manda o APK, a TV abre o Vision
+# deste commit, entra na conta pelo código (lido do QR na tela) e navega pelo controle.
+# As fotos de cada passo ficam em /tmp/fotos. Chamado por .github/workflows/apps-tv.yml, com
+# /tmp/vision (o servidor), frontend/dist (o site) e /tmp/apk (o APK, que abre 127.0.0.1:18100).
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+F=/tmp/fotos; mkdir -p "$F"
+falhou=0
+erro() { echo "::error::$*"; falhou=1; }
+foto() { adb exec-out screencap -p > "$F/$1.png"; echo "foto $1"; }
+tecla() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.7; done; }
+CIMA=19 BAIXO=20 ESQ=21 DIR=22 OK=23 VOLTAR=4
+
+python3 -m pip install --quiet --break-system-packages opencv-python-headless 2>/dev/null || python3 -m pip install --quiet opencv-python-headless
+VISION_ADDR=127.0.0.1:18100 VISION_WEB_DIR="$PWD/frontend/dist" VISION_DATA_DIR=/tmp/dados VISION_AUTO_UPDATE=false \
+  VISION_TORRENT_ENABLED=false VISION_ALLOW_LOOPBACK=true VISION_SUPERADMIN_EMAIL=tv@example.com VISION_SUPERADMIN_PASSWORD=Emulador-12345 \
+  /tmp/vision > "$F/servidor.txt" 2>&1 &
+servidor=$!
+for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:18100/healthz >/dev/null 2>&1 && break; sleep 1; done
+
+adb devices; adb shell getprop ro.build.version.release; adb shell dumpsys package com.google.android.webview com.android.webview | grep -m1 versionName
+# O instalador fala direto com a porta da TV; só cabe um de cada vez.
+adb kill-server; sleep 2
+(cd apps/instalador && VISION_EMULADOR=127.0.0.1:5555 VISION_APK=/tmp/apk/VisionTV.apk go test -count=1 -v -run NoEmulador ./motor) | tee "$F/instalador.txt"
+[ "${PIPESTATUS[0]}" = 0 ] || erro "o instalador não conseguiu instalar"
+adb start-server; adb wait-for-device; adb logcat -c 2>/dev/null
+
+sleep 4; foto 01-sem-internet                     # o servidor ainda não está ao alcance da TV
+adb reverse tcp:18100 tcp:18100
+sleep 22; foto 02-codigo                          # o app tenta de novo sozinho
+codigo=""
+for _ in $(seq 1 8); do
+  adb exec-out screencap -p > /tmp/qr.png
+  codigo="$(python3 -c "
+import cv2,re
+t=cv2.QRCodeDetector().detectAndDecode(cv2.imread('/tmp/qr.png'))[0]
+m=re.search(r'codigo=([A-Z0-9]{6})',t); print(m.group(1) if m else '')")"
+  [ -n "$codigo" ] && break; sleep 4
+done
+if [ -n "$codigo" ]; then
+  echo "código na TV: $codigo"
+  api() { curl -fsS -H 'Content-Type: application/json' "$@"; }
+  ficha="$(api -d '{"email":"tv@example.com","password":"Emulador-12345"}' http://127.0.0.1:18100/api/auth/login | python3 -c 'import json,sys; print(json.load(sys.stdin)["accessToken"])')"
+  api -H "Authorization: Bearer $ficha" "http://127.0.0.1:18100/api/auth/tv/$codigo"; echo
+  api -H "Authorization: Bearer $ficha" -d '{"allow":true}' "http://127.0.0.1:18100/api/auth/tv/$codigo"
+else
+  erro "não li o QR code na tela da TV"
+fi
+sleep 14; foto 03-entrou
+tecla $OK; sleep 6; foto 04-inicio
+tecla $BAIXO $BAIXO $DIR; sleep 2; foto 05-fileira
+tecla $OK; sleep 6; foto 06-ficha
+tecla $VOLTAR; sleep 2
+tecla $ESQ $ESQ $ESQ; sleep 1; foto 07-menu
+adb shell am start -n com.tekvosoft.vision.tv/.MainActivity >/dev/null; sleep 1
+tecla $VOLTAR $VOLTAR $VOLTAR; sleep 2; foto 08-voltar
+
+adb logcat -d > "$F/logcat.txt" 2>/dev/null
+adb shell dumpsys activity activities > "$F/atividades.txt" 2>/dev/null
+grep -E "chromium|VisionTV|AndroidRuntime" "$F/logcat.txt" | tail -40
+if grep -A3 "FATAL EXCEPTION" "$F/logcat.txt" | grep -q "com.tekvosoft.vision.tv"; then erro "o app fechou sozinho"; fi
+if grep -q "Uncaught" "$F/logcat.txt"; then erro "erro de JavaScript na TV"; fi
+kill $servidor
+exit $falhou

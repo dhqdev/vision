@@ -19,9 +19,11 @@ type JanelaTv = Window & {
   webOS?: { platformBack?: () => void };
   PalmSystem?: { platformBack?: () => void };
   /** Ponte do app Vision TV para Android (apps/android). */
-  VisionApp?: { versao?: () => string; sair?: () => void };
+  VisionApp?: { versao?: () => string; sair?: () => void; telaAcesa?: (sim: boolean) => void; abrirTeclado?: () => void };
   /** O app Android chama no lugar da tecla Voltar, que não chega à página. */
   __visionVoltar?: () => void;
+  /** As teclas que o Android não entrega à página (mídia, canal, menu); `repetida`: a pessoa está segurando. */
+  __visionTecla?: (nome: string, repetida: boolean) => void;
 };
 
 const MARCAS: readonly string[] = ["android", "webos", "tizen"];
@@ -167,6 +169,37 @@ function traduzir(e: KeyboardEvent) {
   if (a && midia(a)) { e.preventDefault(); e.stopImmediatePropagation(); }
 }
 
+const DE_MIDIA: Record<string, AcaoDeMidia> = {
+  MediaPlay: "play", MediaPause: "pausa", MediaPlayPause: "alternar", MediaStop: "parar", MediaFastForward: "avancar", MediaRewind: "retroceder",
+};
+function teclaDoApp(nome: string, repetida: boolean) {
+  const a = DE_MIDIA[nome];
+  if (a) { if (!repetida || a === "avancar" || a === "retroceder") midia(a); return; }
+  if (repetida && nome === "ContextMenu") return;
+  apertar(nome, 0, document.querySelector(".dpad-focused") ?? document.activeElement);
+}
+
+/* ───────────── A tela acesa e o teclado (app Android) ───────────── */
+
+/** Com vídeo tocando a TV fica acesa; parado, ela apaga e mostra o protetor de tela como sempre. */
+function vigiarVideo() {
+  let acesa = false;
+  const ver = () => {
+    const toca = Array.prototype.some.call(document.querySelectorAll("video"), (v: HTMLVideoElement) => !v.paused && !v.ended);
+    if (toca === acesa) return;
+    acesa = toca;
+    try { janela().VisionApp?.telaAcesa?.(toca); } catch { /* app antigo */ }
+  };
+  document.addEventListener("playing", ver, true);
+  document.addEventListener("pause", ver, true);
+  document.addEventListener("ended", ver, true);
+  window.setInterval(ver, 5000); // o player fechou: o vídeo sai da página sem avisar
+}
+/** Abre o teclado da TV para o campo que acabou de receber o foco. */
+export function pedirTeclado() {
+  try { janela().VisionApp?.abrirTeclado?.(); } catch { /* o navegador abre sozinho */ }
+}
+
 /* ───────────── Sair ───────────── */
 
 /** Fecha o app e volta ao menu da TV. */
@@ -229,4 +262,6 @@ export function ligarTv() {
   document.addEventListener("error", capa, true);
   document.addEventListener("load", capa, true);
   janela().__visionVoltar = () => aoVoltarNaTv?.();
+  janela().__visionTecla = teclaDoApp;
+  if (janela().VisionApp?.telaAcesa) vigiarVideo();
 }

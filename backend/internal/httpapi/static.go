@@ -8,6 +8,12 @@ import (
 	"strings"
 )
 
+// appTypes are the TV apps under /apps/, which not every system knows.
+var appTypes = map[string]string{
+	".apk": "application/vnd.android.package-archive",
+	".ipk": "application/vnd.debian.binary-package",
+}
+
 // spaHandler serves the built frontend (VISION_WEB_DIR). Unknown paths fall
 // back to index.html so client-side routes keep working.
 func spaHandler(dir string) http.Handler {
@@ -24,6 +30,10 @@ func spaHandler(dir string) http.Handler {
 				st, serr := f.Stat()
 				f.Close()
 				if serr == nil && !st.IsDir() {
+					if t := appTypes[path.Ext(p)]; t != "" {
+						w.Header().Set("Content-Type", t)
+						w.Header().Set("Cache-Control", "no-cache")
+					}
 					if strings.HasPrefix(p, "/assets/") {
 						w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 					}
@@ -31,6 +41,11 @@ func spaHandler(dir string) http.Handler {
 					return
 				}
 			}
+		}
+		if strings.HasPrefix(p, "/apps/") {
+			// A missing app must not come back as the page: the installer would save HTML.
+			writeError(w, r, http.StatusNotFound, "not_found", "app not found")
+			return
 		}
 		index := filepath.Join(dir, "index.html")
 		f, err := os.Open(index)

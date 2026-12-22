@@ -38,6 +38,20 @@ server {
         try_files $uri =404;
     }
 
+    # The TV apps and the notebook installer (built by apps/montar.sh).
+    location /apps/ {
+        types {
+            application/vnd.android.package-archive apk;
+            application/vnd.debian.binary-package   ipk;
+            application/vnd.microsoft.portable-executable exe;
+            application/zip                         zip;
+            application/json                        json;
+        }
+        default_type application/octet-stream;
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+
     location / {
         add_header Cache-Control "no-cache";
         try_files $uri $uri/ /index.html;

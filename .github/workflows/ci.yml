@@ -80,6 +80,11 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
 
+  apps:
+    name: Apps de TV
+    uses: ./.github/workflows/apps-tv.yml
+    secrets: inherit
+
   images:
     name: Docker images (amd64 + arm64)
     needs: [backend, frontend]
@@ -152,7 +157,7 @@ jobs:
 
   release:
     name: Release (versão + tag + GHCR)
-    needs: [images]
+    needs: [images, apps]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: write

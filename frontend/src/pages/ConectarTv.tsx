@@ -96,6 +96,7 @@ export default function ConectarTv() {
             {erro && <p className="ctv-erro" role="alert">{erro}</p>}
             <div className="ctv-botoes">
               <button type="submit" className="ctv-botao principal" disabled={ocupado || codigo.length !== TAMANHO}>{ocupado ? "Procurando a TV…" : "Continuar"}</button>
+              <button type="button" className="ctv-botao" onClick={() => navigate("/instalar")}>Ainda não tenho o Vision na TV</button>
             </div>
           </form>
         )}

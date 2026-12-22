@@ -105,6 +105,7 @@ function Rodape() {
         <div>
           <h4>Projeto</h4>
           <a href="#recursos" onClick={(e) => irPara(e, "recursos")}>Recursos</a>
+          <a href="/instalar">Vision na TV</a>
           <a href={API_BASE + "/api/docs"} target="_blank" rel="noreferrer">Documentação da API</a>
         </div>
       </div>

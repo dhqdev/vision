@@ -50,7 +50,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/api/') || url.pathname === '/healthz') return;
+  if (url.pathname.startsWith('/api/') || url.pathname === '/healthz' || url.pathname.startsWith('/apps/')) return;
 
   if (req.mode === 'navigate') {
     e.respondWith(paginaRedeOuCache(req));

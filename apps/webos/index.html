@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Vision</title>
+<!--
+  O app do Vision na LG é só a porta de entrada: confere a conexão e abre o próprio Vision
+  em modo TV. Como tudo vem do servidor, a TV recebe cada versão nova sem reinstalar.
+  CSS e JavaScript antigos de propósito: as TVs de 2016 a 2019 rodam Chromium 38 a 53.
+-->
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0a12;color:#fff;font-family:Arial,sans-serif;text-align:center}
+#tela{position:absolute;top:50%;left:0;right:0;margin-top:-190px;visibility:hidden}
+#tela.aparece{visibility:visible}
+img{width:150px;height:150px}
+p{margin:34px 0;font-size:28px;color:#c4b5fd;min-height:36px}
+button{font:bold 26px Arial,sans-serif;color:#17122b;background:#fff;border:0;border-radius:16px;padding:18px 48px;outline:none;visibility:hidden}
+</style>
+</head>
+<body>
+<div id="tela"><img src="largeIcon.png" alt=""><p id="aviso">Abrindo o Vision…</p><button id="tentar">Tentar de novo</button></div>
+<script>
+(function () {
+  var SITE = '%SITE%/', tela = document.getElementById('tela'), aviso = document.getElementById('aviso'), botao = document.getElementById('tentar');
+  var relogio = null, demora = setTimeout(function () { tela.className = 'aparece'; }, 2500);
+  function sem() {
+    clearTimeout(demora);
+    tela.className = 'aparece';
+    aviso.innerHTML = 'Sem conexão com o Vision. Confira a internet da TV.';
+    botao.style.visibility = 'visible';
+    botao.focus();
+    clearTimeout(relogio);
+    relogio = setTimeout(conferir, 10000);
+  }
+  // Uma imagem do site não esbarra na origem file:// do app.
+  function conferir() {
+    clearTimeout(relogio);
+    botao.style.visibility = 'hidden';
+    aviso.innerHTML = 'Abrindo o Vision…';
+    var feito = false, img = new Image();
+    function fim(ok) {
+      if (feito) return;
+      feito = true;
+      if (ok) window.location.replace(SITE + '?tv=webos'); else sem();
+    }
+    img.onload = function () { fim(true); };
+    img.onerror = function () { fim(false); };
+    img.src = SITE + 'icons/icon-192.png?t=' + new Date().getTime();
+    setTimeout(function () { fim(false); }, 9000);
+  }
+  botao.onclick = conferir;
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode === 461) { try { window.PalmSystem.platformBack(); } catch (x) { window.close(); } }
+  });
+  // A TV volta ao app sem recarregar (Quick Start): confere de novo.
+  document.addEventListener('webOSRelaunch', conferir);
+  conferir();
+})();
+</script>
+</body>
+</html>

@@ -104,6 +104,8 @@ export function ControlesTv(p: DadosDosControles) {
   useEffect(() => aoTeclar((tecla) => {
     const c = d.current;
     if (c.ocupado) return false;
+    if (tecla === "MediaTrackNext" && c.proximo) { c.aoProximo(); return true; }
+    if (tecla === "MediaTrackPrevious" && !c.aoVivo) { c.irPara(0); c.mostrar(); return true; }
     const seta = tecla.indexOf("Arrow") === 0;
     if (!seta && tecla !== "Enter" && tecla !== " ") return false;
     if (c.mudo) {

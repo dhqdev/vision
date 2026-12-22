@@ -38,6 +38,7 @@ import { replaceRoute, rolagemDaTelaAnterior, sobrepoe, useRoute, type Route } f
 import type { User } from "./types";
 
 const ConectarTv = lazy(() => import("./pages/ConectarTv"));
+const NaTv = lazy(() => import("./pages/NaTv"));
 const Mensagens = lazy(() => import("./pages/Mensagens"));
 
 /** O super admin entrou nesta conta pelo painel: uma faixa lembra e leva de volta. */
@@ -208,6 +209,7 @@ export default function App() {
 
   // Conectar uma TV (/tv, ou o QR code dela): sem conta, entra antes e volta para cá.
   const conectandoTv = route.parts[0] === "conectar-tv";
+  if (route.parts[0] === "instalar") return <Suspense fallback={null}><NaTv /></Suspense>;
   if (!user) {
     return route.parts[0] === "login" || conectandoTv || ehApp() ? <Login /> : <Landing />;
   }

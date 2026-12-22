@@ -528,7 +528,20 @@ func TestSPAHandler(t *testing.T) {
 	}
 	_ = os.MkdirAll(filepath.Join(dir, "assets"), 0o755)
 	_ = os.WriteFile(filepath.Join(dir, "assets", "app.js"), []byte("console.log(1)"), 0o644)
+	_ = os.MkdirAll(filepath.Join(dir, "apps"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "apps", "VisionTV.apk"), []byte("PK apk"), 0o644)
 	h := spaHandler(dir)
+	// The TV apps: right type, and a real 404 when they were not built.
+	apk := httptest.NewRecorder()
+	h.ServeHTTP(apk, httptest.NewRequest("GET", "/apps/VisionTV.apk", nil))
+	if apk.Code != 200 || apk.Header().Get("Content-Type") != "application/vnd.android.package-archive" {
+		t.Errorf("apk: %d %q", apk.Code, apk.Header().Get("Content-Type"))
+	}
+	semApp := httptest.NewRecorder()
+	h.ServeHTTP(semApp, httptest.NewRequest("GET", "/apps/apps.json", nil))
+	if semApp.Code != 404 {
+		t.Errorf("missing app: %d %q", semApp.Code, semApp.Body.String())
+	}
 	for path, want := range map[string]string{"/": "vision", "/library": "vision", "/assets/app.js": "console.log(1)"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))

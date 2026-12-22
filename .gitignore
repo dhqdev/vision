@@ -27,3 +27,9 @@ dist/
 __pycache__/
 *.pyc
 *.tsbuildinfo
+
+# Apps montados (apps/montar.sh)
+apps/saida/
+apps/instalador/pacotes/*
+!apps/instalador/pacotes/pacotes.go
+apps/instalador/*.syso

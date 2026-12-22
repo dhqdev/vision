@@ -29,6 +29,9 @@ if (/^\/tv\/?$/.test(window.location.pathname)) {
   window.history.replaceState(window.history.state, "", naTv ? "/" : `/#/conectar-tv${codigo ? `?codigo=${encodeURIComponent(codigo)}` : ""}`);
 }
 
+// O endereço curto /instalar: o programa do notebook que coloca o Vision na TV.
+if (/^\/instalar\/?$/.test(window.location.pathname)) window.history.replaceState(window.history.state, "", naTv ? "/" : "/#/instalar");
+
 ouvirErrosDoApp();
 if (naTv) ligarTv();
 else ligarLuzDoVidro();

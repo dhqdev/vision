@@ -20,7 +20,7 @@
  * que o CSS da TV usa.
  */
 import { goBack, navigate } from "../router";
-import { apertar, definirVoltar, ehTv, marcaTv, pedirParaSair } from "./tv";
+import { apertar, definirVoltar, ehTv, marcaTv, pedirParaSair, pedirTeclado } from "./tv";
 
 export type Direcao = "cima" | "baixo" | "esquerda" | "direita";
 
@@ -402,7 +402,7 @@ function abrirTeclado(el: HTMLElement) {
   editando = el;
   el.focus({ preventScroll: true });
   // Android TV: um toque de verdade é o que abre o teclado.
-  if (marcaTv() === "android") el.click();
+  if (marcaTv() === "android") { el.click(); pedirTeclado(); }
 }
 function fecharTeclado() {
   const el = editando;
@@ -426,6 +426,13 @@ function aoApertar(e: KeyboardEvent) {
     }
     if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
     editando = null;
+  }
+  // A tecla de menu do controle (Fire TV, TV Box) abre as opções, como segurar o OK.
+  if (e.key === "ContextMenu" && foco?.hasAttribute("data-tv-segura")) {
+    e.preventDefault();
+    e.stopPropagation();
+    foco.dispatchEvent(new CustomEvent("tv:segurar", { bubbles: true }));
+    return;
   }
   if (!d && e.key !== "Enter" && e.key !== " ") {
     for (let i = teclas.length - 1; i >= 0; i--) if (teclas[i](e.key, e)) { e.preventDefault(); e.stopPropagation(); return; }

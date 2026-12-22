@@ -1,0 +1,17 @@
+{
+  "id": "com.tekvosoft.vision",
+  "version": "%VERSAO%",
+  "vendor": "Vision",
+  "type": "web",
+  "main": "index.html",
+  "title": "Vision",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "iconColor": "#150f2b",
+  "splashBackground": "splash.png",
+  "bgColor": "#0b0a12",
+  "resolution": "1280x720",
+  "disableBackHistoryAPI": true,
+  "supportQuickStart": true,
+  "uiRevision": 2
+}

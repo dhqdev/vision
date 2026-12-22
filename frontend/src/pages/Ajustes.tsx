@@ -8,7 +8,7 @@ import { API_BASE, logout } from "../api";
 import { BALAO, SeloChat } from "../chat/BotaoChat";
 import { abrirChat, useChat } from "../chat/estado";
 import { AvisosDeJogos } from "../components/AvisosDeJogos";
-import { IconeAddons, IconeAjustes, IconeCodigo, IconeEscudo, IconeLista, IconePerfis, IconeSair, IconeSeta, IconeTv } from "../components/Icones";
+import { IconeAddons, IconeAjustes, IconeCodigo, IconeEscudo, IconeLista, IconePerfis, IconeQr, IconeSair, IconeSeta, IconeTv } from "../components/Icones";
 import { Avatar } from "../components/shell/Navegacao";
 import { Tela } from "../components/shell/Tela";
 import { Toast } from "../components/ui";
@@ -130,7 +130,9 @@ export default function Ajustes({ user }: { user: User }) {
               aoAbrir={() => navigate("/library")} />
             <Cartao icone={<IconePerfis />} titulo="Perfis" sobre="Até 10 perfis na conta, cada um com a própria lista; Kids com faixa etária e PIN"
               aoAbrir={() => abrirPerfis("gerenciar")} />
-            <Cartao icone={<IconeTv />} titulo="Conectar uma TV" sobre="Entre na TV sem digitar a senha: é só o código que aparece nela"
+            <Cartao icone={<IconeTv />} titulo="Vision na TV" sobre="Baixe no notebook o programa que acha a sua TV e coloca o Vision nela"
+              aoAbrir={() => navigate("/instalar")} />
+            <Cartao icone={<IconeQr />} titulo="Conectar uma TV" sobre="Entre na TV sem digitar a senha: é só o código que aparece nela"
               aoAbrir={() => navigate("/conectar-tv")} />
           </nav>
         </section>

@@ -1,0 +1,56 @@
+/* Vision na TV (pages/NaTv): baixar o programa do notebook. */
+.ntv {
+  position: relative; min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: 0 22px 60px; color: #fff; line-height: 1.55;
+  background: radial-gradient(70% 520px at 12% 0%, rgba(124, 58, 237, 0.45), transparent 70%), radial-gradient(60% 520px at 100% 340px, rgba(37, 99, 235, 0.28), transparent 70%), #0b0a12;
+}
+.ntv-topo { max-width: 1040px; margin: 0 auto; padding: 18px 0; }
+.ntv-topo button { display: flex; align-items: center; gap: 10px; margin-left: -6px; padding: 6px; background: none; border: 0; color: #fff; font: inherit; font-size: 1.15rem; font-weight: 800; cursor: pointer; }
+.ntv-meio { max-width: 1040px; margin: 0 auto; }
+.ntv p { margin: 0; color: rgba(255, 255, 255, 0.74); text-wrap: pretty; }
+.ntv p b { color: #fff; }
+.ntv h2 { margin: 0; font-size: 1.12rem; letter-spacing: -0.01em; }
+.ntv-heroi { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; align-items: center; padding: 34px 0 48px; }
+.ntv-heroi h1 { margin: 0 0 14px; font-size: clamp(2.1rem, 5vw, 3.3rem); line-height: 1.06; font-weight: 800; letter-spacing: -0.035em; text-wrap: balance; }
+.ntv-heroi p { font-size: 1.12rem; max-width: 34em; }
+.ntv-botao {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px; height: 58px; padding: 0 30px; margin-top: 28px; box-sizing: border-box; border-radius: 29px; text-decoration: none;
+  font: inherit; font-size: 1.08rem; font-weight: 700; color: #fff; cursor: pointer; background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); transition: transform 0.12s ease, background 0.15s ease;
+}
+.ntv-botao.principal { color: #14101f; background: #fff; border-color: #fff; box-shadow: 0 14px 44px rgba(167, 139, 250, 0.35); }
+.ntv-botao:active { transform: scale(0.98); }
+.ntv-botao svg { width: 22px; height: 22px; }
+.ntv .ntv-outros { margin-top: 16px; font-size: 0.95rem; }
+.ntv p a, .ntv-conectar button { color: #c4b5fd; font: inherit; font-weight: 600; background: none; border: 0; padding: 4px 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ntv-celular { margin-top: 24px; padding: 20px; border-radius: 22px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.14); }
+.ntv-celular p { font-size: 0.98rem; }
+.ntv-celular b { display: block; margin-top: 4px; font-size: 1.3rem; overflow-wrap: anywhere; }
+.ntv-celular .ntv-botao { width: 100%; margin-top: 16px; }
+.ntv-tv { padding: 10px; border-radius: 22px; background: #1b1a26; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 50px 110px rgba(0, 0, 0, 0.55); }
+.ntv-tv div {
+  display: flex; align-items: center; justify-content: center; gap: 18px; aspect-ratio: 16 / 9; border-radius: 13px; font-size: clamp(2rem, 5vw, 3.4rem); font-weight: 800; letter-spacing: -0.03em;
+  background: radial-gradient(90% 120% at 12% 0%, #3b2378 0%, transparent 62%), radial-gradient(80% 110% at 100% 100%, #16306b 0%, transparent 60%), #0b0a12;
+}
+.ntv-aviso, .ntv-passos li, .ntv-tvs {
+  border-radius: 24px; background: linear-gradient(160deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035)); border: 1px solid rgba(255, 255, 255, 0.13); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.ntv-aviso { padding: 20px 24px; margin-bottom: 20px; }
+.ntv-aviso.agora { border-color: rgba(167, 139, 250, 0.6); background: linear-gradient(160deg, rgba(139, 92, 246, 0.26), rgba(139, 92, 246, 0.1)); }
+.ntv-aviso p { margin-top: 6px; }
+.ntv-passos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin: 0 0 20px; padding: 0; list-style: none; }
+.ntv-passos li { padding: 24px; }
+.ntv-passos i { display: grid; place-items: center; width: 34px; height: 34px; margin-bottom: 16px; border-radius: 50%; font-style: normal; font-weight: 800; background: #fff; color: #17122b; }
+.ntv-passos p { margin-top: 6px; font-size: 0.97rem; }
+.ntv-tvs { padding: 26px 24px; }
+.ntv-tvs dl { margin: 10px 0 18px; }
+.ntv-tvs dl div { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 24px; padding: 13px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.09); }
+.ntv-tvs dt { font-weight: 700; }
+.ntv-tvs dd { margin: 0; color: rgba(255, 255, 255, 0.72); }
+.ntv .ntv-conectar { margin-top: 26px; text-align: center; }
+@media (max-width: 800px) {
+  .ntv-heroi { grid-template-columns: 1fr; gap: 34px; padding: 14px 0 34px; }
+  .ntv-tv { order: -1; }
+  .ntv-heroi > div > .ntv-botao { width: 100%; }
+  .ntv-passos { grid-template-columns: 1fr; gap: 14px; }
+  .ntv-tvs dl div { grid-template-columns: 1fr; gap: 2px; }
+}

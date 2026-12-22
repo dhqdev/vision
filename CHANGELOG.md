@@ -10,6 +10,8 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Séries: o botão Próximo e a reprodução automática seguem por todos os episódios (paravam no segundo), sem sair da tela cheia e sem oferecer o que ainda não estreou.
+
 ## [0.22.0] - 2026-12-22
 
 - Avisos no celular: toque no sino de um jogo e receba a notificação minutos antes; o toque nela abre o canal. No iPhone, é preciso instalar o Vision na Tela de Início.

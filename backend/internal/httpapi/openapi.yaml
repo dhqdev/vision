@@ -176,6 +176,84 @@ paths:
             schema: { $ref: "#/components/schemas/RefreshInput" }
       responses:
         "204": { description: OK }
+  /api/auth/tv:
+    post:
+      tags: [Autenticação]
+      summary: Começa a entrada por código numa TV
+      description: |
+        A TV mostra `code` (e um QR code com o endereço `/tv?codigo=CODE`) e guarda `secret` só para ela. Alguém já conectado confirma o código no celular em `POST /api/auth/tv/{code}`. O código vale 10 minutos e, sozinho, não dá acesso a nada.
+      security: []
+      responses:
+        "201":
+          description: Código criado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string, example: "KTX4M9" }
+                  secret: { type: string, description: "Segredo da TV, para perguntar em `/api/auth/tv/token`." }
+                  expiresIn: { type: integer, example: 600 }
+                  interval: { type: integer, description: "Segundos entre uma pergunta e outra.", example: 3 }
+        "429": { $ref: "#/components/responses/Error" }
+  /api/auth/tv/token:
+    post:
+      tags: [Autenticação]
+      summary: A TV pergunta se o código já foi confirmado
+      description: |
+        `202` enquanto espera; `200` com os tokens quando alguém confirmou (uma única vez); `403` se foi recusado; `410` se venceu (a TV pede outro código).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [secret]
+              properties:
+                secret: { type: string }
+      responses:
+        "200":
+          description: Confirmado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenPair" }
+        "202": { description: Esperando a confirmação }
+        "403": { $ref: "#/components/responses/Error" }
+        "410": { $ref: "#/components/responses/Error" }
+  /api/auth/tv/{code}:
+    parameters:
+      - { name: code, in: path, required: true, schema: { type: string }, description: "O código que está na tela da TV (maiúsculas, minúsculas e traço tanto faz)." }
+    get:
+      tags: [Autenticação]
+      summary: Mostra qual aparelho está pedindo para entrar
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code: { type: string }
+                  device: { type: string, example: "TV Samsung" }
+                  sameNetwork: { type: boolean, description: "A TV está no mesmo endereço de internet de quem pergunta." }
+                  expiresIn: { type: integer }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Autenticação]
+      summary: Confirma (ou recusa) a entrada da TV na sua conta
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                allow: { type: boolean }
+      responses:
+        "204": { description: OK }
+        "404": { $ref: "#/components/responses/Error" }
   /api/me:
     get:
       tags: [Autenticação]

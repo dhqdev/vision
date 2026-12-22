@@ -59,6 +59,8 @@ type Server struct {
 	mux       *http.ServeMux
 	authLimit *rateLimiter
 	apiLimit  *rateLimiter
+	pairLimit *rateLimiter
+	pairs     *pairBook
 	chat      *chatHub
 }
 
@@ -69,6 +71,8 @@ func New(d Deps) http.Handler {
 		mux:       http.NewServeMux(),
 		authLimit: newRateLimiter(d.Config.AuthRatePerMinute),
 		apiLimit:  newRateLimiter(d.Config.APIRatePerMinute),
+		pairLimit: newRateLimiter(d.Config.AuthRatePerMinute * 6), // a TV asks every 3 s
+		pairs:     newPairBook(),
 		chat:      newChatHub(),
 	}
 	s.routes()
@@ -98,6 +102,10 @@ func (s *Server) routes() {
 	m.Handle("POST /api/auth/login", s.limited(s.authLimit, http.HandlerFunc(s.handleLogin)))
 	m.Handle("POST /api/auth/refresh", s.limited(s.authLimit, http.HandlerFunc(s.handleRefresh)))
 	m.HandleFunc("POST /api/auth/logout", s.handleLogout)
+	m.Handle("POST /api/auth/tv", s.limited(s.authLimit, http.HandlerFunc(s.handlePairStart)))
+	m.Handle("POST /api/auth/tv/token", s.limited(s.pairLimit, http.HandlerFunc(s.handlePairToken)))
+	m.Handle("GET /api/auth/tv/{code}", s.limited(s.authLimit, s.authed(s.handlePairInfo)))
+	m.Handle("POST /api/auth/tv/{code}", s.limited(s.authLimit, s.authed(s.handlePairAnswer)))
 	m.Handle("GET /api/me", s.authed(s.handleMe))
 	m.Handle("PATCH /api/me", s.authed(s.handleUpdateMe))
 	m.Handle("PUT /api/me/password", s.authed(s.handleChangePassword))

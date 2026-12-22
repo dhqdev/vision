@@ -15,6 +15,7 @@ em `Unreleased`).
 - Player da TV com botões grandes: continuar, próximo episódio, áudio, legendas, trocar a fonte e ajustes numa gaveta ao lado.
 - Funciona também nas TVs antigas (LG e Samsung a partir de 2016), que recebem uma versão própria do app.
 - A TV se atualiza sozinha ao abrir.
+- Entrar na TV sem digitar a senha: ela mostra um código (e um QR code); no celular, é só apontar a câmera ou abrir `vision.tekvosoft.com/tv` e tocar em Conectar. Fica também em Ajustes › Conectar uma TV.
 
 ## [0.25.0] - 2026-12-22
 

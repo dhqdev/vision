@@ -325,6 +325,13 @@ func (s *Server) handle2FAForgetDevices(w http.ResponseWriter, r *http.Request) 
 func deviceName(ua string) string {
 	b, o := browserOf(ua), platformOf(ua)
 	switch {
+	case strings.Contains(ua, "VisionTV"): // the app installed on the TV (apps/android, apps/webos)
+		if o == "" || o == "Android" {
+			o = "Android TV"
+		}
+		return "Vision na " + o
+	case strings.HasPrefix(o, "TV "):
+		return o
 	case b != "" && o != "":
 		return b + " no " + o
 	case b != "":
@@ -360,7 +367,11 @@ func platformOf(ua string) string {
 		return "Android TV"
 	case strings.Contains(l, "android"):
 		return "Android"
-	case strings.Contains(l, "tizen"), strings.Contains(l, "webos"), strings.Contains(l, "smart-tv"), strings.Contains(l, "smarttv"):
+	case strings.Contains(l, "tizen") && strings.Contains(l, "tv"):
+		return "TV Samsung"
+	case strings.Contains(l, "web0s"), strings.Contains(l, "webos"):
+		return "TV LG"
+	case strings.Contains(l, "smart-tv"), strings.Contains(l, "smarttv"):
 		return "Smart TV"
 	case strings.Contains(l, "windows"):
 		return "Windows"

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { del, enc, errorMessage, get, patch, post } from "../api";
+import { CabecaAjustes } from "../components/CabecaAjustes";
+import { confirmar } from "../components/Dialogo";
 import { ErrorBox, Spinner, Toast, formatBytes, useLoad } from "../components/ui";
 import type { User } from "../types";
 
@@ -56,7 +58,7 @@ export default function Admin() {
 
   return (
     <div className="page">
-      <h1>Administração</h1>
+      <CabecaAjustes titulo="Administração" />
       {stats.loading && <Spinner />}
       {stats.error && <ErrorBox error={stats.error} />}
       {stats.data && (
@@ -133,7 +135,9 @@ export default function Admin() {
                   <button className="btn small" onClick={() => act(() => patch(`/api/admin/users/${enc(u.id)}`, { disabled: !u.disabled }), u.disabled ? "Desbloqueado" : "Bloqueado", users.reload)}>
                     {u.disabled ? "Desbloquear" : "Bloquear"}
                   </button>
-                  <button className="btn small danger" onClick={() => confirm(`Excluir ${u.email}?`) && act(() => del(`/api/admin/users/${enc(u.id)}`), "Usuário excluído", users.reload)}>
+                  <button className="btn small danger" onClick={async () => {
+                    if (await confirmar({ titulo: `Excluir ${u.email}?`, texto: "A conta, os perfis e as listas dela somem.", ok: "Excluir", perigo: true })) void act(() => del(`/api/admin/users/${enc(u.id)}`), "Usuário excluído", users.reload);
+                  }}>
                     Excluir
                   </button>
                 </td>

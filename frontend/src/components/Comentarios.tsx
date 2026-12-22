@@ -5,6 +5,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { currentUser, del, enc, errorMessage, get, post } from "../api";
+import { confirmar } from "./Dialogo";
 import { withQuery } from "../router";
 import { assinar as assinarPerfis, ativo, avatarUrl, versaoAtual as versaoDosPerfis } from "../perfis/perfis";
 import type { Comentario, ComentariosResponse } from "../types";
@@ -109,7 +110,7 @@ export function Comentarios({ type, id, titulo }: { type: string; id: string; ti
   };
 
   const apagar = async (c: Comentario) => {
-    if (!window.confirm("Apagar este comentário?")) return;
+    if (!(await confirmar({ titulo: "Apagar este comentário?", ok: "Apagar", perigo: true }))) return;
     try {
       await del(`/api/comments/${c.id}`);
       setLista((l) => l.filter((x) => x.id !== c.id));

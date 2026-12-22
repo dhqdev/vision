@@ -27,6 +27,7 @@ export const IconeInfo = ({ tamanho = 22 }: { tamanho?: number }) => (
 );
 export const IconeSeta = () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6.5 9.5 5.5 5.5 5.5-5.5" /></svg>;
 export const IconeSair = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><path d="m16 17 5-5-5-5M21 12H9" /></svg>;
+export const IconePerfis = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><circle cx="9" cy="8" r="3.4" /><path d="M2.8 19.5c.6-3.4 3-5.3 6.2-5.3s5.6 1.9 6.2 5.3" /><path d="M16 4.9a3.2 3.2 0 0 1 0 6.2M17.6 14.4c2 .6 3.3 2.3 3.7 5.1" /></svg>;
 export const IconeEscudo = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V6z" /></svg>;
 export const IconeCodigo = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5" /></svg>;
 export const IconeMensagens = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><path d="M21 12a8.5 8.5 0 0 1-12.4 7.6L3 21l1.5-5.4A8.5 8.5 0 1 1 21 12Z" /></svg>;

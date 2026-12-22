@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { API_BASE, rawRequest, type RawResponse } from "../api";
+import { CabecaAjustes } from "../components/CabecaAjustes";
 
 // Ready-made requests, one group per API topic (the same topics as
 // /api/docs and docs/API.md).
@@ -151,7 +152,7 @@ export default function Console() {
 
   return (
     <div className="page console">
-      <h1>Console da API</h1>
+      <CabecaAjustes titulo="Console da API" />
       <p className="muted">
         Teste qualquer rota com o seu token atual. As rotas estão separadas por tópico, iguais à documentação completa (OpenAPI/Swagger):{" "}
         <a href={API_BASE + "/api/docs"} target="_blank" rel="noreferrer">

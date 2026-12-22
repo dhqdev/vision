@@ -5,6 +5,8 @@
  * quem estiver ouvindo.
  */
 
+import type { CSSProperties } from "react";
+
 const EVENTO = "vision-ajustes-player";
 
 export type ModoTela = "ajustar" | "zoom" | "esticar" | "16:9" | "4:3";
@@ -119,6 +121,16 @@ export function cssDaLegenda(e: EstiloLegenda, escala = 1): string {
   const sombra = e.fundo === "sombra" || e.fundo === "nenhum"
     ? "0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000, -1px -1px 2px #000" : "none";
   return `.movie-video::cue { background: ${fundo}; color: ${CORES_LEGENDA[e.cor]}; font-size: ${(TAMANHOS[e.tamanho] * escala).toFixed(3)}em; line-height: 1.3; text-shadow: ${sombra}; }`;
+}
+
+/** O mesmo visual do ::cue para uma prévia na tela (Preferências): --tamanho multiplica o tamanho padrão da fala. */
+export function visualDaLegenda(e: EstiloLegenda, escala = 1): CSSProperties {
+  return {
+    "--tamanho": (TAMANHOS[e.tamanho] * escala).toFixed(3),
+    color: CORES_LEGENDA[e.cor],
+    background: e.fundo === "preto" ? "#000" : e.fundo === "translucido" ? "rgba(0,0,0,0.72)" : "transparent",
+    textShadow: e.fundo === "sombra" || e.fundo === "nenhum" ? "0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000, -1px -1px 2px #000" : "none",
+  } as CSSProperties;
 }
 
 export function aplicarCssDaLegenda(e: EstiloLegenda, escala = 1): void {

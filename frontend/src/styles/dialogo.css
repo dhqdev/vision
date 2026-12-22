@@ -1,0 +1,42 @@
+/* A janela de pergunta (components/Dialogo.tsx). O vidro vem de vidro.css. */
+.dlg-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(8, 5, 20, 0.42);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  backdrop-filter: blur(10px) saturate(130%);
+  animation: dlg-fundo-entra 0.2s ease both;
+}
+@keyframes dlg-fundo-entra { from { opacity: 0; } }
+.dlg {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(440px, 100%);
+  padding: 26px;
+  border-radius: 28px;
+  color: #fff;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(139, 92, 246, 0.3), transparent 60%),
+    linear-gradient(150deg, rgba(255, 255, 255, 0.19), rgba(255, 255, 255, 0.075) 36%, rgba(255, 255, 255, 0.05) 66%, rgba(255, 255, 255, 0.12)),
+    rgba(38, 30, 66, 0.72);
+  box-shadow: var(--vd-brilho), 0 40px 90px -20px rgba(3, 1, 14, 0.95);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+  animation: dlg-entra 0.32s cubic-bezier(0.2, 1.2, 0.35, 1) both;
+}
+@keyframes dlg-entra { from { opacity: 0; transform: translateY(18px) scale(0.96); } }
+.dlg h2 { font-size: 1.22rem; font-weight: 750; letter-spacing: -0.015em; line-height: 1.3; }
+.dlg p { font-size: 0.94rem; line-height: 1.55; color: rgba(255, 255, 255, 0.74); white-space: pre-line; }
+.dlg label { display: flex; flex-direction: column; gap: 7px; font-size: 0.86rem; color: rgba(255, 255, 255, 0.7); }
+.dlg input { width: 100%; font: inherit; font-size: 1rem; }
+.dlg-botoes { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+.dlg-botao { display: inline-flex; align-items: center; justify-content: center; font: inherit; cursor: pointer; }
+@media (max-width: 480px) { .dlg-botoes { display: grid; grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: reduce) { .dlg-fundo, .dlg { animation: none; } }

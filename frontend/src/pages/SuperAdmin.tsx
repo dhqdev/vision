@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { carregarSecoes } from "../lib/secoes";
 import { del, enc, errorMessage, get, patch, post, put } from "../api";
+import { CabecaAjustes } from "../components/CabecaAjustes";
+import { confirmar, perguntar } from "../components/Dialogo";
 import { Empty, ErrorBox, Spinner, Toast, useLoad } from "../components/ui";
 import type { AddonHealth, RegistryCategory, RegistryCheck, RegistryHealth, RoutingEntry, RoutingView, SystemAddon, SystemSummary } from "../types";
 
@@ -15,11 +17,10 @@ export default function SuperAdmin() {
   const [systemVersion, setSystemVersion] = useState(0);
   return (
     <div className="page">
-      <h1>Super Admin</h1>
-      <p className="muted">
+      <CabecaAjustes titulo="Super Admin" sobre={<>
         Os <b>add-ons do sistema</b> ficam ativos para todos os usuários, antes dos add-ons pessoais de cada um. A saúde de cada um é verificada automaticamente
         (manifest com HTTP 200, tempo de resposta e um pedido de streams de teste).
-      </p>
+      </>} />
       <Routing onToast={setToast} version={systemVersion} onMeasured={() => setSystemVersion((v) => v + 1)} />
       <SystemAddons onToast={setToast} version={systemVersion} />
       <CatalogCheck onToast={setToast} labels={labels} onSystemChange={() => setSystemVersion((v) => v + 1)} />
@@ -111,15 +112,16 @@ function SystemAddons({ onToast, version }: { onToast: (m: string) => void; vers
     [keys[i], keys[j]] = [keys[j], keys[i]];
     act("order", () => put("/api/superadmin/addons/order", { keys }), "Ordem atualizada");
   };
-  const editUrl = (a: SystemAddon) => {
-    const nu = window.prompt(
-      `Nova URL do manifest de ${a.name}.\nUse depois de configurar o add-on (a página de configuração gera uma URL nova com as suas opções/chaves).`,
-      a.transportUrl,
-    );
+  const editUrl = async (a: SystemAddon) => {
+    const nu = await perguntar({
+      titulo: `Nova URL de ${a.name}`,
+      texto: "Use depois de configurar o add-on: a página de configuração gera uma URL nova com as suas opções e chaves.",
+      ok: "Trocar", campo: { rotulo: "URL do manifest", valor: a.transportUrl },
+    });
     if (nu && nu.trim() !== a.transportUrl) act(a.key, () => patch(`/api/superadmin/addons/${enc(a.key)}`, { transportUrl: nu.trim() }), "URL atualizada");
   };
-  const editNote = (a: SystemAddon) => {
-    const n = window.prompt(`Anotação para ${a.name}:`, a.note);
+  const editNote = async (a: SystemAddon) => {
+    const n = await perguntar({ titulo: `Anotação de ${a.name}`, ok: "Salvar", campo: { rotulo: "Anotação", valor: a.note, vazio: true } });
     if (n !== null) act(a.key, () => patch(`/api/superadmin/addons/${enc(a.key)}`, { note: n }), "Anotação salva");
   };
 
@@ -239,7 +241,11 @@ function SystemAddons({ onToast, version }: { onToast: (m: string) => void; vers
                       <button
                         className="btn small danger"
                         disabled={busy !== null}
-                        onClick={() => confirm(`Remover ${a.name} do sistema? Ele deixa de valer para todos os usuários.`) && act(a.key, () => del(`/api/superadmin/addons/${enc(a.key)}`), "Removido")}
+                        onClick={async () => {
+                          if (await confirmar({ titulo: `Remover ${a.name} do sistema?`, texto: "Ele deixa de valer para todos os usuários.", ok: "Remover", perigo: true })) {
+                            void act(a.key, () => del(`/api/superadmin/addons/${enc(a.key)}`), "Removido");
+                          }
+                        }}
                       >
                         Remover
                       </button>
@@ -511,7 +517,7 @@ function Routing({ onToast, version, onMeasured }: { onToast: (m: string) => voi
   }
 
   async function reset() {
-    if (!confirm("Zerar todas as medições? O ranking recomeça do zero (a próxima verificação já mede de novo).")) return;
+    if (!(await confirmar({ titulo: "Zerar todas as medições?", texto: "O ranking recomeça do zero; a próxima verificação já mede de novo.", ok: "Zerar", perigo: true }))) return;
     try {
       await post("/api/superadmin/routing/reset");
       reload();

@@ -4,14 +4,17 @@ import App from "./App";
 import "./lib/instalar";
 import { confirmarNotificacoes, ouvirToqueNaNotificacao } from "./lib/avisos";
 import { ouvirErrosDoApp } from "./lib/erros";
+import { ligarLuzDoVidro } from "./lib/luzDoVidro";
 import "./styles/base.css";
 import "./styles.css";
 import "./styles/transicao.css";
 import "./styles/telas-vs.css";
 import "./styles/layout.css";
 import "./styles/efeitos.css";
+import "./styles/vidro.css";
 
 ouvirErrosDoApp();
+ligarLuzDoVidro();
 if (!/^\/admin(\/|$)/.test(window.location.pathname)) {
   ouvirToqueNaNotificacao();
   window.setTimeout(() => void confirmarNotificacoes(), 6000);

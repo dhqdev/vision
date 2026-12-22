@@ -1,0 +1,254 @@
+/* ═════════════════════════════════════════════════════════════════════
+   Vidro: a cara das telas de configuração (Ajustes, Preferências, Add-ons,
+   Administração, Perfis e as janelas de pergunta). Superfícies e botões
+   transparentes, com o fundo desfocado atrás, a borda que pega luz nos dois
+   cantos e um brilho que acompanha o mouse (lib/luzDoVidro.ts).
+
+   Quem desfoca o fundo são só as superfícies grandes; os botões de dentro
+   são transparentes por cima delas (desfocar cada um travaria o celular).
+   Vem por último no CSS do app.
+   ═════════════════════════════════════════════════════════════════════ */
+:root {
+  --vd-filtro: blur(22px) saturate(170%);
+  --vd-painel:
+    linear-gradient(150deg, rgba(255, 255, 255, 0.115) 0%, rgba(255, 255, 255, 0.045) 34%, rgba(255, 255, 255, 0.025) 66%, rgba(255, 255, 255, 0.075) 100%),
+    rgba(20, 15, 38, 0.36);
+  --vd-botao: linear-gradient(150deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.085) 40%, rgba(255, 255, 255, 0.055) 66%, rgba(255, 255, 255, 0.16) 100%);
+  --vd-botao-forte: linear-gradient(150deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.16) 40%, rgba(255, 255, 255, 0.12) 66%, rgba(255, 255, 255, 0.26) 100%);
+  --vd-violeta: linear-gradient(150deg, rgba(221, 214, 254, 0.62) 0%, rgba(139, 92, 246, 0.52) 38%, rgba(109, 40, 217, 0.5) 68%, rgba(167, 139, 250, 0.6) 100%);
+  --vd-perigo: linear-gradient(150deg, rgba(254, 202, 202, 0.34) 0%, rgba(239, 68, 68, 0.22) 40%, rgba(185, 28, 28, 0.2) 68%, rgba(248, 113, 113, 0.32) 100%);
+  --vd-aceso: linear-gradient(150deg, #fff 0%, rgba(255, 255, 255, 0.86) 100%);
+  --vd-anel: linear-gradient(150deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.17) 24%, rgba(255, 255, 255, 0.07) 62%, rgba(255, 255, 255, 0.4) 100%);
+  --vd-anel-fraco: linear-gradient(150deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 24%, rgba(255, 255, 255, 0.05) 66%, rgba(255, 255, 255, 0.2) 100%);
+  --vd-brilho: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 12px 20px -16px rgba(255, 255, 255, 0.35);
+  --vd-sombra: 0 18px 44px -22px rgba(3, 1, 14, 0.85);
+  --vd-solta: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ───────────── superfícies ───────────── */
+.vidro :is(.card, .ajc-perfil, .ajc-cartao, .ajc-interruptor, .avisos-linha, .avisos-lista li, .stat, .addon-card, .pf-lado) {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  background: var(--vd-painel);
+  box-shadow: var(--vd-brilho), var(--vd-sombra);
+  -webkit-backdrop-filter: var(--vd-filtro);
+  backdrop-filter: var(--vd-filtro);
+}
+/* A borda de vidro: um anel fino que pega luz em cima à esquerda e embaixo à direita. */
+.vidro :is(.card, .ajc-perfil, .ajc-cartao, .ajc-interruptor, .avisos-linha, .avisos-lista li, .stat, .addon-card, .pf-lado, .btn, .ajc-botao, .av-botao, .aj-idioma, .chip, .avisos-minutos button, .system-pill, .pf-passo, .pf-voltar)::after,
+.dlg::after, .dlg-botao::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--vd-anel-fraco);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+/* A luz que segue o mouse. */
+.vidro :is(.ajc-cartao, .ajc-interruptor, .btn, .ajc-botao, .av-botao, .aj-idioma, .chip, .pf-voltar, .pf-aba)::before,
+.dlg-botao::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(130px 90px at var(--lx, 50%) var(--ly, 0%), rgba(255, 255, 255, 0.3), transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+.vidro :is(.ajc-cartao, .ajc-interruptor)::before {
+  background: radial-gradient(260px 180px at var(--lx, 50%) var(--ly, 0%), rgba(196, 181, 253, 0.24), transparent 72%);
+}
+@media (hover: hover) {
+  .vidro :is(.ajc-cartao, .ajc-interruptor, .btn, .ajc-botao, .av-botao, .aj-idioma, .chip, .pf-voltar, .pf-aba):hover::before,
+  .dlg-botao:hover::before { opacity: 1; }
+}
+
+.vidro .card { border-radius: 24px; padding: 1.35rem 1.5rem; }
+.vidro .stat { border-radius: 18px; padding: 0.95rem 1.1rem; }
+.vidro .addon-card { border-radius: 18px; padding: 0.85rem 1rem; content-visibility: auto; contain-intrinsic-size: auto 92px; }
+.vidro .addon-logo { border-radius: 14px; background: rgba(255, 255, 255, 0.08); }
+
+/* ───────────── botões ───────────── */
+.vidro :is(.btn, .ajc-botao, .av-botao, .aj-idioma, .chip, .avisos-minutos button, .system-pill, .pf-voltar),
+.dlg-botao {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  color: #fff;
+  background: var(--vd-botao);
+  box-shadow: var(--vd-brilho), 0 8px 22px -12px rgba(3, 1, 14, 0.8);
+  transition: background 0.22s ease, color 0.22s ease, box-shadow 0.25s ease, transform 0.22s var(--vd-solta), opacity 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.vidro :is(.btn, .ajc-botao, .av-botao, .aj-idioma, .chip, .avisos-minutos button, .pf-voltar)::after, .dlg-botao::after { background: var(--vd-anel); }
+/* Solto na página (sem um painel por baixo), o botão desfoca o próprio fundo. */
+.vidro :is(.page > .toolbar .btn, .tabs, .pf-voltar) {
+  -webkit-backdrop-filter: var(--vd-filtro);
+  backdrop-filter: var(--vd-filtro);
+}
+.vidro .btn, .dlg-botao { min-height: 42px; padding: 0 1.25rem; border-radius: 999px; font-size: 0.92rem; font-weight: 600; letter-spacing: -0.005em; }
+.vidro .btn.small { min-height: 34px; padding: 0 0.85rem; font-size: 0.82rem; }
+.vidro .btn.ghost { background: rgba(255, 255, 255, 0.05); }
+@media (hover: hover) {
+  .vidro :is(.btn, .ajc-botao, .av-botao, .pf-voltar):hover:not(:disabled), .dlg-botao:hover:not(:disabled) {
+    background: var(--vd-botao-forte);
+    box-shadow: var(--vd-brilho), 0 14px 30px -14px rgba(3, 1, 14, 0.95);
+    transform: translateY(-1px);
+  }
+}
+.vidro :is(.btn, .ajc-botao, .av-botao, .aj-idioma, .chip, .avisos-minutos button, .pf-voltar):active:not(:disabled), .dlg-botao:active:not(:disabled) { transform: scale(0.96); }
+.vidro :is(.btn, .ajc-botao, .av-botao):disabled, .dlg-botao:disabled { opacity: 0.45; cursor: default; }
+
+/* A ação principal: vidro violeta, com a luz dele em volta. */
+.vidro .btn.primary, .dlg-botao.principal {
+  color: #fff;
+  font-weight: 700;
+  background: var(--vd-violeta);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 14px 20px -14px rgba(255, 255, 255, 0.5), 0 14px 36px -12px rgba(124, 58, 237, 0.75);
+}
+@media (hover: hover) {
+  .vidro .btn.primary:hover:not(:disabled), .dlg-botao.principal:hover:not(:disabled) {
+    background: var(--vd-violeta);
+    filter: brightness(1.14) saturate(1.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 14px 20px -14px rgba(255, 255, 255, 0.6), 0 18px 44px -12px rgba(124, 58, 237, 0.95);
+  }
+}
+.vidro .btn.danger, .dlg-botao.perigo { color: #fecaca; background: var(--vd-perigo); }
+@media (hover: hover) {
+  .vidro .btn.danger:hover:not(:disabled), .dlg-botao.perigo:hover:not(:disabled) { background: var(--vd-perigo); filter: brightness(1.25); color: #fff; }
+}
+
+/* Escolhido: o vidro aceso. */
+.vidro :is(.aj-idioma.on, .chip.active, .avisos-minutos button[aria-pressed="true"]) {
+  color: #0b0a12;
+  background: var(--vd-aceso);
+  box-shadow: 0 10px 28px -10px rgba(255, 255, 255, 0.45), inset 0 -8px 14px -10px rgba(139, 92, 246, 0.4);
+}
+.vidro :is(.aj-idioma.on, .chip.active, .avisos-minutos button[aria-pressed="true"])::before { opacity: 0 !important; }
+
+/* ───────────── segmentos e abas ───────────── */
+.vidro .seg, .vidro .tabs {
+  border: 0;
+  background: rgba(8, 5, 20, 0.34);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.09), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.vidro .seg-pilula { background: var(--vd-aceso); box-shadow: 0 8px 22px -8px rgba(255, 255, 255, 0.4), inset 0 -8px 14px -10px rgba(139, 92, 246, 0.4); }
+.vidro .tabs { display: inline-flex; max-width: 100%; gap: 2px; padding: 4px; border-radius: 999px; overflow-x: auto; }
+.vidro .tabs button {
+  flex: none; height: 40px; padding: 0 18px; border: 0; border-radius: 999px; font-size: 0.9rem; font-weight: 600; white-space: nowrap;
+  color: rgba(255, 255, 255, 0.72); transition: background 0.25s ease, color 0.2s ease;
+}
+.vidro .tabs button:hover { color: #fff; }
+.vidro .tabs button.active { color: #0b0a12; background: var(--vd-aceso); }
+
+/* ───────────── campos ───────────── */
+.vidro :is(.page, .vs-form) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea),
+.dlg input {
+  min-height: 46px;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 15px;
+  color: #fff;
+  background: rgba(8, 5, 20, 0.36);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.13), 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: box-shadow 0.22s ease, background 0.22s ease;
+}
+.vidro :is(.page, .vs-form) textarea { padding: 0.8rem 1rem; }
+.vidro :is(.page, .vs-form) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea):focus,
+.dlg input:focus {
+  outline: none;
+  background: rgba(8, 5, 20, 0.5);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.4), inset 0 0 0 1.5px rgba(196, 181, 253, 0.85), 0 0 0 4px rgba(139, 92, 246, 0.24);
+}
+.vidro :is(.page, .vs-form) select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 2.6rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-opacity='.7' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6.5 9.5 5.5 5.5 5.5-5.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.85rem center;
+  background-size: 18px;
+  cursor: pointer;
+}
+.vidro :is(.page, .vs-form) select option { background: #15112a; color: #fff; }
+
+/* ───────────── chaves ───────────── */
+.vidro :is(.ajc-chave, .page label.check input[type="checkbox"]) {
+  background: rgba(8, 5, 20, 0.42);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+}
+.vidro :is(.ajc-chave i, .page label.check input[type="checkbox"]::before) {
+  background: linear-gradient(180deg, #fff, #e4e0f5);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 #fff;
+}
+.vidro :is(.ajc-interruptor.ligado .ajc-chave, .pf-chave.ligado .ajc-chave, .page label.check input[type="checkbox"]:checked) {
+  background: linear-gradient(150deg, #86efac, #22c55e 60%, #16a34a);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 18px -6px rgba(34, 197, 94, 0.75);
+}
+
+/* ───────────── Ajustes ───────────── */
+.vidro .ajc-perfil {
+  border-radius: 28px;
+  background:
+    radial-gradient(90% 150% at 100% 0%, rgba(139, 92, 246, 0.42), transparent 62%),
+    radial-gradient(60% 120% at 0% 110%, rgba(56, 189, 248, 0.14), transparent 60%),
+    var(--vd-painel);
+}
+.vidro .ajc-perfil::after { background: var(--vd-anel); }
+html:not(.modo-tv) .vidro .ajc-cartao { min-height: 92px; padding: 16px 48px 16px 18px; border-radius: 22px; transition: transform 0.28s var(--vd-solta), box-shadow 0.28s ease; }
+@media (hover: hover) {
+  html:not(.modo-tv) .vidro .ajc-cartao:hover { background: var(--vd-painel); transform: translateY(-3px); box-shadow: var(--vd-brilho), 0 26px 54px -22px rgba(76, 29, 149, 0.95); }
+  html:not(.modo-tv) .vidro .ajc-cartao:hover::after { background: var(--vd-anel); }
+}
+html:not(.modo-tv) .vidro .ajc-cartao.destaque {
+  background: linear-gradient(135deg, rgba(167, 139, 250, 0.4), rgba(109, 40, 217, 0.2) 60%, rgba(139, 92, 246, 0.3)), rgba(20, 15, 38, 0.3);
+}
+.vidro .ajc-icone {
+  border: 0;
+  background: linear-gradient(150deg, rgba(196, 181, 253, 0.4), rgba(139, 92, 246, 0.18) 55%, rgba(139, 92, 246, 0.3));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 8px 18px -8px rgba(76, 29, 149, 0.9);
+}
+.vidro .ajc-interruptor { border-radius: 22px; }
+.vidro .avisos-linha, .vidro .avisos-lista li { border-radius: 20px; }
+.vidro .avisos-minutos button { min-width: 0; height: 38px; padding: 0 clamp(8px, 2.4vw, 13px); border-radius: 999px; white-space: nowrap; }
+.vidro .av-botao { height: 42px; padding: 0 18px; border-radius: 999px; }
+.vidro .avisos-nota { border-radius: 18px; }
+.vidro .ajc-botao { border-radius: 999px; }
+.vidro .ajc-selo { border: 0; background: linear-gradient(150deg, rgba(196, 181, 253, 0.42), rgba(139, 92, 246, 0.26)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); color: #ede9fe; }
+.vidro .system-pill { box-shadow: var(--vd-brilho); }
+.vidro .chip { height: 38px; padding: 0 15px; font-weight: 600; font-size: 0.86rem; }
+
+/* ───────────── a cor por trás do vidro ─────────────
+   Sem nada atrás, vidro é só cinza: nas telas de configuração o fundo ganha
+   manchas de cor que andam devagar (components/shell/Fundo.tsx). */
+.fundo-vidro { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 0.7s ease; }
+.fundo-vidro.aceso { opacity: 1; }
+.fundo-vidro i { position: absolute; border-radius: 50%; will-change: transform; }
+.fundo-vidro i:nth-child(1) { width: 62vmax; height: 62vmax; left: -18vmax; top: -22vmax; background: radial-gradient(closest-side, rgba(139, 92, 246, 0.5), transparent); animation: vidro-anda-1 34s ease-in-out infinite alternate; }
+.fundo-vidro i:nth-child(2) { width: 54vmax; height: 54vmax; right: -16vmax; top: 8vmax; background: radial-gradient(closest-side, rgba(56, 132, 248, 0.38), transparent); animation: vidro-anda-2 42s ease-in-out infinite alternate; }
+.fundo-vidro i:nth-child(3) { width: 50vmax; height: 50vmax; left: 22vmax; bottom: -26vmax; background: radial-gradient(closest-side, rgba(217, 70, 239, 0.3), transparent); animation: vidro-anda-3 38s ease-in-out infinite alternate; }
+@keyframes vidro-anda-1 { to { transform: translate3d(12vmax, 9vmax, 0) scale(1.12); } }
+@keyframes vidro-anda-2 { to { transform: translate3d(-14vmax, 7vmax, 0) scale(0.92); } }
+@keyframes vidro-anda-3 { to { transform: translate3d(-10vmax, -9vmax, 0) scale(1.15); } }
+
+@media (max-width: 768px) {
+  :root { --vd-filtro: blur(16px) saturate(160%); }
+  .vidro .card { border-radius: 22px; padding: 1.15rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fundo-vidro i { animation: none; }
+  .vidro :is(.btn, .ajc-cartao, .ajc-botao, .av-botao, .aj-idioma, .chip, .pf-voltar), .dlg-botao { transition: none; }
+}
+/* Quem pede menos transparência no sistema recebe superfícies cheias. */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --vd-filtro: none; --vd-painel: linear-gradient(#1a1630, #1a1630); --vd-botao: linear-gradient(#2d2746, #2d2746); }
+}

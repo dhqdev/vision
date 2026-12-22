@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { contaDoAdmin, currentUser, onAuthChange, voltarParaAdmin } from "./api";
 import { RaizChat } from "./chat/RaizChat";
 import { CuboCarregando } from "./components/Carregando";
+import { RaizDialogos } from "./components/Dialogo";
 import { AvisoConexao } from "./components/shell/Conexao";
 import { BotaoTopo, FundoAmbiente } from "./components/shell/Fundo";
 import { Rodape } from "./components/shell/Rodape";
@@ -89,7 +90,7 @@ function telaDa(route: Route, user: User): ReactNode {
     case "addons":
       return administra(user) ? <Miolo><Addons /></Miolo> : <Restrito texto="Os add-ons são cuidados pela administração: todo o conteúdo já está nas abas Filmes, Séries e TV ao vivo." />;
     case "settings":
-      return <Miolo><SettingsPage /></Miolo>;
+      return <Miolo><SettingsPage route={route} /></Miolo>;
     case "console":
       return administra(user) ? <Miolo><Console /></Miolo> : <Restrito texto="O console da API fica com a administração." />;
     case "admin":
@@ -214,8 +215,8 @@ export default function App() {
 
   return (
     <ContextoCasca.Provider value={{ secao, user }}>
-      <div className={`app-vision${noPlayer ? " no-player" : ""}`}>
-        <FundoAmbiente />
+      <div className={`app-vision vidro${noPlayer ? " no-player" : ""}`}>
+        <FundoAmbiente vidro={secao === "ajustes" || secao === "addons"} />
         {/* A barra do topo fica parada: só a pílula desliza até a aba nova. */}
         {fundo && <BarraTopo secao={secao} user={user} />}
         {fundo ? [
@@ -240,6 +241,7 @@ export default function App() {
         {!noPlayer && <NavegacaoMobile secao={secao} route={fundo ?? route} />}
         <RaizChat />
         <Toast message={notice} onDone={() => setNotice(null)} />
+        <RaizDialogos />
         <EscolhaPerfil key={user.id} />
         <Onboarding key={`onb-${user.id}`} user={user} />
         <FaixaEntrouComo user={user} />

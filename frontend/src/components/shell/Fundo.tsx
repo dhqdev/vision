@@ -67,7 +67,8 @@ const COLINAS = [
   "M0 176 C220 142 380 184 580 156 C780 128 940 180 1130 154 C1270 134 1370 160 1440 148 V220 H0 Z",
 ];
 
-export function FundoAmbiente() {
+/** `vidro`: nas telas de configuração, manchas de cor que andam atrás das superfícies de vidro. */
+export function FundoAmbiente({ vidro = false }: { vidro?: boolean }) {
   const url = useSyncExternalStore(assinar, atual, atual);
   const clima = useClima();
   const [camadas, setCamadas] = useState<Camada[]>([]);
@@ -99,6 +100,7 @@ export function FundoAmbiente() {
       <span className="fundo-estrelas perto" />
       <span className="fundo-luz" />
       {camadas.map((c) => <img key={c.n} src={c.url} alt="" referrerPolicy="no-referrer" />)}
+      <span className={`fundo-vidro${vidro ? " aceso" : ""}`}><i /><i /><i /></span>
       <svg className="fundo-colinas" viewBox="0 0 1440 220" preserveAspectRatio="none">
         {COLINAS.map((d, i) => <path key={i} d={d} />)}
       </svg>

@@ -686,17 +686,3 @@ html:not(.modo-tv) .ajc-icone-chat { position: relative; }
 .aj-idioma:active { transform: scale(0.95); }
 .aj-idioma.on { background: #fff; color: #0a0b10; border-color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
 .aj-bandeira { width: 24px; height: 16px; border-radius: 4px; overflow: hidden; display: block; flex: none; }
-
-/* As caixinhas viram chaves (o texto à esquerda, a chave à direita). */
-.page.pagina-ajustes label.check {
-  display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 16px;
-  white-space: normal; padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.07);
-}
-.pagina-ajustes .toolbar { margin-top: 0.6rem; }
-.pagina-ajustes .btn.primary {
-  background: #fff; color: #0a0b10; border-color: #fff; font-weight: 700; padding: 0.6rem 1.5rem;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
-  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
-}
-.pagina-ajustes .btn.primary:hover:not(:disabled) { transform: scale(1.04); border-color: #fff; }
-.pagina-ajustes .btn.primary:active:not(:disabled) { transform: scale(0.97); }

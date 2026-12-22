@@ -4,6 +4,7 @@
  * erros, Telegram e os add-ons do sistema. Conversa com /api/superadmin/* usando a sessão da conta.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { RaizDialogos } from "../components/Dialogo";
 import { currentUser, get, logout, onAuthChange, updateUser } from "../api";
 import { iniciarEstadoChat, useChat } from "../chat/estado";
 import { MarcaVision } from "../components/Marca";
@@ -257,9 +258,10 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
   const versao = atualizacao?.current ?? resumo?.version;
 
   return (
-    <div className={recolhido ? "adm adm-recolhido" : "adm"}>
+    <div className={recolhido ? "adm vidro adm-recolhido" : "adm vidro"}>
       <Avisos />
       <Perguntas />
+      <RaizDialogos />
       <aside className="adm-lateral" aria-label="Menu do painel">
         <div className="adm-marca">
           <MarcaVision tamanho={28} />

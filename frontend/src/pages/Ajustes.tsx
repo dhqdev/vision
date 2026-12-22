@@ -8,7 +8,7 @@ import { API_BASE, logout } from "../api";
 import { BALAO, SeloChat } from "../chat/BotaoChat";
 import { abrirChat, useChat } from "../chat/estado";
 import { AvisosDeJogos } from "../components/AvisosDeJogos";
-import { IconeAddons, IconeAjustes, IconeCodigo, IconeEscudo, IconeLista, IconeMensagens, IconeSair, IconeSeta } from "../components/Icones";
+import { IconeAddons, IconeAjustes, IconeCodigo, IconeEscudo, IconeLista, IconePerfis, IconeSair, IconeSeta } from "../components/Icones";
 import { Avatar } from "../components/shell/Navegacao";
 import { Tela } from "../components/shell/Tela";
 import { Toast } from "../components/ui";
@@ -128,7 +128,7 @@ export default function Ajustes({ user }: { user: User }) {
             )}
             <Cartao icone={<IconeLista />} titulo="Minha lista" sobre="Os títulos guardados, o Continuar assistindo e o histórico"
               aoAbrir={() => navigate("/library")} />
-            <Cartao icone={<IconeAjustes />} titulo="Perfis" sobre="Até 10 perfis na conta, cada um com a própria lista; Kids com faixa etária e PIN"
+            <Cartao icone={<IconePerfis />} titulo="Perfis" sobre="Até 10 perfis na conta, cada um com a própria lista; Kids com faixa etária e PIN"
               aoAbrir={() => abrirPerfis("gerenciar")} />
           </nav>
         </section>
@@ -170,15 +170,6 @@ export default function Ajustes({ user }: { user: User }) {
             <nav className="ajc-grade" aria-label="Administração">
               {admin && <Cartao icone={<IconeEscudo />} titulo="Administração" sobre="Usuários, add-ons do servidor e saúde do sistema" aoAbrir={() => navigate("/admin")} />}
               {user.superAdmin && <Cartao icone={<IconeEscudo />} titulo="Painel do super admin" sobre="Usuários, acessos, Telegram e o servidor inteiro" aoAbrir={() => { location.href = "/admin"; }} />}
-              {admin && <Cartao icone={<IconeMensagens />} titulo="Caixa de mensagens" sobre="Todas as conversas com o suporte" aoAbrir={() => navigate("/messages")} />}
-            </nav>
-          </section>
-        )}
-
-        {(admin || user.superAdmin) && (
-          <section className="ajc-secao" aria-labelledby="ajc-secao-dev">
-            <h2 className="ajc-secao-titulo" id="ajc-secao-dev">Para desenvolvedores</h2>
-            <nav className="ajc-grade" aria-label="Para desenvolvedores">
               <Cartao icone={<IconeCodigo />} titulo="Console da API" sobre="Testar as rotas do Vision direto do navegador" aoAbrir={() => navigate("/console")} />
             </nav>
           </section>

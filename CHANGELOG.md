@@ -10,6 +10,10 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Configurações com cara nova: botões e cartões de vidro, transparentes, com luz na borda e manchas de cor atrás. Vale para Ajustes, Preferências, Add-ons, Administração, Perfis e o painel do super admin.
+- Preferências refeita: seções ao lado, cada toque é salvo sozinho, idiomas de legenda por toque (na ordem que você quiser) e uma prévia de como a legenda fica.
+- As perguntas ("Remover?", "Excluir a conta?") abrem numa janela do próprio Vision, no lugar da caixa do navegador.
+
 ## [0.24.0] - 2026-12-22
 
 - FenixFlix ligado para todos: filmes, séries e animes dublados, sem torrent. Quem o tinha desligado (ou não tinha) recebe ligado uma única vez, na atualização; dá para desligar no painel.

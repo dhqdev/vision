@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { del, enc, errorMessage, get, patch, post, put } from "../api";
+import { CabecaAjustes } from "../components/CabecaAjustes";
+import { confirmar } from "../components/Dialogo";
 import { Empty, ErrorBox, Spinner, Toast, useLoad } from "../components/ui";
 import type { InstalledAddon, Manifest, PublicSystemAddon, RegistryCategory, RegistryItem } from "../types";
 
@@ -18,13 +20,13 @@ export default function Addons() {
   const [toast, setToast] = useState<string | null>(null);
   return (
     <div className="page">
-      <h1>Add-ons</h1>
+      <CabecaAjustes titulo="Add-ons" />
       <div className="tabs">
         <button className={tab === "installed" ? "active" : ""} onClick={() => setTab("installed")}>
           Instalados
         </button>
         <button className={tab === "registry" ? "active" : ""} onClick={() => setTab("registry")}>
-          Registro (mais usados + comunidade)
+          Catálogo de add-ons
         </button>
       </div>
       {tab === "installed" ? <Installed onToast={setToast} /> : <Registry onToast={setToast} />}
@@ -152,9 +154,11 @@ function Installed({ onToast }: { onToast: (m: string) => void }) {
         <button
           className="btn"
           disabled={busy}
-          onClick={() =>
-            confirm("Remover todos os seus add-ons pessoais? Os add-ons ativos para todos continuam funcionando.") && act(() => post("/api/addons/reset"), "Add-ons pessoais restaurados")
-          }
+          onClick={async () => {
+            if (await confirmar({ titulo: "Remover todos os seus add-ons pessoais?", texto: "Os add-ons ativos para todos continuam funcionando.", ok: "Remover", perigo: true })) {
+              void act(() => post("/api/addons/reset"), "Add-ons pessoais restaurados");
+            }
+          }}
         >
           Restaurar padrões
         </button>
@@ -198,7 +202,9 @@ function Installed({ onToast }: { onToast: (m: string) => void }) {
                 </button>
               )}
               {!a.protected && (
-                <button className="btn small danger" disabled={busy} onClick={() => confirm(`Remover ${a.manifest.name}?`) && act(() => del(`/api/addons/${enc(a.key)}`), "Removido")}>
+                <button className="btn small danger" disabled={busy} onClick={async () => {
+                  if (await confirmar({ titulo: `Remover ${a.manifest.name}?`, ok: "Remover", perigo: true })) void act(() => del(`/api/addons/${enc(a.key)}`), "Removido");
+                }}>
                   Remover
                 </button>
               )}

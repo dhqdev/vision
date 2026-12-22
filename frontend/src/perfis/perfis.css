@@ -141,12 +141,12 @@
   transition: background 0.2s, border-color 0.2s, transform 0.2s;
 }
 .perfis-botao svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.perfis-botao:hover, .perfis-botao:focus-visible { border-color: #4ff3e0; background: rgba(79, 243, 224, 0.12); transform: translateY(-1px); }
+.perfis-botao:hover, .perfis-botao:focus-visible { border-color: rgba(255, 255, 255, 0.5); background: var(--vd-botao-forte); transform: translateY(-1px); }
 .perfis-botao.discreto { border-color: transparent; background: none; color: rgba(255, 255, 255, 0.6); }
-.perfis-botao.principal { border-color: transparent; color: #04141a; background: linear-gradient(120deg, #a78bfa, #8b5cf6); }
+.perfis-botao.principal { border-color: rgba(221, 214, 254, 0.5); color: #fff; background: var(--vd-violeta); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 14px 20px -14px rgba(255, 255, 255, 0.5), 0 14px 36px -12px rgba(124, 58, 237, 0.75); }
 .perfis-botao.principal:disabled { opacity: 0.45; cursor: not-allowed; }
-.perfis-botao.perigo { border-color: rgba(255, 110, 110, 0.5); color: #ffb3b3; }
-.perfis-botao.perigo:hover, .perfis-botao.perigo:focus-visible { background: rgba(255, 90, 90, 0.16); border-color: #ff7a7a; }
+.perfis-botao.perigo { border-color: rgba(252, 165, 165, 0.36); color: #fecaca; background: var(--vd-perigo); }
+.perfis-botao.perigo:hover, .perfis-botao.perigo:focus-visible { background: var(--vd-perigo); filter: brightness(1.25); }
 
 /* editar */
 .perfis-editar { max-width: 760px; }

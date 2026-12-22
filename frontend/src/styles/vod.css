@@ -22,8 +22,13 @@
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  /* A força do conjunto, em cada peça e não na caixa: opacidade na caixa toda
+     manda o aparelho montar a tela à parte antes de juntar, a cada quadro. */
+  --forca: 1;
 }
 
+/* A do cartão sob o mouse, nítida, com os véus por cima. */
+.vod-fundo-destaque .nitida { position: absolute; inset: 0; opacity: var(--forca); }
 .vod-fundo-destaque img {
   position: absolute;
   inset: 0;
@@ -32,20 +37,23 @@
   object-fit: cover;
   object-position: center 25%;
   opacity: 0.85;
-  transition: opacity 0.4s ease-in-out;
-  animation: vod-destaque-fadein 0.35s ease forwards;
+  animation: vod-destaque-fadein 0.35s ease;
 }
 
-.vod-fundo-destaque img.idle {
-  opacity: 0.45;
-  filter: blur(12px);
-  transform: scale(1.08);
+/* A do destaque, que já chega borrada e com os véus (FundoDestaque.tsx). Com
+   um cartão sob o mouse, ela quase some atrás da nítida. */
+.vod-fundo-destaque .borrada {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  opacity: var(--forca);
+  transition: opacity 0.35s ease;
+  animation: vod-destaque-fadein 0.35s ease;
 }
+.vod-fundo-destaque.com-nitida .borrada { opacity: calc(var(--forca) * 0.15); }
 
-@keyframes vod-destaque-fadein {
-  from { opacity: 0; }
-  to { opacity: 0.85; }
-}
+@keyframes vod-destaque-fadein { from { opacity: 0; } }
 
 .vod-fundo-destaque-veu-horiz {
   position: absolute;
@@ -1386,7 +1394,7 @@ body:has(.barra-topo.oculta) .vod-sub-barra {
 /* ═════════ Visual limpo: busca em cima, abas que quebram linha, sem rolagem lateral ═════════ */
 
 .vod-catalog { overflow-x: clip; }
-.vod-catalog .vod-fundo-destaque { opacity: 0.55; }
+.vod-catalog .vod-fundo-destaque { --forca: 0.55; }
 
 .vod-sub-barra {
   flex-direction: column;

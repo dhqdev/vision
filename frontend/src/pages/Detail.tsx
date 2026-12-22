@@ -617,8 +617,8 @@ export default function Detail({ route }: { route: Route }) {
                   ))}
                 </div>
               )}
-              <div className="vod-episodios-trilha" ref={trilha}
-                onWheel={(e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) e.currentTarget.scrollLeft += e.deltaY; }}>
+              {/* A roda do mouse rola a ficha, mesmo em cima dos episódios (de lado: as setas, o trackpad ou Shift). */}
+              <div className="vod-episodios-trilha" ref={trilha}>
                 {episodiosDaTemporada.map((v) => {
                   const pt = v.episode !== undefined ? epPt.get(v.episode) : undefined;
                   const assistido = watched.has(v.id);

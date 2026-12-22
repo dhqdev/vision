@@ -1,4 +1,8 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
+import { estaRolando } from "../lib/rolagem";
+
+/** De quanto em quanto tempo o brilho atravessa a marca de novo. */
+const ENTRE_BRILHOS_MS = 20_000;
 
 /**
  * A marca do Vision: um V de duas fitas arredondadas, uma lilás e uma violeta,
@@ -8,7 +12,10 @@ import { useId } from "react";
  * O efeito (styles/efeitos.css):
  * - ao aparecer, as fitas descem abertas e se fecham no V, como um olho que
  *   foca; quando elas se encontram, o foco acende e solta uma onda de luz;
- * - parada, o foco respira e, de tempos em tempos, um brilho atravessa o V;
+ * - parada, ela descansa: de tempos em tempos um brilho atravessa o V, e só.
+ *   Nada nela roda sem parar: uma animação dentro do SVG obriga o navegador a
+ *   refazer a página inteira a cada quadro (60 vezes por segundo, em toda tela
+ *   com a marca), e isso sozinho pesava na rolagem do celular;
  * - com o mouse em cima (dentro de um link ou botão), as fitas se abrem um
  *   pouco, o foco cresce e solta outra onda; ao clicar, a marca afunda.
  * Quem pede menos movimento vê a marca parada. `quieta` desliga tudo (para
@@ -21,6 +28,17 @@ export function MarcaVision({ tamanho = 32, className = "", quieta = false }: { 
   const id = `vs-marca-${useId().replace(/:/g, "")}`;
   const parada = quieta || (typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   const brilho = `url(#${id}-b)`;
+  const passa = useRef<SVGAnimateTransformElement>(null);
+  useEffect(() => {
+    if (parada) return;
+    const t = window.setInterval(() => {
+      const a = passa.current;
+      // Escondida (a barra do computador no celular), em outra aba ou com a página rolando: fica para a próxima.
+      if (!a || document.hidden || estaRolando() || !a.ownerSVGElement?.getClientRects().length) return;
+      try { a.beginElement(); } catch { /* navegador sem SMIL: fica parada */ }
+    }, ENTRE_BRILHOS_MS);
+    return () => window.clearInterval(t);
+  }, [parada]);
   return (
     <svg className={`marca-vision${quieta ? " marca-quieta" : ""} ${className}`.trim()} width={tamanho} height={tamanho} viewBox="0 0 64 64" aria-hidden="true">
       <defs>
@@ -37,7 +55,7 @@ export function MarcaVision({ tamanho = 32, className = "", quieta = false }: { 
           <stop offset="0" stopColor="#fff" stopOpacity="0" />
           <stop offset="0.5" stopColor="#fff" stopOpacity="0.9" />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
-          {!parada && <animateTransform attributeName="gradientTransform" type="translate" values="0 0; 112 0; 112 0" keyTimes="0; 0.2; 1" dur="7s" begin="1.1s" repeatCount="indefinite" />}
+          {!parada && <animateTransform ref={passa} attributeName="gradientTransform" type="translate" values="0 0; 112 0" dur="1.4s" begin="1.1s" fill="freeze" />}
         </linearGradient>
         <radialGradient id={`${id}-f`}>
           <stop offset="0" stopColor="#ffffff" />

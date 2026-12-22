@@ -11,6 +11,8 @@ import type { Secao } from "./secao";
 interface Casca { secao: Secao; user: User }
 
 export const ContextoCasca = createContext<Casca | null>(null);
+/** A tela está de saída (deslizando para fora enquanto a nova entra). */
+export const ContextoSaindo = createContext(false);
 
 export function useCasca(): Casca | null {
   return useContext(ContextoCasca);

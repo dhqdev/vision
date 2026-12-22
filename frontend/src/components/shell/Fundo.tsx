@@ -1,13 +1,21 @@
 /**
  * O fundo do app, em camadas, do mais longe ao mais perto: o céu escuro com as
- * manchas de cor, as estrelas (duas distâncias), a luz que se move devagar, a
- * imagem do destaque desfocada (que tinge tudo) e as colinas no pé da tela.
- * Cada camada anda um pouco diferente com o mouse e com a rolagem: é isso que
- * dá a profundidade. Tudo em transform e opacity, no compositor; parado para
- * quem pede menos movimento e na TV. Também o botão de voltar ao topo, com o
- * anel que enche conforme a página rola.
+ * manchas de cor, as estrelas (duas distâncias), a luz, a imagem do destaque
+ * borrada (que tinge tudo) e as colinas no pé da tela. As estrelas de perto e as
+ * colinas andam com o mouse e com a rolagem, cada uma no seu passo, e o céu fica
+ * parado: é isso que dá a profundidade. Tudo em transform e opacity, no
+ * compositor; parado para quem pede menos movimento. Também o botão de voltar ao
+ * topo, com o anel que enche conforme a página rola.
+ *
+ * O fundo está atrás de tudo, em toda tela, então o que ele custa se paga em
+ * cada quadro da rolagem: cada camada solta do tamanho da tela é uma tela
+ * inteira a mais para o aparelho juntar. Por isso só é solto o que se mexe. O
+ * céu, as estrelas de longe, a luz e a vinheta são pintados numa folha só, e a
+ * imagem já vem borrada, com a vinheta dela (ImagemBorrada). No celular, no
+ * tablet e na TV, sem mouse, as estrelas de perto também vão na folha (.quieto).
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { CanvasBorrado, carregarMiuda } from "../ImagemBorrada";
 import { ehTv } from "../../epoca/aparelho";
 import { useClima } from "../../epoca/efeitos";
 import { TEMAS } from "../../epoca/temas";
@@ -34,13 +42,37 @@ export function useFundo(url: string | null | undefined) {
   }, [url]);
 }
 
-interface Camada { url: string; n: number }
+interface Camada { img: HTMLImageElement; n: number }
+
+/**
+ * A vinheta (a mesma do ::after, em layout.css) pintada em cima da imagem: ela
+ * passa 12% da tela para cada lado, e a vinheta vale para a tela.
+ */
+function vinheta(g: CanvasRenderingContext2D, larg: number, alt: number) {
+  const tela = { x: larg * 0.12 / 1.24, y: alt * 0.12 / 1.24, l: larg / 1.24, a: alt / 1.24 };
+  const baixo = g.createLinearGradient(0, tela.y, 0, tela.y + tela.a);
+  baixo.addColorStop(0, "rgba(10, 10, 15, 0)");
+  baixo.addColorStop(1, "rgba(10, 10, 15, 0.16)");
+  g.fillStyle = baixo;
+  g.fillRect(0, 0, larg, alt);
+  g.save();
+  g.translate(tela.x + tela.l * 0.5, tela.y + tela.a * 0.42);
+  g.scale(tela.l * 1.2, tela.a * 0.95);
+  const bordas = g.createRadialGradient(0, 0, 0, 0, 0, 1);
+  bordas.addColorStop(0.55, "rgba(5, 4, 9, 0)");
+  bordas.addColorStop(1, "rgba(5, 4, 9, 0.5)");
+  g.fillStyle = bordas;
+  g.fillRect(-2, -2, 4, 4);
+  g.restore();
+}
+
+const comMouse = () => !ehTv() && !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
 
 /** As camadas acompanham o mouse (as de perto andam mais). Só onde há mouse. */
-function useParalaxe(caixa: React.RefObject<HTMLDivElement | null>) {
+function useParalaxe(caixa: React.RefObject<HTMLDivElement | null>, ligada: boolean) {
   useEffect(() => {
     const el = caixa.current;
-    if (!el || ehTv() || !window.matchMedia?.("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)").matches) return;
+    if (!el || !ligada || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     let quadro = 0;
     let alvo = [0, 0];
     let pos = [0, 0];
@@ -57,7 +89,7 @@ function useParalaxe(caixa: React.RefObject<HTMLDivElement | null>) {
     };
     window.addEventListener("pointermove", mexeu, { passive: true });
     return () => { window.removeEventListener("pointermove", mexeu); cancelAnimationFrame(quadro); };
-  }, [caixa]);
+  }, [caixa, ligada]);
 }
 
 /** As colinas do pé da tela, três fileiras: a de trás clara e enevoada, a da frente quase preta. */
@@ -67,40 +99,55 @@ const COLINAS = [
   "M0 176 C220 142 380 184 580 156 C780 128 940 180 1130 154 C1270 134 1370 160 1440 148 V220 H0 Z",
 ];
 
-/** `vidro`: nas telas de configuração, manchas de cor que andam atrás das superfícies de vidro. */
+/** Quanto as manchas do vidro levam para apagar (a transição de .fundo-vidro, em vidro.css). */
+const MANCHAS_APAGAM = 700;
+
+/**
+ * As manchas de cor das telas de configuração (vidro.css). Só existem enquanto
+ * aparecem: escondidas, seguiriam andando por trás de todas as outras telas.
+ */
+function ManchasDoVidro({ acesas }: { acesas: boolean }) {
+  const [montadas, setMontadas] = useState(acesas);
+  useEffect(() => {
+    if (acesas) { setMontadas(true); return; }
+    const t = window.setTimeout(() => setMontadas(false), MANCHAS_APAGAM);
+    return () => window.clearTimeout(t);
+  }, [acesas]);
+  if (!acesas && !montadas) return null;
+  return <span className={`fundo-vidro${acesas ? " aceso" : ""}`}><i /><i /><i /></span>;
+}
+
+/** `vidro`: nas telas de configuração, manchas de cor atrás das superfícies de vidro. */
 export function FundoAmbiente({ vidro = false }: { vidro?: boolean }) {
   const url = useSyncExternalStore(assinar, atual, atual);
   const clima = useClima();
   const [camadas, setCamadas] = useState<Camada[]>([]);
   const conta = useRef(0);
   const caixa = useRef<HTMLDivElement>(null);
-  useParalaxe(caixa);
+  const [mouse] = useState(comMouse);
+  useParalaxe(caixa, mouse);
 
   // Troca com fusão: a imagem nova entra por cima e a antiga sai quando ela terminou de aparecer.
   useEffect(() => {
     if (!url) { setCamadas([]); return; }
     let vivo = true;
-    const img = new Image();
-    img.referrerPolicy = "no-referrer";
-    img.decoding = "async";
-    img.onload = () => {
+    carregarMiuda(url).then((img) => {
       if (!vivo) return;
       const n = ++conta.current;
-      setCamadas((c) => [...c.slice(-1), { url, n }]);
+      setCamadas((c) => [...c.slice(-1), { img, n }]);
       window.setTimeout(() => { if (vivo) setCamadas((c) => c.filter((x) => x.n >= n)); }, 1400);
-    };
-    img.src = url;
+    }).catch(() => undefined);
     return () => { vivo = false; };
   }, [url]);
 
   return (
-    <div ref={caixa} className={`fundo-ambiente${clima ? ` com-clima clima-${clima}` : ""}`} aria-hidden="true"
+    <div ref={caixa} className={`fundo-ambiente${mouse ? "" : " quieto"}${clima ? ` com-clima clima-${clima}` : ""}`} aria-hidden="true"
       style={clima ? ({ "--clima-1": TEMAS[clima].fundo[0], "--clima-2": TEMAS[clima].fundo[1] } as React.CSSProperties) : undefined}>
       <span className="fundo-estrelas longe" />
-      <span className="fundo-estrelas perto" />
       <span className="fundo-luz" />
-      {camadas.map((c) => <img key={c.n} src={c.url} alt="" referrerPolicy="no-referrer" />)}
-      <span className={`fundo-vidro${vidro ? " aceso" : ""}`}><i /><i /><i /></span>
+      <span className="fundo-estrelas perto" />
+      {camadas.map((c) => <CanvasBorrado key={c.n} img={c.img} raio={72} saturacao={1.5} brilho={0.6} porCima={vinheta} className="fundo-imagem" />)}
+      <ManchasDoVidro acesas={vidro} />
       <svg className="fundo-colinas" viewBox="0 0 1440 220" preserveAspectRatio="none">
         {COLINAS.map((d, i) => <path key={i} d={d} />)}
       </svg>
@@ -114,13 +161,19 @@ export function BotaoTopo() {
   const [visivel, setVisivel] = useState(false);
   useEffect(() => {
     let pedido = 0;
+    let anel = -1;
     const medir = () => {
       pedido = 0;
-      const el = document.scrollingElement || document.documentElement;
-      const max = el.scrollHeight - el.clientHeight;
-      const y = el.scrollTop;
+      const y = window.scrollY;
       setVisivel(y > 700);
-      botao.current?.style.setProperty("--rolado", String(max > 0 ? Math.min(1, y / max) : 0));
+      if (y <= 700) return; // escondido: nada para medir nem para pintar
+      // O anel anda de 2 em 2 por cento: menos que isso ninguém vê, e cada mudança é uma pintura.
+      const el = document.documentElement;
+      const max = el.scrollHeight - el.clientHeight;
+      const novo = max > 0 ? Math.round(Math.min(1, y / max) * 50) / 50 : 0;
+      if (novo === anel) return;
+      anel = novo;
+      botao.current?.style.setProperty("--rolado", String(novo));
     };
     const aoRolar = () => { if (!pedido) pedido = requestAnimationFrame(medir); };
     medir();

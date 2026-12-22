@@ -1,10 +1,12 @@
 /**
  * Uma faixa que rola para o lado (pílulas de categoria, filtros): no
- * computador ganha setas nas pontas, a roda do mouse anda para o lado, dá para
- * arrastar com o mouse e as bordas somem num degradê quando há mais coisa
- * escondida. No toque, é só deslizar. A pílula escolhida vem para o meio.
+ * computador ganha setas nas pontas, a roda do mouse anda para o lado (se a
+ * página estava parada), dá para arrastar com o mouse e as bordas somem num
+ * degradê quando há mais coisa escondida. No toque, é só deslizar. A pílula
+ * escolhida vem para o meio.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { estaRolando } from "../lib/rolagem";
 import "../styles/trilho.css";
 
 export function Trilho({ children, rotulo, className = "", faixaClassName = "", ativo }: {
@@ -37,15 +39,21 @@ export function Trilho({ children, rotulo, className = "", faixaClassName = "", 
     return () => { ro.disconnect(); mo.disconnect(); };
   }, [medir]);
 
-  // A roda do mouse (para cima e para baixo) anda para o lado; nas pontas, a página rola normal.
+  // A roda do mouse (para cima e para baixo) anda para o lado; nas pontas, a página
+  // rola normal. E se a página já vinha rolando e a faixa só passou embaixo do
+  // mouse, ela continua: a faixa não segura a rolagem no meio do caminho.
   useEffect(() => {
     const el = faixa.current;
     if (!el) return;
+    let andouEm = -Infinity;
     const roda = (e: WheelEvent) => {
       if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY) || el.scrollWidth <= el.clientWidth) return;
       const noInicio = el.scrollLeft <= 0 && e.deltaY < 0;
       const noFim = el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 && e.deltaY > 0;
       if (noInicio || noFim) return;
+      const agora = performance.now();
+      if (estaRolando() && agora - andouEm > 250) return;
+      andouEm = agora;
       e.preventDefault();
       el.scrollLeft += e.deltaY;
     };

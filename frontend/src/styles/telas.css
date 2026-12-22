@@ -73,6 +73,14 @@
 }
 .fileira-trilho::-webkit-scrollbar { display: none; }
 .fileira { --fileira-borda: clamp(1rem, 3vw, 3rem); }
+/* Fileiras fora da tela não são desenhadas: o navegador pula o layout e a pintura
+   delas e guarda o lugar. A altura guardada é a de verdade (a das deitadas está
+   em cartao-deitado.css, a do celular em inicio.css): com uma altura chutada, a
+   página mudava de tamanho enquanto rolava. */
+.tela-inicio .fileira, .vs-fileiras .fileira { content-visibility: auto; contain-intrinsic-size: auto var(--fileira-alta); }
+.fileira { --fileira-alta: 360px; }
+.fileira-ranking { --fileira-alta: 260px; }
+.fileira-streaming { --fileira-alta: clamp(175px, 14.6vw, 211px); }
 /* Rolar a fileira (ou clicar rápido nas setas) não seleciona os cartões: era o véu lilás por cima deles. */
 .fileira-corpo { -webkit-user-select: none; user-select: none; }
 /* Setas: pequenas, uma em cada ponta, no espaço da borda (fora dos cartões), na altura do meio dos cartões. */
@@ -108,6 +116,12 @@
 }
 .cartao-capa strong { font-size: 0.84rem; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cartao-capa small { font-size: 0.74rem; color: rgba(255, 255, 255, 0.55); }
+/* .fileira-longa (só no celular e no tablet): monta os primeiros cartões e o resto
+   quando anda (Cartoes.tsx). O lugar das duas linhas do nome já fica guardado: sem ele,
+   um nome comprido que entrasse depois faria a fileira crescer e empurraria a página
+   embaixo do dedo. */
+.fileira-longa .cartao-capa { --capa: 154px; min-height: calc(var(--capa) * 1.5 + 12px + 2.5 * 0.84rem + 1.2 * 0.74rem); }
+.fileira-longa .cartao-capa:is(.cartao-capa-larga, .cartao-capa-quadrada) { min-height: 0; }
 .cartao-capa-prog, .cartao-largo-prog { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, 0.2); }
 .cartao-capa-prog b, .cartao-largo-prog b { display: block; height: 100%; background: var(--ovion-acento, #a78bfa); }
 .cartao-capa-remover {

@@ -14,8 +14,8 @@
   background: rgba(255, 255, 255, 0.085); border: 2px solid transparent;
   transition: border-color 0.2s, box-shadow 0.25s;
 }
-/* Sem a imagem ainda: o bloco pulsa (esqueleto) e o nome espera. */
-.cartao-deitado-img:not(.carregou) { animation: esq-pulsa 1.6s ease-in-out infinite; }
+/* Sem a imagem ainda: o bloco cinza parado e o nome espera. Ele não pulsa: as
+   imagens só chegam perto da tela, e eram centenas de cartões animando fora dela. */
 .cartao-deitado-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.3s ease; }
 .cartao-deitado-img.carregou img { opacity: 1; }
 .cartao-deitado-img img.so-capa { object-position: center 20%; }
@@ -45,16 +45,24 @@
 /* ═════════ Computador e notebook ═════════
    5 cartões por linha (4 em telas estreitas) e um pedaço do próximo, que
    aparece no espaço da borda. A largura sai do trilho (100% = a área sem a borda). */
-html:not(.modo-tv) .fileira-deitada .fileira-trilho {
+html:not(.modo-tv) .fileira-deitada {
   --por-linha: 5; --vao: clamp(6px, 0.5vw, 10px);
+  --letra-titulo: clamp(1.2rem, 1.45vw, 1.8rem); --vao-titulo: clamp(0.5rem, 0.75vw, 0.95rem);
+  --linha-titulo: calc(1.5 * var(--letra-titulo) + 6px);
+  /* O lugar guardado (telas.css): o título, o espaço dele, o do trilho (10px) e o cartão, que é 16:9. */
+  --fileira-alta: calc(var(--linha-titulo) + var(--vao-titulo) + 10px + (100vw - 2 * var(--fileira-borda) - (var(--por-linha) - 1) * var(--vao)) / var(--por-linha) * 9 / 16);
+}
+/* No toque os botões têm 44px de altura (base.css), o "Ver tudo" do título também. */
+@media (hover: none) and (pointer: coarse) { html:not(.modo-tv) .fileira-deitada { --linha-titulo: 44px; } }
+html:not(.modo-tv) .fileira-deitada .fileira-trilho {
   gap: var(--vao); padding-top: 4px; padding-bottom: 6px; margin-top: 0;
 }
 html:not(.modo-tv) .fileira-deitada .cartao-deitado,
 html:not(.modo-tv) .fileira-deitada .esq-deitado { width: calc((100% - (var(--por-linha) - 1) * var(--vao)) / var(--por-linha)); }
 @media (max-width: 1099px) {
-  html:not(.modo-tv) .fileira-deitada .fileira-trilho { --por-linha: 4; }
+  html:not(.modo-tv) .fileira-deitada { --por-linha: 4; }
 }
-html:not(.modo-tv) .fileira-deitada > header { margin-bottom: clamp(0.5rem, 0.75vw, 0.95rem); }
+html:not(.modo-tv) .fileira-deitada > header { margin-bottom: var(--vao-titulo); }
 html:not(.modo-tv) .fileira-deitada h2,
 html:not(.modo-tv) .fileira-ranking h2,
 html:not(.modo-tv) .esq-fileira h2 { font-size: clamp(1.2rem, 1.45vw, 1.8rem); font-weight: 700; letter-spacing: -0.01em; }

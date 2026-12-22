@@ -230,8 +230,9 @@ html:not(.modo-tv) .vidro .ajc-cartao.destaque {
 /* ───────────── a cor por trás do vidro ─────────────
    Sem nada atrás, vidro é só cinza: nas telas de configuração o fundo ganha
    manchas de cor que andam devagar (components/shell/Fundo.tsx). */
-.fundo-vidro { position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity 0.7s ease; }
-.fundo-vidro.aceso { opacity: 1; }
+.fundo-vidro { position: absolute; z-index: 1; inset: 0; overflow: hidden; opacity: 0; transition: opacity 0.7s ease; } /* por cima da imagem do destaque */
+.fundo-vidro.aceso { opacity: 1; animation: vidro-acende 0.7s ease; }
+@keyframes vidro-acende { from { opacity: 0; } }
 .fundo-vidro i { position: absolute; border-radius: 50%; will-change: transform; }
 .fundo-vidro i:nth-child(1) { width: 62vmax; height: 62vmax; left: -18vmax; top: -22vmax; background: radial-gradient(closest-side, rgba(139, 92, 246, 0.5), transparent); animation: vidro-anda-1 34s ease-in-out infinite alternate; }
 .fundo-vidro i:nth-child(2) { width: 54vmax; height: 54vmax; right: -16vmax; top: 8vmax; background: radial-gradient(closest-side, rgba(56, 132, 248, 0.38), transparent); animation: vidro-anda-2 42s ease-in-out infinite alternate; }
@@ -240,9 +241,28 @@ html:not(.modo-tv) .vidro .ajc-cartao.destaque {
 @keyframes vidro-anda-2 { to { transform: translate3d(-14vmax, 7vmax, 0) scale(0.92); } }
 @keyframes vidro-anda-3 { to { transform: translate3d(-10vmax, -9vmax, 0) scale(1.15); } }
 
+/* Sem mouse (celular, tablet, TV) as manchas ficam paradas, na mesma folha do
+   céu: andando, obrigavam a tela a ser refeita sem parar, até com ela parada. */
+.fundo-ambiente.quieto .fundo-vidro i { animation: none; will-change: auto; }
+
 @media (max-width: 768px) {
   :root { --vd-filtro: blur(16px) saturate(160%); }
   .vidro .card { border-radius: 22px; padding: 1.15rem; }
+}
+/* No toque os painéis não desfocam: atrás deles só há manchas lisas de cor, que
+   borradas ficam iguais, e o desfoque de cada um seria refeito a cada quadro da
+   rolagem. A cor que ele acendia vai no próprio painel. Só a faixa de abas das
+   Preferências desfoca: o texto passa por baixo dela. */
+@media (hover: none), (pointer: coarse) {
+  :root {
+    --vd-painel:
+      linear-gradient(150deg, rgba(255, 255, 255, 0.115) 0%, rgba(255, 255, 255, 0.045) 34%, rgba(255, 255, 255, 0.025) 66%, rgba(255, 255, 255, 0.075) 100%),
+      rgba(17, 8, 66, 0.36);
+  }
+  .vidro :is(.card, .ajc-perfil, .ajc-cartao, .ajc-interruptor, .avisos-linha, .avisos-lista li, .stat, .addon-card, .page > .toolbar .btn, .tabs) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .fundo-vidro i { animation: none; }

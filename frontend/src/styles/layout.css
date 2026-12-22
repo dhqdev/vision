@@ -4,9 +4,12 @@
    CSS: ajusta o que topbar.css, mobile-nav.css, telas.css e inicio.css fazem. */
 
 /* ═════════ Fundo ambiente ═════════
-   Camadas do mais longe ao mais perto (components/shell/Fundo.tsx): céu,
-   estrelas, luz, a imagem do destaque e as colinas. --mx e --my (-1 a 1) são o
-   mouse; a rolagem move as camadas onde o navegador tem animation-timeline. */
+   Camadas do mais longe ao mais perto (components/shell/Fundo.tsx): uma folha
+   parada (o céu, as estrelas de longe, a luz e a vinheta), as estrelas de perto,
+   a imagem do destaque e as colinas. --mx e --my (-1 a 1) são o mouse; a rolagem
+   move as que andam onde o navegador tem animation-timeline. O que não anda não
+   ganha transform nem animação: seria mais uma tela inteira para juntar a cada
+   quadro da rolagem. */
 .fundo-ambiente {
   --cor-1: rgba(124, 58, 237, 0.32);
   --cor-2: rgba(59, 130, 246, 0.24);
@@ -26,11 +29,10 @@
 .fundo-ambiente.com-clima { --cor-1: var(--clima-1); --cor-2: var(--clima-2); }
 
 /* As estrelas, repetidas num azulejo grande. As de longe são menores, mais
-   apagadas e quase não andam; as de perto brilham e andam mais. */
+   apagadas e ficam paradas; as de perto brilham e andam. */
 .fundo-estrelas { position: absolute; inset: -60px; }
 .fundo-estrelas.longe {
   opacity: 0.7;
-  transform: translate3d(calc(var(--mx) * -6px), calc(var(--my) * -4px), 0);
   background-size: 290px 290px;
   background-image:
     radial-gradient(circle at 239px 246px, rgba(221, 214, 254, 0.69) 0.4px, transparent 1.1px),
@@ -46,6 +48,7 @@
     radial-gradient(circle at 42px 16px, rgba(221, 214, 254, 0.35) 0.6px, transparent 1.3px);
 }
 .fundo-estrelas.perto {
+  z-index: 1; /* por cima da vinheta (o ::after): assim ela fica na folha do céu */
   opacity: 0.95;
   transform: translate3d(calc(var(--mx) * -18px), calc(var(--my) * -12px), 0);
   background-size: 470px 470px;
@@ -58,35 +61,28 @@
     radial-gradient(circle at 237px 268px, rgba(221, 214, 254, 0.86) 0.9px, transparent 1.6px),
     radial-gradient(circle at 222px 337px, rgba(221, 214, 254, 0.74) 1.0px, transparent 1.7px);
 }
-/* A luz: um facho largo que atravessa o fundo devagar. */
+/* A luz: um facho largo que atravessa o fundo. */
 .fundo-luz {
   position: absolute;
   inset: -20%;
   background:
     radial-gradient(34% 26% at 30% 34%, color-mix(in srgb, var(--cor-1) 85%, transparent), transparent 70%),
     radial-gradient(30% 24% at 74% 62%, color-mix(in srgb, var(--cor-2) 90%, transparent), transparent 70%);
-  animation: fundo-luz-anda 46s ease-in-out infinite alternate;
 }
-@keyframes fundo-luz-anda {
-  from { transform: translate3d(-4%, -2%, 0) scale(1); }
-  to { transform: translate3d(5%, 4%, 0) scale(1.14); }
-}
-.fundo-ambiente img {
+/* A imagem do destaque, que já chega borrada, escurecida e com a vinheta (ImagemBorrada.tsx). */
+.fundo-imagem {
   position: absolute;
+  z-index: 1;
   inset: -12%;
   width: 124%;
   height: 124%;
-  max-width: none;
-  object-fit: cover;
-  filter: blur(72px) saturate(1.5) brightness(0.6);
-  opacity: 0;
-  transform: translateZ(0);
-  animation: fundo-entra 1.3s ease forwards;
+  opacity: 0.6;
+  animation: fundo-entra 1.3s ease;
 }
-@keyframes fundo-entra { to { opacity: 0.6; } }
+@keyframes fundo-entra { from { opacity: 0; } }
 /* As colinas: cada uma mais escura e mais perto, com a crista acesa pela luz
    de trás e a névoa entre elas. */
-.fundo-colinas { position: absolute; left: -3%; right: -3%; bottom: -8px; width: 106%; height: clamp(190px, 38vh, 420px); overflow: visible; }
+.fundo-colinas { position: absolute; z-index: 1; left: -3%; right: -3%; bottom: -8px; width: 106%; height: clamp(190px, 38vh, 420px); overflow: visible; }
 .fundo-colinas path {
   transform: translate3d(calc(var(--mx) * var(--anda)), calc(var(--my) * var(--anda) * 0.4), 0);
   stroke-width: 1.2;
@@ -105,7 +101,7 @@
   height: 46vh;
   background: radial-gradient(50% 50% at 50% 60%, color-mix(in srgb, var(--cor-1) 90%, transparent), transparent 72%);
 }
-/* A vinheta: escurece as bordas e assenta o texto. */
+/* A vinheta: escurece as bordas e assenta o texto (a da imagem já vem pintada nela). */
 .fundo-ambiente::after {
   content: "";
   position: absolute;
@@ -117,14 +113,17 @@
 /* A página rolando, as camadas sobem em velocidades diferentes. */
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
-    html:not(.modo-tv) .fundo-estrelas { animation: fundo-sobe linear both; animation-timeline: scroll(root); }
-    html:not(.modo-tv) .fundo-estrelas.longe { --sobe: -24px; }
-    html:not(.modo-tv) .fundo-estrelas.perto { --sobe: -56px; }
+    html:not(.modo-tv) .fundo-estrelas.perto { animation: fundo-sobe linear both; animation-timeline: scroll(root); --sobe: -56px; }
     html:not(.modo-tv) .fundo-colinas { animation: fundo-sobe linear both; animation-timeline: scroll(root); --sobe: 46px; }
   }
 }
 @keyframes fundo-sobe { to { translate: 0 var(--sobe); } }
-html.modo-tv .fundo-luz { animation: none; }
+/* Sem mouse (celular, tablet, TV) as estrelas de perto também ficam na folha do
+   céu; as colinas seguem andando com a rolagem. A altura é a da tela sem a barra
+   do navegador: ela some e volta e o fundo não é refeito. */
+.fundo-ambiente.quieto { bottom: auto; height: 100vh; height: 100lvh; }
+.fundo-ambiente.quieto .fundo-estrelas.perto { z-index: auto; transform: none; animation: none; }
+.fundo-ambiente.quieto .fundo-colinas path { transform: none; }
 body { background: #0a0a0f; }
 /* As páginas não pintam por cima do fundo: ele aparece entre as fileiras e os
    cartões. No Início e nos catálogos o destaque termina na cor escura de
@@ -277,8 +276,10 @@ body { background: #0a0a0f; }
   .barra-topo-veu { display: none; }
 
   /* Topo do Início: fixo, transparente por cima do cartaz; ao rolar, ganha um
-     vidro escuro por trás. O enfeite e o varal da data
-     vão junto, inteiros (antes o topo rolava para baixo de um véu e partia). */
+     fundo escuro por trás. O enfeite e o varal da data
+     vão junto, inteiros (antes o topo rolava para baixo de um véu e partia).
+     Nada de backdrop-filter aqui: a página inteira passa por baixo, e o vidro
+     seria refeito a cada quadro da rolagem. Quase opaco dá o mesmo efeito. */
   .inicio-topo {
     position: fixed;
     top: 0;
@@ -300,10 +301,8 @@ body { background: #0a0a0f; }
   .inicio-topo::before { bottom: -26px; background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0)); }
   .inicio-topo::after {
     opacity: 0;
-    background: rgba(12, 11, 18, 0.8);
+    background: rgba(14, 12, 21, 0.95);
     border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-    backdrop-filter: blur(18px) saturate(150%);
-    -webkit-backdrop-filter: blur(18px) saturate(150%);
   }
   html.rolou-pagina .inicio-topo::before { opacity: 0; }
   html.rolou-pagina .inicio-topo::after { opacity: 1; }
@@ -316,10 +315,8 @@ body { background: #0a0a0f; }
   .inicio-topo:has(.enfeite-epoca) { padding-top: calc(env(safe-area-inset-top, 0px) + 21px); }
   .inicio-topo-botoes { gap: 8px; }
   .inicio-topo-botoes button {
-    background: rgba(255, 255, 255, 0.12);
+    background: rgba(118, 112, 134, 0.38);
     border: 1px solid rgba(255, 255, 255, 0.14);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
   }
   .inicio-topo-chat { color: #fff !important; }
   .inicio-topo-chat svg { width: 21px; height: 21px; }
@@ -386,10 +383,8 @@ body { background: #0a0a0f; }
   height: 46px;
   padding: 0 3px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(64, 61, 76, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 .heroi-pilula-vidro button {
   display: grid;
@@ -547,12 +542,11 @@ body { background: #0a0a0f; }
 @media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
   .botao-topo { right: 14px; bottom: calc(var(--nav-mobile-espaco, 86px) + 4px); width: 44px; height: 44px; min-height: 0; }
 }
-body:has(.movie-player-overlay) .botao-topo,
+body:has(.player-casca:not(.player-fechando) > .movie-player-overlay) .botao-topo,
 html.busca-aberta .botao-topo { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
-  .fundo-ambiente img { animation: none; opacity: 0.6; }
-  .fundo-luz { animation: none; }
+  .fundo-imagem { animation: none; }
   .rodape-sprite { animation: none !important; }
   .inicio-topo::before, .inicio-topo::after { transition: none; }
   .barra-topo .barra-abas button.on { animation: none; }

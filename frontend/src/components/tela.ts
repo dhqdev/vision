@@ -26,6 +26,13 @@ export function useConsulta(consulta: string): boolean {
 export const useEhCelular = () => useConsulta(CONSULTA_CELULAR);
 /** A TV também diz "sem mouse": lá quem manda é o controle remoto. */
 export const ehToque = () => !ehTv() && bate(CONSULTA_TOQUE);
+/**
+ * Quem navega com o dedo (celular, tablet). Aqui só o ponteiro conta: muitos
+ * celulares da Samsung dizem ter `hover` sem ter mouse nenhum.
+ */
+export const NO_DEDO = bate("(pointer: coarse)") && !ehTv();
+/** O que só aparece com o mouse em cima nem precisa ser montado (a mesma condição que o esconde em telas.css). */
+export const SEM_MOUSE = bate("(hover: none), (pointer: coarse)");
 export const poucoMovimento = () => bate("(prefers-reduced-motion: reduce)");
 
 /**

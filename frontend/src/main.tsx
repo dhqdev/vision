@@ -6,6 +6,7 @@ import "./lib/instalar";
 import { confirmarNotificacoes, ouvirToqueNaNotificacao } from "./lib/avisos";
 import { ouvirErrosDoApp } from "./lib/erros";
 import { ligarLuzDoVidro } from "./lib/luzDoVidro";
+import { recarregarSeMudouDeVersao } from "./lib/versaoNova";
 import { carregarTelasDaTv } from "./tv/carregar";
 import { manterAtualizado } from "./tv/atualizar";
 import { ligarControle } from "./tv/controle";
@@ -33,6 +34,7 @@ if (/^\/tv\/?$/.test(window.location.pathname)) {
 if (/^\/instalar\/?$/.test(window.location.pathname)) window.history.replaceState(window.history.state, "", naTv ? "/" : "/#/instalar");
 
 ouvirErrosDoApp();
+recarregarSeMudouDeVersao();
 if (naTv) ligarTv();
 else ligarLuzDoVidro();
 if (!noPainel && !naTv) {
@@ -46,6 +48,10 @@ if (noPainel) {
 } else if (naTv) {
   // A TV tem as telas próprias dela (tv/AppTv.tsx) e o controle remoto.
   void carregarTelasDaTv().then(({ AppTv }) => { montar(<AppTv />); ligarControle(); manterAtualizado(); });
+} else if (document.getElementById("foto-da-barra") && !document.hidden) {
+  // Com a foto da barra na tela (index.html), o app deixa ela ser pintada primeiro:
+  // montar tudo ocupa o aparelho por um tempo e seguraria esse quadro.
+  requestAnimationFrame(() => window.setTimeout(() => montar(<App />)));
 } else {
   montar(<App />);
 }

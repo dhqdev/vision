@@ -10,7 +10,27 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-22
+
+- Rolagem mais leve no celular, no tablet e no computador: o fundo com profundidade é pintado uma vez só (antes era refeito a cada movimento) e a neve, as luzinhas e os enfeites esperam a página parar. O visual continua o mesmo.
+- O menu de baixo aparece assim que o app abre, antes de o resto carregar. A barra de gêneros de Filmes, Séries e Anime entra logo que você troca de aba.
+- As fileiras longe da tela só são montadas quando você chega perto delas, e a página não muda mais de tamanho enquanto rola.
+- A roda do mouse em cima dos filtros ou dos episódios não prende mais a página no meio da rolagem.
+- App instalado com internet lenta: abre a versão guardada em menos de um segundo (antes esperava até 4 s) e abre também com o servidor reiniciando.
+- Ajustes e Preferências no celular: o vidro ficou igual, mas não pesa mais na rolagem.
+
+### Outras mudanças
+
+- **web:** nginx comprime mais o JS e o CSS da primeira visita (d401059)
+- rolagem leve em todas as telas e menu de baixo na hora (300a298)
+
+## [0.27.0] - 2026-12-22
+
 - Entrar na TV sem digitar a senha: ela mostra um código (e um QR code); no celular, é só apontar a câmera ou abrir `vision.tekvosoft.com/tv` e tocar em Conectar. Fica também em Ajustes › Conectar uma TV.
+
+### Novidades
+
+- **tv:** entrar na TV pelo celular, com código e QR code (1c17170)
 
 ## [0.26.0] - 2026-12-22
 
@@ -384,7 +404,9 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.27.1...HEAD
+[0.27.1]: https://github.com/dhqdev/vision/releases/tag/v0.27.1
+[0.27.0]: https://github.com/dhqdev/vision/releases/tag/v0.27.0
 [0.26.0]: https://github.com/dhqdev/vision/releases/tag/v0.26.0
 [0.25.0]: https://github.com/dhqdev/vision/releases/tag/v0.25.0
 [0.24.0]: https://github.com/dhqdev/vision/releases/tag/v0.24.0

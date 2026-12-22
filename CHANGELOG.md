@@ -10,9 +10,15 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-22
+
 - Configurações com cara nova: botões e cartões de vidro, transparentes, com luz na borda e manchas de cor atrás. Vale para Ajustes, Preferências, Add-ons, Administração, Perfis e o painel do super admin.
 - Preferências refeita: seções ao lado, cada toque é salvo sozinho, idiomas de legenda por toque (na ordem que você quiser) e uma prévia de como a legenda fica.
 - As perguntas ("Remover?", "Excluir a conta?") abrem numa janela do próprio Vision, no lugar da caixa do navegador.
+
+### Novidades
+
+- **configurações:** botões de vidro e Preferências refeita, que salva sozinha (c56aab5)
 
 ## [0.24.0] - 2026-12-22
 
@@ -364,7 +370,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/dhqdev/vision/releases/tag/v0.25.0
 [0.24.0]: https://github.com/dhqdev/vision/releases/tag/v0.24.0
 [0.23.1]: https://github.com/dhqdev/vision/releases/tag/v0.23.1
 [0.23.0]: https://github.com/dhqdev/vision/releases/tag/v0.23.0

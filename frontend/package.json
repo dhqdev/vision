@@ -1,7 +1,7 @@
 {
   "name": "vision-web",
   "private": true,
-  "version": "0.24.0",
+  "version": "0.25.0",
   "type": "module",
   "description": "Interface web simples do Vision para testar a API",
   "scripts": {

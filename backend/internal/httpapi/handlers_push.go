@@ -76,7 +76,7 @@ func (s *Server) handlePushUnsubscribe(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, r, "endpoint is required")
 		return
 	}
-	if err := s.Store.DeletePushSubscription(r.Context(), principal(r).UserID, in.Endpoint); err != nil {
+	if err := s.Store.DeletePushSubscription(r.Context(), owner(r), in.Endpoint); err != nil {
 		s.fail(w, r, err)
 		return
 	}

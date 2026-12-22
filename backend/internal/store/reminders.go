@@ -50,10 +50,11 @@ func (s *Store) SavePushSubscription(ctx context.Context, p *PushSubscription) e
 	return err
 }
 
-// DeletePushSubscription forgets a device. userID "" removes it whoever owns
-// it (the push service said it no longer exists).
-func (s *Store) DeletePushSubscription(ctx context.Context, userID, endpoint string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE endpoint = ? AND (? = '' OR user_id = ?)`, endpoint, userID, userID)
+// DeletePushSubscription forgets a device of a profile (the others that use the
+// same device go on). profileID "" removes it from everybody: the push service
+// said it no longer exists.
+func (s *Store) DeletePushSubscription(ctx context.Context, profileID, endpoint string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE endpoint = ? AND (? = '' OR profile_id = ?)`, endpoint, profileID, profileID)
 	return err
 }
 

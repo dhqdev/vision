@@ -570,7 +570,7 @@ paths:
   /api/push/unsubscribe:
     post:
       tags: [Notificações]
-      summary: Parar de avisar neste aparelho (em todos os perfis da conta)
+      summary: Parar de avisar este perfil neste aparelho (os outros perfis continuam)
       requestBody:
         required: true
         content:

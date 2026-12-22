@@ -105,7 +105,10 @@ export async function marcarAviso(c: CanalDoAviso, p: ProgramaDoAviso): Promise<
 
 export type EstadoDasNotificacoes = "ligado" | "pode" | "bloqueado" | "instalar" | "sem-suporte";
 
-const chave = () => `vision.avisos.aparelho.${idAtivo()}`;
+const PREFIXO = "vision.avisos.aparelho.";
+const chave = () => PREFIXO + idAtivo();
+/** Os perfis que recebem avisos neste aparelho. */
+const chavesLigadas = () => { try { return Object.keys(localStorage).filter((k) => k.startsWith(PREFIXO)); } catch { return []; } };
 const lerLigado = () => { try { return localStorage.getItem(chave()) === "1"; } catch { return false; } };
 function gravarLigado(v: boolean) {
   try { if (v) localStorage.setItem(chave(), "1"); else localStorage.removeItem(chave()); } catch { /* modo privado */ }
@@ -160,6 +163,7 @@ export async function ligarNotificacoes(): Promise<boolean> {
   return true;
 }
 
+/** Este perfil para de receber avisos aqui; os outros que usam o mesmo aparelho continuam. */
 export async function desligarNotificacoes(): Promise<void> {
   gravarLigado(false);
   mudou();
@@ -167,7 +171,7 @@ export async function desligarNotificacoes(): Promise<void> {
   const s = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
   if (!s) return;
   await post("/api/push/unsubscribe", { endpoint: s.endpoint }).catch(() => undefined);
-  await s.unsubscribe().catch(() => undefined);
+  if (!chavesLigadas().length) await s.unsubscribe().catch(() => undefined);
 }
 
 export const testarNotificacao = () => post<{ sent: number }>("/api/push/test", {});
@@ -186,7 +190,7 @@ export async function confirmarNotificacoes(): Promise<void> {
 onAuthChange((u) => {
   if (u || !temPush()) return;
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith("vision.avisos.aparelho.")) localStorage.removeItem(k);
+    for (const k of chavesLigadas()) localStorage.removeItem(k);
   } catch { /* modo privado */ }
   void navigator.serviceWorker.getRegistration()
     .then((r) => r?.pushManager.getSubscription())

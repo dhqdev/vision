@@ -967,7 +967,7 @@ Avisos no celular (Web Push), mesmo com o app fechado: o perfil escolhe jogos e 
 | `DELETE` | `/api/tv/reminders/{id}` | usuário logado | Tirar um aviso |
 | `GET` | `/api/push` | usuário logado | Chave pública do servidor (VAPID) e quantos aparelhos o perfil tem |
 | `POST` | `/api/push/subscribe` | usuário logado | Inscrever este aparelho (o corpo é a PushSubscription do navegador) |
-| `POST` | `/api/push/unsubscribe` | usuário logado | Parar de avisar neste aparelho (em todos os perfis da conta) |
+| `POST` | `/api/push/unsubscribe` | usuário logado | Parar de avisar este perfil neste aparelho (os outros perfis continuam) |
 | `POST` | `/api/push/test` | público | Mandar uma notificação de teste para os aparelhos do perfil |
 
 ### `GET /api/tv/reminders`
@@ -1049,7 +1049,7 @@ Respostas:
 
 ### `POST /api/push/unsubscribe`
 
-Parar de avisar neste aparelho (em todos os perfis da conta)  
+Parar de avisar este perfil neste aparelho (os outros perfis continuam)  
 Acesso: **usuário logado**
 
 Corpo (JSON):

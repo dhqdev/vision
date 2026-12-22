@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-22
+
+### Novidades
+
+- idioma certo, janela flutuante que continua, busca por gênero, nova marca e TV mais rápida (819c83a)
+
 ## [0.19.0] - 2026-12-22
 
 ### Novidades
@@ -267,7 +273,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/dhqdev/vision/releases/tag/v0.20.0
 [0.19.0]: https://github.com/dhqdev/vision/releases/tag/v0.19.0
 [0.18.0]: https://github.com/dhqdev/vision/releases/tag/v0.18.0
 [0.17.0]: https://github.com/dhqdev/vision/releases/tag/v0.17.0

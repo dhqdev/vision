@@ -126,7 +126,15 @@ export default function Home({ user }: { user: User }) {
 
   // Espera a ficha (meio segundo) antes de mostrar o destaque: sem isso ele
   // aparecia em inglês e trocava de imagem na frente da pessoa.
-  const fichaPronta = !!destaque && (ficha.data?.de === `${destaque.type}/${destaque.id}` || !!ficha.error);
+  // Com o TMDB lento ou fora do ar, ele aparece com o que o add-on já deu.
+  const [semEsperar, setSemEsperar] = useState("");
+  const idDestaque = destaque ? `${destaque.type}/${destaque.id}` : "";
+  useEffect(() => {
+    if (!idDestaque) return;
+    const t = window.setTimeout(() => setSemEsperar(idDestaque), 700);
+    return () => window.clearTimeout(t);
+  }, [idDestaque]);
+  const fichaPronta = !!destaque && (ficha.data?.de === idDestaque || !!ficha.error || semEsperar === idDestaque);
   const heroi: Destaque | null = !destaque || !fichaPronta ? null : {
     titulo: pt?.title || destaque.name,
     selos: [rotuloTipo(destaque.type), destaque.releaseInfo || pt?.year, pt?.certification ? `${pt.certification === "L" ? "Livre" : pt.certification + " anos"}` : "", destaque.imdbRating ? `★ ${destaque.imdbRating}` : ""].filter(Boolean) as string[],

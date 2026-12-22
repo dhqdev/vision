@@ -37,6 +37,7 @@ import TvAoVivo from "./pages/TvAoVivo";
 import { replaceRoute, rolagemDaTelaAnterior, sobrepoe, useRoute, type Route } from "./router";
 import type { User } from "./types";
 
+const ConectarTv = lazy(() => import("./pages/ConectarTv"));
 const Mensagens = lazy(() => import("./pages/Mensagens"));
 
 /** O super admin entrou nesta conta pelo painel: uma faixa lembra e leva de volta. */
@@ -205,9 +206,12 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [fechandoPlayer]);
 
+  // Conectar uma TV (/tv, ou o QR code dela): sem conta, entra antes e volta para cá.
+  const conectandoTv = route.parts[0] === "conectar-tv";
   if (!user) {
-    return route.parts[0] === "login" || ehApp() ? <Login /> : <Landing />;
+    return route.parts[0] === "login" || conectandoTv || ehApp() ? <Login /> : <Landing />;
   }
+  if (conectandoTv) return <Suspense fallback={null}><ConectarTv /></Suspense>;
   if (route.parts[0] === "login") return null;
 
   const noPlayer = route.parts[0] === "player";

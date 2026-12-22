@@ -24,6 +24,12 @@ const Admin = lazy(() => import("./admin/Admin"));
 const noPainel = /^\/admin(\/|$)/.test(window.location.pathname);
 const naTv = ehTv() && !noPainel;
 
+// O endereço curto /tv: na TV abre o app dela; no celular, a tela de conectar a TV.
+if (/^\/tv\/?$/.test(window.location.pathname)) {
+  const codigo = new URLSearchParams(window.location.search).get("codigo");
+  window.history.replaceState(window.history.state, "", naTv ? "/" : `/#/conectar-tv${codigo ? `?codigo=${encodeURIComponent(codigo)}` : ""}`);
+}
+
 ouvirErrosDoApp();
 recarregarSeMudouDeVersao();
 if (naTv) ligarTv();

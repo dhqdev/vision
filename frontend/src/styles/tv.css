@@ -197,7 +197,19 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 .tv-entrar { background: linear-gradient(120deg, #1a1436 0%, #0c0d17 55%, #0a0b12 100%); }
 .tv-entrar-marca { position: absolute; top: 70px; left: 110px; display: flex; align-items: center; font-size: 42px; font-weight: 800; }
 .tv-entrar-marca span { margin-left: 18px; }
-.tv-entrar-conta { position: absolute; top: 210px; left: 50%; width: 700px; margin-left: -350px; }
+.tv-entrar-codigo { position: absolute; top: 220px; left: 190px; width: 1540px; }
+.tv-entrar-qr { position: absolute; top: 40px; left: 0; width: 460px; height: 460px; padding: 20px; box-sizing: border-box; border-radius: 34px; background: #fff; }
+.tv-entrar-qr svg { display: block; width: 420px; height: 420px; }
+.tv-entrar-passos { margin-left: 590px; }
+.tv-entrar-passos h1 { margin: 0 0 38px; font-size: 60px; line-height: 1.1; letter-spacing: -0.02em; }
+.tv-entrar-passos p { position: relative; margin: 0 0 26px; padding-left: 76px; font-size: 31px; line-height: 1.45; color: rgba(255, 255, 255, 0.78); }
+.tv-entrar-passos p strong { color: #fff; }
+.tv-entrar-passos p b { position: absolute; top: 0; left: 0; width: 48px; height: 48px; border-radius: 24px; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 26px; line-height: 48px; text-align: center; }
+.tv-entrar-letras { margin: 0 0 30px 76px; font-size: 88px; line-height: 1.1; font-weight: 800; letter-spacing: 0.1em; white-space: pre; }
+.tv-entrar-passos p.tv-entrar-erro { font-size: 26px; color: #ff9b9b; }
+.tv-entrar-passos .tv-botao { margin: 14px 0 0 76px; }
+.tv-entrar-conta .tv-botao + .tv-botao { margin: 18px 0 0; }
+.tv-entrar-conta { position: absolute; top: 170px; left: 50%; width: 700px; margin-left: -350px; }
 .tv-entrar-conta h1 { margin: 0 0 40px; font-size: 48px; }
 .tv-entrar-conta label { display: block; margin-bottom: 26px; }
 .tv-entrar-conta label span { display: block; margin: 0 0 10px 4px; font-size: 24px; color: rgba(255, 255, 255, 0.7); }

@@ -58,6 +58,7 @@ export default function Login() {
         <p className="vs-login-sub">
           {setup
             ? "Primeiro acesso: a conta criada agora será a administradora do servidor."
+            : route.parts[0] === "conectar-tv" ? "Entre na sua conta para conectar a TV."
             : effectiveMode === "register" ? "Leva menos de um minuto." : "Filmes e séries dos seus add-ons, em qualquer tela."}
         </p>
         {!setup && (

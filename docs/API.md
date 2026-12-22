@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 166 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 170 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -21,7 +21,7 @@ interface tem exemplos prontos de cada tópico.
 | Tópico | Rotas | Para quê |
 |---|---|---|
 | [Sistema](#sistema) | 7 | Saúde do servidor, versão, recursos habilitados e esta documentação. |
-| [Autenticação](#autenticação) | 8 | Cadastro, login, renovação de tokens e a conta do usuário. |
+| [Autenticação](#autenticação) | 12 | Cadastro, login, renovação de tokens e a conta do usuário. |
 | [Perfis](#perfis) | 5 | Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo. |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
@@ -133,6 +133,10 @@ Cadastro, login, renovação de tokens e a conta do usuário.
 | `POST` | `/api/auth/login` | público | Login com e-mail e senha |
 | `POST` | `/api/auth/refresh` | público | Troca o refresh token por um novo par (rotação; reutilizar um token revogado encerra todas as sessões) |
 | `POST` | `/api/auth/logout` | público | Revoga um refresh token |
+| `POST` | `/api/auth/tv` | público | Começa a entrada por código numa TV |
+| `POST` | `/api/auth/tv/token` | público | A TV pergunta se o código já foi confirmado |
+| `GET` | `/api/auth/tv/{code}` | público | Mostra qual aparelho está pedindo para entrar |
+| `POST` | `/api/auth/tv/{code}` | público | Confirma (ou recusa) a entrada da TV na sua conta |
 | `GET` | `/api/me` | usuário logado | Usuário atual |
 | `PATCH` | `/api/me` | usuário logado | Altera nome e/ou e-mail |
 | `DELETE` | `/api/me` | usuário logado | Exclui a própria conta (confirmação com senha) |
@@ -194,6 +198,68 @@ Corpo (JSON):
 Respostas:
 
 - `204`: OK
+
+### `POST /api/auth/tv`
+
+Começa a entrada por código numa TV  
+Acesso: **público**
+
+A TV mostra `code` (e um QR code com o endereço `/tv?codigo=CODE`) e guarda `secret` só para ela. Alguém já conectado confirma o código no celular em `POST /api/auth/tv/{code}`. O código vale 10 minutos e, sozinho, não dá acesso a nada.
+
+Respostas:
+
+- `201`: Código criado
+- `429`: erro no formato padrão
+
+### `POST /api/auth/tv/token`
+
+A TV pergunta se o código já foi confirmado  
+Acesso: **público**
+
+`202` enquanto espera; `200` com os tokens quando alguém confirmou (uma única vez); `403` se foi recusado; `410` se venceu (a TV pede outro código).
+
+Corpo (JSON):
+
+- `secret` (string, obrigatório)
+
+Respostas:
+
+- `200`: Confirmado
+- `202`: Esperando a confirmação
+- `403`: erro no formato padrão
+- `410`: erro no formato padrão
+
+### `GET /api/auth/tv/{code}`
+
+Mostra qual aparelho está pedindo para entrar  
+Acesso: **público**
+
+Parâmetros:
+
+- `code` (string, na rota, obrigatório): O código que está na tela da TV (maiúsculas, minúsculas e traço tanto faz).
+
+Respostas:
+
+- `200`: OK
+- `404`: erro no formato padrão
+
+### `POST /api/auth/tv/{code}`
+
+Confirma (ou recusa) a entrada da TV na sua conta  
+Acesso: **público**
+
+Parâmetros:
+
+- `code` (string, na rota, obrigatório): O código que está na tela da TV (maiúsculas, minúsculas e traço tanto faz).
+
+Corpo (JSON):
+
+- `allow` (boolean)
+
+Respostas:
+
+- `204`: OK
+- `404`: erro no formato padrão
 
 ### `GET /api/me`
 

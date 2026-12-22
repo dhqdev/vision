@@ -85,8 +85,8 @@
           var g = JSON.parse(localStorage.getItem("vision.barra.v1")), s = JSON.parse(localStorage.getItem("vision.session"));
           var aqui = location.hash.slice(1) || "/";
           if (!g || !s || g.de !== s.user.id || !g.fotos[aqui]) return;
-          // No painel não há barra; e "Quem está assistindo?" ainda vai cobrir a tela toda.
-          if (/^\/admin(\/|$)/.test(location.pathname) || sessionStorage.getItem("vision.perfil-escolhido") !== "1") return;
+          // No painel e em /tv (conectar a TV) não há barra; e "Quem está assistindo?" ainda vai cobrir a tela toda.
+          if (/^\/(admin|tv)(\/|$)/.test(location.pathname) || sessionStorage.getItem("vision.perfil-escolhido") !== "1") return;
           var foto = document.createElement("div");
           foto.id = "foto-da-barra";
           foto.innerHTML = g.fotos[aqui];

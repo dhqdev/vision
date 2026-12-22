@@ -6,6 +6,7 @@ export const IconeInicioCheio = () => <svg viewBox="0 0 24 24" {...tr} aria-hidd
 export const IconeFilmes = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" /><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4" /></svg>;
 export const IconeBusca = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>;
 export const IconeLista = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z" /></svg>;
+export const IconeTv = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12.5" rx="2.4" /><path d="M8 20.5h8" /></svg>;
 export const IconeAddons = () => <svg viewBox="0 0 24 24" {...tr} aria-hidden="true"><path d="M9 3h6v4a2 2 0 1 0 4 0h2v6h-2a2 2 0 1 0 0 4h2v4h-6v-2a2 2 0 1 0-4 0v2H3v-6h2a2 2 0 1 0 0-4H3V7h6z" /></svg>;
 export const IconeAjustes = () => (
   <svg viewBox="0 0 24 24" {...tr} aria-hidden="true">

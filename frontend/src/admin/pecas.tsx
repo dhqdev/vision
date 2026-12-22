@@ -276,7 +276,7 @@ export function aparelho(ua: string): string {
 }
 
 const MOTIVOS: Record<string, string> = {
-  senha_errada: "Senha errada", conta_inexistente: "Sem conta", conta_bloqueada: "Conta suspensa", email_invalido: "E-mail inválido",
+  codigo_tv: "Código da TV", senha_errada: "Senha errada", conta_inexistente: "Sem conta", conta_bloqueada: "Conta suspensa", email_invalido: "E-mail inválido",
   "2fa_errado": "Código 2FA errado", cadastro: "Cadastro",
 };
 

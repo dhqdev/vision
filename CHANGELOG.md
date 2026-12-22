@@ -17,6 +17,14 @@ em `Unreleased`).
 - App instalado com internet lenta: abre a versão guardada em menos de um segundo (antes esperava até 4 s) e abre também com o servidor reiniciando.
 - Ajustes e Preferências no celular: o vidro ficou igual, mas não pesa mais na rolagem.
 
+## [0.27.0] - 2026-12-22
+
+- Entrar na TV sem digitar a senha: ela mostra um código (e um QR code); no celular, é só apontar a câmera ou abrir `vision.tekvosoft.com/tv` e tocar em Conectar. Fica também em Ajustes › Conectar uma TV.
+
+### Novidades
+
+- **tv:** entrar na TV pelo celular, com código e QR code (1c17170)
+
 ## [0.26.0] - 2026-12-22
 
 - Vision na TV: abrindo `vision.tekvosoft.com` numa Smart TV (LG, Samsung, Android TV, Google TV, Fire TV ou TV Box), aparece um app feito para a TV e para o controle remoto: Início com destaque e fileiras, Filmes, Séries, Anime, TV ao vivo, Busca com teclado na tela, Minha lista e Ajustes.
@@ -389,7 +397,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.27.0...HEAD
+[0.27.0]: https://github.com/dhqdev/vision/releases/tag/v0.27.0
 [0.26.0]: https://github.com/dhqdev/vision/releases/tag/v0.26.0
 [0.25.0]: https://github.com/dhqdev/vision/releases/tag/v0.25.0
 [0.24.0]: https://github.com/dhqdev/vision/releases/tag/v0.24.0

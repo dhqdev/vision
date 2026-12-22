@@ -5,7 +5,7 @@
 # /tmp/vision (o servidor), frontend/dist (o site) e /tmp/apk (o APK, que abre 127.0.0.1:18100).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
-F=/tmp/fotos; mkdir -p "$F"
+F=/tmp/fotos; mkdir -p "$F"; touch "$F/comecou"
 falhou=0
 adb() { timeout 45 "$(type -P adb)" "$@"; }        # um comando preso não prende o teste
 erro() { echo "::error::$*"; falhou=1; }
@@ -65,6 +65,7 @@ tecla $VOLTAR $VOLTAR $VOLTAR $VOLTAR; sleep 2; foto 12-saiu
 adb logcat -d > "$F/logcat.txt" 2>/dev/null
 adb shell dumpsys activity activities > "$F/atividades.txt" 2>/dev/null
 grep -E "chromium|VisionTV|AndroidRuntime" "$F/logcat.txt" | tail -40
+grep "certificado" "$F/logcat.txt" | sort | uniq -c | head -20      # capas de quem o Android antigo não conhece
 if grep -A3 "FATAL EXCEPTION" "$F/logcat.txt" | grep -q "com.tekvosoft.vision.tv"; then erro "o app fechou sozinho"; fi
 if grep -q "Uncaught" "$F/logcat.txt"; then erro "erro de JavaScript na TV"; fi
 kill $servidor

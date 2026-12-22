@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 7 ou mais novo: além das autoridades da TV, valem as de hoje (Certificados.java). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/raizes" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

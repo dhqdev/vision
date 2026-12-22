@@ -373,7 +373,9 @@ abre e escolhe a TV.
 
 - `apps/android`: o APK, em Java puro e sem Gradle. Ele abre o site, então cada
   versão nova chega sozinha; o que ele acrescenta é a tela de sem internet, as
-  teclas que o Android não entrega à página e a tela acesa durante o vídeo.
+  teclas que o Android não entrega à página, a tela acesa durante o vídeo e as
+  autoridades de certificado de hoje para Androids de antes do 7.1, que não
+  conhecem a Let's Encrypt (`teste/testar.sh` confere o que passa e o que não).
 - `apps/webos`: a mesma ideia para a LG.
 - `apps/instalador`: o programa do notebook, em Go. Acha as TVs (SSDP, mDNS e
   batendo nas portas), fala ADB por conta própria (inclusive o pareamento por

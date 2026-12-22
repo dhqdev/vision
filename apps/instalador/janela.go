@@ -14,6 +14,7 @@ func abrirJanela(endereco, pasta string) error {
 	opcoes := []string{
 		"--app=" + endereco, "--user-data-dir=" + filepath.Join(pasta, "janela"), "--window-size=1120,800",
 		"--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--hide-crash-restore-bubble",
+		"--disable-features=Translate",
 	}
 	for _, prog := range navegadores() {
 		if caminho, err := exec.LookPath(prog); err == nil {

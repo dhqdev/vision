@@ -39,6 +39,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Certificados (o que o app aceita e recusa)
+        run: bash apps/android/teste/testar.sh
       - name: Montar
         env:
           VERSAO: ${{ inputs.versao }}
@@ -198,18 +200,28 @@ jobs:
           profile: tv_1080p
           ram-size: 2560M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 270
           disable-animations: false
           script: bash apps/testes/emulador.sh
-      # Às vezes o emulador não liga no GitHub: mais uma chance, e aí vale o resultado.
+      # Às vezes o emulador não liga no GitHub (o app nem chega a ser testado): mais uma chance.
       - name: Segunda tentativa
+        id: segunda
         if: steps.primeira.outcome != 'success'
+        continue-on-error: true
         timeout-minutes: 12
         uses: reactivecircus/android-emulator-runner@v2
         with: *emulador
+      # Só o app barra a versão; o emulador que não ligou vira aviso.
+      - name: Resultado
+        if: steps.primeira.outcome != 'success' && steps.segunda.outcome != 'success'
+        run: |
+          [ -e /tmp/fotos/comecou ] && { echo "::error::o teste no Android TV ${{ matrix.api }} falhou"; exit 1; }
+          echo "::warning::o emulador do Android TV ${{ matrix.api }} não ligou: nada foi testado nele"
       # Numa branch de trabalho, as fotos (pequenas) vão também no registro da execução.
       - name: Fotos
         if: always() && github.event_name == 'push' && github.ref != 'refs/heads/main'
         run: |
+          ls /tmp/fotos/*.png > /dev/null 2>&1 || exit 0
           python3 - <<'PY'
           import base64, glob, os
           import cv2

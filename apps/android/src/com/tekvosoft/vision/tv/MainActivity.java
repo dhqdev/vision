@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,6 +28,7 @@ import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
@@ -62,6 +64,7 @@ public class MainActivity extends Activity {
     private String servidor;
     private FrameLayout raiz;
     private WebView web;
+    private Certificados certificados;
     private View abertura;
     private View semRede;
     private TextView semRedeTexto;
@@ -76,6 +79,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle salvo) {
         super.onCreate(salvo);
         servidor = getString(R.string.servidor);
+        certificados = new Certificados(this, new Certificados.Recusa() {
+            @Override
+            public void recusado(String url, boolean dataErrada) { semCertificado(url, dataErrada); }
+        });
         raiz = new FrameLayout(this);
         raiz.setBackgroundColor(FUNDO);
         setContentView(raiz);
@@ -107,6 +114,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         relogio.removeCallbacksAndMessages(null);
         tirarWeb();
+        certificados.fechar();
         super.onDestroy();
     }
 
@@ -302,6 +310,13 @@ public class MainActivity extends Activity {
         mostrarSemRede(titulo, texto);
         relogio.removeCallbacks(tentar);
         relogio.postDelayed(tentar, TENTAR_DE_NOVO);
+    }
+
+    /** Só interessa o endereço do Vision: uma capa sem certificado apenas não aparece. */
+    private void semCertificado(String url, boolean dataErrada) {
+        if (url == null || abertura == null || !doVision(Uri.parse(url))) return;
+        if (dataErrada) falha("A data da TV está errada", "Abra os ajustes da TV e ligue a data e hora automáticas. O Vision abre sozinho depois disso.");
+        else falha("Não deu para abrir o Vision", "A conexão com o Vision não é segura nesta rede. Tente outro Wi-Fi.");
     }
 
     private final Runnable tentar = new Runnable() {
@@ -504,6 +519,11 @@ public class MainActivity extends Activity {
         public void onReceivedHttpError(WebView v, WebResourceRequest pedido, WebResourceResponse resposta) {
             if (!pedido.isForMainFrame() || resposta.getStatusCode() < 500) return;
             falha("O Vision já volta", "O servidor está se atualizando. Em instantes ele abre sozinho.");
+        }
+
+        @Override
+        public void onReceivedSslError(WebView v, SslErrorHandler h, SslError erro) {
+            certificados.decidir(h, erro);
         }
 
         /** O navegador interno caiu (TV com pouca memória): começa outro no lugar. */

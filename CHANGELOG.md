@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-22
+
+### Novidades
+
+- aba de atualizações no super admin, limpeza do Docker a cada troca e marca mais viva (d5b6e2b)
+
 ## [0.20.0] - 2026-12-22
 
 ### Novidades
@@ -273,7 +279,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/dhqdev/vision/releases/tag/v0.21.0
 [0.20.0]: https://github.com/dhqdev/vision/releases/tag/v0.20.0
 [0.19.0]: https://github.com/dhqdev/vision/releases/tag/v0.19.0
 [0.18.0]: https://github.com/dhqdev/vision/releases/tag/v0.18.0

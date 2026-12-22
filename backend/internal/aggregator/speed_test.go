@@ -54,8 +54,9 @@ func TestBoardSlowAddonOnlyDelaysItself(t *testing.T) {
 		a.TransportURL = base + "/" + key + "/manifest.json"
 		return a
 	}
+	list := []addons.Installed{addon("slow", 30), addon("fast", 12)}
 	start := time.Now()
-	rows := g.Board(context.Background(), []addons.Installed{addon("slow", 30), addon("fast", 12)}, "", "", 20)
+	rows := g.QuickBoard(context.Background(), list, "", "", 20)
 	took := time.Since(start)
 	for _, r := range rows[30:] {
 		if r.Pending || len(r.Items) != 1 {
@@ -67,7 +68,13 @@ func TestBoardSlowAddonOnlyDelaysItself(t *testing.T) {
 	}
 	// enough rows for the screen: no need to wait until the deadline
 	if took >= g.BoardTimeout {
-		t.Errorf("the board took %v with 12 rows ready", took)
+		t.Errorf("the quick board took %v with 12 rows ready", took)
+	}
+	// the TV channel list wants everybody who can make it: it uses the deadline
+	start = time.Now()
+	g.Board(context.Background(), list, "", "", 20)
+	if took := time.Since(start); took < g.BoardTimeout {
+		t.Errorf("the board gave up after %v, before its deadline", took)
 	}
 }
 

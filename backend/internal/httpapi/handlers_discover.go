@@ -82,7 +82,7 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 	if n := queryInt(r, "perAddon", 0, 0, 50); n > 0 {
 		list = aggregator.FirstCatalogs(list, sectionParam(r), n)
 	}
-	rows := s.Agg.Board(r.Context(), list, r.URL.Query().Get("type"), sectionParam(r), limit)
+	rows := s.Agg.QuickBoard(r.Context(), list, r.URL.Query().Get("type"), sectionParam(r), limit)
 	if p := principal(r); p.Kids {
 		rows = aggregator.KidsRows(rows, p.MaxAge)
 	}

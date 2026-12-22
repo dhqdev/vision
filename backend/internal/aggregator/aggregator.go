@@ -166,6 +166,16 @@ type catalogJob struct {
 // Board returns the first page of every catalog that can be shown without
 // extra arguments (Stremio's Board), optionally filtered by type and section.
 func (g *Aggregator) Board(ctx context.Context, list []addons.Installed, typ, section string, limit int) []CatalogRow {
+	return g.runCatalogs(ctx, boardJobs(list, typ, section), limit, g.BoardTimeout, 0)
+}
+
+// QuickBoard is the Board of the screens that ask again for the Pending rows:
+// it does not wait for the deadline once there are enough to fill the screen.
+func (g *Aggregator) QuickBoard(ctx context.Context, list []addons.Installed, typ, section string, limit int) []CatalogRow {
+	return g.runCatalogs(ctx, boardJobs(list, typ, section), limit, g.BoardTimeout, g.BoardTimeout/3)
+}
+
+func boardJobs(list []addons.Installed, typ, section string) []catalogJob {
 	var jobs []catalogJob
 	for _, a := range list {
 		for _, c := range a.Manifest.Catalogs {
@@ -174,7 +184,7 @@ func (g *Aggregator) Board(ctx context.Context, list []addons.Installed, typ, se
 			}
 		}
 	}
-	return g.runCatalogs(ctx, jobs, limit, g.BoardTimeout, g.BoardTimeout/3)
+	return jobs
 }
 
 // WarmBoard loads every board catalog into the cache (no deadline, nothing
@@ -225,7 +235,7 @@ func (g *Aggregator) Catalog(ctx context.Context, a addons.Installed, typ, id st
 	return rows[0], nil
 }
 
-// enoughRows: with this many rows ready, the board answers at the early mark.
+// enoughRows: with this many rows ready, QuickBoard answers at the early mark.
 const enoughRows = 4
 
 // runCatalogs loads the catalogs, in order, a few at a time per add-on: a slow

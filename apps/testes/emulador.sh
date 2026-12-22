@@ -51,11 +51,15 @@ fi
 sleep 14; foto 03-entrou
 tecla $OK; sleep 6; foto 04-inicio
 tecla $BAIXO $BAIXO $DIR; sleep 2; foto 05-fileira
-tecla $OK; sleep 6; foto 06-ficha
-tecla $VOLTAR; sleep 2
-tecla $ESQ $ESQ $ESQ; sleep 1; foto 07-menu
-adb shell am start -n com.tekvosoft.vision.tv/.MainActivity >/dev/null; sleep 1
-tecla $VOLTAR $VOLTAR $VOLTAR; sleep 2; foto 08-voltar
+tecla $OK; sleep 6; foto 06-streaming
+tecla $BAIXO $OK; sleep 9; foto 07-ficha
+tecla $VOLTAR; sleep 2; tecla $VOLTAR; sleep 2
+tecla $ESQ $ESQ $ESQ; sleep 1; foto 08-menu
+tecla $BAIXO $BAIXO $BAIXO $BAIXO $OK; sleep 9; foto 09-canais
+tecla $OK; sleep 22; foto 10-canal                 # vídeo de verdade, no navegador da TV
+adb shell dumpsys media.player 2>/dev/null | grep -im3 "codec\|mime" ; adb shell dumpsys window | grep -m2 "KEEP_SCREEN_ON\|keepScreenOn"
+tecla $VOLTAR; sleep 2; foto 11-voltou
+tecla $VOLTAR $VOLTAR $VOLTAR $VOLTAR; sleep 2; foto 12-saiu
 
 adb logcat -d > "$F/logcat.txt" 2>/dev/null
 adb shell dumpsys activity activities > "$F/atividades.txt" 2>/dev/null

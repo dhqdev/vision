@@ -14,7 +14,7 @@
 /* O canal na tela toda: o menu lateral sai da frente. */
 .tv-canal-cheio .menu-tv { display: none; }
 
-.tvv { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 20; overflow: hidden; color: #fff; background: linear-gradient(90deg, rgba(8, 9, 15, 0.98) 0%, rgba(8, 9, 15, 0.96) 62%, rgba(8, 9, 15, 0.8) 78%, rgba(8, 9, 15, 0.62) 100%); animation: tv-aparece 0.18s ease-out both; }
+.tvv { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 20; overflow: hidden; transform: translateZ(0); color: #fff; background: linear-gradient(90deg, rgba(8, 9, 15, 0.98) 0%, rgba(8, 9, 15, 0.96) 62%, rgba(8, 9, 15, 0.8) 78%, rgba(8, 9, 15, 0.62) 100%); animation: tv-aparece 0.18s ease-out both; }
 .tvv-cats { position: absolute; top: 0; left: 152px; width: 320px; height: 1080px; overflow: hidden; }
 .tvv-cats h2 { position: relative; z-index: 1; margin: 0; padding: 48px 0 28px 26px; font-size: 38px; line-height: 48px; font-weight: 800; background: #08090f; }
 .tvv-cats > div { transition: transform 0.2s ease-out; }

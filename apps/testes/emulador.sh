@@ -11,6 +11,13 @@ adb() { timeout 45 "$(type -P adb)" "$@"; }        # um comando preso não prend
 erro() { echo "::error::$*"; falhou=1; }
 foto() { adb exec-out screencap -p > "$F/$1.png"; echo "foto $1"; }
 tecla() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.7; done; }
+APP=com.tekvosoft.vision.tv
+# O app saiu da frente sem ninguém pedir? Diz quem tirou, e volta para o teste seguir.
+naFrente() {
+  adb shell dumpsys activity activities 2>/dev/null | grep -E "mResumedActivity|topResumedActivity|mFocusedActivity" | grep -q $APP && return
+  echo "::warning::o Vision saiu da frente"; adb logcat -d 2>/dev/null | grep -E "$APP|lowmemorykiller|lmkd|Force stopping" | tail -25 | cut -c1-260
+  adb shell am start -n $APP/.MainActivity > /dev/null; sleep 12
+}
 CIMA=19 BAIXO=20 ESQ=21 DIR=22 OK=23 VOLTAR=4
 
 python3 -m pip install --quiet --break-system-packages opencv-python-headless 2>/dev/null || python3 -m pip install --quiet opencv-python-headless
@@ -30,7 +37,7 @@ adb start-server > /dev/null 2>&1; adb wait-for-device; adb logcat -c 2>/dev/nul
 
 sleep 4; foto 01-sem-internet                     # o servidor ainda não está ao alcance da TV
 adb reverse tcp:18100 tcp:18100
-sleep 22; foto 02-codigo                          # o app tenta de novo sozinho
+sleep 22; naFrente; foto 02-codigo                          # o app tenta de novo sozinho
 codigo=""
 for _ in $(seq 1 8); do
   adb exec-out screencap -p > /tmp/qr.png
@@ -54,19 +61,23 @@ tecla $OK; sleep 6; foto 04-inicio
 tecla $BAIXO $BAIXO $DIR; sleep 2; foto 05-fileira
 tecla $OK; sleep 6; foto 06-streaming
 tecla $BAIXO $OK; sleep 9; foto 07-ficha
-tecla $VOLTAR; sleep 2; tecla $VOLTAR; sleep 2
-tecla $ESQ $ESQ $ESQ; sleep 1; foto 08-menu
-tecla $BAIXO $BAIXO $BAIXO $BAIXO $OK; sleep 9; foto 09-canais
-tecla $OK; sleep 22; foto 10-canal                 # vídeo de verdade, no navegador da TV
-adb shell dumpsys media.player 2>/dev/null | grep -im3 "codec\|mime" ; adb shell dumpsys window | grep -m2 "KEEP_SCREEN_ON\|keepScreenOn"
-tecla $VOLTAR; sleep 2; foto 11-voltou
-tecla $VOLTAR $VOLTAR $VOLTAR $VOLTAR; sleep 2; foto 12-saiu
+tecla $OK; sleep 25; foto 08-filme                 # vídeo de verdade, no navegador da TV
+tecla $OK; sleep 3; foto 09-controles
+tecla $VOLTAR; sleep 1; tecla $VOLTAR; sleep 3; foto 10-saiu-do-filme
+# Fecha de vez e abre de novo: tem de voltar com a conta.
+adb shell am force-stop $APP; sleep 1; adb shell am start -n $APP/.MainActivity > /dev/null; sleep 13; foto 11-abriu-de-novo
+tecla $OK; sleep 5
+tecla $ESQ $ESQ $ESQ; sleep 1; foto 12-menu
+tecla $BAIXO $BAIXO $BAIXO $BAIXO $OK; sleep 9; foto 13-canais
+tecla $OK; sleep 20; foto 14-canal
+tecla $VOLTAR; sleep 3; foto 15-lista-no-canal
+tecla $VOLTAR $VOLTAR $VOLTAR $VOLTAR; sleep 2; foto 16-saiu
 
 adb logcat -d > "$F/logcat.txt" 2>/dev/null
 adb shell dumpsys activity activities > "$F/atividades.txt" 2>/dev/null
-grep -E "chromium|VisionTV|AndroidRuntime" "$F/logcat.txt" | tail -40
+grep -E "VisionTV|AndroidRuntime|CONSOLE|Fatal signal" "$F/logcat.txt" | tail -40 | cut -c1-260
 grep "certificado" "$F/logcat.txt" | sort | uniq -c | head -20      # capas de quem o Android antigo não conhece
-if grep -A3 "FATAL EXCEPTION" "$F/logcat.txt" | grep -q "com.tekvosoft.vision.tv"; then erro "o app fechou sozinho"; fi
+if grep -A3 "FATAL EXCEPTION" "$F/logcat.txt" | grep -q "$APP"; then erro "o app fechou sozinho"; fi
 if grep -q "Uncaught" "$F/logcat.txt"; then erro "erro de JavaScript na TV"; fi
 kill $servidor
 exit $falhou

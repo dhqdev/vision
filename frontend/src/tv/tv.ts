@@ -237,6 +237,13 @@ export function avisarNaTv(texto: string, ms = 2600) {
 
 /* ───────────── Ligar ───────────── */
 
+/** TV antiga ou fraca: telas sem animação. No navegador de antes de 2017 elas travavam por cima do vídeo. */
+function tvLenta(): boolean {
+  const n = navigator as Navigator & { deviceMemory?: number };
+  const chrome = Number(/Chrome\/(\d+)/.exec(n.userAgent)?.[1] ?? 99);
+  return chrome < 60 || (n.hardwareConcurrency || 4) <= 2 || (n.deviceMemory ?? 4) <= 1;
+}
+
 let ligado = false;
 /** Liga o modo TV (uma vez, antes de montar o app). Fora da TV não faz nada. */
 export function ligarTv() {
@@ -244,6 +251,7 @@ export function ligarTv() {
   if (ligado || !m) return;
   ligado = true;
   document.documentElement.classList.add("modo-tv", `tv-${m}`);
+  if (tvLenta()) document.documentElement.classList.add("tv-lenta");
   // Sem isto a TV Box abre com 960 px (tela 1080p com densidade 2) e entravam as regras de tablet.
   document.querySelector('meta[name="viewport"]')?.setAttribute("content", "width=1920, user-scalable=no");
   ajustarEscala();

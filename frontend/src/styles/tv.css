@@ -191,7 +191,8 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 
 /* TV lenta: nada se mexe, só troca. */
 .tv-lenta .tv-lista, .tv-lenta .tv-trilho, .tv-lenta .tvc, .tv-lenta .tv-botao, .tv-lenta .tv-fileira { transition: none; }
-.tv-lenta .tv-vitrine-texto, .tv-lenta .tv-fundo .entrando { animation: none; }
+.tv-lenta .tv-vitrine-texto, .tv-lenta .tv-fundo .entrando, .tv-lenta .tvv, .tv-lenta .tv-aviso, .tv-lenta .tv-opcoes, .tv-lenta .tv-opcoes-painel,
+.tv-lenta .tv-escolha, .tv-lenta .tv-escolha-caixa, .tv-lenta .pa-fundo, .tv-lenta .pa-painel, .tv-lenta .vod-modal-backdrop.na-tv, .tv-lenta .tvf-fundo img { animation: none !important; }
 
 /* ───────────── Entrar ───────────── */
 

@@ -816,7 +816,14 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
       const binge = state.item.stream.behaviorHints?.bingeGroup;
       const playable = r.streams.filter((s) => ["http", "hls"].includes(s.playback.kind) || (s.playback.kind === "torrent" && s.playback.url));
       const audio = state.item.audio;
-      const pick = (binge && playable.find((s) => s.stream.behaviorHints?.bingeGroup === binge && (!audio || s.audio === audio)))
+      // O idioma que está tocando agora (trocado no painel ou não) segue no próximo:
+      // na mesma fonte, na melhor desse idioma ou, se ele só existe dentro do
+      // arquivo, na mesma fonte de novo (o player põe a faixa certa).
+      const l = idiomaAgora;
+      const mesmaFonte = playable.filter((s) => !!binge && s.stream.behaviorHints?.bingeGroup === binge);
+      const pick = mesmaFonte.find((s) => !l || fonteTemIdioma(s, l))
+        || idiomasDasFontes(r).find((x) => x.lang === l && playable.includes(x.item))?.item
+        || mesmaFonte.find((s) => !audio || s.audio === audio)
         || (audio && r.audio && r.audio[audio] >= 0 ? r.streams[r.audio[audio]] : null)
         || r.recommended || playable[0];
       if (!pick) {
@@ -828,7 +835,8 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
         videoId: state.next.videoId,
         episodeLabel: state.next.label,
         item: pick,
-        alternatives: alternativesFor(r, pick),
+        alternatives: alternativesFor(r, pick, l || undefined),
+        idioma: l || undefined,
         next: undefined,
         resumeAt: 0,
         voltarPara: undefined,

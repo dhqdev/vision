@@ -4,6 +4,7 @@
  * "original", "es"…), as faixas do arquivo (ISO 639-2 do ffprobe: "por",
  * "eng", "spa"…) e as legendas dos add-ons ("pob", "pt-br"…).
  */
+import { idAtivo } from "../perfis/perfis";
 
 /** Códigos de três letras (e variações) para o código curto. */
 const CURTOS: Record<string, string> = {
@@ -138,19 +139,21 @@ export function faixaDoIdioma<T extends { lingua: string; titulo?: string; padra
  */
 export const valeParaTodos = (l: string) => l === "pt-BR" || l === "original";
 
-/* O idioma avulso (inglês, espanhol…) escolhido num título: vale quando a pessoa volta a ele. */
+/* O idioma avulso (inglês, espanhol…) que este perfil escolheu num título: vale quando volta a ele. */
 const CHAVE_DO_TITULO = "vision.idioma-do-titulo";
+const doPerfil = (id: string) => `${idAtivo()}|${id}`;
 const MAX_TITULOS = 80;
 function lerTitulos(): Record<string, string> {
   try { return JSON.parse(localStorage.getItem(CHAVE_DO_TITULO) || "{}") as Record<string, string>; } catch { return {}; }
 }
-export const idiomaDoTitulo = (id: string): string | null => lerTitulos()[id] ?? null;
+export const idiomaDoTitulo = (id: string): string | null => lerTitulos()[doPerfil(id)] ?? null;
 /** Guarda a escolha feita neste título; dublado ou original viram a preferência geral e apagam a dele. */
 export function lembrarIdioma(id: string, l: string): void {
-  const { [id]: antes, ...outros } = lerTitulos();
+  const chave = doPerfil(id);
+  const { [chave]: antes, ...outros } = lerTitulos();
   if (valeParaTodos(l) && !antes) return;
   const lista = Object.entries(outros).slice(-(MAX_TITULOS - 1));
-  if (!valeParaTodos(l)) lista.push([id, l]);
+  if (!valeParaTodos(l)) lista.push([chave, l]);
   try { localStorage.setItem(CHAVE_DO_TITULO, JSON.stringify(Object.fromEntries(lista))); } catch { /* modo privado */ }
 }
 

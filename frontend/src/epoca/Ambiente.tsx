@@ -1,8 +1,8 @@
 /**
- * O clima da data comemorativa por cima do app, tudo em pixel (o tema de cada
- * data está em temas.ts): neve no Natal, confete no Carnaval, pétalas na
- * Páscoa, corações no Dia dos Namorados, faíscas e fogos na Festa Junina,
- * balões no Dia das Crianças, folhas no Halloween...
+ * O clima da data comemorativa por cima do app (o tema de cada data está em
+ * temas.ts): neve no Natal, confete no Carnaval, pétalas na Páscoa, corações no
+ * Dia dos Namorados, faíscas e fogos na Festa Junina, balões no Dia das
+ * Crianças, morcegos e folhas no Halloween...
  *
  * O que cai e toca o alto das peças marcadas com data-neve (a barra do topo,
  * a barra do celular, o chão do rodapé) fica ali, formando um montinho com as
@@ -13,25 +13,21 @@
  */
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { ehTv } from './aparelho';
+import { ENFEITES, GorroNatal, PECAS_VARAL } from './enfeites';
+import { PROPORCAO, VARIANTES, figura, tom, type Figura } from './figuras';
 import { TEMAS, type Clima, type Desenho, type EspecParticula, type Tema } from './temas';
 import '../styles/epoca.css';
 
-/** Lado do "pixel" do que se acumula, em px da tela. */
+/** Largura de cada coluna do que se acumula, em px da tela. */
 const CELULA = 3;
-/** Altura máxima do montinho, em células. */
+/** Altura máxima do montinho, em colunas empilhadas. */
 const MONTE_MAX = 3;
 /** Quanto o canvas do montinho sobe acima da borda da peça, em px. */
 const ACIMA = MONTE_MAX * CELULA + 3;
 
-/* Flocos grandes (cristais) de pixel: um asterisco de 7×7 e um floco de 9×9. */
-const CRISTAIS = [
-  ['...X...', '.X.X.X.', '..XXX..', 'XXX.XXX', '..XXX..', '.X.X.X.', '...X...'],
-  ['....X....', '.X..X..X.', '..X.X.X..', '...XXX...', 'XXXX.XXXX', '...XXX...', '..X.X.X..', '.X..X..X.', '....X....'],
-].map((arte): Desenho => ({ arte, cores: { X: '#ffffff' } }));
-
 /* ───────────── desenhos ───────────── */
 
-/** Um desenho de pixel em SVG (enfeite da marca, cena do rodapé). */
+/** Um desenho de pixel em SVG (a cena do rodapé). */
 export function DesenhoPixel({ d, celula, className, style }: { d: Desenho; celula?: number; className?: string; style?: CSSProperties }) {
   const rects: ReactNode[] = [];
   d.arte.forEach((linha, y) => {
@@ -49,33 +45,8 @@ export function DesenhoPixel({ d, celula, className, style }: { d: Desenho; celu
   );
 }
 
-/** Os desenhos que caem viram imagens prontas uma vez só (por tamanho de pixel). */
-const sprites = new WeakMap<Desenho, Map<number, HTMLCanvasElement>>();
-function sprite(d: Desenho, celula: number): HTMLCanvasElement {
-  let porTam = sprites.get(d);
-  if (!porTam) { porTam = new Map(); sprites.set(d, porTam); }
-  const pronto = porTam.get(celula);
-  if (pronto) return pronto;
-  const cv = document.createElement('canvas');
-  cv.width = d.arte[0].length * celula;
-  cv.height = d.arte.length * celula;
-  const ctx = cv.getContext('2d');
-  if (ctx) {
-    d.arte.forEach((linha, y) => {
-      for (let x = 0; x < linha.length; x++) {
-        const c = d.cores[linha[x]];
-        if (!c) continue;
-        ctx.fillStyle = c;
-        ctx.fillRect(x * celula, y * celula, celula, celula);
-      }
-    });
-  }
-  porTam.set(celula, cv);
-  return cv;
-}
-
 /**
- * A neve do Natal não é em pixel: floco redondo e macio (borda esfumada), em
+ * A neve do Natal: floco redondo e macio (borda esfumada), em
  * três profundidades, e de vez em quando um cristal de seis pontas girando.
  * As imagens ficam prontas uma vez só, já na densidade da tela.
  */
@@ -132,8 +103,26 @@ function cristalDesenhado(): HTMLCanvasElement {
   return cv;
 }
 
-/** A cor principal de um desenho (a que vai para o montinho quando ele pousa). */
-const corDe = (d: Desenho) => d.cores.X ?? Object.values(d.cores)[0] ?? '#ffffff';
+/** A faísca da fogueira: um ponto de brasa com o brilho em volta. */
+const brasas = new Map<string, HTMLCanvasElement>();
+function brasa(cor: string): HTMLCanvasElement {
+  const pronta = brasas.get(cor);
+  if (pronta) return pronta;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 32;
+  const c = cv.getContext('2d');
+  if (c) {
+    const g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.18, tom(cor, 0.5));
+    g.addColorStop(0.36, cor);
+    g.addColorStop(1, 'rgba(255, 120, 0, 0)');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 32, 32);
+  }
+  brasas.set(cor, cv);
+  return cv;
+}
 
 /* ───────────── montinhos ───────────── */
 
@@ -173,35 +162,43 @@ interface Particula {
   tipo: EspecParticula['tipo'];
   x: number; y: number; vy: number; vx: number;
   fase: number; giro: number; amp: number;
-  /** Lado (neve, confete, faísca) ou largura e altura do desenho. */
+  /** Lado (neve, confete, faísca) ou largura e altura da figura. */
   tam: number; larg: number; alto: number;
-  brilho: boolean; alfa: number; cor: string;
+  alfa: number; cor: string;
   /** Índice da cor na paleta do montinho. */
   tinta: number;
   img: HTMLCanvasElement | null;
-  vira: boolean; sobe: boolean;
+  figura: Figura | null;
+  vira: boolean; sobe: boolean; voa: boolean;
   /** Floco grande (cristal): brilha devagar enquanto cai. */
   cristal: boolean;
-  /** Neve macia (Natal): floco redondo esfumado; o cristal gira (rot, em rad). */
-  macio: boolean; rot: number;
+  /** O giro no próprio eixo (rad) e a velocidade dele (rad por segundo). */
+  rot: number; vrot: number;
   /** Faísca: segundos de vida que restam e o total. */
   vida: number; total: number;
 }
 
-interface Preparo { tema: Tema; paleta: string[]; indice: Map<string, number>; pesoTotal: number }
+/** Como é cada pedacinho do montinho: papel picado, pétala/folha, ou redondo. */
+type Pedaco = 'papel' | 'petala' | 'redondo';
+const PEDACO: Partial<Record<Figura, Pedaco>> = {
+  petala: 'petala', folha: 'petala', 'folha-seca': 'petala', ipe: 'petala', flor: 'petala', pena: 'petala', coracao: 'redondo', sorriso: 'redondo', estrela: 'redondo',
+};
+
+interface Preparo { tema: Tema; paleta: string[]; indice: Map<string, number>; pesoTotal: number; pedaco: Pedaco }
 
 function preparar(tema: Tema): Preparo {
   const paleta: string[] = [];
   const indice = new Map<string, number>();
   const guardar = (c: string) => { if (!indice.has(c)) { indice.set(c, paleta.length); paleta.push(c); } };
   for (const e of tema.particulas) {
-    if (e.sobe) continue; // o que sobe nunca pousa
+    if (e.sobe || e.voa) continue; // o que sobe ou voa nunca pousa
     if (e.tipo === 'neve') guardar('#ffffff');
     e.cores?.forEach(guardar);
-    e.desenhos?.forEach((d) => guardar(corDe(d)));
   }
   if (!paleta.length) guardar('#ffffff');
-  return { tema, paleta, indice, pesoTotal: tema.particulas.reduce((s, e) => s + e.peso, 0) };
+  const maior = [...tema.particulas].filter((e) => !e.sobe && !e.voa).sort((a, b) => b.peso - a.peso)[0];
+  const pedaco = (maior?.figura && PEDACO[maior.figura]) || 'papel';
+  return { tema, paleta, indice, pesoTotal: tema.particulas.reduce((s, e) => s + e.peso, 0), pedaco };
 }
 
 function sortearEspec(p: Preparo): EspecParticula {
@@ -218,17 +215,18 @@ function nova(p: Preparo, w: number, h: number, entrando: boolean): Particula {
   const base: Particula = {
     tipo: e.tipo, x: Math.random() * w, y: 0, vy: 0, vx: -3 + Math.random() * 7,
     fase: Math.random() * Math.PI * 2, giro: 0.5 + Math.random() * 0.8, amp: 6 + Math.random() * 14,
-    tam: 2, larg: 2, alto: 2, brilho: false, alfa: 1, cor: '#ffffff', tinta: 0, img: null, vira: !!e.vira, sobe, vida: 0, total: 0, cristal: false,
-    macio: false, rot: Math.random() * Math.PI,
+    tam: 2, larg: 2, alto: 2, alfa: 1, cor: '#ffffff', tinta: 0, img: null, figura: null, vira: !!e.vira, sobe, voa: !!e.voa,
+    vida: 0, total: 0, cristal: false, rot: 0, vrot: 0,
   };
-  if (e.tipo === 'neve' && p.tema.neveMacia) {
+  if (e.tipo === 'neve') {
     // Três profundidades: longe (pequeno, apagado, devagar), meio e perto (grande e rápido).
     const sorte = Math.random();
     base.tinta = p.indice.get('#ffffff') ?? 0;
-    base.macio = true;
     if (sorte < 0.06) {
       base.cristal = true;
       base.img = cristalDesenhado();
+      base.rot = Math.random() * Math.PI;
+      base.vrot = 0.24;
       base.tam = entre(13, 19);
       base.vy = entre(16, 26);
       base.amp = entre(14, 28);
@@ -250,58 +248,55 @@ function nova(p: Preparo, w: number, h: number, entrando: boolean): Particula {
       base.alfa = entre(0.55, 0.8);
     }
     if (!base.cristal) base.img = flocoMacio(base.tam);
-  } else if (e.tipo === 'neve') {
-    const sorte = Math.random();
-    base.tinta = p.indice.get('#ffffff') ?? 0;
-    if (sorte < 0.13) {
-      // Cristal: o floco grande, de 14 ou 18 px, cai mais devagar e balança largo.
-      base.cristal = true;
-      base.img = sprite(CRISTAIS[Math.random() < 0.6 ? 0 : 1], 2);
-      base.larg = base.img.width;
-      base.alto = base.img.height;
-      base.vy = 15 + Math.random() * 12;
-      base.amp = 14 + Math.random() * 16;
-      base.giro = 0.35 + Math.random() * 0.45;
-      base.alfa = 0.7 + Math.random() * 0.25;
-    } else {
-      base.brilho = sorte < 0.33;
-      base.tam = base.brilho ? (Math.random() < 0.5 ? 2 : 3) : Math.random() < 0.35 ? 3 : Math.random() < 0.6 ? 4 : 2;
-      base.vy = 20 + Math.random() * 22 * (base.tam >= 3 ? 1 : 0.75);
-      base.alfa = base.brilho ? 0.92 : 0.5 + Math.random() * 0.45;
-    }
   } else if (e.tipo === 'confete') {
     const cores = e.cores ?? ['#ffffff'];
-    base.tam = 3 + Math.round(Math.random() * 2);
+    base.tam = entre(4, 7);
     base.vy = 42 + Math.random() * 22;
     base.alfa = 0.95;
+    base.rot = Math.random() * Math.PI;
+    base.vrot = entre(-2.4, 2.4);
     base.cor = cores[Math.floor(Math.random() * cores.length)];
     base.tinta = p.indice.get(base.cor) ?? 0;
-  } else if (e.tipo === 'desenho') {
-    const ds = e.desenhos ?? [];
-    const d = ds[Math.floor(Math.random() * ds.length)];
-    const cel = e.celula ?? 2;
-    base.img = d ? sprite(d, cel) : null;
-    base.larg = base.img?.width ?? 4;
-    base.alto = base.img?.height ?? 4;
+  } else if (e.tipo === 'figura' && e.figura) {
+    const cores = e.cores ?? ['#ffffff'];
+    const [t0, t1] = e.tam ?? [10, 16];
     const [v0, v1] = e.vel ?? [18, 32];
-    base.vy = entre(v0, v1);
-    base.alfa = sobe ? 0.92 : 0.85 + Math.random() * 0.15;
-    if (sobe) { base.amp = 3 + Math.random() * 5; base.giro = 0.35 + Math.random() * 0.4; }
-    else if (base.vira) { base.amp = 12 + Math.random() * 18; }
-    base.tinta = d ? p.indice.get(corDe(d)) ?? 0 : 0;
+    // As maiores estão mais perto: caem mais depressa e mais nítidas.
+    const perto = Math.random();
+    base.figura = e.figura;
+    base.cor = cores[Math.floor(Math.random() * cores.length)];
+    base.tam = Math.round(t0 + (t1 - t0) * perto);
+    base.vy = v0 + (v1 - v0) * (perto * 0.7 + Math.random() * 0.3);
+    base.alfa = 0.72 + 0.26 * perto;
+    base.img = figura(e.figura, base.cor, base.tam, Math.floor(Math.random() * (VARIANTES[e.figura] ?? 1)));
+    base.larg = base.tam;
+    base.alto = base.tam * (PROPORCAO[e.figura] ?? 1);
+    if (e.gira) {
+      base.rot = e.figura === 'letras' || e.figura === 'sorriso' ? entre(-0.4, 0.4) : Math.random() * Math.PI * 2;
+      base.vrot = e.gira * entre(0.5, 1.2) * (Math.random() < 0.5 ? -1 : 1);
+    }
+    if (sobe) { base.amp = entre(4, 10); base.giro = entre(0.35, 0.75); }
+    else if (e.voa) { base.vx = entre(16, 34) * (Math.random() < 0.5 ? -1 : 1); base.amp = entre(8, 18); base.giro = entre(1, 1.7); }
+    else if (base.vira) base.amp = entre(12, 30);
+    base.tinta = p.indice.get(base.cor) ?? 0;
   } else {
     // Faísca da fogueira: sobe tremendo e se apaga no caminho.
     const cores = e.cores ?? ['#ffb020'];
     const [v0, v1] = e.vel ?? [22, 44];
-    base.tam = Math.random() < 0.7 ? 2 : 3;
+    base.tam = entre(5, 11);
     base.vy = entre(v0, v1);
     base.amp = 4 + Math.random() * 10;
     base.giro = 1.2 + Math.random() * 1.6;
     base.cor = cores[Math.floor(Math.random() * cores.length)];
+    base.img = brasa(base.cor);
     base.total = base.vida = entre(3, 7);
   }
-  if (base.macio || (e.tipo !== 'desenho' && !base.cristal)) base.larg = base.alto = base.tam;
-  if (sobe) {
+  if (e.tipo !== 'figura') base.larg = base.alto = base.tam;
+  if (base.voa && entrando) {
+    // Entra pelo lado, em qualquer altura da metade de cima.
+    base.x = base.vx > 0 ? -30 : w + 30;
+    base.y = Math.random() * h * 0.6;
+  } else if (sobe) {
     base.vy = -base.vy;
     base.y = entrando ? h + 10 + Math.random() * 40 : Math.random() * h;
     if (e.tipo === 'faisca' && !entrando) base.vida = Math.random() * base.total;
@@ -370,7 +365,8 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
     const ctx = cv?.getContext('2d');
     if (!cv || !ctx) return;
     const prep = preparar(TEMAS[clima]);
-    const { tema, paleta } = prep;
+    const { tema, paleta, pedaco } = prep;
+    const sombras = paleta.map((c) => tom(c, -0.28));
     const calmo = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let w = 0, h = 0, dpr = 1, ox = 0, oy = 0;
     const ajustar = () => {
@@ -384,7 +380,6 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
       cv.width = Math.round(w * dpr);
       cv.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.imageSmoothingEnabled = !!tema.neveMacia;
     };
     ajustar();
 
@@ -478,32 +473,46 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
     // Cada montinho no canvas da sua peça, só quando mudou (caiu algo, a peça mudou de tamanho).
     const desenharMontes = () => {
       if (!tema.acumula) return;
-      const neve = clima === 'natal';
       for (const p of pecas) {
         const e = p.elem;
         if (!e.sujo || !e.ctx) continue;
         e.sujo = false;
         const c = e.ctx;
         c.setTransform(dpr, 0, 0, dpr, 0, 0);
-        c.imageSmoothingEnabled = false;
         c.clearRect(0, 0, e.larg, e.alt);
-        const m = p.monte.h;
-        if (tema.neveMacia) { neveFofa(c, p); continue; }
-        for (let i = 0; i < m.length; i++) {
-          const celulas = Math.min(MONTE_MAX, Math.round(m[i]));
-          if (!celulas) continue;
-          const x = i * CELULA;
-          const base = ACIMA + Math.round(curva(p, i)) + 1;
-          const largura = Math.min(CELULA, Math.ceil(p.w - x));
-          if (largura <= 0) continue;
-          for (let k = 0; k < celulas; k++) {
-            c.fillStyle = paleta[p.monte.cor[i * MONTE_MAX + k]] ?? paleta[0];
-            c.fillRect(x, base - (k + 1) * CELULA, largura, k === celulas - 1 ? CELULA - 1 : CELULA);
+        if (tema.neveMacia) neveFofa(c, p);
+        else pedacinhos(c, p);
+      }
+    };
+
+    /** Papel picado, pétalas ou corações amontoados: cada um virado para um lado, de baixo para cima. */
+    const pedacinhos = (c: CanvasRenderingContext2D, p: Peca) => {
+      const m = p.monte.h;
+      for (let k = 0; k < MONTE_MAX; k++) {
+        for (let i = k % 2; i < m.length; i += pedaco === 'papel' ? 1 : 2) {
+          if (Math.round(m[i]) <= k) continue;
+          // Sorteio fixo por posição: o montinho não treme de um quadro para o outro.
+          const s = Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1;
+          const tinta = p.monte.cor[i * MONTE_MAX + k];
+          const cor = paleta[tinta] ?? paleta[0];
+          const x = i * CELULA + CELULA / 2 + (s - 0.5) * 2;
+          if (x < 1 || x > p.w - 1) continue;
+          c.save();
+          c.translate(x, ACIMA + curva(p, i) - k * CELULA * 0.86 - 0.6);
+          c.rotate((s - 0.5) * (pedaco === 'papel' ? 2.2 : 1.5));
+          c.fillStyle = s > 0.62 ? sombras[tinta] ?? cor : cor;
+          if (pedaco === 'papel') c.fillRect(-2, -1.4, 4, 2.6);
+          else {
+            c.beginPath();
+            if (pedaco === 'petala') c.ellipse(0, 0, 4.2, 1.9, 0, 0, Math.PI * 2);
+            else c.arc(0, 0, 2.5, 0, Math.PI * 2);
+            c.fill();
+            c.fillStyle = 'rgba(255, 255, 255, 0.3)';
+            c.beginPath();
+            c.ellipse(-0.6, -0.8, pedaco === 'petala' ? 2.2 : 1, 0.6, 0, 0, Math.PI * 2);
+            c.fill();
           }
-          if (neve) {
-            c.fillStyle = 'rgba(196, 214, 236, 0.95)';
-            c.fillRect(x, base - 2, largura, 2);
-          }
+          c.restore();
         }
       }
     };
@@ -549,68 +558,64 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
       c.stroke();
     };
 
+    /** A figura no lugar dela: gira, achata (folha, pétala) ou bate as asas (borboleta, morcego). */
+    const desenharFigura = (f: Particula, x: number, t: number) => {
+      if (!f.img) return;
+      let y = f.y, ex = 1, ey = 1, rot = f.rot, alfa = f.alfa;
+      if (f.voa) {
+        ex = 0.35 + 0.65 * Math.abs(Math.sin(t * 0.009 + f.fase * 4));
+        y += Math.sin(f.fase * 1.7) * f.amp;
+        rot = Math.max(-0.5, Math.min(0.5, f.vx * 0.012));
+      } else if (f.vira) {
+        ey = 0.35 + 0.65 * Math.abs(Math.cos(f.fase * 1.3));
+      } else if (f.figura === 'brilho') {
+        const pisca = Math.abs(Math.sin(t * 0.0016 + f.fase * 3));
+        ex = ey = 0.55 + 0.45 * pisca;
+        alfa *= 0.35 + 0.65 * pisca;
+      } else if (f.sobe) rot = Math.sin(f.fase) * 0.12;
+      else if (f.figura === 'coracao') rot = Math.sin(f.fase) * 0.35;
+      ctx.globalAlpha = alfa;
+      ctx.save();
+      ctx.translate(x + f.larg / 2, y + f.alto / 2);
+      if (rot) ctx.rotate(rot);
+      if (ex !== 1 || ey !== 1) ctx.scale(ex, ey);
+      ctx.drawImage(f.img, -f.larg / 2, -f.alto / 2, f.larg, f.alto);
+      ctx.restore();
+    };
+
     const desenhar = (f: Particula, t: number) => {
-      if (f.macio && f.img) {
-        const x = f.x + Math.sin(f.fase) * f.amp;
-        if (f.cristal) {
-          f.rot += 0.004;
-          ctx.globalAlpha = f.alfa * (0.75 + 0.25 * Math.abs(Math.sin(t * 0.0014 + f.fase)));
-          ctx.save();
-          ctx.translate(x + f.tam / 2, f.y + f.tam / 2);
-          ctx.rotate(f.rot);
-          ctx.drawImage(f.img, -f.tam / 2, -f.tam / 2, f.tam, f.tam);
-          ctx.restore();
-          return;
-        }
-        ctx.globalAlpha = f.alfa;
-        ctx.drawImage(f.img, x, f.y, f.tam, f.tam);
-        return;
-      }
-      const x = Math.round(f.x + Math.sin(f.fase) * f.amp);
-      const y = Math.round(f.y);
+      const x = f.x + (f.voa ? 0 : Math.sin(f.fase) * f.amp);
+      if (f.tipo === 'figura') return desenharFigura(f, x, t);
       if (f.tipo === 'confete') {
-        // O papelzinho vira no ar: a altura encolhe e cresce.
-        const alto = Math.max(1, Math.round(f.tam * Math.abs(Math.cos(f.fase * 2.2))));
-        ctx.globalAlpha = f.alfa;
+        // O papelzinho gira e vira no ar: a altura encolhe e cresce.
+        const vira = Math.cos(f.fase * 2.2);
+        ctx.globalAlpha = f.alfa * (vira > 0 ? 1 : 0.72);
         ctx.fillStyle = f.cor;
-        ctx.fillRect(x, y, f.tam, alto);
+        ctx.save();
+        ctx.translate(x + f.tam / 2, f.y + f.tam / 2);
+        ctx.rotate(f.rot);
+        ctx.fillRect(-f.tam / 2, (-f.tam * 0.7 * Math.abs(vira)) / 2, f.tam, Math.max(0.8, f.tam * 0.7 * Math.abs(vira)));
+        ctx.restore();
         return;
       }
-      if (f.cristal && f.img) {
-        ctx.globalAlpha = f.alfa * (0.7 + 0.3 * Math.abs(Math.sin(t * 0.0016 + f.fase)));
-        ctx.drawImage(f.img, x, y);
-        return;
-      }
-      if (f.tipo === 'desenho') {
-        if (!f.img) return;
-        ctx.globalAlpha = f.alfa;
-        if (f.vira) {
-          // Folha e pétala giram: o desenho achata e volta.
-          const esc = Math.max(0.25, Math.abs(Math.cos(f.fase * 1.6)));
-          const alto = Math.max(2, Math.round(f.alto * esc));
-          ctx.drawImage(f.img, x, y + Math.round((f.alto - alto) / 2), f.larg, alto);
-        } else {
-          ctx.drawImage(f.img, x, y);
-        }
-        return;
-      }
+      if (!f.img) return;
       if (f.tipo === 'faisca') {
         const vida = f.total ? f.vida / f.total : 1;
         ctx.globalAlpha = Math.max(0, Math.min(1, vida * 1.6)) * (0.55 + 0.45 * Math.abs(Math.sin(t * 0.012 + f.fase * 3)));
-        ctx.fillStyle = f.cor;
-        ctx.fillRect(x, y, f.tam, f.tam);
+        ctx.drawImage(f.img, x, f.y, f.tam, f.tam);
         return;
       }
-      ctx.fillStyle = '#ffffff';
-      if (f.brilho) {
-        ctx.globalAlpha = f.alfa * (0.55 + 0.45 * Math.abs(Math.sin(t * 0.002 + f.fase)));
-        const s = f.tam;
-        ctx.fillRect(x, y - s, s, s * 3);
-        ctx.fillRect(x - s, y, s * 3, s);
-      } else {
-        ctx.globalAlpha = f.alfa;
-        ctx.fillRect(x, y, f.tam, f.tam);
+      if (f.cristal) {
+        ctx.globalAlpha = f.alfa * (0.75 + 0.25 * Math.abs(Math.sin(t * 0.0014 + f.fase)));
+        ctx.save();
+        ctx.translate(x + f.tam / 2, f.y + f.tam / 2);
+        ctx.rotate(f.rot);
+        ctx.drawImage(f.img, -f.tam / 2, -f.tam / 2, f.tam, f.tam);
+        ctx.restore();
+        return;
       }
+      ctx.globalAlpha = f.alfa;
+      ctx.drawImage(f.img, x, f.y, f.tam, f.tam);
     };
 
     const fogos = (t: number, dt: number) => {
@@ -619,6 +624,8 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
         proximoFogo = t + entre(2200, 4500);
         if (fagulhas.length < 120) estourar(fagulhas, w, h, tema.fogos);
       }
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
       for (let n = fagulhas.length - 1; n >= 0; n--) {
         const g = fagulhas[n];
         g.vida -= dt;
@@ -628,9 +635,15 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
         g.vy *= 1 - 1.1 * dt;
         g.x += g.vx * dt;
         g.y += g.vy * dt;
+        // Cada fagulha é um risco de luz na direção em que vai, com a ponta clara.
         ctx.globalAlpha = Math.min(1, (g.vida / g.total) * 1.4);
-        ctx.fillStyle = g.cor;
-        ctx.fillRect(Math.round(g.x), Math.round(g.y), 2, 2);
+        ctx.strokeStyle = g.cor;
+        ctx.beginPath();
+        ctx.moveTo(g.x - g.vx * 0.11, g.y - g.vy * 0.11);
+        ctx.lineTo(g.x, g.y);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(g.x - 0.8, g.y - 0.8, 1.6, 1.6);
       }
     };
 
@@ -648,7 +661,8 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
         f.y += f.vy * dt;
         f.x += f.vx * dt;
         f.fase += f.giro * dt;
-        const x = f.x + Math.sin(f.fase) * f.amp + f.larg / 2;
+        f.rot += f.vrot * dt;
+        const x = f.x + (f.voa ? 0 : Math.sin(f.fase) * f.amp) + f.larg / 2;
         let fim: boolean;
         if (f.sobe) {
           if (f.tipo === 'faisca') f.vida -= dt;
@@ -656,7 +670,7 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
         } else {
           const yAgora = f.y + f.alto;
           fim = f.y > h + 8 || x < -40 || x > w + 40;
-          if (!fim) {
+          if (!fim && !f.voa) {
             for (const p of pecas) {
               if (x < p.x || x >= p.x + p.w) continue;
               const i = Math.floor((x - p.x) / CELULA);
@@ -736,82 +750,45 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
 
 /* ───────────── varal e enfeite ───────────── */
 
-/** Um coração de pixel (5×5) para o recorte das lâmpadas do varal de corações. */
-const RECORTE_CORACAO = 'polygon(20% 0, 40% 0, 40% 20%, 60% 20%, 60% 0, 80% 0, 80% 20%, 100% 20%, 100% 60%, 80% 60%, 80% 80%, 60% 80%, 60% 100%, 40% 100%, 40% 80%, 20% 80%, 20% 60%, 0 60%, 0 20%, 20% 20%)';
-
 /**
  * O varal pendurado embaixo da navegação: luzinhas que piscam, bandeirinhas
- * que balançam ou corações, conforme a data.
+ * que balançam, ovos, penas, abóboras acesas..., conforme a data.
  */
 export function Luzinhas({ clima, quantas = 18, className = '' }: { clima: Clima; quantas?: number; className?: string }) {
   const { tipo, cores, fio } = TEMAS[clima].varal;
-  // As luzes pendem mais (o fio cai entre os ganchos); bandeirinhas e corações ficam esticados.
+  // As luzes pendem mais (o fio cai entre os ganchos); o resto fica esticado.
   const luzes = tipo === 'luzes';
   const queda = luzes ? 13 : 9;
   const arcos = Array.from({ length: quantas }, (_, i) => `M${i * 20} 1 Q${i * 20 + 10} ${queda} ${i * 20 + 20} 1`).join(' ');
   return (
-    <span className={`luzinhas varal-${tipo} ${className}`.trim()} aria-hidden="true" style={{ '--quantas': quantas, '--fio': fio } as CSSProperties}>
-      <svg viewBox={`0 0 ${quantas * 20} ${queda + 1}`} preserveAspectRatio="none">
+    <span className={`luzinhas varal-${tipo} ${luzes ? '' : 'varal-pecas '}${className}`.trim()} aria-hidden="true" style={{ '--quantas': quantas, '--fio': fio } as CSSProperties}>
+      <svg className="varal-fio" viewBox={`0 0 ${quantas * 20} ${queda + 1}`} preserveAspectRatio="none">
         <path d={arcos} />
         {/* O fio de luzinha é trançado: um segundo fio, mais fino, por cima. */}
         {luzes && <path className="fio-2" d={arcos} />}
       </svg>
-      {Array.from({ length: quantas }, (_, i) => (
-        <i key={i} style={{ '--n': i, '--cor': cores[i % cores.length], ...(tipo === 'coracoes' ? { clipPath: RECORTE_CORACAO } : {}) } as CSSProperties} />
-      ))}
+      {Array.from({ length: quantas }, (_, i) => {
+        const cor = cores[i % cores.length];
+        return (
+          <i key={i} style={{ '--n': i, '--cor': cor } as CSSProperties}>
+            {tipo !== 'luzes' && <svg viewBox="0 0 20 24">{PECAS_VARAL[tipo](cor, i)}</svg>}
+          </i>
+        );
+      })}
     </span>
   );
 }
 
-/** O enfeite da data em cima da marca: gorro, chapéu de festa, cocar, orelhas, coração... */
+/** O enfeite da data em cima da marca: gorro, chapéu de festa, coroa, plumas, orelhas, coração... */
 export function EnfeiteDaMarca({ clima, className = '' }: { clima: Clima; className?: string }) {
-  if (clima === 'natal') return <GorroNatal className={className} />;
-  const e = TEMAS[clima].enfeite;
-  return (
-    <DesenhoPixel d={e} className={`enfeite-epoca enfeite-${clima}${e.classe ? ` ${e.classe}` : ''} ${className}`.trim()}
-      style={{ '--largura': `${e.largura}px` } as CSSProperties} />
-  );
-}
-
-/**
- * O gorro do Natal, desenhado (não em pixel): veludo vermelho, aba felpuda e o
- * pompom na ponta caída, balançando de leve.
- */
-function GorroNatal({ className = '' }: { className?: string }) {
-  // Cada gorro com os seus degradês: há dois na página (barra do topo e topo do celular).
+  // Cada enfeite com os seus degradês: há dois na página (barra do topo e topo do celular).
   const id = useId().replace(/:/g, '');
+  if (clima === 'natal') return <GorroNatal className={className} />;
+  const e = ENFEITES[clima];
   return (
-    <svg className={`enfeite-epoca enfeite-natal gorro-natal ${className}`.trim()} viewBox="0 0 44 36" style={{ '--largura': '30px' } as CSSProperties} aria-hidden="true">
-      <defs>
-        <linearGradient id={`${id}v`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ff4b55" />
-          <stop offset="0.55" stopColor="#d91c2f" />
-          <stop offset="1" stopColor="#8f0f22" />
-        </linearGradient>
-        <radialGradient id={`${id}p`} cx="0.38" cy="0.3" r="0.8">
-          <stop offset="0" stopColor="#ffffff" />
-          <stop offset="0.7" stopColor="#f1f4f8" />
-          <stop offset="1" stopColor="#c9d3df" />
-        </radialGradient>
-      </defs>
-      <g className="gorro-corpo">
-        <path d="M6 28 Q8.5 11 23 6.2 Q33.5 3.6 38.6 13.6 Q33.6 10.2 28.4 12.2 Q29.6 20 34.5 28 Z" fill={`url(#${id}v)`} />
-        <path d="M28.4 12.2 Q33.6 10.2 38.6 13.6 Q33.2 12.6 29.2 15 Z" fill="#7a0c1c" opacity="0.75" />
-        <path d="M9.6 24.5 Q11.6 13.4 21.4 8.6" fill="none" stroke="#fff" strokeOpacity="0.28" strokeWidth="1.6" strokeLinecap="round" />
-      </g>
-      <g className="gorro-pompom">
-        <circle cx="38.6" cy="15.6" r="4.4" fill={`url(#${id}p)`} />
-        <circle cx="36.6" cy="13.6" r="1.6" fill="#fff" opacity="0.9" />
-      </g>
-      <g fill={`url(#${id}p)`}>
-        <rect x="3" y="25" width="34" height="8.4" rx="4.2" />
-        <circle cx="7" cy="29.6" r="4.2" />
-        <circle cx="13.4" cy="30.4" r="3.6" />
-        <circle cx="20" cy="30" r="3.8" />
-        <circle cx="26.6" cy="30.4" r="3.6" />
-        <circle cx="33" cy="29.6" r="4.2" />
-      </g>
-      <path d="M6 26.6 Q20 24.2 34 26.6" fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+    <svg className={`enfeite-epoca enfeite-${clima}${e.classe ? ` ${e.classe}` : ''} ${className}`.trim()} viewBox={e.caixa}
+      style={{ '--largura': `${e.largura}px` } as CSSProperties} aria-hidden="true">
+      {e.desenho(id)}
     </svg>
   );
 }

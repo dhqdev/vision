@@ -7,12 +7,9 @@
   height: 100%;
   z-index: 905; /* acima das barras (900), abaixo de prévias, chat e janelas */
   pointer-events: none;
-  image-rendering: pixelated;
   animation: ambiente-entra 1.6s ease both;
 }
 @keyframes ambiente-entra { from { opacity: 0; } }
-/* A neve do Natal é macia (redonda, esfumada): sem o serrilhado do pixel. */
-.ambiente-epoca.clima-natal { image-rendering: auto; }
 
 /* O montinho de cada peça (barra do topo, barra do celular, chão do rodapé):
    um canvas dentro dela, logo acima da borda, que anda junto com ela. */
@@ -20,7 +17,6 @@
   position: absolute;
   z-index: 3;
   pointer-events: none;
-  image-rendering: pixelated;
 }
 /* Busca aberta: a barra vira o campo de busca; o montinho e o varal saem. */
 .buscando > .monte-epoca, .busca-fechando > .monte-epoca,
@@ -33,14 +29,14 @@
   height: 16px;
   pointer-events: none;
 }
-.luzinhas svg {
+.luzinhas .varal-fio {
   position: absolute;
   inset: 0 0 auto;
   width: 100%;
   height: 10px;
   overflow: visible;
 }
-.luzinhas path {
+.luzinhas .varal-fio path {
   fill: none;
   stroke: var(--fio, #1d3a26);
   stroke-width: 1.4;
@@ -49,13 +45,37 @@
 .luzinhas i {
   --cor: #ff4d4d;
   position: absolute;
-  top: 7px;
   left: calc((var(--n) + 0.5) / var(--quantas) * 100%);
-  width: 4px;
-  height: 6px;
-  margin-left: -2px;
-  background: var(--cor);
-  box-shadow: 0 0 6px 1px var(--cor);
+}
+
+/* As peças desenhadas (bandeirinhas, ovos, penas, abóboras...): cada uma presa
+   no fundo da curva do fio, balançando no vento, uma depois da outra. */
+.luzinhas.varal-pecas { height: 22px; }
+.luzinhas.varal-pecas i {
+  top: 4px;
+  width: 15px;
+  height: 18px;
+  margin-left: -7.5px;
+  transform-origin: 50% 0;
+  animation: varal-balanca 3.4s ease-in-out calc(var(--n) * -0.45s) infinite;
+}
+.luzinhas.varal-pecas i svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45)); }
+@keyframes varal-balanca {
+  0%, 100% { transform: rotate(-7deg); }
+  50% { transform: rotate(7deg); }
+}
+/* Os corações batem; as abóboras acendem por dentro. */
+.luzinhas.varal-coracoes i svg { animation: varal-coracao 2.6s ease-in-out calc(var(--n) * -0.35s) infinite; }
+@keyframes varal-coracao {
+  0%, 24%, 100% { transform: scale(1); }
+  12% { transform: scale(1.18); }
+}
+.abobora-luz { animation: abobora-acende 2.8s ease-in-out calc(var(--n) * -0.6s) infinite; }
+@keyframes abobora-acende {
+  0%, 100% { opacity: 1; }
+  45% { opacity: 0.55; }
+  55% { opacity: 0.95; }
+  65% { opacity: 0.6; }
 }
 
 /* As lâmpadas de Natal: bulbos de vidro pendurados no fio trançado, que
@@ -63,9 +83,9 @@
    forte (com o halo) quando ela passa e volta a ficar acesa fraquinha.
    Só opacity e transform animam: roda no compositor, sem pintar de novo. */
 .luzinhas.varal-luzes { height: 30px; }
-.luzinhas.varal-luzes svg { height: 14px; }
-.luzinhas.varal-luzes path { stroke-width: 1.8; stroke-linecap: round; }
-.luzinhas.varal-luzes path.fio-2 { stroke: rgba(255, 255, 255, 0.16); stroke-width: 0.7; stroke-dasharray: 2 3; }
+.luzinhas.varal-luzes .varal-fio { height: 14px; }
+.luzinhas.varal-luzes .varal-fio path { stroke-width: 1.8; stroke-linecap: round; }
+.luzinhas.varal-luzes .varal-fio path.fio-2 { stroke: rgba(255, 255, 255, 0.16); stroke-width: 0.7; stroke-dasharray: 2 3; }
 .luzinhas.varal-luzes i {
   top: 8px;
   width: 8px;
@@ -121,40 +141,6 @@
   30% { opacity: 0.15; }
 }
 
-/* Bandeirinhas de São João (e do Carnaval): triângulos que balançam no vento. */
-.luzinhas.varal-bandeirinhas i {
-  top: 3px;
-  width: 10px;
-  height: 12px;
-  margin-left: -5px;
-  box-shadow: none;
-  clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%);
-  transform-origin: 50% 0;
-  animation: bandeira-balanca 3.2s ease-in-out infinite;
-  animation-delay: calc(var(--n) * -0.45s);
-}
-@keyframes bandeira-balanca {
-  0%, 100% { transform: rotate(-7deg); }
-  50% { transform: rotate(7deg); }
-}
-
-/* Corações pendurados, batendo devagar. */
-.luzinhas.varal-coracoes i {
-  top: 5px;
-  width: 9px;
-  height: 9px;
-  margin-left: -4.5px;
-  box-shadow: none;
-  animation: coracao-bate 2.6s ease-in-out infinite;
-  animation-delay: calc(var(--n) * -0.35s);
-}
-@keyframes coracao-bate {
-  0%, 100% { transform: scale(1); opacity: 1; }
-  12% { transform: scale(1.22); }
-  24% { transform: scale(1); }
-  50% { opacity: 0.7; }
-}
-
 /* O enfeite da data em cima da marca. Padrão: torto no canto, como um gorro. */
 .enfeite-epoca {
   position: absolute;
@@ -165,13 +151,14 @@
   pointer-events: none;
   transform: rotate(-22deg);
   transform-origin: 50% 100%;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.35));
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4));
   animation: enfeite-entra 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both;
 }
 @keyframes enfeite-entra { from { opacity: 0; translate: 0 -6px; } }
-/* De pé, no meio: orelhas de coelho, cocar. */
+/* De pé, no meio: coroa, plumas, orelhas de coelho, louros. */
 .enfeite-epoca.em-pe { left: 50%; bottom: calc(100% - 5px); transform: translateX(-50%); }
-/* Largo, no meio: chapéu de palha. */
+/* Largo, no meio: chapéu de palha, capacete, capelo. */
 .enfeite-epoca.largo { left: 50%; bottom: calc(100% - 8px); transform: translateX(-50%) rotate(-8deg); }
 /* No canto de cima, à direita: a flor e o coração. */
 .enfeite-epoca.flor,
@@ -184,12 +171,50 @@
   42% { scale: 1.12; }
   56% { scale: 1; }
 }
-/* O boné de hélice: a hélice gira (o boné balança de leve). */
-.enfeite-epoca.helice { animation: enfeite-entra 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both, enfeite-balanca 2.4s ease-in-out 0.6s infinite; }
-@keyframes enfeite-balanca {
-  0%, 100% { transform: rotate(-22deg); }
-  50% { transform: rotate(-12deg); }
+/* A bandeirinha fincada no canto da marca, tremulando. */
+.enfeite-epoca.bandeira { left: auto; right: -17px; bottom: calc(100% - 7px); transform: rotate(8deg); transform-origin: 0 100%; }
+.enf-tremula { transform-box: fill-box; transform-origin: 0 50%; animation: enf-tremula 2.6s ease-in-out infinite; }
+@keyframes enf-tremula {
+  0%, 100% { transform: skewY(-3deg) scaleX(1); }
+  50% { transform: skewY(4deg) scaleX(0.94); }
 }
+/* O boné do Dia dos Pais: virado para o lado, com a aba passando da marca. */
+.enfeite-epoca.enf-bone { left: -3px; bottom: calc(100% - 8px); transform: rotate(-10deg); }
+/* Cada enfeite se mexe do seu jeito, de leve. */
+.enf-estrela, .enf-pisca { transform-box: fill-box; transform-origin: 50% 50%; animation: enf-pisca 2.4s ease-in-out infinite; }
+@keyframes enf-pisca {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  50% { transform: scale(1.25) rotate(18deg); opacity: 0.8; }
+}
+.enf-plumas { animation: enfeite-entra 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both, enf-plumas 2.8s ease-in-out 0.6s infinite; }
+@keyframes enf-plumas {
+  0%, 100% { transform: translateX(-50%) rotate(-3deg); }
+  50% { transform: translateX(-50%) rotate(3deg) scaleY(1.04); }
+}
+.orelha-e, .orelha-d { transform-box: view-box; transform-origin: 20px 34px; animation: enf-orelha 3.8s ease-in-out infinite; }
+.orelha-d { animation-delay: -1.1s; }
+@keyframes enf-orelha {
+  0%, 70%, 100% { transform: rotate(0deg); }
+  78% { transform: rotate(-7deg); }
+  86% { transform: rotate(4deg); }
+}
+.asa-e, .asa-d { transform-box: view-box; transform-origin: 20px 18px; animation: enf-asa 1.6s ease-in-out infinite; }
+@keyframes enf-asa { 50% { transform: scaleX(0.62); } }
+.enf-borla { transform-box: view-box; transform-origin: 42px 16px; animation: enf-borla 2.8s ease-in-out infinite; }
+@keyframes enf-borla {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(6deg); }
+}
+/* O boné do Dia das Crianças: a hélice gira, achatada como quem a vê de lado. */
+.helice-gira { transform-box: view-box; transform-origin: 22px 4.8px; animation: enf-helice 0.9s linear infinite; }
+@keyframes enf-helice {
+  0%, 100% { transform: scaleX(1); }
+  25% { transform: scaleX(0.2); }
+  50% { transform: scaleX(-1); }
+  75% { transform: scaleX(-0.2); }
+}
+/* O gorro do Saci balança a ponta como o do Natal. */
+.enfeite-folclore .gorro-corpo { transform-box: view-box; transform-origin: 20px 28px; animation: gorro-ponta 3.4s ease-in-out infinite; }
 
 /* O gorro do Natal (desenhado): o pompom balança na ponta caída. */
 .gorro-natal { overflow: visible; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
@@ -209,5 +234,5 @@
   .ambiente-epoca { animation: none; }
   .luzinhas.varal-luzes i { opacity: 1; }
   .luzinhas.varal-luzes i::after { animation: none; opacity: 0.5; }
-  .luzinhas i, .enfeite-epoca, .gorro-natal * { animation: none !important; }
+  .luzinhas i, .luzinhas i *, .enfeite-epoca, .enfeite-epoca * { animation: none !important; }
 }

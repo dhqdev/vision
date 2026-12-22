@@ -727,6 +727,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
 
   function onError() {
     const v = videoRef.current;
+    console.warn("[player] o vídeo não abriu:", v?.error?.code ?? "sem código", v?.error?.message ?? "", mode, (v?.currentSrc ?? "").split("?")[0], "tempo", v?.currentTime);
     // Caiu a internet: espera ela voltar (o aviso "online" retoma do mesmo ponto).
     if (navigator.onLine === false) {
       setOffline(true);

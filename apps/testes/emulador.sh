@@ -81,5 +81,6 @@ grep -E "VisionTV|AndroidRuntime|CONSOLE|Fatal signal" "$F/logcat.txt" | tail -4
 grep "certificado" "$F/logcat.txt" | sort | uniq -c | head -20      # capas de quem o Android antigo não conhece
 if grep -A3 "FATAL EXCEPTION" "$F/logcat.txt" | grep -q "$APP"; then erro "o app fechou sozinho"; fi
 if grep -q "Uncaught" "$F/logcat.txt"; then erro "erro de JavaScript na TV"; fi
+grep -E "/api/stream/|/api/streams/report" "$F/servidor.txt" | sed -E 's/([?&](u|h|sig|src|token)=)[^& "]*/\1…/g' | cut -c1-240 | tail -60      # o que cada fonte respondeu
 kill $servidor
 exit $falhou

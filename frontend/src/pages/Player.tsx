@@ -94,8 +94,11 @@ export default function Player() {
     window.addEventListener(EVENTO_PLAY, f);
     return () => window.removeEventListener(EVENTO_PLAY, f);
   }, []);
-  const state = useMemo(loadState, [vez]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!state) {
+  const lido = useMemo(loadState, [vez]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Sem o aviso, que vale uma vez. É o mesmo objeto enquanto o vídeo for o mesmo:
+  // um novo a cada desenho da tela faria o PlayerView recarregar o vídeo do começo.
+  const state = useMemo(() => lido && { ...lido, aviso: undefined }, [lido]);
+  if (!lido || !state) {
     return (
       <div className="movie-player-overlay">
         <div className="player-overlay aviso" style={{ display: "flex" }}>
@@ -106,10 +109,9 @@ export default function Player() {
       </div>
     );
   }
-  // O aviso vale uma vez (não volta num recarregar nem passa para a próxima fonte).
-  const { aviso, ...semAviso } = state;
-  if (aviso) sessionStorage.setItem("vision.play", JSON.stringify(semAviso));
-  return <PlayerView key={`${vez}:${state.videoId}:${state.item.playback.url ?? ""}`} state={semAviso} aviso={aviso} />;
+  // O aviso não volta num recarregar nem passa para a próxima fonte.
+  if (lido.aviso) sessionStorage.setItem("vision.play", JSON.stringify(state));
+  return <PlayerView key={`${vez}:${state.videoId}:${state.item.playback.url ?? ""}`} state={state} aviso={lido.aviso} />;
 }
 
 /** A qualidade como a pessoa lê, pela resolução da fonte. */

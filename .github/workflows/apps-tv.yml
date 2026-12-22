@@ -170,6 +170,19 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: false
           script: bash apps/testes/emulador.sh
+      # Numa branch de trabalho, as fotos (pequenas) vão também no registro da execução.
+      - name: Fotos
+        if: always() && github.event_name == 'push' && github.ref != 'refs/heads/main'
+        run: |
+          python3 - <<'PY'
+          import base64, glob, os
+          import cv2
+          for f in sorted(glob.glob("/tmp/fotos/*.png")):
+              im = cv2.imread(f)
+              if im is None: continue
+              ok, b = cv2.imencode(".jpg", cv2.resize(im, (960, 540), interpolation=cv2.INTER_AREA), [cv2.IMWRITE_JPEG_QUALITY, 60])
+              print("FOTO", os.path.basename(f), base64.b64encode(b).decode())
+          PY
       - uses: actions/upload-artifact@v7
         if: always()
         with:

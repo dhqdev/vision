@@ -186,7 +186,7 @@ func (s *Servidor) pedido(w http.ResponseWriter, r *http.Request) {
 	case "/desligar":
 		s.motor.DesligarDepuracao()
 	case "/sair":
-		defer s.sair()
+		time.AfterFunc(300*time.Millisecond, s.sair) // dá tempo de responder
 	default:
 		http.NotFound(w, r)
 		return

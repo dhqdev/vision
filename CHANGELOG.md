@@ -10,6 +10,11 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Vision na TV pelo notebook: em `vision.tekvosoft.com/instalar` você baixa um programa (Windows, Mac ou Linux) que acha as TVs no seu Wi-Fi e coloca o Vision na que você escolher. Se faltar liberar algo na TV, ele mostra cada passo com desenho e segue sozinho quando você liga.
+- App do Vision para Android TV, Google TV, Fire TV e TV Box (Android 5 ou mais novo): fica junto dos outros apps da TV, usa as teclas do controle e abre sempre na última versão, sem reinstalar.
+- TV LG: o Vision abre na hora no navegador da TV, ou vira um app dela pelo modo desenvolvedor (o programa guia). TV Samsung: abre no navegador da TV.
+- Com vídeo tocando, a TV não apaga a tela; parado, o protetor de tela volta ao normal.
+
 ## [0.27.1] - 2026-12-22
 
 - Rolagem mais leve no celular, no tablet e no computador: o fundo com profundidade é pintado uma vez só (antes era refeito a cada movimento) e a neve, as luzinhas e os enfeites esperam a página parar. O visual continua o mesmo.

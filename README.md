@@ -32,6 +32,7 @@ VPS ARM como Oracle Ampere e AWS Graviton) e também em armv7.
 - [Como funciona (estudo do Stremio)](#como-funciona-estudo-do-stremio)
 - [Add-ons incluídos](#add-ons-incluídos)
 - [Escolha automática do melhor add-on](#escolha-automática-do-melhor-add-on)
+- [Vision na TV](#vision-na-tv)
 - [Configuração](#configuração)
 - [API](#api)
 - [Desenvolvimento](#desenvolvimento)
@@ -354,6 +355,39 @@ mostradas enquanto uma nova é buscada. O cache também fica em
 do servidor. Um add-on lento só atrasa as fileiras dele: as outras aparecem, e a
 ficha não espera mais que 1,2 s por ele quando outro add-on já respondeu.
 
+## Vision na TV
+
+Aberto numa TV, o site vira um app feito para o controle remoto
+(`frontend/src/tv/`): telas em 1920 x 1080 lógicos, foco pelas setas, teclas de
+mídia e de canal, login por código e uma versão própria para navegadores antigos.
+
+Para o cliente, tudo começa em `/instalar`: ele baixa o programa do notebook,
+abre e escolhe a TV.
+
+| TV | Como o Vision chega nela |
+| --- | --- |
+| Android TV, Google TV, Fire TV, TV Box (Android 5+) | `VisionTV.apk`, mandado pela rede (ADB). Só precisa ligar a depuração na TV |
+| LG (webOS 3+) | no navegador da TV, só aceitando o pedido; ou `VisionTV-LG.ipk` pelo modo desenvolvedor |
+| Samsung (Tizen, 2016+) | no navegador da TV, só aceitando o pedido |
+| Roku | não aceita apps de fora nem tem navegador |
+
+- `apps/android`: o APK, em Java puro e sem Gradle. Ele abre o site, então cada
+  versão nova chega sozinha; o que ele acrescenta é a tela de sem internet, as
+  teclas que o Android não entrega à página e a tela acesa durante o vídeo.
+- `apps/webos`: a mesma ideia para a LG.
+- `apps/instalador`: o programa do notebook, em Go. Acha as TVs (SSDP, mDNS e
+  batendo nas portas), fala ADB por conta própria (inclusive o pareamento por
+  código do Android 11+) e mostra o que ligar em cada TV. `go run ./demo` abre as
+  telas com uma casa de mentira.
+- `apps/montar.sh`: monta tudo em `apps/saida`. Na release, os arquivos vão para o
+  site (`/apps/`) e para a página da versão no GitHub.
+
+`VISION_URL=https://meu-dominio bash apps/montar.sh` monta os apps para outro
+endereço. Para o APK sair sempre com a mesma assinatura, crie os segredos
+`VISION_APK_CHAVE_B64` (um `.jks` em base64, com o alias `vision`) e
+`VISION_APK_SENHA` no repositório; sem eles, cada versão tem uma chave própria e o
+instalador troca o app antigo pelo novo quando precisa.
+
 ## Configuração
 
 Tudo por variável de ambiente; nada é obrigatório.
@@ -541,7 +575,11 @@ backend/
 frontend/
   src/pages/             telas (home, detalhes, player, add-ons, console…)
   nginx/                 template do nginx da imagem web
-.github/workflows/       ci.yml, release.yml
+  src/tv/                o app da TV (controle remoto, telas, player)
+apps/
+  android/  webos/       os apps da TV
+  instalador/            o programa do notebook que acha a TV
+.github/workflows/       ci.yml, release.yml, apps-tv.yml
 deploy/swarm/vision.yml  stack Swarm + Traefik
 .github/scripts/         cálculo da próxima versão
 docs/ARQUITETURA.md      detalhes de arquitetura e decisões

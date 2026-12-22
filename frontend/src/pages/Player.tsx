@@ -16,7 +16,7 @@ import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
 import type { LibraryItem, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
 import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type Pagina, type TimerDormir } from "../components/AjustesDoPlayer";
-import { canais, codigoIdioma, ehPortugues, faixaDoIdioma, faixaEhDoIdioma, idiomaDaFaixa, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
+import { canais, codigoIdioma, ehPortugues, faixaDoIdioma, faixaEhDoIdioma, idiomaDaFaixa, lembrarIdioma, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
 import { alternativesFor, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
@@ -1068,7 +1068,7 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     const n = Number(id.slice(1));
     if (trocarFaixaDoArquivo(n, `Áudio: ${tituloDaFaixa(faixasArquivo[n] ?? { lingua: "" }, n)}`)) {
       const l = idiomaDaFaixa(faixasArquivo[n]?.lingua, linguaOriginal);
-      if (l) setIdiomaAgora(l);
+      if (l) { setIdiomaAgora(l); lembrarIdioma(state.id, l); }
     }
   };
 
@@ -1162,6 +1162,7 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     if (l === idiomaAgora) return;
     const achado = listaDeIdiomas.find((x) => x.lang === l);
     if (!achado) return;
+    lembrarIdioma(state.id, l);
     if (valeParaTodos(l)) {
       esquecerAquecidos();
       void patch("/api/settings", { audioLanguage: l }).catch(() => undefined);

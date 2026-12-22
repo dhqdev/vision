@@ -138,6 +138,22 @@ export function faixaDoIdioma<T extends { lingua: string; titulo?: string; padra
  */
 export const valeParaTodos = (l: string) => l === "pt-BR" || l === "original";
 
+/* O idioma avulso (inglês, espanhol…) escolhido num título: vale quando a pessoa volta a ele. */
+const CHAVE_DO_TITULO = "vision.idioma-do-titulo";
+const MAX_TITULOS = 80;
+function lerTitulos(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(CHAVE_DO_TITULO) || "{}") as Record<string, string>; } catch { return {}; }
+}
+export const idiomaDoTitulo = (id: string): string | null => lerTitulos()[id] ?? null;
+/** Guarda a escolha feita neste título; dublado ou original viram a preferência geral e apagam a dele. */
+export function lembrarIdioma(id: string, l: string): void {
+  const { [id]: antes, ...outros } = lerTitulos();
+  if (valeParaTodos(l) && !antes) return;
+  const lista = Object.entries(outros).slice(-(MAX_TITULOS - 1));
+  if (!valeParaTodos(l)) lista.push([id, l]);
+  try { localStorage.setItem(CHAVE_DO_TITULO, JSON.stringify(Object.fromEntries(lista))); } catch { /* modo privado */ }
+}
+
 /** O idioma de uma faixa do arquivo como a pessoa escolhe ("pt-BR", "original", "es"…); "" se ela não diz. */
 export function idiomaDaFaixa(lingua: string | undefined, original?: string): string {
   const c = codigoIdioma(lingua);

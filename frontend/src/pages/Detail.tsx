@@ -19,7 +19,7 @@ import { Estudios, FichaInfo, duracao } from "../components/FichaInfo";
 import { marcarNaLista } from "../lib/biblioteca";
 import { aquecer, aquecerVideo, aquecido, esquecerAquecidos, urlDaFicha, urlDasFontes } from "../lib/aquecer";
 import { previaGuardada, type PreviaDaFicha } from "../lib/abrir";
-import { nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
+import { idiomaDoTitulo, lembrarIdioma, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
 import { Bandeira } from "../components/Bandeira";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
 import type { AddonRef, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
@@ -596,6 +596,7 @@ export default function Detail({ route }: { route: Route }) {
             {videoId ? (
               <Streams
                 type={type}
+                id={id}
                 videoId={videoId}
                 title={currentVideo ? episodeLabel(currentVideo) : m.name}
                 year={type === "movie" ? Number(String(m.releaseInfo ?? "").match(/\b(19|20)\d{2}\b/)?.[0]) || undefined : undefined}
@@ -783,6 +784,7 @@ function qualidade(i: StreamItem["info"]): string {
 
 function Streams({
   type,
+  id,
   videoId,
   title,
   year,
@@ -796,6 +798,8 @@ function Streams({
   aoCarregar,
 }: {
   type: string;
+  /** O título (a série, não o episódio): o idioma avulso escolhido nele volta. */
+  id: string;
   videoId: string;
   title: string;
   /** Ano do filme: o servidor rebaixa arquivos de outro ano (a continuação num pacote, por exemplo). */
@@ -817,7 +821,7 @@ function Streams({
   const [quality, setQuality] = useState("");
   const [hideP2P, setHideP2P] = useState<string>("");
   const [showAll, setShowAll] = useState(false);
-  const [idioma, setIdioma] = useState<string | null>(null);
+  const [idioma, setIdioma] = useState<string | null>(() => idiomaDoTitulo(id));
   const streams = useLoad(
     // As fontes que já vinham sendo pedidas (prévia, abertura da ficha) são aproveitadas: com o ano
     // do filme ou, se a ficha abriu antes de saber o ano, sem ele.
@@ -852,11 +856,13 @@ function Streams({
   // O idioma de agora: o escolhido; sem escolha, o que o servidor pediu pelas
   // preferências (uma multiáudio recomendada serve a vários), ou o da recomendada.
   const preferido = data?.languages?.preferred;
-  const idiomaAtual = idioma && idiomas.some((l) => l.lang === idioma) ? idioma
+  // O avulso guardado pode ser só uma faixa de dentro do arquivo: o player acha.
+  const idiomaAtual = idioma && (idiomas.some((l) => l.lang === idioma) || !valeParaTodos(idioma)) ? idioma
     : preferido && rec && fonteTemIdioma(rec, preferido) ? preferido
     : escolhida ? idiomaDaFonte(escolhida) : null;
   const escolherIdioma = (l: string) => {
     setIdioma(l);
+    lembrarIdioma(id, l);
     // Guarda a preferência (dublado ou original): da próxima vez o servidor já escolhe neste idioma.
     if (!valeParaTodos(l)) return;
     esquecerAquecidos();

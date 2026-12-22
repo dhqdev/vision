@@ -98,6 +98,9 @@ export default function Player() {
   // Sem o aviso, que vale uma vez. É o mesmo objeto enquanto o vídeo for o mesmo:
   // um novo a cada desenho da tela faria o PlayerView recarregar o vídeo do começo.
   const state = useMemo(() => lido && { ...lido, aviso: undefined }, [lido]);
+  // O que atravessa os episódios e as trocas de fonte mora aqui: o PlayerView é
+  // refeito a cada vídeo.
+  const [timer, setTimer] = useState<TimerDormir | null>(null);
   if (!lido || !state) {
     return (
       <div className="movie-player-overlay">
@@ -111,7 +114,7 @@ export default function Player() {
   }
   // O aviso não volta num recarregar nem passa para a próxima fonte.
   if (lido.aviso) sessionStorage.setItem("vision.play", JSON.stringify(state));
-  return <PlayerView key={`${vez}:${state.videoId}:${state.item.playback.url ?? ""}`} state={state} aviso={lido.aviso} />;
+  return <PlayerView key={`${vez}:${state.videoId}:${state.item.playback.url ?? ""}`} state={state} aviso={lido.aviso} timer={timer} setTimer={setTimer} />;
 }
 
 /** A qualidade como a pessoa lê, pela resolução da fonte. */
@@ -130,7 +133,13 @@ function tituloDaFaixa(f: { lingua: string; canais?: number }, i: number): strin
   return [nome, canais(f.canais)].filter(Boolean).join(" ");
 }
 
-function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
+function PlayerView({ state, aviso, timer, setTimer }: {
+  state: PlayState;
+  aviso?: string;
+  /** Timer para dormir: vale também nos episódios seguintes. */
+  timer: TimerDormir | null;
+  setTimer: (t: TimerDormir | null) => void;
+}) {
   const pb = state.item.playback;
   // Só o super admin vê de onde vem o vídeo (add-on, torrent, tipo de fonte).
   const fontes = !!currentUser()?.superAdmin;
@@ -947,16 +956,24 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
   }, [prefs.nivelar, prefs.vozes, prefs.reforco, apple]);
 
   // Timer para dormir: pausa depois de um tempo (ou no fim do episódio, em onEnded).
-  const [timer, setTimer] = useState<TimerDormir | null>(null);
   useEffect(() => {
     if (timer?.tipo !== "min") return;
-    const id = window.setTimeout(() => {
+    let id = 0;
+    const conferir = () => {
+      const falta = timer.ate - Date.now();
+      // Venceu enquanto o próximo episódio abria: pausa assim que ele começar
+      // (parado antes disso, a espera acharia que a fonte falhou e trocaria).
+      if (falta > 0 || !started.current || indoAoProximo.current) {
+        id = window.setTimeout(conferir, Math.max(500, falta));
+        return;
+      }
       videoRef.current?.pause();
       setTimer(null);
       setToast("Timer para dormir: o vídeo foi pausado");
-    }, Math.max(0, timer.ate - Date.now()));
+    };
+    conferir();
     return () => window.clearTimeout(id);
-  }, [timer]);
+  }, [timer, setTimer]);
 
   // Faixas de áudio do próprio arquivo (Safari mostra as do MP4/HLS nativo).
   const lerFaixasNativas = useCallback(() => {

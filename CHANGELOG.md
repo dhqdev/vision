@@ -10,9 +10,20 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-22
+
 - O vídeo não volta mais para o começo sozinho: acontecia quando o login se renovava (a cada hora), desde a 0.20.0.
 - Séries: depois de 3 episódios seguidos sem ninguém mexer (e pelo menos 1h30), o player pergunta "Ainda está assistindo?" antes de continuar.
 - Timer para dormir: continua contando quando muda o episódio, a qualidade ou o idioma.
+
+### Novidades
+
+- "Ainda está assistindo?" depois de alguns episódios seguidos sem ninguém mexer (d3f9f47)
+
+### Correções
+
+- o timer para dormir continua valendo no próximo episódio e ao trocar de fonte (5ab138f)
+- o vídeo não volta mais para o começo quando o login se renova (728480c)
 
 ## [0.22.1] - 2026-12-22
 
@@ -327,7 +338,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.22.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/dhqdev/vision/releases/tag/v0.23.0
 [0.22.1]: https://github.com/dhqdev/vision/releases/tag/v0.22.1
 [0.22.0]: https://github.com/dhqdev/vision/releases/tag/v0.22.0
 [0.21.0]: https://github.com/dhqdev/vision/releases/tag/v0.21.0

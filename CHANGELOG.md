@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Avisos no celular: toque no sino de um jogo e receba a notificação minutos antes; o toque nela abre o canal. No iPhone, é preciso instalar o Vision na Tela de Início.
+- Enfeites para 22 datas comemorativas, cada uma na sua época.
+- Fundo com profundidade em todas as telas.
+- O filme abre no idioma escolhido, também nos arquivos com mais de um áudio; um idioma avulso vale só para aquele filme.
+- Início e fichas mais rápidos: um add-on lento não segura mais os outros, e os catálogos sobrevivem à atualização do servidor.
+
 ## [0.21.0] - 2026-12-22
 
 ### Novidades

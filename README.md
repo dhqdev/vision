@@ -325,6 +325,34 @@ gerada na página `/configure` do próprio add-on. A URL pode conter chaves de
 debrid: o Vision mascara nos logs e nunca mostra a URL de um add-on do sistema
 para os usuários.
 
+### Avisos de jogos no celular
+
+No guia da TV, o sino em um jogo ou programa pede o aviso: minutos antes de
+começar (de 5 min a 1 h, em **Ajustes**), o aparelho recebe uma notificação, e o
+toque nela abre o canal já tocando. Funciona por Web Push, sem serviço extra: o
+servidor cria as próprias chaves na primeira vez.
+
+- O Vision precisa estar em **HTTPS** (exigência dos navegadores).
+- No **iPhone/iPad** (iOS 16.4 ou mais novo) só chega com o Vision instalado:
+  Compartilhar → **Adicionar à Tela de Início**.
+- O servidor precisa alcançar os serviços de envio dos navegadores
+  (`fcm.googleapis.com`, `web.push.apple.com`, `*.push.services.mozilla.com`).
+
+### Datas comemorativas
+
+São 22 datas no ano, cada uma na sua época: a marca, o rodapé e o fundo se
+enfeitam sozinhos. Em **Ajustes** dá para desligar. Para ver uma fora de época,
+abra `/?epoca=<nome>` (`natal`, `junina`, `carnaval`…; a lista está em
+`frontend/src/epoca/epocas.ts`).
+
+### Telas que abrem na hora
+
+As respostas dos catálogos e das fichas ficam em cache e, vencidas, ainda são
+mostradas enquanto uma nova é buscada. O cache também fica em
+`/data/catalogs.cache`, para o Início abrir cheio logo depois de uma atualização
+do servidor. Um add-on lento só atrasa as fileiras dele: as outras aparecem, e a
+ficha não espera mais que 1,2 s por ele quando outro add-on já respondeu.
+
 ## Configuração
 
 Tudo por variável de ambiente; nada é obrigatório.
@@ -348,7 +376,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_ADDON_CHECK_INTERVAL` | `10m` | verificação automática dos add-ons do sistema (`0` desliga) |
 | `VISION_DEFAULT_ADDONS` | — | add-ons pessoais instalados em novas contas |
 | `VISION_ADDON_TIMEOUT` | `15s` | timeout por chamada a add-on |
-| `VISION_BOARD_TIMEOUT` | `3s` | o Início e as seções respondem até aqui; catálogos lentos chegam depois (`pending`) |
+| `VISION_BOARD_TIMEOUT` | `3s` | o Início e as seções respondem até aqui (ou em 1/3 disso, com 4 fileiras prontas); catálogos lentos chegam depois (`pending`) |
 | `VISION_WARM_INTERVAL` | `10m` | pré-carrega os catálogos dos add-ons do sistema em segundo plano (`0` desliga) |
 | `VISION_TMDB_KEY` | — | chave(s) da API do TMDB, separadas por vírgula (ficha em português: sinopse, elenco, trailer, logo); `off` desliga o TMDB |
 | `VISION_TMDB_KEY_RESERVE` | chave do Ovion | chave reserva, usada quando as outras falham (limite, chave revogada) |

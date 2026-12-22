@@ -233,8 +233,26 @@ export interface Atualizacao {
   mode?: "atualizador" | "webhook" | "";
   canUpdate: boolean;
   auto?: boolean;
-  updater?: { alive: boolean; pending: boolean; last: { phase: string; at: string; message: string } | null };
+  updater?: {
+    alive: boolean; pending: boolean; last: { phase: string; at: string; message: string } | null;
+    /** Versão do script do vision-updater; `outdated`: ele é antigo (atualiza, mas não limpa o Docker). */
+    version?: number; outdated?: boolean;
+  };
   repo: string;
+  /** Versões mais novas que a rodando (da mais nova para a mais velha), com o que mudou em cada uma. */
+  releases?: VersaoPublicada[];
+  /** A release da versão rodando. */
+  installed?: VersaoPublicada | null;
+  /** O serviço vision-updater atual, para colar na stack. */
+  updaterService?: string;
+}
+
+export interface VersaoPublicada {
+  version: string;
+  name?: string;
+  url?: string;
+  publishedAt?: string;
+  sections: { title: string; items: { text: string; commit?: string }[] }[];
 }
 
 export interface AjustesTelegram {

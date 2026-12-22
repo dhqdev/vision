@@ -26,6 +26,13 @@ function tetoBonito(max: number) {
   return 10 * base;
 }
 
+/** Teto para tempos (segundos): meia hora, 1 h, 2 h... e o meio também cai redondo (nada de "0 min · 0 min · 0 min"). */
+const TETOS_TEMPO = [1800, 3600, 7200, 10800, 14400, 21600, 28800, 43200, 86400];
+function tetoDeTempo(max: number) {
+  for (const t of TETOS_TEMPO) if (t >= max) return t;
+  return Math.ceil(max / 172800) * 172800;
+}
+
 const DIAS_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 /** "2026-12-14" → "14 dez" (curto, para o eixo) ou "seg, 14 dez" (dica). */
@@ -48,6 +55,8 @@ interface PropsEixo {
   altura?: number;
   /** Linhas extras na dica (ex.: GB junto das horas). */
   extra?: (i: number) => ReactNode;
+  /** Os valores são segundos: o eixo usa horas redondas. */
+  tempo?: boolean;
   rotulo: string;
 }
 
@@ -115,11 +124,11 @@ function TabelaOculta({ rotulo, pontos, series, formatar }: { rotulo: string; po
 }
 
 /** Barras por dia; com mais de uma série, empilhadas (2 px de respiro entre os pedaços). */
-export function GraficoBarras({ pontos, series, formatar, formatarEixo, altura = 200, extra, rotulo }: PropsEixo) {
+export function GraficoBarras({ pontos, series, formatar, formatarEixo, altura = 200, extra, rotulo, tempo }: PropsEixo) {
   const [ref, larg] = useLargura<HTMLDivElement>();
   const [foco, setFoco] = useState<number | null>(null);
   const totais = pontos.map((p) => p.valores.reduce((a, b) => a + b, 0));
-  const teto = tetoBonito(Math.max(0, ...totais));
+  const teto = (tempo ? tetoDeTempo : tetoBonito)(Math.max(0, ...totais));
   const n = pontos.length;
   const areaL = Math.max(0, larg - MARGEM.esq - MARGEM.dir);
   const banda = n ? areaL / n : 0;
@@ -177,12 +186,12 @@ export function GraficoBarras({ pontos, series, formatar, formatarEixo, altura =
 }
 
 /** Linha com área (uma série), cruz de foco e dica. */
-export function GraficoArea({ pontos, series, formatar, formatarEixo, altura = 200, extra, rotulo }: PropsEixo) {
+export function GraficoArea({ pontos, series, formatar, formatarEixo, altura = 200, extra, rotulo, tempo }: PropsEixo) {
   const [ref, larg] = useLargura<HTMLDivElement>();
   const [foco, setFoco] = useState<number | null>(null);
   const id = useId().replace(/:/g, '');
   const valores = pontos.map((p) => p.valores[0]);
-  const teto = tetoBonito(Math.max(0, ...valores));
+  const teto = (tempo ? tetoDeTempo : tetoBonito)(Math.max(0, ...valores));
   const n = pontos.length;
   const areaL = Math.max(0, larg - MARGEM.esq - MARGEM.dir);
   const x = (i: number) => MARGEM.esq + (n > 1 ? (areaL * i) / (n - 1) : areaL / 2);

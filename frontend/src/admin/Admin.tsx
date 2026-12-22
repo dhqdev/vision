@@ -1,6 +1,6 @@
 /**
  * Painel do super admin, separado do app, em /admin (o desenho é o do Ovion, sem nada de assinatura):
- * painel com gráficos, assistindo agora, monitoramento, mensagens, usuários, acessos e segurança,
+ * painel com gráficos, assistindo agora, monitoramento, atualizações, mensagens, usuários, acessos e segurança,
  * erros, Telegram e os add-ons do sistema. Conversa com /api/superadmin/* usando a sessão da conta.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -9,7 +9,8 @@ import { iniciarEstadoChat, useChat } from "../chat/estado";
 import { MarcaVision } from "../components/Marca";
 import Login from "../pages/Login";
 import type { User } from "../types";
-import { Acessos, Assistindo, Erros, ModalAtualizacao, MonitoramentoAdmin, TelegramAdmin, BarraAtualizacao, type Atualizando } from "./Abas";
+import { Acessos, Assistindo, Erros, MonitoramentoAdmin, TelegramAdmin } from "./Abas";
+import { AtualizacoesAdmin, BarraAtualizacao, type Atualizando } from "./Atualizacoes";
 import { adminApi, somar, type Atualizacao, type Estado2fa, type Resumo } from "./api";
 import { PortaoDoisFatores, TelaDoPortao } from "./DoisFatores";
 import { Painel } from "./Painel";
@@ -25,6 +26,7 @@ const ABAS: { id: Aba; nome: string; descricao: string; grupo: string; icone: Re
   { id: "painel", nome: "Painel", descricao: "Números do servidor", grupo: "Geral", icone: Icone.painel },
   { id: "assistindo", nome: "Assistindo", descricao: "Quem está assistindo agora", grupo: "Geral", icone: Icone.assistindo },
   { id: "monitoramento", nome: "Monitoramento", descricao: "Saúde e desempenho do servidor", grupo: "Geral", icone: Icone.monitoramento },
+  { id: "atualizacoes", nome: "Atualizações", descricao: "Versão do Vision, o que mudou e o botão de atualizar", grupo: "Geral", icone: Icone.atualizacoes },
   { id: "mensagens", nome: "Mensagens", descricao: "Chat com os usuários", grupo: "Pessoas", icone: Icone.mensagens },
   { id: "usuarios", nome: "Usuários", descricao: "Contas, perfis e aparelhos", grupo: "Pessoas", icone: Icone.usuarios },
   { id: "acessos", nome: "Acessos", descricao: "Logins, aparelhos e 2FA", grupo: "Segurança", icone: Icone.acessos },
@@ -138,7 +140,6 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
   }, [alternarMenu]);
 
   const [atualizacao, setAtualizacao] = useState<Atualizacao | null>(null);
-  const [verAtualizacao, setVerAtualizacao] = useState(false);
   const [atualizando, setAtualizando] = useState<Atualizando | null>(() => {
     const antes = sessionStorage.getItem(CHAVE_ATUALIZOU);
     if (!antes) return null;
@@ -156,7 +157,7 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
     window.addEventListener("hashchange", mudou);
     return () => window.removeEventListener("hashchange", mudou);
   }, []);
-  // Tem versão nova publicada? Confere ao abrir e a cada 30 min (o servidor guarda a resposta por 30 min).
+  // Tem versão nova publicada? Confere ao abrir e a cada 30 min (o servidor também confere sozinho a cada 3 min).
   const conferirAtualizacao = useCallback(async (forcar = false) => {
     try {
       setAtualizacao(await adminApi.atualizacao(forcar));
@@ -250,6 +251,7 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
     telegram: resumo.telegram?.failed ? <b className="adm-nav-alerta">{resumo.telegram.failed}</b> : resumo.telegram?.done || undefined,
     addons: resumo.addons.down ? <b className="adm-nav-alerta">{resumo.addons.down}</b> : resumo.addons.total || undefined,
   } : {};
+  if (atualizacao?.available || atualizando) contador.atualizacoes = <b className="adm-nav-alerta">{atualizandoAgora ? "…" : "nova"}</b>;
   const nomeEu = eu.name || eu.email.split("@")[0];
   const naBarra = ABAS_BARRA.findIndex((a) => a.id === rota.aba);
   const versao = atualizacao?.current ?? resumo?.version;
@@ -291,10 +293,10 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
         )}
         <div className="adm-lateral-rodape">
           {versao && (
-            <button type="button" className="adm-versao" onClick={() => setVerAtualizacao(true)}
-              aria-label="Versão e atualizações" data-dica={recolhido ? `Versão ${versao.version}` : undefined} disabled={!atualizacao}>
+            <button type="button" className="adm-versao" onClick={() => irPara({ aba: "atualizacoes" })}
+              aria-label="Versão e atualizações" data-dica={recolhido ? `Versão ${versao.version}` : undefined}>
               <i className={atualizacao?.available || atualizandoAgora ? "nova" : ""} aria-hidden="true" />
-              <span className="adm-versao-texto">Versão {versao.version}{versao.commit ? ` · ${versao.commit.slice(0, 7)}` : ""}</span>
+              <span className="adm-versao-texto">Versão {versao.version}{versao.commit && !["none", "unknown"].includes(versao.commit) ? ` · ${versao.commit.slice(0, 7)}` : ""}</span>
               <span className={`adm-versao-estado${atualizacao?.available || atualizandoAgora ? " nova" : ""}`}>
                 {atualizando?.fase === "pronto" ? "Atualizado" : atualizandoAgora ? "Atualizando…" : atualizacao?.available ? "Atualizar" : atualizacao && !atualizacao.error ? "Em dia" : "Verificar"}
               </span>
@@ -314,8 +316,8 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
         <header className="adm-topo">
           <MarcaVision tamanho={28} className="adm-topo-marca" />
           <h1>{titulo}</h1>
-          {(atualizacao?.available || atualizando) && (
-            <button className="adm-atualizar" onClick={() => setVerAtualizacao(true)} title="Ver o que mudou e atualizar">
+          {(atualizacao?.available || atualizando) && rota.aba !== "atualizacoes" && (
+            <button className="adm-atualizar" onClick={() => irPara({ aba: "atualizacoes" })} title="Ver o que mudou e atualizar">
               <i aria-hidden="true" />
               <span className="adm-atualizar-longo">{atualizando?.fase === "pronto" ? "Atualizado" : atualizandoAgora ? "Atualizando o servidor…" : "Nova versão disponível"}</span>
               <span className="adm-atualizar-curto">{atualizando?.fase === "pronto" ? "Atualizado" : atualizandoAgora ? "Atualizando…" : "Atualizar"}</span>
@@ -323,8 +325,8 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
           )}
           <button className="adm-topo-eu" onClick={() => setMais(true)} aria-label="Minha conta">{nomeEu.charAt(0).toUpperCase()}</button>
         </header>
-        {atualizando && !verAtualizacao && (
-          <button className="adm-barra-topo-atualizacao" onClick={() => setVerAtualizacao(true)} aria-label="Ver a atualização">
+        {atualizando && rota.aba !== "atualizacoes" && (
+          <button className="adm-barra-topo-atualizacao" onClick={() => irPara({ aba: "atualizacoes" })} aria-label="Ver a atualização">
             <BarraAtualizacao atualizando={atualizando} info={atualizacao} compacta />
           </button>
         )}
@@ -332,6 +334,10 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
           {rota.aba === "painel" && <Painel r={resumo} irPara={irPara} />}
           {rota.aba === "assistindo" && <Assistindo abrirUsuario={abrirUsuario} />}
           {rota.aba === "monitoramento" && <MonitoramentoAdmin />}
+          {rota.aba === "atualizacoes" && (
+            <AtualizacoesAdmin info={atualizacao} atualizando={atualizando} aoAtualizar={() => void aplicarAtualizacao()}
+              aoVerificar={() => conferirAtualizacao(true)} aoMudar={setAtualizacao} />
+          )}
           {rota.aba === "mensagens" && (
             <Suspense fallback={<Carregando />}>
               <Mensagens usuario={rota.usuario} eu={eu} aoAbrir={(id) => irPara({ aba: "mensagens", usuario: id })} aoFechar={() => voltar("mensagens")} />
@@ -368,10 +374,6 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
         <button className={mais || naBarra < 0 ? "ativa" : ""} aria-current={!mais && naBarra < 0 ? "page" : undefined}
           onClick={() => setMais((m) => !m)} aria-expanded={mais}>{Icone.mais}<span>Mais</span></button>
       </nav>
-      {verAtualizacao && atualizacao && (
-        <ModalAtualizacao info={atualizacao} atualizando={atualizando} aoAtualizar={() => void aplicarAtualizacao()}
-          aoFechar={() => setVerAtualizacao(false)} aoVerificar={() => conferirAtualizacao(true)} aoMudar={setAtualizacao} />
-      )}
       {mais && (
         <div className="adm-folha-fundo" onClick={() => setMais(false)}>
           <div className="adm-folha" role="dialog" aria-label="Mais" onClick={(e) => e.stopPropagation()}>
@@ -396,10 +398,6 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
               <button className="adm-quadrado" onClick={() => irPara({ aba: "acessos", filtro: "falhas" })}>
                 <span className="adm-quadrado-icone">{Icone.acessos}</span><strong>Tentativas recusadas</strong>
                 {resumo?.failedLogins24h ? <b className="adm-quadrado-conta alerta">{resumo.failedLogins24h}</b> : null}
-              </button>
-              <button className="adm-quadrado" onClick={() => { setMais(false); setVerAtualizacao(true); }} disabled={!atualizacao}>
-                <span className="adm-quadrado-icone">{Icone.reativar}</span><strong>Versão {versao?.version ?? ""}</strong>
-                {atualizacao?.available ? <b className="adm-quadrado-conta alerta">nova</b> : null}
               </button>
               <a className="adm-quadrado" href="/#/"><span className="adm-quadrado-icone">{Icone.app}</span><strong>Abrir o app</strong></a>
               <button className="adm-quadrado perigo" onClick={() => void logout()}><span className="adm-quadrado-icone">{Icone.sair}</span><strong>Sair</strong></button>

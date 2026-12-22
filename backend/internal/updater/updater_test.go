@@ -38,6 +38,7 @@ func (s *memState) SetState(_ context.Context, k, v string) error {
 func fakeRegistry(t *testing.T, pages [][]string) (*httptest.Server, *int) {
 	t.Helper()
 	calls := 0
+	notes := new(int)
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -59,8 +60,15 @@ func fakeRegistry(t *testing.T, pages [][]string) (*httptest.Server, *int) {
 				w.Header().Set("Link", fmt.Sprintf(`</v2/dhqdev/vision-api/tags/list?n=1000&page=%d>; rel="next"`, page+1))
 			}
 			_, _ = fmt.Fprintf(w, `{"name":"dhqdev/vision-api","tags":["%s"]}`, strings.Join(pages[page], `","`))
-		case strings.HasPrefix(r.URL.Path, "/repos/dhqdev/vision/releases/tags/"):
-			_, _ = io.WriteString(w, `{"name":"Vision v0.10.0","body":"- painel novo","html_url":"https://github.com/dhqdev/vision/releases/tag/v0.10.0","published_at":"2026-12-20T10:00:00Z"}`)
+		case r.URL.Path == "/repos/dhqdev/vision/releases":
+			*notes++
+			_, _ = io.WriteString(w, `[
+				{"tag_name":"v0.10.0","name":"Vision v0.10.0","html_url":"https://github.com/dhqdev/vision/releases/tag/v0.10.0","published_at":"2026-12-20T10:00:00Z",
+				 "body":"\n### Novidades\n\n- painel novo (819c83a)\n- busca por gênero\n\n### Correções\n\n- idioma certo (abc1234)\n\n### Docker (amd64 + arm64)\n\n- `+"`ghcr.io/dhqdev/vision-api:0.10.0`"+`\n\n**Full Changelog**: https://github.com/dhqdev/vision/compare/v0.9.1...v0.10.0"},
+				{"tag_name":"v1.0.0-rc1","prerelease":true,"body":"- ainda não"},
+				{"tag_name":"v0.9.1","name":"Vision v0.9.1","body":"- só uma linha"},
+				{"tag_name":"v0.9.0","name":"Vision v0.9.0","body":"### Novidades\n\n- antiga"}
+			]`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -87,8 +95,30 @@ func TestStatusFromPackages(t *testing.T) {
 	if st.Latest.Version != "0.10.0" || st.Latest.Image != "ghcr.io/dhqdev/vision-api:0.10.0" || st.Image != "ghcr.io/dhqdev/vision-api" || !st.Available {
 		t.Fatalf("latest %+v available=%v", st.Latest, st.Available)
 	}
-	if st.Latest.Name != "Vision v0.10.0" || !strings.Contains(st.Latest.Body, "painel novo") {
+	if st.Latest.Name != "Vision v0.10.0" || !strings.Contains(st.Latest.Body, "painel novo") || strings.Contains(st.Latest.Body, "ghcr.io") {
 		t.Fatalf("release notes missing: %+v", st.Latest)
+	}
+	// Every version newer than the running one, with its notes split; the
+	// Docker list, the changelog link and pre-releases are left out.
+	if len(st.Releases) != 1 || st.Releases[0].Version != "0.10.0" || st.Installed == nil || st.Installed.Version != "0.9.1" {
+		t.Fatalf("releases %+v installed %+v", st.Releases, st.Installed)
+	}
+	secs := st.Releases[0].Sections
+	if len(secs) != 2 || secs[0].Title != "Novidades" || len(secs[0].Items) != 2 || secs[1].Title != "Correções" {
+		t.Fatalf("sections %+v", secs)
+	}
+	if c := secs[0].Items[0]; c.Text != "painel novo" || c.Commit != "819c83a" {
+		t.Fatalf("item %+v", c)
+	}
+	if c := secs[0].Items[1]; c.Text != "busca por gênero" || c.Commit != "" {
+		t.Fatalf("item %+v", c)
+	}
+	if s := st.Installed.Sections; len(s) != 1 || s[0].Title != "Mudanças" || s[0].Items[0].Text != "só uma linha" {
+		t.Fatalf("notes without a title: %+v", s)
+	}
+	old, _ := newTest(t, "0.9.0", "")
+	if s := old.Status(ctx, false); len(s.Releases) != 2 || s.Releases[0].Version != "0.10.0" || s.Releases[1].Version != "0.9.1" {
+		t.Fatalf("two versions behind: %+v", s.Releases)
 	}
 	if st.CanUpdate || st.Mode != "" {
 		t.Fatal("without webhook or updater service nothing can apply")
@@ -129,6 +159,14 @@ func TestApplyThroughUpdaterService(t *testing.T) {
 	st := u.Status(ctx, false)
 	if st.Mode != "atualizador" || !st.CanUpdate || !st.Updater.Alive || st.Updater.Last == nil || st.Updater.Last.Message != "vision_api atualizado" {
 		t.Fatalf("status %+v", st)
+	}
+	// The first vision-updater wrote no "versao": it works, but does not clean the Docker.
+	if st.Updater.Version != 1 || !st.Updater.Outdated {
+		t.Fatalf("old service should be outdated: %+v", st.Updater)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "versao"), []byte(strconv.Itoa(ServiceVersion)+"\n"), 0o644)
+	if s := u.ServiceState(); s.Version != ServiceVersion || s.Outdated {
+		t.Fatalf("current service: %+v", s)
 	}
 	// Automatic: asks once for 0.10.0, then waits for the service.
 	if !u.Tick(ctx) {
@@ -192,5 +230,25 @@ func TestSplitImageAndVersions(t *testing.T) {
 	}
 	if _, ok := parse("0.7.0-dev+abc"); ok {
 		t.Fatal("dev version should not parse")
+	}
+}
+
+// The service the panel shows is the same as the one in the stack file.
+func TestServiceYAMLMatchesStack(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "deploy", "swarm", "vision.yml"))
+	if err != nil {
+		t.Skip("deploy/swarm/vision.yml not here:", err)
+	}
+	stack := string(raw)
+	i := strings.Index(stack, "\n  updater:\n")
+	j := strings.Index(stack, "\n  web:\n")
+	if i < 0 || j < i {
+		t.Fatal("updater service not found in the stack")
+	}
+	if got := strings.TrimRight(stack[i+1:j], "\n"); got != ServiceYAML {
+		t.Fatalf("deploy/swarm/vision.yml and ServiceYAML differ: copy ServiceYAML into the stack\n--- stack ---\n%s", got)
+	}
+	if !strings.Contains(ServiceYAML, "echo "+strconv.Itoa(ServiceVersion)+" > $$D/versao") {
+		t.Fatal("the script must write ServiceVersion to the versao file")
 	}
 }

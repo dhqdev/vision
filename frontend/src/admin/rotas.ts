@@ -1,7 +1,7 @@
 /** Onde o painel está: `#usuarios/<id>` abre um usuário; `#usuarios?f=new` filtra a lista. */
-export type Aba = "painel" | "assistindo" | "monitoramento" | "mensagens" | "usuarios" | "acessos" | "erros" | "telegram" | "addons";
+export type Aba = "painel" | "assistindo" | "monitoramento" | "atualizacoes" | "mensagens" | "usuarios" | "acessos" | "erros" | "telegram" | "addons";
 
-export const ABAS_VALIDAS: Aba[] = ["painel", "assistindo", "monitoramento", "mensagens", "usuarios", "acessos", "erros", "telegram", "addons"];
+export const ABAS_VALIDAS: Aba[] = ["painel", "assistindo", "monitoramento", "atualizacoes", "mensagens", "usuarios", "acessos", "erros", "telegram", "addons"];
 
 export interface Rota {
   aba: Aba;

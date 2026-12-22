@@ -26,6 +26,7 @@ export const Icone = {
   entrarComo: <svg {...IC}><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /><path d="m9 17 5-5-5-5M14 12H3" /></svg>,
   pausar: <svg {...IC}><circle cx="12" cy="12" r="9" /><path d="M10 9v6M14 9v6" /></svg>,
   reativar: <svg {...IC}><circle cx="12" cy="12" r="9" /><path d="m10 8.5 5 3.5-5 3.5z" /></svg>,
+  atualizacoes: <svg {...IC}><path d="M12 3.5v11m0 0-4.2-4.2M12 14.5l4.2-4.2" /><path d="M4.5 15.5v2.5A2 2 0 0 0 6.5 20h11a2 2 0 0 0 2-2v-2.5" /></svg>,
   apagar: <svg {...IC}><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>,
 };
 
@@ -299,4 +300,23 @@ export function episodio(videoId?: string): string {
   const p = (videoId ?? "").split(":");
   if (p.length >= 3 && /^\d+$/.test(p[p.length - 2]) && /^\d+$/.test(p[p.length - 1])) return `T${p[p.length - 2]}E${p[p.length - 1]}`;
   return "";
+}
+
+/** Botão de recarregar os dados da tela (o ícone gira enquanto busca). "Atualizar" fica só para a versão do Vision. */
+export function Recarregar({ aoClicar }: { aoClicar: () => unknown }) {
+  const [girando, setGirando] = useState(false);
+  return (
+    <button type="button" className="adm-secundario adm-recarregar" aria-busy={girando} disabled={girando}
+      onClick={async () => {
+        setGirando(true);
+        try {
+          await aoClicar();
+        } finally {
+          window.setTimeout(() => setGirando(false), 450);
+        }
+      }}>
+      <svg {...IC} width={16} height={16} className={girando ? "girando" : undefined}><path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" /></svg>
+      Recarregar
+    </button>
+  );
 }

@@ -105,3 +105,58 @@ func TestTelegramQueue(t *testing.T) {
 		t.Fatalf("counts = %v %d", counts, bytes)
 	}
 }
+
+// Migration 0009: accounts that already exist get their last access from the
+// newest session they opened themselves (not from "entrar como").
+func TestLastAccessMigration(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	for _, id := range []string{"u1", "u2", "u3"} {
+		if err := st.CreateUser(ctx, &User{ID: id, Email: id + "@example.com", Name: id, PasswordHash: "x", Role: RoleUser}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old := time.Now().Add(-40 * 24 * time.Hour)
+	recent := time.Now().Add(-2 * time.Hour)
+	tok := func(id, user string, at time.Time, byAdmin string) {
+		t.Helper()
+		if err := st.CreateRefreshToken(ctx, &RefreshToken{ID: id, UserID: user, TokenHash: id, CreatedAt: at, ExpiresAt: at.Add(time.Hour), ByAdmin: byAdmin}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// u1 logged in with the password long ago but stayed signed in (refreshed 2 h ago).
+	if _, err := st.db.Exec(`UPDATE users SET last_login_at = ? WHERE id = 'u1'`, old.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	tok("a", "u1", old, "")
+	tok("b", "u1", recent, "")
+	// u2 only has a session opened by the super admin.
+	tok("c", "u2", recent, "root")
+	// Run the migration again on this data.
+	if _, err := st.db.Exec(`DELETE FROM schema_migrations WHERE version LIKE '0009%'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := func(id string) *time.Time {
+		u, err := st.GetUserByID(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.LastLoginAt
+	}
+	if a := got("u1"); a == nil || a.UnixMilli() != recent.UnixMilli() {
+		t.Fatalf("u1 = %v, want %v", a, recent)
+	}
+	if a := got("u2"); a != nil {
+		t.Fatalf("u2 = %v: entering as the user is not her access", a)
+	}
+	if a := got("u3"); a != nil {
+		t.Fatalf("u3 = %v: never signed in", a)
+	}
+}

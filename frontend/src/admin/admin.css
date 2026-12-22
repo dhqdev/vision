@@ -1271,6 +1271,10 @@ button.adm-kpi.clicavel:hover { border-color: rgba(167, 139, 250, 0.4); }
 /* Telas antigas do Vision (add-ons do sistema) dentro do painel. */
 .adm-legado .page { padding: 0; max-width: none; }
 .adm-legado .page > h1 { display: none; }
+/* Na tabela de add-ons os botões quebram em linhas (antes ficavam cortados na borda). */
+.adm-legado .table td.right { white-space: normal; width: 1%; min-width: 172px; }
+.adm-legado .table td.right > .btn { margin: 0 0 6px 6px; }
+.adm-legado .table th { white-space: nowrap; }
 
 /* Segurança: 2FA ligado/desligado e os códigos. */
 .adm-seguranca { display: flex; flex-direction: column; gap: 12px; }
@@ -1318,3 +1322,94 @@ button.adm-kpi.clicavel:hover { border-color: rgba(167, 139, 250, 0.4); }
 .adm-tg-ajuda ol { margin: 10px 0 6px; padding-left: 20px; display: grid; gap: 6px; line-height: 1.5; }
 .adm-tg-ajuda strong { color: var(--adm-texto, #f1eff8); }
 .adm-codigo-stack { max-height: 260px; overflow: auto; font-size: 11.5px; line-height: 1.45; white-space: pre; }
+
+/* Recarregar os dados da tela (o "Atualizar" fica só para a versão do Vision). */
+.adm-recarregar { display: inline-flex; align-items: center; gap: 7px; }
+.adm-recarregar svg { flex: none; opacity: 0.8; }
+.adm-recarregar svg.girando { animation: adm-girar 0.7s cubic-bezier(.4, 0, .2, 1) infinite; }
+.adm-recarregar[disabled] { opacity: 1; cursor: progress; }
+@keyframes adm-girar { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .adm-recarregar svg.girando { animation: none; } }
+
+/* ───────────── aba Atualizações ───────────── */
+.adm-atu { display: flex; flex-direction: column; gap: 16px; }
+.adm-atu-heroi {
+  --cor: #a78bfa;
+  position: relative; display: flex; flex-direction: column; gap: 16px; padding: 22px 24px; border-radius: 18px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--cor) 34%, transparent);
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--cor) 20%, transparent), transparent 60%),
+    var(--adm-painel);
+}
+.adm-atu-heroi.em-dia { --cor: #4ade80; }
+.adm-atu-heroi.erro { --cor: #f87171; }
+.adm-atu-heroi.dev { --cor: #9b95b0; }
+.adm-atu-heroi-topo { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+.adm-atu-heroi-texto { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 320px; }
+.adm-atu-heroi h2 { margin: 2px 0 0; font-size: clamp(22px, 2.4vw, 28px); letter-spacing: -0.01em; }
+.adm-atu-heroi p { margin: 0; color: #c4cbe0; }
+.adm-atu-selo {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; color: var(--cor); background: color-mix(in srgb, var(--cor) 14%, transparent);
+}
+.adm-atu-selo i { width: 7px; height: 7px; border-radius: 50%; background: var(--cor); }
+.adm-atu-heroi.nova .adm-atu-selo i, .adm-atu-heroi.atualizando .adm-atu-selo i { animation: adm-pulsar 1.8s ease-out infinite; }
+.adm-atu-acoes { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.adm-atu-versoes { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 10px; }
+.adm-atu-versoes > div {
+  display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 12px; min-width: 0;
+  border: 1px solid var(--adm-borda); background: rgba(0, 0, 0, 0.18);
+}
+.adm-atu-versoes > div > span { color: var(--adm-fraco); font-size: 12px; }
+.adm-atu-versoes strong { font-size: 18px; font-variant-numeric: tabular-nums; }
+.adm-atu-versoes strong small { font-size: 12px; color: var(--adm-fraco); font-weight: 500; }
+.adm-atu-versoes > div > small { overflow-wrap: anywhere; }
+.adm-atu-seta { align-self: center; color: var(--cor); font-size: 20px; }
+.adm-atu-aviso { padding: 10px 12px; border-radius: 10px; background: rgba(251, 191, 36, 0.08); color: #fde68a !important; font-size: 13px; }
+.adm-atu code, .adm-atu-aviso code { font-size: 12px; padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); }
+
+.adm-atu-lista { display: flex; flex-direction: column; gap: 0; }
+.adm-atu-versao { padding: 14px 0 16px; border-top: 1px solid var(--adm-borda); }
+.adm-atu-lista .adm-atu-versao:first-child, .adm-bloco > .adm-atu-versao { border-top: 0; padding-top: 4px; }
+.adm-atu-versao header { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.adm-atu-versao header strong { font-size: 16px; }
+.adm-atu-versao header .adm-selo { margin-left: 0; }
+.adm-atu-versao header .adm-fraco { font-size: 12px; }
+.adm-atu-versao header .adm-link { margin-left: auto; font-size: 13px; }
+.adm-atu-secao h4 { margin: 10px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--adm-fraco); }
+.adm-atu-secao ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+.adm-atu-secao li { line-height: 1.45; }
+.adm-atu-secao li::first-letter { text-transform: uppercase; }
+.adm-atu-commit {
+  font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 6px; border-radius: 6px; vertical-align: 1px;
+  color: var(--adm-fraco); background: rgba(255, 255, 255, 0.06); text-decoration: none;
+}
+.adm-atu-commit:hover { color: var(--adm-texto); background: rgba(167, 139, 250, 0.18); }
+
+.adm-atu-linhas { display: flex; flex-direction: column; }
+.adm-atu-linha { display: grid; grid-template-columns: 180px 1fr; gap: 14px; padding: 12px 0; border-top: 1px solid var(--adm-borda); align-items: baseline; }
+.adm-atu-linha:first-child { border-top: 0; padding-top: 2px; }
+.adm-atu-linha > span { color: var(--adm-fraco); font-size: 13px; }
+.adm-atu-linha > div { min-width: 0; overflow-wrap: anywhere; line-height: 1.5; }
+.adm-atu-linha > div > small { display: block; margin-top: 6px; line-height: 1.45; }
+.adm-atu-linha > div > .adm-selo:first-child { margin-left: 0; margin-right: 6px; }
+.adm-atu-linha .adm-check { min-height: 0; }
+.adm-atu-limpeza { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.adm-atu-limpeza span {
+  display: flex; flex-direction: column; gap: 1px; min-width: 96px; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid rgba(74, 222, 128, 0.22); background: rgba(74, 222, 128, 0.06); color: var(--adm-fraco); font-size: 12px;
+}
+.adm-atu-limpeza b { color: #bbf7d0; font-size: 16px; font-variant-numeric: tabular-nums; }
+.adm-atu-limpeza span.zero { border-color: var(--adm-borda); background: rgba(255, 255, 255, 0.03); }
+.adm-atu-limpeza span.zero b { color: var(--adm-texto); }
+.adm-atu-passo { margin-top: 14px; border: 1px solid rgba(251, 191, 36, 0.25); background: rgba(251, 191, 36, 0.05); }
+.adm-atu-passo .adm-bloco-copiar pre { max-height: 260px; }
+@media (max-width: 720px) {
+  .adm-atu-heroi { padding: 18px 16px; }
+  .adm-atu-versoes { grid-template-columns: 1fr; }
+  .adm-atu-seta { display: none; }
+  .adm-atu-linha { grid-template-columns: 1fr; gap: 6px; }
+  .adm-atu-acoes { width: 100%; }
+  .adm-atu-acoes > button { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .adm-atu-selo i { animation: none !important; } }

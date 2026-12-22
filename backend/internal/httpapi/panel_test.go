@@ -286,3 +286,46 @@ func TestDeviceName(t *testing.T) {
 		}
 	}
 }
+
+// "Último acesso" and "contas ativas" count sign-up and every token refresh
+// (someone who stays signed in is active), but not the super admin entering
+// as the user.
+func TestLastAccessCountsStayingSignedIn(t *testing.T) {
+	api := newTestAPI(t, nil, true)
+	ctx := context.Background()
+	if _, _, err := api.auth.EnsureSuperAdmin(ctx, "root@example.com", "super-senha-123"); err != nil {
+		t.Fatal(err)
+	}
+	var root, ana tokenResp
+	api.do("POST", "/api/auth/login", "", map[string]string{"email": "root@example.com", "password": "super-senha-123"}, 200, &root)
+	api.do("POST", "/api/auth/register", "", map[string]string{"email": "ana@example.com", "password": "senha-da-ana-1", "name": "Ana"}, 201, &ana)
+	last := func() time.Time {
+		t.Helper()
+		u, err := api.store.GetUserByID(ctx, ana.User.ID)
+		if err != nil || u.LastLoginAt == nil {
+			t.Fatalf("last access missing: %v", err)
+		}
+		return *u.LastLoginAt
+	}
+	signup := last()
+	time.Sleep(5 * time.Millisecond)
+	api.do("POST", "/api/auth/refresh", "", map[string]string{"refreshToken": ana.RefreshToken}, 200, nil)
+	refreshed := last()
+	if !refreshed.After(signup) {
+		t.Fatalf("refresh did not mark the access: %v -> %v", signup, refreshed)
+	}
+	time.Sleep(5 * time.Millisecond)
+	api.do("POST", "/api/superadmin/users/"+ana.User.ID+"/impersonate", root.AccessToken, nil, 200, nil)
+	if got := last(); !got.Equal(refreshed) {
+		t.Fatalf("entering as the user counted as her access: %v -> %v", refreshed, got)
+	}
+	var ov struct {
+		Users struct {
+			Active30d int `json:"active30d"`
+		} `json:"users"`
+	}
+	api.do("GET", "/api/superadmin/overview", root.AccessToken, nil, 200, &ov)
+	if ov.Users.Active30d != 2 {
+		t.Fatalf("active accounts = %d, want 2", ov.Users.Active30d)
+	}
+}

@@ -8,6 +8,7 @@ import { CabecaBloco, Carregando, CarregandoBloco, episodio, horasCurto, inteiro
 import type { IrPara } from "./rotas";
 
 const PERIODOS = [7, 30, 90] as const;
+const contar = (n: number, um: string, varios: string) => `${inteiro(n)} ${n === 1 ? um : varios}`;
 const CHAVE_DIAS = "vision.admin.painel.dias";
 
 /** As 5 maiores fatias e o resto em "Outros" (as cores nunca são recicladas). */
@@ -127,7 +128,7 @@ export function Painel({ r, irPara }: { r: Resumo | null; irPara: IrPara }) {
               <Variacao atual={soma((d) => d.seconds)} anterior={g.previous.seconds} periodo={periodo} />
             </CabecaBloco>
             <GraficoArea rotulo="Tempo assistido por dia" pontos={pontos((d) => d.seconds)} series={[{ nome: "Assistido", cor: COR.acento }]}
-              formatar={duracao} formatarEixo={horasCurto} altura={250}
+              formatar={duracao} formatarEixo={horasCurto} altura={250} tempo
               extra={(i) => <span className="adm-fraco">{g.series[i].viewers} {g.series[i].viewers === 1 ? "pessoa" : "pessoas"}</span>} />
           </section>
           <section className="adm-bloco">
@@ -135,7 +136,7 @@ export function Painel({ r, irPara }: { r: Resumo | null; irPara: IrPara }) {
             {g.devices.length === 0 ? <Vazio texto="Ninguém assistiu ainda." /> : <Rosca partes={fatias(g.devices)} rotuloTotal="aparelhos" />}
           </section>
           <section className="adm-bloco">
-            <CabecaBloco titulo="Entradas no app" sub={`${inteiro(soma((d) => d.logins))} logins e ${inteiro(soma((d) => d.failed))} recusados`}>
+            <CabecaBloco titulo="Entradas no app" sub={`${contar(soma((d) => d.logins), "entrada", "entradas")} e ${contar(soma((d) => d.failed), "recusada", "recusadas")}`}>
               <Variacao atual={soma((d) => d.logins)} anterior={g.previous.logins} periodo={periodo} />
             </CabecaBloco>
             <GraficoBarras rotulo="Logins e recusados por dia" pontos={pontos((d) => d.logins, (d) => d.failed)}

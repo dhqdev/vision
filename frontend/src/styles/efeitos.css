@@ -116,33 +116,75 @@
   }
 }
 
-/* ── A marca (components/Marca.tsx): as fitas descem, se encontram e o foco acende ── */
-.marca-vision { overflow: visible; }
-.marca-vision .marca-fita { stroke-dasharray: 1 1; animation: marca-traco 0.75s cubic-bezier(0.65, 0, 0.35, 1) both; }
-.marca-vision .marca-fita-e { animation-delay: 0.08s; }
-.marca-vision .marca-v-brilho { animation: marca-aparece 0.3s ease 0.85s both; }
+/* ── A marca (components/Marca.tsx) ──
+   Entrada (~1,2 s): as fitas descem abertas e se fecham no V com um leve
+   balanço; quando se encontram, o foco acende e solta uma onda de luz.
+   Parada: o foco respira e um brilho atravessa o V a cada 7 s (SMIL no SVG).
+   Mouse em cima do link/botão: as fitas se abrem, o foco cresce e brilha, e
+   sai outra onda. Clique: a marca afunda um pouco. */
+.marca-vision { overflow: visible; transition: scale 0.25s cubic-bezier(0.3, 1.6, 0.5, 1), filter 0.35s ease; }
+.marca-vision .marca-lado {
+  transform-box: view-box;
+  transform-origin: 32px 47px;
+  transition: rotate 0.5s cubic-bezier(0.3, 1.7, 0.45, 1);
+}
+.marca-vision .marca-lado-d { animation: marca-fecha-d 0.95s cubic-bezier(0.2, 0.85, 0.3, 1.2) both; }
+.marca-vision .marca-lado-e { animation: marca-fecha-e 0.95s cubic-bezier(0.2, 0.85, 0.3, 1.2) 0.06s both; }
+.marca-vision .marca-fita { stroke-dasharray: 1 1; animation: marca-traco 0.7s cubic-bezier(0.55, 0, 0.25, 1) both; }
+.marca-vision .marca-fita-e { animation-delay: 0.06s; }
+.marca-vision .marca-v-brilho { animation: marca-aparece 0.3s ease 0.8s both; }
 .marca-vision .marca-foco {
   transform-box: fill-box;
   transform-origin: center;
-  animation: marca-foco-acende 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 0.72s both, marca-foco-respira 4.8s ease-in-out 1.6s infinite;
-  transition: scale 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+  animation: marca-foco-acende 0.75s cubic-bezier(0.3, 1.5, 0.5, 1) 0.58s both, marca-foco-respira 4.8s ease-in-out 1.4s infinite;
+  transition: scale 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
+.marca-vision .marca-onda {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: marca-onda 1.05s cubic-bezier(0.15, 0.7, 0.3, 1) 0.64s forwards;
+}
+/* Mouse em cima: o nome da animação muda, então a onda sai de novo a cada vez. */
+:is(a, button):hover > .marca-vision,
+:is(a, button):hover > * > .marca-vision { filter: drop-shadow(0 0 6px rgba(167, 139, 250, 0.45)); }
+:is(a, button):hover > .marca-vision .marca-lado-e,
+:is(a, button):hover > * > .marca-vision .marca-lado-e { rotate: -7deg; }
+:is(a, button):hover > .marca-vision .marca-lado-d,
+:is(a, button):hover > * > .marca-vision .marca-lado-d { rotate: 7deg; }
 :is(a, button):hover > .marca-vision .marca-foco,
-:is(a, button):hover > * > .marca-vision .marca-foco { scale: 1.3; }
+:is(a, button):hover > * > .marca-vision .marca-foco { scale: 1.35; }
+:is(a, button):hover > .marca-vision .marca-onda,
+:is(a, button):hover > * > .marca-vision .marca-onda { animation: marca-onda-de-novo 0.9s cubic-bezier(0.15, 0.7, 0.3, 1) both; }
+:is(a, button):active > .marca-vision,
+:is(a, button):active > * > .marca-vision { scale: 0.9; }
+@keyframes marca-fecha-e { from { transform: rotate(-16deg); } }
+@keyframes marca-fecha-d { from { transform: rotate(16deg); } }
 @keyframes marca-traco {
-  from { stroke-dashoffset: 1; opacity: 0; }
-  10% { opacity: 1; }
-  to { stroke-dashoffset: 0; opacity: 1; }
+  from { stroke-dashoffset: 1; stroke-width: 5; opacity: 0; }
+  12% { opacity: 1; }
+  to { stroke-dashoffset: 0; stroke-width: 11; opacity: 1; }
 }
 @keyframes marca-aparece { from { opacity: 0; } }
 @keyframes marca-foco-acende {
   from { transform: scale(0); opacity: 0; }
-  60% { transform: scale(1.5); opacity: 1; }
+  55% { transform: scale(1.6); opacity: 1; }
 }
 @keyframes marca-foco-respira {
   0%, 100% { opacity: 0.85; }
   50% { opacity: 1; }
 }
+@keyframes marca-onda {
+  from { transform: scale(0.45); opacity: 0.95; stroke-width: 2.6; }
+  to { transform: scale(2.7); opacity: 0; stroke-width: 0.3; }
+}
+@keyframes marca-onda-de-novo {
+  from { transform: scale(0.6); opacity: 0.9; stroke-width: 2.2; }
+  to { transform: scale(2.4); opacity: 0; stroke-width: 0.3; }
+}
+/* Marca repetida (avatar no chat) e quem pede menos movimento: parada, sem onda. */
+.marca-vision.marca-quieta, .marca-vision.marca-quieta * { animation: none !important; transition: none !important; rotate: none !important; scale: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .marca-vision .marca-fita, .marca-vision .marca-v-brilho, .marca-vision .marca-foco { animation: none; }
+  .marca-vision, .marca-vision * { animation: none !important; transition: none !important; }
+  .marca-vision .marca-lado, .marca-vision .marca-foco, .marca-vision { rotate: none !important; scale: none !important; }
 }

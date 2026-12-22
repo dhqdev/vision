@@ -14,6 +14,11 @@
 //
 // Sozinho (ligado por padrão): a cada poucos minutos confere e, com versão nova
 // publicada, pede a troca do mesmo jeito. Cada push na main chega ao ar sem clique.
+//
+// O que muda em cada versão vem das releases do GitHub (uma por tag), e depois
+// de cada troca o vision-updater limpa o Docker: contêineres parados, imagens
+// sem uso, volumes anônimos sem uso e o cache de build (volumes com nome, como o
+// vision_data, nunca).
 package updater
 
 import (
@@ -28,6 +33,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,6 +74,13 @@ type Updater struct {
 		version string
 		at      time.Time
 	}
+	// GitHub releases, read again only when a new version shows up or after
+	// notesFor (the API allows 60 calls an hour without a token).
+	rel struct {
+		list   []Release
+		latest string
+		at     time.Time
+	}
 }
 
 // Published is the newest image in the registry.
@@ -79,6 +92,27 @@ type Published struct {
 	Body        string    `json:"body,omitempty"`
 	URL         string    `json:"url,omitempty"`
 	PublishedAt time.Time `json:"publishedAt,omitzero"`
+}
+
+// Release is one published version and what changed in it.
+type Release struct {
+	Version     string    `json:"version"`
+	Name        string    `json:"name,omitempty"`
+	URL         string    `json:"url,omitempty"`
+	PublishedAt time.Time `json:"publishedAt,omitzero"`
+	Sections    []Section `json:"sections"`
+}
+
+// Section is a block of the release notes ("Novidades", "Correções"...).
+type Section struct {
+	Title string   `json:"title"`
+	Items []Change `json:"items"`
+}
+
+// Change is one line of the notes, with the commit when there is one.
+type Change struct {
+	Text   string `json:"text"`
+	Commit string `json:"commit,omitempty"`
 }
 
 // Last is what the updater service did last.
@@ -93,6 +127,10 @@ type Service struct {
 	Alive   bool  `json:"alive"`
 	Pending bool  `json:"pending"`
 	Last    *Last `json:"last"`
+	// Version of its script (the "versao" file; 1 when missing). Outdated: it
+	// is running but older than ServiceYAML, so it does not clean the Docker.
+	Version  int  `json:"version"`
+	Outdated bool `json:"outdated"`
 }
 
 // Status is what the panel shows.
@@ -107,9 +145,14 @@ type Status struct {
 	CanUpdate bool       `json:"canUpdate"`
 	Auto      bool       `json:"auto"`
 	Updater   Service    `json:"updater"`
+	// Releases newer than the running version (newest first) and the release
+	// of the running version itself.
+	Releases  []Release `json:"releases"`
+	Installed *Release  `json:"installed,omitempty"`
 }
 
 const (
+	notesFor   = time.Hour
 	cacheFor   = 2 * time.Minute
 	aliveFor   = 90 * time.Second
 	autoEvery  = 3 * time.Minute
@@ -173,6 +216,13 @@ func (u *Updater) ServiceState() Service {
 	if _, err := os.Stat(filepath.Join(u.o.Dir, "request")); err == nil {
 		s.Pending = true
 	}
+	s.Version = 1
+	if raw, err := os.ReadFile(filepath.Join(u.o.Dir, "versao")); err == nil {
+		if v, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil && v > 0 {
+			s.Version = v
+		}
+	}
+	s.Outdated = s.Alive && s.Version < ServiceVersion
 	if raw, err := os.ReadFile(filepath.Join(u.o.Dir, "state")); err == nil {
 		f := strings.SplitN(strings.TrimSpace(string(raw)), " ", 3)
 		if len(f) >= 2 {
@@ -210,7 +260,26 @@ func (u *Updater) Status(ctx context.Context, force bool) Status {
 			st.Available = newer(v, cur)
 		}
 	}
+	st.Releases = []Release{}
+	if ok {
+		for _, r := range u.releases() {
+			v, _ := parse(r.Version)
+			switch {
+			case newer(v, cur):
+				st.Releases = append(st.Releases, r)
+			case !newer(cur, v) && st.Installed == nil:
+				r := r
+				st.Installed = &r
+			}
+		}
+	}
 	return st
+}
+
+func (u *Updater) releases() []Release {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.rel.list
 }
 
 func (u *Updater) check(ctx context.Context, force bool) (*Published, string, time.Time) {
@@ -229,7 +298,19 @@ func (u *Updater) check(ctx context.Context, force bool) (*Published, string, ti
 		return nil, u.err, u.checkedAt
 	}
 	u.latest, u.err = p, ""
-	u.notes(ctx, p)
+	if u.rel.latest != p.Version || time.Since(u.rel.at) > notesFor {
+		if list, err := u.fetchReleases(ctx); err == nil {
+			u.rel.list, u.rel.latest, u.rel.at = list, p.Version, time.Now()
+		} else {
+			u.o.Log.Info("release notes unavailable", "err", err)
+		}
+	}
+	for _, r := range u.rel.list {
+		if r.Version == p.Version {
+			p.Name, p.URL, p.PublishedAt, p.Body = r.Name, r.URL, r.PublishedAt, notesText(r)
+			break
+		}
+	}
 	return u.latest, "", u.checkedAt
 }
 
@@ -374,37 +455,115 @@ func (u *Updater) anonymousToken(ctx context.Context, challenge string) (string,
 	return t.Token, nil
 }
 
-// notes fills the release text (GitHub release of the same tag), best effort.
-func (u *Updater) notes(ctx context.Context, p *Published) {
-	if u.o.Repo == "" || p == nil {
-		return
+// fetchReleases reads the latest GitHub releases (newest first), skipping
+// drafts, pre-releases and tags that are not X.Y.Z.
+func (u *Updater) fetchReleases(ctx context.Context) ([]Release, error) {
+	if u.o.Repo == "" {
+		return nil, errors.New("sem repositório")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.o.github+"/repos/"+u.o.Repo+"/releases/tags/"+url.PathEscape(p.Tag), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.o.github+"/repos/"+u.o.Repo+"/releases?per_page=50", nil)
 	if err != nil {
-		return
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := u.o.Client.Do(req)
 	if err != nil {
-		return
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return
+		return nil, fmt.Errorf("GitHub respondeu HTTP %d", resp.StatusCode)
 	}
-	var r struct {
+	var raw []struct {
+		Tag         string    `json:"tag_name"`
 		Name        string    `json:"name"`
 		Body        string    `json:"body"`
 		HTMLURL     string    `json:"html_url"`
 		PublishedAt time.Time `json:"published_at"`
+		Draft       bool      `json:"draft"`
+		Pre         bool      `json:"prerelease"`
 	}
-	if json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r) == nil {
-		p.Name, p.URL, p.PublishedAt = r.Name, r.HTMLURL, r.PublishedAt
-		if b := []rune(r.Body); len(b) > 20000 {
-			r.Body = string(b[:20000])
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&raw); err != nil {
+		return nil, err
+	}
+	out := make([]Release, 0, len(raw))
+	for _, r := range raw {
+		v, ok := parse(r.Tag)
+		if !ok || r.Draft || r.Pre {
+			continue
 		}
-		p.Body = r.Body
+		out = append(out, Release{
+			Version: fmt.Sprintf("%d.%d.%d", v[0], v[1], v[2]), Name: r.Name, URL: r.HTMLURL, PublishedAt: r.PublishedAt,
+			Sections: sections(r.Body),
+		})
 	}
+	sort.SliceStable(out, func(i, j int) bool {
+		a, _ := parse(out[i].Version)
+		b, _ := parse(out[j].Version)
+		return newer(a, b)
+	})
+	return out, nil
+}
+
+var reCommit = regexp.MustCompile(`\s*\(([0-9a-f]{7,40})\)$`)
+
+// sections splits the notes of a release ("### Novidades" and "- item (sha)"
+// lines). The Docker images list and the "Full Changelog" link are left out:
+// the panel shows those itself.
+func sections(body string) []Section {
+	out := []Section{}
+	cur := -1
+	skip := false
+	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+		l := strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(l, "#"):
+			title := strings.TrimSpace(strings.TrimLeft(l, "#"))
+			skip = strings.HasPrefix(strings.ToLower(title), "docker")
+			if !skip {
+				out = append(out, Section{Title: title})
+				cur = len(out) - 1
+			}
+		case strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "* "):
+			if skip {
+				continue
+			}
+			c := Change{Text: strings.TrimSpace(l[2:])}
+			if m := reCommit.FindStringSubmatch(c.Text); m != nil {
+				c.Commit, c.Text = m[1], strings.TrimSpace(c.Text[:len(c.Text)-len(m[0])])
+			}
+			if c.Text == "" {
+				continue
+			}
+			if cur < 0 {
+				out = append(out, Section{Title: "Mudanças"})
+				cur = len(out) - 1
+			}
+			if len(out[cur].Items) < 200 {
+				out[cur].Items = append(out[cur].Items, c)
+			}
+		}
+	}
+	kept := out[:0]
+	for _, s := range out {
+		if len(s.Items) > 0 {
+			kept = append(kept, s)
+		}
+	}
+	return kept
+}
+
+// notesText writes the sections back as plain text (the "body" of latest).
+func notesText(r Release) string {
+	var b strings.Builder
+	for _, s := range r.Sections {
+		fmt.Fprintf(&b, "%s\n", s.Title)
+		for _, c := range s.Items {
+			fmt.Fprintf(&b, "- %s\n", c.Text)
+		}
+		b.WriteString("\n")
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // Apply asks for the new images (this server goes down with the update).

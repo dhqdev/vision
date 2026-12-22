@@ -1691,14 +1691,16 @@ paths:
       tags: [Painel]
       summary: "Versão rodando e a última publicada nos pacotes do GitHub (ghcr.io)"
       description: |
-        Lê as tags da imagem `VISION_UPDATE_IMAGE` (padrão `ghcr.io/dhqdev/vision-api`) e pega a maior versão X.Y.Z; o texto da novidade vem da release do GitHub com a mesma tag. `mode` diz como aplicar: `atualizador` (o serviço vision-updater da stack está rodando), `webhook` (VISION_UPDATE_WEBHOOK) ou vazio. `auto`: aplica sozinho quando sai versão nova.
+        Lê as tags da imagem `VISION_UPDATE_IMAGE` (padrão `ghcr.io/dhqdev/vision-api`) e pega a maior versão X.Y.Z. O que muda vem das releases do GitHub (`VISION_UPDATE_REPO`): `releases` traz todas as versões mais novas que a rodando (da mais nova para a mais velha), cada uma com as seções das notas (`sections: [{ title, items: [{ text, commit }] }]`), e `installed` a da versão rodando. `mode` diz como aplicar: `atualizador` (o serviço vision-updater da stack está rodando), `webhook` (VISION_UPDATE_WEBHOOK) ou vazio. `auto`: aplica sozinho quando sai versão nova. `updater.version` é a versão do script do vision-updater e `updater.outdated` diz que ele é antigo (atualiza, mas não limpa o Docker); `updaterService` é o serviço atual para colar na stack (o mesmo de `deploy/swarm/vision.yml`).
       parameters:
         - { name: refresh, in: query, schema: { type: boolean }, description: "Consulta o registro agora (senão usa o resultado de até 2 min atrás)" }
       responses:
-        "200": { description: "{ current, latest, available, dev, error, checkedAt, image, mode, canUpdate, auto, updater: { alive, pending, last } }" }
+        "200": { description: "{ current, latest, available, dev, error, checkedAt, image, mode, canUpdate, auto, updater: { alive, pending, last, version, outdated }, releases, installed, updaterService }" }
     post:
       tags: [Painel]
       summary: "Atualiza agora (pede ao vision-updater ou chama o webhook)"
+      description: |
+        O vision-updater baixa as imagens novas, reinicia o web e a API e depois limpa o que ficou sem uso no Docker: contêineres parados, imagens sem uso, volumes anônimos sem uso (Docker 23+; volumes com nome, como o vision_data, nunca) e o cache de build. O resultado aparece em `updater.last.message`.
       responses:
         "202": { description: Pedido enviado }
         "409": { description: "Sem o serviço vision-updater nem webhook (no_updater)" }

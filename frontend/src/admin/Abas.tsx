@@ -1,14 +1,14 @@
-/** Abas do painel: assistindo agora, monitoramento, acessos e segurança, erros, Telegram e atualização. */
+/** Abas do painel: assistindo agora, monitoramento, acessos e segurança, erros e Telegram. */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ApiError, errorMessage, mediaUrl } from "../api";
 import {
   adminApi, dataHora, duracao, haQuanto, somar, tamanho,
-  type Acesso, type ArquivoTelegram, type Atualizacao, type Contagem, type ErroApp, type Estado2fa, type Monitoramento,
+  type Acesso, type ArquivoTelegram, type Contagem, type ErroApp, type Estado2fa, type Monitoramento,
   type PainelTelegram, type Reproducao, type Sessao,
 } from "./api";
 import { CodigosDeRecuperacao, QrDoAutenticador } from "./DoisFatores";
 import {
-  aparelho, avisar, CabecaBloco, Campo, Carregando, confirmar, episodio, EVENTO_2FA, Modal, nomeTipo, pedir, Rolagem, tentar, Vazio,
+  aparelho, avisar, CabecaBloco, Campo, Carregando, confirmar, episodio, EVENTO_2FA, nomeTipo, pedir, Recarregar, Rolagem, tentar, Vazio,
 } from "./pecas";
 import { TabelaAcessos, TabelaReproducoes, TabelaSessoes } from "./Usuarios";
 
@@ -29,8 +29,8 @@ export function Assistindo({ abrirUsuario }: { abrirUsuario: (id: string) => voi
   return (
     <>
       <div className="adm-barra">
-        <p className="adm-fraco">Quem está assistindo neste momento (o app avisa a cada 30 segundos) e as últimas reproduções. Atualiza sozinho a cada 15 s.</p>
-        <button className="adm-secundario" onClick={carregar}>Atualizar</button>
+        <p className="adm-fraco">Quem está assistindo neste momento (o app avisa a cada 30 segundos) e as últimas reproduções. Os números se renovam sozinhos a cada 15 s.</p>
+        <Recarregar aoClicar={carregar} />
       </div>
       {!agora ? <Carregando linhas={3} /> : agora.length === 0 ? <Vazio texto="Ninguém assistindo agora." /> : (
         <div className="adm-agora">
@@ -80,8 +80,8 @@ export function MonitoramentoAdmin() {
   return (
     <>
       <div className="adm-barra">
-        <p className="adm-fraco">Saúde do servidor do Vision. Atualiza sozinho a cada 30 segundos.</p>
-        <button className="adm-secundario" onClick={carregar}>Atualizar agora</button>
+        <p className="adm-fraco">Saúde do servidor do Vision. Os números se renovam sozinhos a cada 30 s.</p>
+        <Recarregar aoClicar={carregar} />
       </div>
       <div className="adm-destaques">
         <div className="adm-destaque"><span>Banco de dados</span><strong>{d.database.latencyMs.toLocaleString("pt-BR", { maximumFractionDigits: d.database.latencyMs < 1 ? 2 : 1 })} ms</strong><small>{d.database.ok ? "Respondendo" : "Com problema"} · {tamanho(d.database.sizeBytes)}</small></div>
@@ -168,7 +168,7 @@ export function Acessos({ inicial, abrirUsuario, estado2fa, aoMudar2fa }: { inic
           ))}
         </div>
         {(aba === "acessos" || aba === "falhas") && <input className="adm-busca" type="search" placeholder="E-mail ou IP" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 260 }} />}
-        <button className="adm-secundario" onClick={carregar}>Atualizar</button>
+        <Recarregar aoClicar={carregar} />
       </div>
       {aba === "seguranca" ? <Seguranca estado={estado2fa} aoMudar={aoMudar2fa} />
         : aba === "sessoes" ? (!sessoes ? <Carregando /> : <TabelaSessoes lista={sessoes} aoMudar={carregar} comEmail aoAbrir={abrirUsuario} />)
@@ -321,7 +321,7 @@ export function Erros({ abrirUsuario }: { abrirUsuario: (id: string) => void }) 
           ))}
         </div>
         <div className="adm-botoes">
-          <button className="adm-secundario" onClick={carregar}>Atualizar</button>
+          <Recarregar aoClicar={carregar} />
           {!!r?.errors.length && <button className="adm-secundario" onClick={() => void limpar()}>Apagar todos</button>}
         </div>
       </div>
@@ -543,7 +543,7 @@ export function TelegramAdmin() {
         <p className="adm-fraco">Os títulos vão para um canal privado do Telegram e, de lá, tocam no app por trechos, sem gastar o disco do servidor. Só conteúdo seu ou com licença.</p>
         <div className="adm-botoes">
           {d?.configured && <button className="adm-secundario" onClick={() => void tentar(adminApi.testarTelegram, "O canal respondeu")}>Testar o canal</button>}
-          <button className="adm-secundario" onClick={carregar}>Atualizar</button>
+          <Recarregar aoClicar={carregar} />
         </div>
       </div>
       {!d || !s ? <Carregando /> : (
@@ -551,16 +551,19 @@ export function TelegramAdmin() {
           <ConexaoDoTelegram d={d} aoSalvar={setD} />
           <section className="adm-bloco" style={{ marginBottom: 16, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
             <div>
-              <h3 style={{ margin: 0 }}>Telegram {!d.configured ? "parado (falta configurar)" : s.enabled ? "ligado" : "desligado"} {d.configured && bot && <span className={`adm-selo ${bot[0]}`}>{bot[1]}</span>}</h3>
+              <h3 style={{ margin: 0 }}>Telegram {!d.configured ? "ainda não conectado" : s.enabled ? "ligado" : "desligado"} {d.configured && bot && <span className={`adm-selo ${bot[0]}`}>{bot[1]}</span>}</h3>
               <p className="adm-fraco" style={{ margin: "4px 0 0" }}>{!d.configured
-                ? "Assim que a conexão acima for salva, ele começa sozinho com estes ajustes."
+                ? s.enabled ? "Assim que a conexão acima for salva, ele começa sozinho com estes ajustes." : "Está desligado: depois de salvar a conexão, ligue aqui."
                 : s.enabled
                 ? "Os títulos na fila vão para o canal, e os que já estão lá tocam de lá."
                 : "Nada vai para o canal e nada toca de lá: o app usa só as fontes de sempre. O bot também para."}</p>
             </div>
-            <button className={s.enabled ? "adm-secundario" : "adm-primario"} disabled={salvando} onClick={() => void ajustar({ enabled: !s.enabled }, s.enabled ? "Telegram desligado" : "Telegram ligado")}>
-              {s.enabled ? "Desligar Telegram" : "Ligar Telegram"}
-            </button>
+            {/* Sem conexão salva não há o que desligar: o botão só aparece para ligar de novo. */}
+            {(d.configured || !s.enabled) && (
+              <button className={s.enabled ? "adm-secundario" : "adm-primario"} disabled={salvando} onClick={() => void ajustar({ enabled: !s.enabled }, s.enabled ? "Telegram desligado" : "Telegram ligado")}>
+                {s.enabled ? "Desligar Telegram" : "Ligar Telegram"}
+              </button>
+            )}
           </section>
           <section className="adm-bloco adm-form" style={{ marginBottom: 16 }}>
             <h3>Como enviar</h3>
@@ -674,130 +677,5 @@ export function TelegramAdmin() {
         </>
       )}
     </>
-  );
-}
-
-/* ───────────── atualização ───────────── */
-
-export type FaseAtualizacao = "enviando" | "reiniciando" | "pronto" | "erro" | "demorou";
-export interface Atualizando { fase: FaseAtualizacao; inicio: number; antes: string; mensagem?: string }
-
-const TEXTO_FASE: Record<FaseAtualizacao, string> = {
-  enviando: "Atualizando… pedindo a versão nova",
-  reiniciando: "Atualizando… baixando e reiniciando o servidor",
-  pronto: "Atualizado! Recarregando o painel…",
-  erro: "A atualização falhou",
-  demorou: "O servidor ainda não voltou com a versão nova",
-};
-const DURACAO_ESPERADA = 90_000;
-
-export function BarraAtualizacao({ atualizando, info, compacta }: { atualizando: Atualizando | null; info?: Atualizacao | null; compacta?: boolean }) {
-  const [agora, setAgora] = useState(() => Date.now());
-  const ativa = !!atualizando && !["erro", "demorou"].includes(atualizando.fase);
-  useEffect(() => {
-    if (!ativa) return;
-    const t = window.setInterval(() => setAgora(Date.now()), 500);
-    return () => window.clearInterval(t);
-  }, [ativa]);
-  let tipo: "parada" | "ativa" | "ok" | "erro" = "parada";
-  let texto: string;
-  let pct = 0;
-  if (atualizando) {
-    texto = TEXTO_FASE[atualizando.fase];
-    if (atualizando.fase === "erro" || atualizando.fase === "demorou") {
-      tipo = "erro";
-      pct = 100;
-      if (atualizando.mensagem) texto += `: ${atualizando.mensagem}`;
-    } else if (atualizando.fase === "pronto") {
-      tipo = "ok";
-      pct = 100;
-    } else {
-      tipo = "ativa";
-      const t = Math.max(0, agora - atualizando.inicio) / DURACAO_ESPERADA;
-      pct = Math.min(95, Math.round(95 * (1 - Math.exp(-2.2 * t))));
-    }
-  } else if (info?.available) {
-    texto = "Não está atualizando · tem versão nova esperando";
-  } else if (info && !info.error) {
-    tipo = "ok";
-    pct = 100;
-    texto = "Não está atualizando · em dia";
-  } else {
-    texto = "Não está atualizando";
-  }
-  return (
-    <div className={`adm-barra-atualizacao ${tipo}${compacta ? " compacta" : ""}`} role="status" aria-live="polite">
-      <div className="adm-barra-atualizacao-linha"><i aria-hidden="true" /><span>{texto}</span>{tipo === "ativa" && <b>{pct}%</b>}</div>
-      <div className="adm-barra-atualizacao-trilho"><div style={{ width: `${pct}%` }} /></div>
-    </div>
-  );
-}
-
-/** O serviço vision-updater, igual ao de deploy/swarm/vision.yml (copiar e colar na stack). */
-const SERVICO_ATUALIZADOR = "  updater:\n    image: docker:cli\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n      - vision_data:/data\n    command:\n      - sh\n      - -c\n      - |\n        D=/data/updater\n        mkdir -p $$D && chmod 777 $$D\n        estado() { echo \"$$1 $$(date +%s) $$2\" > $$D/state.tmp && mv $$D/state.tmp $$D/state && chmod 666 $$D/state; }\n        servicos() { docker service ls --format '{{.Name}} {{.Image}}' | awk -v p=\"$$1\" '$$2 ~ p {print $$1}'; }\n        echo \"$$(date) vision-updater pronto\"\n        while true; do\n          date +%s > $$D/alive\n          if [ -f $$D/request ]; then\n            rm -f $$D/request\n            lista=\"$$(servicos 'dhqdev/vision-web') $$(servicos 'dhqdev/vision-api')\"\n            if [ -z \"$$(echo $$lista)\" ]; then\n              estado erro \"não achei os serviços do Vision no Docker\"\n            else\n              falhou=\"\"\n              for s in $$lista; do\n                img=$$(docker service inspect -f '{{.Spec.TaskTemplate.ContainerSpec.Image}}' \"$$s\")\n                img=$${img%%@*}\n                echo \"$$(date) atualizando $$s para $$img\"\n                estado atualizando \"baixando $$img\"\n                docker pull \"$$img\" >/dev/null 2>&1 || true\n                docker service update --quiet --with-registry-auth --image \"$$img\" --force \"$$s\" >/dev/null || falhou=\"$$falhou $$s\"\n              done\n              if [ -n \"$$falhou\" ]; then\n                estado erro \"o Docker não conseguiu atualizar:$$falhou (veja os logs do vision-updater)\"\n              else\n                estado ok \"web e API atualizados\"\n                docker image prune -f >/dev/null 2>&1 || true\n              fi\n            fi\n          fi\n          sleep 5\n        done\n    deploy:\n      mode: replicated\n      replicas: 1\n      placement:\n        constraints:\n          - node.role == manager # precisa do Docker do manager e do volume vision_data\n      restart_policy:\n        condition: any\n        delay: 10s\n      resources:\n        limits:\n          memory: 64M";
-
-export function ModalAtualizacao({ info, atualizando, aoAtualizar, aoFechar, aoVerificar, aoMudar }: {
-  info: Atualizacao; atualizando: Atualizando | null; aoAtualizar: () => void; aoFechar: () => void; aoVerificar: () => Promise<void>; aoMudar: (a: Atualizacao) => void;
-}) {
-  const [conferindo, setConferindo] = useState(false);
-  const [mudando, setMudando] = useState(false);
-  const rodando = !!atualizando && !["erro", "demorou"].includes(atualizando.fase);
-  const ultimo = info.updater?.last;
-  const sozinho = async (v: boolean) => {
-    setMudando(true);
-    const r = await tentar(() => adminApi.atualizarSozinho(v), v ? "Atualiza sozinho quando sair versão nova" : "Atualização só pelo botão");
-    if (r) aoMudar(r);
-    setMudando(false);
-  };
-  return (
-    <Modal titulo="Atualização do Vision" aoFechar={aoFechar}>
-      <div className="adm-atualizacao">
-        <BarraAtualizacao atualizando={atualizando} info={info} />
-        {info.available && !atualizando && <p>A versão {info.latest?.version} foi publicada nos pacotes do GitHub{info.latest?.publishedAt ? ` em ${dataHora(info.latest.publishedAt)}` : ""}.</p>}
-        {info.dev && <p className="adm-fraco">Este servidor roda uma versão de desenvolvimento ({info.current.version}): não há o que comparar.</p>}
-        {info.error && <p className="adm-erro-texto">{info.error}</p>}
-        <div className="adm-versoes">
-          <div><span>Rodando agora</span><strong>v{info.current.version}{info.current.commit && info.current.commit !== "none" ? ` · ${info.current.commit.slice(0, 7)}` : ""}</strong>
-            <small className="adm-fraco">{info.current.buildDate && info.current.buildDate !== "unknown" ? `construída em ${dataHora(info.current.buildDate)}` : "data desconhecida"}</small></div>
-          <div><span>Última nos pacotes</span><strong>{info.latest ? `v${info.latest.version}` : "—"}</strong>
-            <small className="adm-fraco">{info.image ?? "ghcr.io"}{info.checkedAt ? ` · conferido ${haQuanto(info.checkedAt)}` : ""}</small></div>
-        </div>
-        {info.latest?.body && info.available && (
-          <details className="adm-novidades"><summary>O que mudou</summary><pre className="adm-erro-detalhe">{info.latest.body}</pre></details>
-        )}
-        {info.canUpdate && (
-          <label className="adm-check">
-            <input type="checkbox" checked={!!info.auto} disabled={mudando} onChange={(e) => void sozinho(e.target.checked)} />
-            Atualizar sozinho quando sair versão nova (confere a cada 3 min)
-          </label>
-        )}
-        {info.mode === "atualizador" && (
-          <p className="adm-fraco">Quem troca a versão é o serviço <code>vision-updater</code> da stack.{ultimo && <> {ultimo.phase === "ok" ? "Última troca" : ultimo.phase === "erro" ? "A última tentativa falhou" : "Trocando agora, desde"} {haQuanto(ultimo.at)}{ultimo.message ? `: ${ultimo.message}` : ""}.</>}</p>
-        )}
-        {(info.available || atualizando) && (info.canUpdate ? (
-          <>
-            {atualizando?.fase === "demorou" && <p className="adm-fraco">Confira no Portainer os logs do serviço vision-updater e recarregue a página.</p>}
-            {rodando
-              ? <p className="adm-fraco">Pode fechar esta janela: a barra continua no topo do painel, e ele recarrega sozinho quando o servidor voltar.</p>
-              : <p className="adm-fraco">O servidor baixa a imagem nova do GitHub e reinicia o Vision (cerca de 1 minuto). Quem estiver assistindo pode ter uma pausa curta.</p>}
-            <button className="adm-primario" disabled={rodando} onClick={aoAtualizar}>{rodando ? "Atualizando…" : atualizando ? "Tentar de novo" : "Atualizar agora"}</button>
-          </>
-        ) : (
-          <div className="adm-como">
-            <strong>Falta 1 passo para atualizar pelo painel (e sozinho)</strong>
-            <span>Cole este serviço na stack do Vision no Portainer (dentro de <code>services:</code>, junto do <code>api</code> e do <code>web</code>) e clique em <i>Update the stack</i>. Ele baixa a imagem nova do GitHub e reinicia o Vision quando o painel pedir.</span>
-            <pre className="adm-erro-detalhe adm-codigo-stack">{SERVICO_ATUALIZADOR}</pre>
-            <button type="button" className="adm-secundario pequeno" onClick={() => void navigator.clipboard?.writeText(SERVICO_ATUALIZADOR).then(() => avisar("Serviço copiado"))}>Copiar o serviço</button>
-            <small className="adm-fraco">Até lá, atualize pelo Portainer: <i>Update the stack</i> com <i>Re-pull image</i>.</small>
-          </div>
-        ))}
-        <div className="adm-botoes">
-          {info.latest?.url && <a className="adm-link" href={info.latest.url} target="_blank" rel="noreferrer">Ver no GitHub</a>}
-          <button className="adm-secundario pequeno" disabled={conferindo || rodando} onClick={async () => { setConferindo(true); await aoVerificar(); setConferindo(false); }}>
-            {conferindo ? "Conferindo…" : "Verificar de novo"}
-          </button>
-        </div>
-      </div>
-    </Modal>
   );
 }

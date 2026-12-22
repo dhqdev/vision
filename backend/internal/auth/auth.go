@@ -133,7 +133,6 @@ func (s *Service) Login(ctx context.Context, email, password, userAgent string) 
 		record(u.ID, email, "conta_bloqueada", false)
 		return nil, ErrAccountDisabled
 	}
-	_ = s.store.TouchLogin(ctx, u.ID)
 	record(u.ID, email, "", true)
 	return s.Issue(ctx, u, userAgent)
 }
@@ -145,7 +144,10 @@ func truncate(s string, n int) string {
 	return s
 }
 
-// Issue creates a new access + refresh token pair for u.
+// Issue creates a new access + refresh token pair for u. It also marks the
+// account's last access (login, sign-up and every token refresh, so someone
+// who stays signed in still counts as active), except when the super admin
+// opens a session as the user.
 func (s *Service) Issue(ctx context.Context, u *store.User, userAgent string) (*TokenPair, error) {
 	access, err := s.signAccess(u)
 	if err != nil {
@@ -166,6 +168,9 @@ func (s *Service) Issue(ctx context.Context, u *store.User, userAgent string) (*
 		CreatedAt: now, ExpiresAt: now.Add(s.refreshTTL), IP: ci.IP, Family: ci.Family, ByAdmin: ci.ByAdmin,
 	}); err != nil {
 		return nil, err
+	}
+	if ci.ByAdmin == "" {
+		_ = s.store.TouchLogin(ctx, u.ID)
 	}
 	return &TokenPair{
 		AccessToken: access, TokenType: "Bearer", ExpiresIn: int64(s.accessTTL.Seconds()),

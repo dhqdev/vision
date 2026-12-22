@@ -353,7 +353,7 @@ export function DetalheDoUsuario({ id, eu, aoVoltar, abrirConversa }: { id: stri
         <div className="adm-duas">
           <section className="adm-bloco">
             <CabecaBloco titulo="Tempo assistido por dia" sub="Últimos 30 dias" />
-            <GraficoBarras rotulo="Tempo assistido por dia" pontos={dias} series={[{ nome: "Assistido", cor: COR.acento }]} formatar={duracao} formatarEixo={horasCurto} altura={180} />
+            <GraficoBarras rotulo="Tempo assistido por dia" pontos={dias} series={[{ nome: "Assistido", cor: COR.acento }]} formatar={duracao} formatarEixo={horasCurto} altura={180} tempo />
           </section>
           <section className="adm-bloco">
             <CabecaBloco titulo="Assistiu por último">{d.playback.length > 0 && <button className="adm-link" onClick={() => setAba("assistido")}>Ver tudo →</button>}</CabecaBloco>

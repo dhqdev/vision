@@ -788,6 +788,7 @@ func (s *Server) handlePanelUpdate(w http.ResponseWriter, r *http.Request) {
 	out["latest"], out["available"], out["dev"], out["error"] = st.Latest, st.Available, st.Dev, st.Error
 	out["checkedAt"], out["image"], out["mode"], out["canUpdate"] = st.CheckedAt, st.Image, st.Mode, st.CanUpdate
 	out["auto"], out["updater"] = st.Auto, st.Updater
+	out["releases"], out["installed"], out["updaterService"] = st.Releases, st.Installed, updater.ServiceYAML
 	writeJSON(w, http.StatusOK, out)
 }
 

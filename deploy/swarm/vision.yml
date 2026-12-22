@@ -116,9 +116,11 @@ services:
 
   # Atualização pelo painel (botão "Atualizar agora" e a atualização sozinha).
   # O painel deixa um pedido em /data/updater/request e este serviço baixa as
-  # imagens novas do GitHub (ghcr.io) e reinicia o web e a API. Não abre porta:
-  # só lê o pedido no volume. A cada 5 s marca que está vivo, e é assim que o
-  # painel sabe que pode atualizar.
+  # imagens novas do GitHub (ghcr.io) e reinicia o web e a API. Depois limpa o
+  # que ficou sem uso no Docker: contêineres parados, imagens sem uso, volumes
+  # anônimos sem uso e o cache de build (volumes com nome, como o vision_data,
+  # nunca). Não abre porta: só lê o pedido no volume. A cada 5 s marca que está
+  # vivo, e é assim que o painel sabe que pode atualizar.
   updater:
     image: docker:cli
     volumes:
@@ -130,11 +132,25 @@ services:
       - |
         D=/data/updater
         mkdir -p $$D && chmod 777 $$D
+        echo 2 > $$D/versao && chmod 666 $$D/versao
         estado() { echo "$$1 $$(date +%s) $$2" > $$D/state.tmp && mv $$D/state.tmp $$D/state && chmod 666 $$D/state; }
         servicos() { docker service ls --format '{{.Name}} {{.Image}}' | awk -v p="$$1" '$$2 ~ p {print $$1}'; }
-        echo "$$(date) vision-updater pronto"
+        liberou() { awk '/reclaimed space|^Total:/ {print $$NF}' | tail -n 1; }
+        limpar() {
+          c=$$(docker container prune -f 2>/dev/null | liberou)
+          i=$$(docker image prune -af 2>/dev/null | liberou)
+          v=pulados
+          api=$$(docker version -f '{{.Server.APIVersion}}' 2>/dev/null)
+          maior=$${api%%.*}; menor=$${api#*.}
+          if [ "$${maior:-0}" -gt 1 ] 2>/dev/null || { [ "$${maior:-0}" -eq 1 ] && [ "$${menor:-0}" -ge 42 ]; } 2>/dev/null; then
+            v=$$(docker volume prune -f 2>/dev/null | liberou)
+          fi
+          b=$$(docker builder prune -af 2>/dev/null | liberou)
+          echo "limpeza: imagens $${i:-0B}, contêineres $${c:-0B}, volumes $${v:-0B}, cache $${b:-0B}"
+        }
+        ( while true; do date +%s > $$D/alive; sleep 5; done ) &
+        echo "$$(date) vision-updater 2 pronto"
         while true; do
-          date +%s > $$D/alive
           if [ -f $$D/request ]; then
             rm -f $$D/request
             lista="$$(servicos 'dhqdev/vision-web') $$(servicos 'dhqdev/vision-api')"
@@ -150,11 +166,13 @@ services:
                 docker pull "$$img" >/dev/null 2>&1 || true
                 docker service update --quiet --with-registry-auth --image "$$img" --force "$$s" >/dev/null || falhou="$$falhou $$s"
               done
+              estado atualizando "limpando o que ficou sem uso no Docker"
+              limpo=$$(limpar)
+              echo "$$(date) $$limpo"
               if [ -n "$$falhou" ]; then
-                estado erro "o Docker não conseguiu atualizar:$$falhou (veja os logs do vision-updater)"
+                estado erro "o Docker não conseguiu atualizar:$$falhou (veja os logs do vision-updater) · $$limpo"
               else
-                estado ok "web e API atualizados"
-                docker image prune -f >/dev/null 2>&1 || true
+                estado ok "web e API atualizados · $$limpo"
               fi
             fi
           fi

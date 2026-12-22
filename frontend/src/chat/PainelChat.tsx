@@ -72,7 +72,7 @@ export default function PainelChat() {
           <span className="ch-topo-nome"><strong>Suporte Vision</strong><small className={conversa.digitando ? "digitando" : online ? "online" : ""}>{status}</small></span>
           <button type="button" className="ch-topo-fechar" onClick={fechar} aria-label="Fechar">{IC.fechar}</button>
         </header>
-        <ConversaChat conversa={conversa} lado="cliente" visivel={visivel} focar avatarOutra={<MarcaVision tamanho={16} />}
+        <ConversaChat conversa={conversa} lado="cliente" visivel={visivel} focar avatarOutra={<MarcaVision tamanho={16} quieta />}
           vazio={(
             <div className="ch-vazio">
               <span className="ch-vazio-marca"><MarcaVision tamanho={44} /></span>

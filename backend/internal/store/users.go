@@ -153,7 +153,7 @@ func (s *Store) SetUserDisabled(ctx context.Context, id string, disabled bool) e
 	return affected(res, err)
 }
 
-// TouchLogin records a successful login.
+// TouchLogin records the last access of the account (login, sign-up or token refresh).
 func (s *Store) TouchLogin(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ?`, nowMs(), id)
 	return err

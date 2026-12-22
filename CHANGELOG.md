@@ -10,6 +10,8 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-22
+
 - Fileiras que nunca apareciam (TMDB, Iracemaflix): o add-on levava de 16 a 28 s, o Vision desistia aos 15 s e jogava a resposta fora, para sempre. Agora ela termina em segundo plano (até 45 s, `VISION_ADDON_SLOW_TIMEOUT`) e fica no cache.
 - Catálogos que vêm com todos os episódios junto (até 10 MB para 20 séries) são guardados enxutos.
 - Fontes: os add-ons rápidos, ou que já estão no cache, não ficam mais de fora quando o melhor responde primeiro.
@@ -17,6 +19,10 @@ em `Unreleased`).
 - Descobrir: a Próxima página funciona também nos catálogos com páginas de menos de 100 itens (Cinemeta, TMDB, Kitsu).
 - FenixFlix: novo endereço (o antigo saiu do ar). Continua desligado para quem o tinha desligado: ative de novo no painel.
 - Anime Catalogs: voltou a trazer catálogos (sem configuração ele passou a vir vazio).
+
+### Correções
+
+- fileiras e fontes que demoravam ou nunca apareciam (6b440f1)
 
 ## [0.23.0] - 2026-12-22
 
@@ -346,7 +352,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.23.1...HEAD
+[0.23.1]: https://github.com/dhqdev/vision/releases/tag/v0.23.1
 [0.23.0]: https://github.com/dhqdev/vision/releases/tag/v0.23.0
 [0.22.1]: https://github.com/dhqdev/vision/releases/tag/v0.22.1
 [0.22.0]: https://github.com/dhqdev/vision/releases/tag/v0.22.0

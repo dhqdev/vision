@@ -142,6 +142,8 @@ export interface CatalogRow {
   name: string;
   items: MetaPreview[];
   hasMore: boolean;
+  /** O skip da próxima página: cada add-on tem o seu tamanho de página. */
+  nextSkip?: number;
   error?: string;
   durationMs: number;
   section?: string;

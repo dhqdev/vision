@@ -10,6 +10,14 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Fileiras que nunca apareciam (TMDB, Iracemaflix): o add-on levava de 16 a 28 s, o Vision desistia aos 15 s e jogava a resposta fora, para sempre. Agora ela termina em segundo plano (até 45 s, `VISION_ADDON_SLOW_TIMEOUT`) e fica no cache.
+- Catálogos que vêm com todos os episódios junto (até 10 MB para 20 séries) são guardados enxutos.
+- Fontes: os add-ons rápidos, ou que já estão no cache, não ficam mais de fora quando o melhor responde primeiro.
+- TV ao vivo: um canal cujo add-on demora a listar as fontes começa pela fonte do mesmo canal em outro add-on.
+- Descobrir: a Próxima página funciona também nos catálogos com páginas de menos de 100 itens (Cinemeta, TMDB, Kitsu).
+- FenixFlix: novo endereço (o antigo saiu do ar). Continua desligado para quem o tinha desligado: ative de novo no painel.
+- Anime Catalogs: voltou a trazer catálogos (sem configuração ele passou a vir vazio).
+
 ## [0.23.0] - 2026-12-22
 
 - O vídeo não volta mais para o começo sozinho: acontecia quando o login se renovava (a cada hora), desde a 0.20.0.

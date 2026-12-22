@@ -49,7 +49,11 @@ type Client struct {
 	flaky   *cache.Cache[error]
 	group   singleflight.Group
 	timeout time.Duration
-	maxBody int64
+	// SlowTimeout is how long a request goes on after its caller stopped
+	// waiting: an add-on that takes 20 s still lands in the cache, for the next
+	// screen, instead of being thrown away and asked again forever.
+	SlowTimeout time.Duration
+	maxBody     int64
 }
 
 // FailureTTL is how long a failed catalog/meta request (timeout, 5xx, offline
@@ -100,7 +104,7 @@ func (c *Client) PurgeCache() { c.cache.Purge(); c.failed.Purge() }
 
 // FetchManifest downloads and lints a manifest (never cached).
 func (c *Client) FetchManifest(ctx context.Context, transportURL string) (*Manifest, []byte, LintResult, error) {
-	body, _, err := c.fetch(ctx, transportURL)
+	body, _, err := c.fetch(ctx, transportURL, c.timeout)
 	if err != nil {
 		return nil, nil, LintResult{}, err
 	}
@@ -134,7 +138,7 @@ func (c *Client) Send(ctx context.Context, transportURL string, p ResourcePath) 
 	if err != nil {
 		return err
 	}
-	_, _, err = c.fetch(ctx, u)
+	_, _, err = c.fetch(ctx, u, c.timeout)
 	return err
 }
 
@@ -162,6 +166,11 @@ func (c *Client) GetURL(ctx context.Context, u, resource string) ([]byte, error)
 			return nil, err
 		}
 	}
+	if _, ok := ctx.Deadline(); !ok { // nobody waits longer than the normal timeout unless they say so
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, c.timeout)
+		defer cancel()
+	}
 	ch := c.group.DoChan(u, func() (any, error) { return c.load(ctx, u, resource) })
 	select {
 	case <-ctx.Done():
@@ -178,9 +187,7 @@ func (c *Client) GetURL(ctx context.Context, u, resource string) ([]byte, error)
 func (c *Client) load(ctx context.Context, u, resource string) ([]byte, error) {
 	// Detach from the first caller's cancellation so coalesced callers are not
 	// failed by someone else's disconnect, but keep a hard timeout.
-	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), c.timeout)
-	defer cancel()
-	body, hdr, err := c.fetch(fctx, u)
+	body, hdr, err := c.fetch(context.WithoutCancel(ctx), u, max(c.timeout, c.SlowTimeout))
 	if err != nil {
 		if staleFor(resource) > 0 && rememberFailure(err) {
 			c.failed.Set(u, err, FailureTTL)
@@ -190,6 +197,9 @@ func (c *Client) load(ctx context.Context, u, resource string) ([]byte, error) {
 	}
 	c.failed.Delete(u)
 	c.flaky.Delete(u)
+	if resource == ResourceCatalog {
+		body = compactCatalog(body)
+	}
 	c.cache.SetStale(u, body, cacheTTL(resource, hdr.Get("Cache-Control")), staleFor(resource))
 	return body, nil
 }
@@ -205,8 +215,29 @@ func (c *Client) Warm(ctx context.Context, transportURL string, p ResourcePath) 
 	return err
 }
 
-func (c *Client) fetch(ctx context.Context, u string) ([]byte, http.Header, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+// compactOver is the size from which a catalog is rewritten before it is cached.
+const compactOver = 64 << 10
+
+// compactCatalog drops from a catalog what the lists do not use: some add-ons
+// send every episode of every series along with it (10 MB for 20 titles), and
+// the cached body is decoded again on every screen.
+func compactCatalog(body []byte) []byte {
+	if len(body) < compactOver {
+		return body
+	}
+	var r CatalogResponse
+	if json.Unmarshal(body, &r) != nil || len(r.Metas) == 0 {
+		return body
+	}
+	small, err := json.Marshal(r)
+	if err != nil || len(small) >= len(body) {
+		return body
+	}
+	return small
+}
+
+func (c *Client) fetch(ctx context.Context, u string, timeout time.Duration) ([]byte, http.Header, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {

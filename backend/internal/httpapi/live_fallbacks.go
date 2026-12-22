@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"math"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -26,6 +27,10 @@ const (
 	// retrying it, gets them at once.
 	fallbackCacheTTL = 10 * time.Minute
 	fallbackCacheMax = 500
+	// How long the channel's own add-on has to answer once the very same
+	// channel was found, with a source, in another one.
+	liveSourceWait = 3 * time.Second
+	sameChannel    = 0.95 // name similarity: not just a regional variant
 )
 
 // channelFallback is the same channel found in another add-on, with its raw
@@ -102,6 +107,36 @@ func (c *fallbackCache) get(ctx context.Context, key string, search func(context
 			ch <- found
 		}
 		delete(c.running, key)
+	}()
+	return out
+}
+
+// stopWhenFound passes the fallbacks along and, when they have the very same
+// channel, calls stop once wait has passed since now.
+func stopWhenFound(ctx context.Context, in <-chan []channelFallback, wait time.Duration, stop func()) <-chan []channelFallback {
+	out := make(chan []channelFallback, 1)
+	limit := time.NewTimer(wait)
+	go func() {
+		defer limit.Stop()
+		var found []channelFallback
+		select {
+		case found = <-in:
+		case <-ctx.Done():
+			// The answer may still wait a moment for the search.
+			out <- <-in
+			return
+		}
+		out <- found
+		if !slices.ContainsFunc(found, func(f channelFallback) bool {
+			return f.match.Score >= sameChannel && slices.ContainsFunc(f.streams, func(st stremio.Stream) bool { return st.URL != "" })
+		}) {
+			return
+		}
+		select {
+		case <-limit.C:
+			stop()
+		case <-ctx.Done():
+		}
 	}()
 	return out
 }

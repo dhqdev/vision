@@ -106,3 +106,35 @@ func TestMetaDoesNotWaitForASlowAddon(t *testing.T) {
 		}
 	})
 }
+
+// Pages of 20 items also have a next one, at the size the add-on uses.
+func TestNextPageFollowsTheAddonPageSize(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "skip=40") {
+			_, _ = io.WriteString(w, `{"metas":[]}`)
+			return
+		}
+		items := make([]string, 20)
+		for i := range items {
+			items[i] = fmt.Sprintf(`{"id":"tt%d","type":"movie","name":"N"}`, i)
+		}
+		_, _ = io.WriteString(w, `{"metas":[`+strings.Join(items, ",")+`]}`)
+	}))
+	defer srv.Close()
+	g := New(stremio.NewClient(srv.Client(), cache.New[[]byte](50), 5*time.Second), 5*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	c := cat("movie", "top", "Top")
+	c.Extra = []stremio.ExtraProp{{Name: "skip"}}
+	a := inst("a", "a", c)
+	a.TransportURL = srv.URL + "/manifest.json"
+	a.Manifest.Types, a.Manifest.Resources = []string{"movie"}, []stremio.Resource{{Name: "catalog", Short: true}}
+	for skip, want := range map[int]int{0: 20, 20: 40, 40: 0} {
+		var extra []stremio.ExtraValue
+		if skip > 0 {
+			extra = []stremio.ExtraValue{{Name: "skip", Value: fmt.Sprint(skip)}}
+		}
+		row, err := g.Catalog(context.Background(), a, "movie", "top", extra)
+		if err != nil || row.NextSkip != want || row.HasMore != (want > 0) {
+			t.Errorf("skip %d: next=%d more=%v err=%v; want %d", skip, row.NextSkip, row.HasMore, err, want)
+		}
+	}
+}

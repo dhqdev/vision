@@ -2,8 +2,11 @@ package stremio
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -85,5 +88,56 @@ func TestPreviewDropsDetailOnlyFields(t *testing.T) {
 	}
 	if list[0].Links == nil || list[0].Description != long {
 		t.Fatal("Previews changed the original (cached) items")
+	}
+}
+
+// An add-on slower than the timeout: the screen gives up, but the answer still
+// lands in the cache (one request only) instead of being asked again forever.
+func TestSlowCatalogLandsInTheCache(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		time.Sleep(400 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"metas":[]}`))
+	}))
+	defer srv.Close()
+	c := NewClient(srv.Client(), cache.New[[]byte](100), 100*time.Millisecond)
+	c.SlowTimeout = 5 * time.Second
+	u := srv.URL + "/catalog/movie/top.json"
+
+	t0 := time.Now()
+	if _, err := c.GetURL(context.Background(), u, ResourceCatalog); err == nil {
+		t.Fatal("want the timeout")
+	}
+	if d := time.Since(t0); d > 300*time.Millisecond {
+		t.Fatalf("the caller waited %v", d)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if _, err := c.GetURL(context.Background(), u, ResourceCatalog); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the slow answer never reached the cache")
+		}
+	}
+	if n := hits.Load(); n != 1 {
+		t.Fatalf("%d requests, want 1", n)
+	}
+}
+
+func TestCompactCatalogDropsEpisodes(t *testing.T) {
+	eps := strings.Repeat(`{"id":"tt1:1:1","title":"Episode"},`, 5000)
+	body := []byte(`{"metas":[{"id":"tt1","type":"series","name":"X","poster":"p","imdbRating":8.1,"links":[{"name":"a","category":"Genres","url":"u"}],"videos":[` + strings.TrimSuffix(eps, ",") + `]}]}`)
+	small := compactCatalog(body)
+	if len(small) > 1000 {
+		t.Fatalf("still %d bytes", len(small))
+	}
+	var before, after CatalogResponse
+	if json.Unmarshal(body, &before) != nil || json.Unmarshal(small, &after) != nil || !reflect.DeepEqual(before, after) {
+		t.Fatalf("the items changed: %+v / %+v", before, after)
+	}
+	if odd := []byte(strings.Repeat("x", compactOver)); string(compactCatalog(odd)) != string(odd) {
+		t.Fatal("an answer that is not a catalog must be kept as it came")
 	}
 }

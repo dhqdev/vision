@@ -119,13 +119,14 @@ func run() error {
 	defer st.Close()
 
 	policy := netguard.Policy{AllowPrivate: cfg.AllowPrivateNetworks, AllowLoopback: cfg.AllowLoopback}
-	addonHTTP := netguard.NewClient(policy, cfg.AddonTimeout+5*time.Second)
+	addonHTTP := netguard.NewClient(policy, max(cfg.AddonTimeout, cfg.AddonSlowTimeout)+5*time.Second)
 	mediaHTTP := netguard.NewClient(policy, 0) // long-lived media streams: contexts bound them
 	subsHTTP := netguard.NewClient(policy, 30*time.Second)
 
 	answers := cache.New[[]byte](cfg.CacheMaxEntries)
 	restoreCatalogs(answers, filepath.Join(cfg.DataDir, "catalogs.cache"), log)
 	client := stremio.NewClient(addonHTTP, answers, cfg.AddonTimeout)
+	client.SlowTimeout = cfg.AddonSlowTimeout
 	addonSvc := addons.NewService(st, client, cfg.DefaultAddons, cfg.RegistrySources, log.With("component", "addons"))
 	authSvc := auth.NewService(st, cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
 	signer := streaming.NewSigner(cfg.JWTSecret, cfg.StreamTokenTTL)
@@ -165,6 +166,7 @@ func run() error {
 	addonSvc.SetRouter(router)
 	agg := aggregator.New(client, cfg.AddonTimeout, log.With("component", "aggregator"))
 	agg.Router, agg.SoftTimeout, agg.BoardTimeout = router, cfg.StreamSoftTimeout, cfg.BoardTimeout
+	agg.WarmTimeout = cfg.AddonSlowTimeout
 	savingCtx, stopSaving := context.WithCancel(ctx)
 	var saving sync.WaitGroup
 	saving.Go(func() { saveRouting(savingCtx, st, router, log) })

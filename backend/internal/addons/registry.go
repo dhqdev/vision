@@ -151,6 +151,10 @@ func AllEntries() []RegistryEntry {
 	return append(append(out, Curated...), Community...)
 }
 
+// animeCatalogsURL is Anime Catalogs with a selection of its lists: the add-on
+// answers with no catalogs at all until it is configured.
+const animeCatalogsURL = "https://1fe84bc728af-stremio-anime-catalogs.baby-beamup.club/%7B%22anilist_trending-now%22%3A%22on%22%2C%22anilist_popular-this-season%22%3A%22on%22%2C%22myanimelist_top-airing%22%3A%22on%22%2C%22myanimelist_popular%22%3A%22on%22%2C%22anilist_top-anime%22%3A%22on%22%2C%22kitsu_newest%22%3A%22on%22%7D/manifest.json"
+
 // Curated is the built-in catalog of popular add-ons.
 //
 // Sources: Stremio's official add-on list (github.com/Stremio/stremio-official-addons),
@@ -313,11 +317,11 @@ var Curated = []RegistryEntry{
 	{
 		ID: "fenixflix", Name: "FenixFlix", Popularity: 31,
 		Description:  "Filmes e séries com conteúdo em português (dublado/legendado).",
-		TransportURL: "https://fenixflix-ur9u.onrender.com/manifest.json",
+		TransportURL: "https://fenixflix.fenixhub.online/manifest.json",
 		Categories:   []string{CatStreams, CatBrazil},
-		Types:        []string{"movie", "series"}, Resources: []string{"stream"},
+		Types:        []string{"movie", "series", "anime"}, Resources: []string{"catalog", "meta", "stream"},
 		Languages: []string{"pt-BR"},
-		Notes:     "Fora da lista oficial da comunidade; hospedado no Render (pode demorar a acordar). Acompanhe o status no painel do super admin.",
+		Notes:     "Mudou de endereço em 2026 (o antigo, no Render, saiu do ar). Streams HTTP diretos, sem torrent.",
 	},
 	{
 		ID: "froststream", Name: "FrostStream", Popularity: 32,
@@ -462,9 +466,12 @@ var Curated = []RegistryEntry{
 	{
 		ID: "anime-catalogs", Name: "Anime Catalogs", Popularity: 17,
 		Description:  "Catálogos de anime do MyAnimeList, AniList, AniDB, Kitsu e outros.",
-		TransportURL: "https://1fe84bc728af-stremio-anime-catalogs.baby-beamup.club/manifest.json",
+		TransportURL: animeCatalogsURL,
+		Homepage:     "https://1fe84bc728af-stremio-anime-catalogs.baby-beamup.club/configure",
 		Categories:   []string{CatCatalogs, CatAnime},
 		Types:        []string{"anime", "series", "movie"}, Resources: []string{"catalog"},
+		Configurable: true,
+		Notes:        "O endereço sem configuração não traz mais nenhum catálogo: este já vem com seis (AniList, MyAnimeList e Kitsu).",
 	},
 	{
 		ID: "tmdb-collections", Name: "TMDB Collections", Popularity: 22,

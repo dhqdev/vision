@@ -46,6 +46,7 @@ type Config struct {
 	MaxRequestBodySize int64
 
 	AddonTimeout         time.Duration
+	AddonSlowTimeout     time.Duration // a slow add-on keeps loading in the background up to this, into the cache
 	AllowPrivateNetworks bool
 	AllowLoopback        bool
 	DefaultAddons        []string // personal add-ons installed for new accounts
@@ -209,6 +210,7 @@ func Load() (*Config, error) {
 		{&c.RefreshTokenTTL, "VISION_REFRESH_TOKEN_TTL", "720h", false},
 		{&c.StreamTokenTTL, "VISION_STREAM_TOKEN_TTL", "6h", false},
 		{&c.AddonTimeout, "VISION_ADDON_TIMEOUT", "15s", false},
+		{&c.AddonSlowTimeout, "VISION_ADDON_SLOW_TIMEOUT", "45s", false},
 		{&c.RegistrySyncInterval, "VISION_REGISTRY_SYNC_INTERVAL", "12h", true},
 		{&c.AddonCheckInterval, "VISION_ADDON_CHECK_INTERVAL", "10m", true},
 		{&c.StreamSoftTimeout, "VISION_STREAM_SOFT_TIMEOUT", "4s", true},

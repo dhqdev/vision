@@ -12,6 +12,7 @@ import (
 	"errors"
 	"log/slog"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -39,6 +40,9 @@ type Aggregator struct {
 	// streams, answer without waiting for the slower ones (they finish in the
 	// background, feeding the ranking and the cache). 0 waits for all.
 	SoftTimeout time.Duration
+	// WarmTimeout is how long WarmBoard waits for each catalog (nobody is
+	// looking at the screen, so a slow add-on gets the time it needs).
+	WarmTimeout time.Duration
 }
 
 // New creates an aggregator.
@@ -81,6 +85,7 @@ type CatalogRow struct {
 	Name       string                `json:"name"`
 	Items      []stremio.MetaPreview `json:"items"`
 	HasMore    bool                  `json:"hasMore"`
+	NextSkip   int                   `json:"nextSkip,omitempty"` // skip of the next page
 	Error      string                `json:"error,omitempty"`
 	DurationMs int64                 `json:"durationMs"`
 	Section    string                `json:"section"`
@@ -198,7 +203,7 @@ func (g *Aggregator) WarmBoard(ctx context.Context, list []addons.Installed) int
 			}
 		}
 	}
-	g.runCatalogs(ctx, jobs, 1, 0, 0)
+	g.loadCatalogs(ctx, jobs, 1, 0, 0, max(g.timeout, g.WarmTimeout), warmPerAddon)
 	return len(jobs)
 }
 
@@ -243,6 +248,16 @@ const enoughRows = 4
 // in, at the deadline (0: none), or at the early mark (0: none) if there are
 // already enough rows to fill the screen; what is missing comes as Pending.
 func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit int, deadline, early time.Duration) []CatalogRow {
+	return g.loadCatalogs(ctx, jobs, limit, deadline, early, g.timeout, g.perAddon)
+}
+
+// warmPerAddon: the background warm-up asks each add-on for a few catalogs at
+// a time. The slow ones get slower the more they are asked at once.
+const warmPerAddon = 3
+
+// loadCatalogs is runCatalogs with the wait for each catalog (each) and how many
+// are asked at once to the same add-on.
+func (g *Aggregator) loadCatalogs(ctx context.Context, jobs []catalogJob, limit int, deadline, early, each time.Duration, perAddon int) []CatalogRow {
 	rows := make([]CatalogRow, len(jobs))
 	done := make([]bool, len(jobs))
 	var mu sync.Mutex
@@ -252,7 +267,7 @@ func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit i
 		j, t0 := jobs[i], time.Now()
 		// Detached from the request: a catalog that misses the deadline
 		// still lands in the cache for the next visit.
-		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), each)
 		defer cancel()
 		var resp stremio.CatalogResponse
 		err := g.client.Get(cctx, j.addon.TransportURL, stremio.ResourcePath{
@@ -263,7 +278,11 @@ func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit i
 			row.Error = errText(err)
 		} else {
 			items := cleanMetas(resp.Metas, j.catalog.Type)
-			row.HasMore = len(items) >= 100 && hasProp(j.catalog, "skip")
+			// Pages come in the size the add-on likes (20, 50, 100...): there
+			// may be more after any page that brought something.
+			if len(resp.Metas) > 0 && hasProp(j.catalog, "skip") {
+				row.HasMore, row.NextSkip = true, skipOf(j.extra)+len(resp.Metas)
+			}
 			if limit > 0 && len(items) > limit {
 				items = items[:limit]
 			}
@@ -284,7 +303,7 @@ func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit i
 			next <- i
 		}
 		close(next)
-		for range min(g.perAddon, len(idx)) {
+		for range min(perAddon, len(idx)) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
@@ -345,6 +364,17 @@ wait:
 		}
 	}
 	return out
+}
+
+// skipOf reads the skip extra of a request (0: first page).
+func skipOf(extra []stremio.ExtraValue) int {
+	for _, e := range extra {
+		if e.Name == "skip" {
+			n, _ := strconv.Atoi(e.Value)
+			return max(n, 0)
+		}
+	}
+	return 0
 }
 
 // cleanMetas drops invalid entries and duplicate ids.
@@ -533,6 +563,11 @@ type AddonStreams struct {
 // answering in the background (the cache has them for the next request).
 const StreamGrace = 700 * time.Millisecond
 
+// LeaderGrace is the same once the best ranked add-on answered: just enough for
+// the ones that are as fast, or already in the cache, not to be left out (the
+// dubbed version is often in another add-on).
+const LeaderGrace = 300 * time.Millisecond
+
 // observe feeds the ranking with the outcome of a stream request.
 func observe(r *routing.Tracker, a addons.Installed, kind, source string, d time.Duration, err error, streams []stremio.Stream) {
 	if r == nil || !a.System {
@@ -553,8 +588,8 @@ func observe(r *routing.Tracker, a addons.Installed, kind, source string, d time
 // Streams requests every add-on providing streams for the video, best ranked
 // add-ons first. Add-ons whose circuit is open (failing repeatedly) are
 // skipped while others remain. The answer comes as soon as everyone answered,
-// the best ranked add-on returned streams (the others would hardly beat it,
-// and they keep answering in the background), StreamGrace passed after the
+// LeaderGrace passed after the best ranked add-on returned streams (the slower
+// ones would hardly beat it, and they keep answering in the background), StreamGrace passed after the
 // first streams, or SoftTimeout passed with streams already found.
 func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, videoID string) ([]AddonStreams, error) {
 	p := stremio.ResourcePath{Resource: stremio.ResourceStream, Type: typ, ID: videoID}
@@ -620,7 +655,7 @@ func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, 
 		}(rank, a)
 	}
 
-	// The best ranked add-on that was asked: its streams end the wait.
+	// The best ranked add-on that was asked: its streams almost end the wait.
 	leader := -1
 	for i := range out {
 		if !out[i].Skipped {
@@ -639,6 +674,7 @@ func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, 
 		defer timer.Stop()
 		soft = timer.C
 	}
+	var led <-chan time.Time
 	received, found, softPassed := 0, false, false
 	finished := make([]bool, len(out))
 loop:
@@ -658,9 +694,13 @@ loop:
 				}
 			}
 			found = found || len(o.Streams) > 0
-			if d.i == leader && len(o.Streams) > 0 && received < running {
-				break loop
+			if d.i == leader && len(o.Streams) > 0 {
+				t := time.NewTimer(LeaderGrace)
+				defer t.Stop()
+				led = t.C
 			}
+		case <-led:
+			break loop
 		case <-soft:
 			softPassed, soft = true, nil
 		case <-ctx.Done():

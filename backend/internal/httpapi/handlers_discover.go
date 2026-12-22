@@ -422,7 +422,16 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		}
 		fallbacks = s.findChannelFallbacks(r.Context(), owner(r), list, section, id, name)
 	}
-	results, err := s.Agg.Streams(r.Context(), list, typ, id)
+	sctx := r.Context()
+	if fallbacks != nil {
+		// Some channel add-ons take 8 s to list their sources: with the same
+		// channel already found elsewhere, the viewer does not wait for them.
+		var stop context.CancelFunc
+		sctx, stop = context.WithCancel(sctx)
+		defer stop()
+		fallbacks = stopWhenFound(sctx, fallbacks, liveSourceWait, stop)
+	}
+	results, err := s.Agg.Streams(sctx, list, typ, id)
 	if err != nil && !errors.Is(err, aggregator.ErrNoAddon) {
 		s.fail(w, r, err)
 		return

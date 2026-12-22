@@ -6,13 +6,13 @@
  *
  * As chamadas são as mesmas de antes: /api/catalogs, /api/board?type= (a
  * mesma do filtro de tipo do Início) e /api/catalog/{addon}/{type}/{id} com
- * genre e skip (que andam de 100 em 100, como antes).
+ * genre e skip (que andam do tamanho da página de cada add-on).
  *
  * Em Filmes e Séries, depois da primeira fileira, entram as "Porque você curte
  * ..." dos gêneros favoritos do perfil (como no Ovion).
  */
 import { nomeCatalogo, nomesUnicos } from "../lib/nomes";
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { enc, get, veFontes } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
 import { EsqueletoFileiras, EsqueletoGrade } from "../components/Carregando";
@@ -92,6 +92,13 @@ export default function Discover({ route }: { route: Route }) {
     const path = `/api/catalog/${enc(selected.addon.key)}/${enc(selected.type)}/${enc(selected.id)}`;
     return get<{ row: CatalogRow }>(withQuery(path, { genre: effectiveGenre, skip: skip || undefined }));
   }, [selected?.addon.key, selected?.type, selected?.id, effectiveGenre, skip]);
+
+  // O tamanho da página deste catálogo (20, 50, 100…), para o Anterior: a maior já vista, porque a última vem menor.
+  const tamanhos = useRef(new Map<string, number>());
+  const chavePasso = `${selectedKey}|${effectiveGenre}`;
+  const vindos = (page.data?.row.nextSkip ?? 0) - skip;
+  if (!page.loading && vindos > (tamanhos.current.get(chavePasso) ?? 0)) tamanhos.current.set(chavePasso, vindos);
+  const passo = tamanhos.current.get(chavePasso) || 100;
 
   // As fileiras da seção (ou do tipo), aparecendo conforme os add-ons respondem.
   const board = useBoard(modoGrade || (!secao && !tipo) ? null : secao ? { section: secao, limit: 20 } : { type: tipo, limit: 20 });
@@ -265,9 +272,9 @@ export default function Discover({ route }: { route: Route }) {
             {page.data && itens.length === 0 && !page.data.row.error && <p className="vod-aviso">Nada aqui.</p>}
             {selected.supportsSkip && page.data && (skip > 0 || page.data.row.hasMore) && (
               <div className="vs-paginas">
-                <button type="button" className="vod-sub-pill" disabled={skip === 0} onClick={() => go({ skip: Math.max(0, skip - 100) || undefined })}>‹ Anterior</button>
+                <button type="button" className="vod-sub-pill" disabled={skip === 0} onClick={() => go({ skip: Math.max(0, skip - passo) || undefined })}>‹ Anterior</button>
                 <span>a partir do item {skip + 1}</span>
-                <button type="button" className="vod-sub-pill" disabled={!page.data.row.hasMore} onClick={() => go({ skip: skip + 100 })}>Próxima ›</button>
+                <button type="button" className="vod-sub-pill" disabled={!page.data.row.hasMore} onClick={() => go({ skip: page.data?.row.nextSkip ?? skip + passo })}>Próxima ›</button>
               </div>
             )}
           </div>

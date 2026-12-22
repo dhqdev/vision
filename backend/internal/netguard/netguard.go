@@ -163,7 +163,7 @@ func NewClient(p Policy, timeout time.Duration) *http.Client {
 		MaxIdleConnsPerHost:   10,
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 30 * time.Second,
+		ResponseHeaderTimeout: max(30*time.Second, timeout),
 		ExpectContinueTimeout: time.Second,
 	}
 	return &http.Client{

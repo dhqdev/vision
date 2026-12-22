@@ -708,8 +708,14 @@ func (s *Service) removeRadio(ctx context.Context, rows []store.SystemAddon) {
 
 // movedURLs are add-ons that changed address: the system entry follows.
 var movedURLs = map[string]string{
-	"https://froststream.cloutteam.com/manifest.json": "https://froststream.cc/manifest.json",
+	"https://froststream.cloutteam.com/manifest.json":   "https://froststream.cc/manifest.json",
+	"https://fenixflix-ur9u.onrender.com/manifest.json": "https://fenixflix.fenixhub.online/manifest.json",
+	// without configuration it no longer has catalogs
+	"https://1fe84bc728af-stremio-anime-catalogs.baby-beamup.club/manifest.json": animeCatalogsURL,
 }
+
+// retiredNote starts the note of the add-ons switched off by an update.
+const retiredNote = "Desativado na atualização: "
 
 // stateRetiredV3 marks the one-time switch-off of the first-wave defaults that
 // the end-to-end tests found broken without a personal configuration.
@@ -717,7 +723,7 @@ const stateRetiredV3 = "system_addons_retired_v3"
 
 // retiredInV3: tested in 2026-12 — catalogs failing (TMDB Alternatives HTTP 500,
 // FrostStream 403 "not authenticated"), 0 streams without configuration
-// (MediaFusion, CineTorrent) or offline (FenixFlix 503). They stay installed,
+// (MediaFusion, CineTorrent). They stay installed,
 // switched off with a note: the super admin turns them back on after
 // configuring them.
 var retiredInV3 = map[string]string{
@@ -725,7 +731,6 @@ var retiredInV3 = map[string]string{
 	"froststream":       "precisa de login/configuração (catálogo 403, nenhum stream tocável)",
 	"mediafusion":       "sem streams sem a configuração pessoal (debrid)",
 	"cinetorrent":       "nenhum stream nos testes",
-	"fenixflix":         "fora do ar (HTTP 503)",
 }
 
 func (s *Service) retireBroken(ctx context.Context, rows []store.SystemAddon) {
@@ -738,7 +743,7 @@ func (s *Service) retireBroken(ctx context.Context, rows []store.SystemAddon) {
 		if !ok || !r.Enabled {
 			continue
 		}
-		note := "Desativado na atualização: " + why + ". Ative de novo depois de configurar."
+		note := retiredNote + why + ". Ative de novo depois de configurar."
 		if err := s.store.UpdateSystemAddon(ctx, r.Key, false, note); err == nil {
 			n++
 		}
@@ -763,7 +768,14 @@ func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
 			if _, err := s.UpdateSystem(ctx, r.Key, SystemPatch{TransportURL: &to}); err != nil {
 				s.log.Warn("moved add-on not updated (will retry next boot)", "from", stremio.RedactURL(r.TransportURL), "err", err)
 			} else {
-				s.log.Info("system add-on moved to its new address", "to", to)
+				s.log.Info("system add-on moved to its new address", "to", stremio.RedactURL(to))
+				if !r.Enabled && strings.HasPrefix(r.Note, retiredNote) {
+					// Switched off by us while the old address was down: say it can come back.
+					note := "Mudou de endereço. Confira o status e ative de novo se quiser usar."
+					if _, err := s.UpdateSystem(ctx, KeyFor(to), SystemPatch{Note: &note}); err != nil {
+						s.log.Warn("moved add-on note", "err", err)
+					}
+				}
 			}
 		}
 	}

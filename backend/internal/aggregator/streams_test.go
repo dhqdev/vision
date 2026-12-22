@@ -53,4 +53,12 @@ func TestStreamsAnswersWhenTheLeaderAnswers(t *testing.T) {
 	if len(out) != 2 || len(out[0].Streams) != 1 || !out[1].Pending {
 		t.Fatalf("unexpected answer: %+v", out)
 	}
+	// One that is as fast as the leader joins the answer.
+	list = append(list, addonDeStreams("rapido", srv.URL))
+	for range 3 {
+		out, err = g.Streams(context.Background(), list, "movie", "tt1")
+		if err != nil || len(out[0].Streams) != 1 || len(out[2].Streams) != 1 || !out[1].Pending {
+			t.Fatalf("a fast add-on was left out: %+v (%v)", out, err)
+		}
+	}
 }

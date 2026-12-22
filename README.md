@@ -376,6 +376,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_ADDON_CHECK_INTERVAL` | `10m` | verificação automática dos add-ons do sistema (`0` desliga) |
 | `VISION_DEFAULT_ADDONS` | — | add-ons pessoais instalados em novas contas |
 | `VISION_ADDON_TIMEOUT` | `15s` | timeout por chamada a add-on |
+| `VISION_ADDON_SLOW_TIMEOUT` | `45s` | um add-on lento continua carregando em segundo plano até isto, e a resposta fica no cache para a próxima tela |
 | `VISION_BOARD_TIMEOUT` | `3s` | o Início e as seções respondem até aqui (ou em 1/3 disso, com 4 fileiras prontas); catálogos lentos chegam depois (`pending`) |
 | `VISION_WARM_INTERVAL` | `10m` | pré-carrega os catálogos dos add-ons do sistema em segundo plano (`0` desliga) |
 | `VISION_TMDB_KEY` | — | chave(s) da API do TMDB, separadas por vírgula (ficha em português: sinopse, elenco, trailer, logo); `off` desliga o TMDB |

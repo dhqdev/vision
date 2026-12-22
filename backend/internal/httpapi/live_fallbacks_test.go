@@ -67,3 +67,32 @@ func TestFallbackCacheOutlivesTheRequest(t *testing.T) {
 		t.Fatal("the result was not cached")
 	}
 }
+
+func TestStopWhenFound(t *testing.T) {
+	try := func(score float64, url string) bool {
+		in := make(chan []channelFallback, 1)
+		in <- []channelFallback{{match: aggregator.ChannelMatch{Score: score}, streams: []stremio.Stream{{URL: url}}}}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		stopped := make(chan struct{})
+		out := stopWhenFound(ctx, in, 30*time.Millisecond, func() { close(stopped) })
+		if got := <-out; len(got) != 1 {
+			t.Fatalf("fallbacks lost: %v", got)
+		}
+		select {
+		case <-stopped:
+			return true
+		case <-time.After(200 * time.Millisecond):
+			return false
+		}
+	}
+	if !try(1, "https://x/1.m3u8") {
+		t.Error("the same channel was found: should stop waiting for the slow add-on")
+	}
+	if try(0.8, "https://x/1.m3u8") {
+		t.Error("a regional variant must not replace the channel")
+	}
+	if try(1, "") {
+		t.Error("a match without a source must not replace the channel")
+	}
+}

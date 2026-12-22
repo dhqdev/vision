@@ -15,6 +15,8 @@ import (
 
 	"github.com/dhqdev/vision/backend/internal/auth"
 	"github.com/dhqdev/vision/backend/internal/store"
+	"github.com/dhqdev/vision/backend/internal/streaming"
+	"github.com/dhqdev/vision/backend/internal/stremio"
 	"github.com/dhqdev/vision/backend/internal/telegram"
 	"github.com/dhqdev/vision/backend/internal/updater"
 	"github.com/dhqdev/vision/backend/internal/version"
@@ -40,6 +42,7 @@ type heartbeatInput struct {
 	Ended     bool            `json:"ended"`
 	Stream    json.RawMessage `json:"stream,omitempty"` // for the automatic Telegram archive
 	Ref       string          `json:"ref,omitempty"`    // the client's sealed stream (see StreamItem.Ref)
+	Audio     string          `json:"audio,omitempty"`  // dublado or legendado (taken from the super admin only)
 }
 
 func cut(v string, n int) string {
@@ -80,14 +83,24 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	audio := ""
 	if in.Ref != "" && len(in.Ref) < 64<<10 {
-		if b, err := s.Signer.Open(in.Ref); err == nil {
-			in.Stream = b
+		if b, a, ok := s.openRef(in.Ref); ok {
+			in.Stream, audio = b, a
 		}
+	} else if p.IsSuperAdmin() {
+		audio = in.Audio // the super admin's player gets the real stream (no Ref)
 	}
 	if s.Telegram != nil && len(in.Stream) > 0 && len(in.Stream) < 64<<10 && in.Source != "telegram" {
+		if audio == "" {
+			var st stremio.Stream
+			if json.Unmarshal(in.Stream, &st) == nil {
+				audio = audioOf(streaming.ParseInfo(st), "")
+			}
+		}
 		s.Telegram.AutoArchive(context.WithoutCancel(ctx), telegram.Request{
 			ItemType: in.Type, ItemID: in.ID, VideoID: vid, Title: in.Name, Poster: in.Poster, Source: in.Stream, CreatedBy: "automático",
+			Dubbed: audio == audioDubbed,
 		}, time.Duration(max(float64(seconds), in.Watched))*time.Second)
 	}
 	w.WriteHeader(http.StatusNoContent)

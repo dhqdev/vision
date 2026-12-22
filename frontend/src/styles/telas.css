@@ -89,6 +89,8 @@
 .fileira-seta:hover:not(:disabled) { background: var(--ovion-roxo-escuro, #7c3aed); border-color: var(--ovion-roxo-claro, #a78bfa); transform: scale(1.08); }
 .fileira-seta:disabled { opacity: 0.25 !important; cursor: default; }
 .modo-tv .fileira-seta { display: none; }
+/* Celular e tablet (só toque): a fileira anda com o dedo; as setas ficavam por cima dos cartões. */
+@media (hover: none) and (pointer: coarse) { .fileira-seta { display: none; } }
 
 /* ---------- Cartões ---------- */
 .cartao-capa-wrap { position: relative; flex: 0 0 auto; width: 154px; scroll-snap-align: start; }

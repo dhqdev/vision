@@ -103,6 +103,9 @@ type Settings struct {
 	// Convert lets video that is not H.264 or HEVC be encoded to H.264 (it
 	// takes the CPU for hours); off, such a source is not archived.
 	Convert bool `json:"convert"`
+	// OnlyDubbed: the automatic archive keeps only sources with Brazilian
+	// Portuguese audio (dubbed); subtitled ones are watched but not sent.
+	OnlyDubbed bool `json:"onlyDubbed"`
 }
 
 // SettingsPatch changes some settings (nil fields stay).
@@ -113,12 +116,13 @@ type SettingsPatch struct {
 	Auto           *bool `json:"auto"`
 	Bot            *bool `json:"bot"`
 	Convert        *bool `json:"convert"`
+	OnlyDubbed     *bool `json:"onlyDubbed"`
 }
 
 const settingsKey = "telegram_settings"
 
 func defaultSettings() Settings {
-	return Settings{Enabled: true, Auto: true, Bot: true, WatchLimitMbps: 20}
+	return Settings{Enabled: true, Auto: true, Bot: true, WatchLimitMbps: 20, OnlyDubbed: true}
 }
 
 // Config of the service.
@@ -238,6 +242,9 @@ func (s *Service) Update(ctx context.Context, p SettingsPatch) (Settings, error)
 	if p.Convert != nil {
 		n.Convert = *p.Convert
 	}
+	if p.OnlyDubbed != nil {
+		n.OnlyDubbed = *p.OnlyDubbed
+	}
 	s.settings = n
 	cancel := s.cancelCur
 	s.mu.Unlock()
@@ -324,6 +331,9 @@ type Request struct {
 	Poster    string
 	Source    json.RawMessage // the Stremio stream
 	CreatedBy string
+	// Dubbed: the source has Brazilian Portuguese audio (the automatic
+	// archive with OnlyDubbed takes only these).
+	Dubbed bool
 }
 
 var reEpisode = regexp.MustCompile(`:(\d+):(\d+)$`)
@@ -666,8 +676,14 @@ const AutoAfter = 20 * time.Second
 // on). From then on it does not matter whether they keep watching: the upload
 // goes on alone. A title already in the archive, in the queue or that failed
 // is left alone: a failure goes back to the queue only by hand ("Tentar de novo").
+// With OnlyDubbed (the default) only dubbed sources are taken: someone
+// watching the subtitled version does not fill the channel with it.
 func (s *Service) AutoArchive(ctx context.Context, q Request, watched time.Duration) {
-	if !s.Active() || len(q.Source) == 0 || !s.Settings().Auto || watched < AutoAfter {
+	set := s.Settings()
+	if !s.Active() || len(q.Source) == 0 || !set.Auto || watched < AutoAfter {
+		return
+	}
+	if set.OnlyDubbed && !q.Dubbed {
 		return
 	}
 	if q.ItemType != "movie" && q.ItemType != "series" && q.ItemType != "anime" {

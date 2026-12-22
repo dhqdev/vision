@@ -263,6 +263,8 @@ export interface AjustesTelegram {
   bot: boolean;
   /** Converte para H.264 o vídeo que não é H.264/HEVC (pesa na CPU por horas). */
   convert: boolean;
+  /** O automático guarda só fontes dubladas (áudio em português). */
+  onlyDubbed?: boolean;
 }
 
 export interface ArquivoTelegram {

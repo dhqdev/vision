@@ -412,13 +412,21 @@ func TestAutoArchiveOnPlay(t *testing.T) {
 	if n := count(); n != 0 {
 		t.Fatalf("tv archived: %d rows", n)
 	}
+	if !s.Settings().OnlyDubbed {
+		t.Fatal("only dubbed sources should be archived by default")
+	}
+	// The subtitled version is watched but not archived.
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt9", Title: "Legendado", Source: src}, time.Hour)
+	if n := count(); n != 0 {
+		t.Fatalf("subtitled source archived: %d rows", n)
+	}
 	// Under 20 s of the film: not yet.
-	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src}, 19*time.Second)
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src, Dubbed: true}, 19*time.Second)
 	if n := count(); n != 0 {
 		t.Fatalf("queued before 20 s: %d rows", n)
 	}
 	// At 20 s it goes to the queue.
-	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src}, AutoAfter)
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src, Dubbed: true}, AutoAfter)
 	if n := count(); n != 1 {
 		t.Fatalf("movie not queued at 20 s: %d rows", n)
 	}
@@ -427,15 +435,21 @@ func TestAutoArchiveOnPlay(t *testing.T) {
 		list, _ := st.ListTelegramFiles(ctx, []string{store.TelegramFailed}, 10, 0)
 		return len(list) == 1
 	})
-	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src}, time.Hour)
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt1", Title: "Filme", Source: src, Dubbed: true}, time.Hour)
 	if list, _ := st.ListTelegramFiles(ctx, []string{store.TelegramFailed}, 10, 0); len(list) != 1 {
 		t.Fatal("a failed title was queued again by a beat")
 	}
-	// Turned off in the panel: nothing new is queued.
+	// "Só dublados" turned off: the subtitled one goes too.
 	off := false
+	_, _ = s.Update(ctx, SettingsPatch{OnlyDubbed: &off})
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt9", Title: "Legendado", Source: src}, time.Hour)
+	if n := count(); n != 2 {
+		t.Fatalf("subtitled source not archived with only-dubbed off: %d rows", n)
+	}
+	// Turned off in the panel: nothing new is queued.
 	_, _ = s.Update(ctx, SettingsPatch{Auto: &off})
-	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Outro", Source: src}, time.Hour)
-	if n := count(); n != 1 {
+	s.AutoArchive(ctx, Request{ItemType: "movie", ItemID: "tt2", Title: "Outro", Source: src, Dubbed: true}, time.Hour)
+	if n := count(); n != 2 {
 		t.Fatalf("queued with auto off: %d rows", n)
 	}
 }

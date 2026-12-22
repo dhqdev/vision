@@ -571,6 +571,10 @@ export function TelegramAdmin() {
               <input type="checkbox" checked={s.auto} disabled={salvando} onChange={(e) => void ajustar({ auto: e.target.checked }, e.target.checked ? "Arquivamento automático ligado" : "Arquivamento automático desligado")} />
               Guardar sozinho no canal o que as pessoas assistem por 20 s (filmes, séries e animes), mesmo se pararem depois
             </label>
+            <label className="adm-check" title="A fonte conta como dublada quando o nome dela diz Dublado, Dual Áudio, PT-BR ou 🇧🇷, ou quando vem de um add-on brasileiro.">
+              <input type="checkbox" checked={s.onlyDubbed !== false} disabled={salvando || !s.auto} onChange={(e) => void ajustar({ onlyDubbed: e.target.checked }, e.target.checked ? "Só as versões dubladas vão para o canal" : "Dubladas e legendadas vão para o canal")} />
+              Só dublados: quem assiste a versão legendada não manda nada para o canal (o envio à mão continua livre)
+            </label>
             <label className="adm-check">
               <input type="checkbox" checked={s.bot} disabled={salvando} onChange={(e) => void ajustar({ bot: e.target.checked }, e.target.checked ? "Menu do bot ligado" : "Menu do bot desligado")} />
               Menu do bot (/catalogo mostra o que está no canal)

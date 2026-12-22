@@ -1141,7 +1141,7 @@ Respostas:
 Aviso do player enquanto toca (a cada ~30 s); alimenta o painel  
 Acesso: **usuário logado**
 
-Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático do Telegram ligado, o stream enviado entra na fila quando a pessoa chega a 20 s tocados (o maior entre `watched` e o tempo somado nos avisos); o envio segue até o fim mesmo que ela pare de assistir.
+Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático do Telegram ligado, o stream enviado entra na fila quando a pessoa chega a 20 s tocados (o maior entre `watched` e o tempo somado nos avisos); o envio segue até o fim mesmo que ela pare de assistir. Com "só dublados" (padrão), só entra a fonte com áudio em português (o servidor guarda isso no `ref`).
 
 Corpo (JSON):
 
@@ -1158,6 +1158,8 @@ Corpo (JSON):
 - `watched` (number): Segundos realmente tocados nesta reprodução (contagem do player)
 - `ended` (boolean)
 - `stream` (object): Stream Stremio em uso (opcional)
+- `ref` (string): O `ref` da fonte (lista de fontes do app): o stream original lacrado, com o áudio
+- `audio` (string): valores: `dublado`, `legendado`; Áudio da fonte em uso (só vale vindo do super admin, que não recebe `ref`)
 
 Respostas:
 
@@ -2424,7 +2426,7 @@ Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajus
 | Método | Rota | Acesso | O que faz |
 |---|---|---|---|
 | `GET` | `/api/superadmin/telegram` | público | Arquivo do Telegram: configuração, ajustes, fila com progresso, arquivados e falhas |
-| `PATCH` | `/api/superadmin/telegram` | público | Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot, converter outros formatos |
+| `PATCH` | `/api/superadmin/telegram` | público | Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, só dublados, menu do bot, converter outros formatos |
 | `PUT` | `/api/superadmin/telegram/credentials` | público | Salva o bot, o canal e o api_id/api_hash digitados no painel |
 | `POST` | `/api/superadmin/telegram/check` | público | Testa a conexão com o canal |
 | `POST` | `/api/superadmin/telegram/files` | público | Põe um título na fila de envio (com o stream de onde sai) |
@@ -2442,7 +2444,7 @@ Respostas:
 
 ### `PATCH /api/superadmin/telegram`
 
-Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot, converter outros formatos  
+Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, só dublados, menu do bot, converter outros formatos  
 Acesso: **público**
 
 Corpo (JSON):
@@ -2453,6 +2455,7 @@ Corpo (JSON):
 - `auto` (boolean)
 - `bot` (boolean)
 - `convert` (boolean): Converte para H.264 vídeo que não é H.264 nem HEVC (pesado; padrão desligado: a fonte não é guardada)
+- `onlyDubbed` (boolean): O automático guarda só fontes dubladas (áudio em português); padrão ligado
 
 Respostas:
 

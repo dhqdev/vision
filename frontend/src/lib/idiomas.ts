@@ -117,6 +117,34 @@ export function idiomaDaFaixa(lingua: string | undefined, original?: string): st
   return base(c);
 }
 
+/** Pelo nome da faixa, quando ela não traz a etiqueta de idioma. */
+const PELO_NOME: [RegExp, string][] = [
+  [/portugu|dublad|dublagem|\bpt[-_ ]?br\b|brasil/i, "por"],
+  [/\b(english|ingl[eê]s|eng)\b/i, "eng"],
+  [/espa[ñn]ol|spanish|castellano|latino|\bspa\b/i, "spa"],
+  [/fran[cç]ais|french|franc[eê]s|\bvf[fqi]?\b/i, "fre"],
+  [/italian|\bita\b/i, "ita"],
+  [/deutsch|german|alem[aã]o/i, "ger"],
+  [/japanese|japon[eê]s|\bjpn\b/i, "jpn"],
+  [/korean|coreano/i, "kor"],
+  [/russian|russo|русск/i, "rus"],
+  [/hindi/i, "hin"],
+];
+
+/**
+ * O idioma de uma faixa do arquivo: a etiqueta (ffprobe) e, quando ela falta ou
+ * diz "und", o nome da faixa ("Português", "English 5.1", "Dublagem BR").
+ */
+export function linguaDaFaixa(lingua?: string | null, titulo?: string | null): string {
+  const c = codigoIdioma(lingua);
+  if (!SEM_IDIOMA.has(c)) return lingua ?? "";
+  for (const [re, l] of PELO_NOME) if (titulo && re.test(titulo)) return l;
+  return lingua ?? "";
+}
+
+/** Faixa de comentários do diretor (não é a do filme). */
+export const ehComentario = (titulo?: string | null) => !!titulo && /coment[aá]rio|commentary|comentarios/i.test(titulo);
+
 /** Canais de áudio como aparecem na tela (2 → "2.0", 6 → "5.1"). */
 export function canais(n?: number): string {
   if (!n) return "";

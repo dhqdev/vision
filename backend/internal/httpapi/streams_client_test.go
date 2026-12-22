@@ -1,9 +1,12 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 
+	"github.com/dhqdev/vision/backend/internal/aggregator"
 	"github.com/dhqdev/vision/backend/internal/streaming"
 	"github.com/dhqdev/vision/backend/internal/stremio"
 )
@@ -94,5 +97,28 @@ func TestAudioLanguages(t *testing.T) {
 	}
 	if !hasLang(multi, "fr") || hasLang(multi, "de") {
 		t.Fatal("hasLang")
+	}
+}
+
+// The Ref carries the stream and its audio; refs from before the audio still open.
+func TestSealedRefCarriesAudio(t *testing.T) {
+	s := &Server{Deps: Deps{Signer: streaming.NewSigner([]byte("test-secret-test-secret-test-secret!"), time.Hour)}}
+	it := StreamItem{Addon: aggregator.AddonRef{Key: "k1"}, Stream: stremio.Stream{URL: "https://example.com/v.mp4", Title: "Filme"}, Audio: audioDubbed}
+	ref := s.clientItem(it).Ref
+	b, audio, ok := s.openRef(ref)
+	if !ok || audio != audioDubbed {
+		t.Fatalf("openRef = %s %q %v", b, audio, ok)
+	}
+	var st stremio.Stream
+	if err := json.Unmarshal(b, &st); err != nil || st.URL != "https://example.com/v.mp4" || st.Title != "Filme" {
+		t.Fatalf("stream = %s (%v)", b, err)
+	}
+	old, _ := json.Marshal(stremio.Stream{URL: "https://example.com/old.mp4"})
+	b, audio, ok = s.openRef(s.Signer.Seal(old))
+	if !ok || audio != "" || string(b) != string(old) {
+		t.Fatalf("old ref = %s %q %v", b, audio, ok)
+	}
+	if _, _, ok := s.openRef("nao-e-um-ref"); ok {
+		t.Fatal("forged ref opened")
 	}
 }

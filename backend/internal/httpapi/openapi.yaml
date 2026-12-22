@@ -864,7 +864,8 @@ paths:
         Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e
         no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático
         do Telegram ligado, o stream enviado entra na fila quando a pessoa chega a 20 s tocados (o maior entre
-        `watched` e o tempo somado nos avisos); o envio segue até o fim mesmo que ela pare de assistir.
+        `watched` e o tempo somado nos avisos); o envio segue até o fim mesmo que ela pare de assistir. Com
+        "só dublados" (padrão), só entra a fonte com áudio em português (o servidor guarda isso no `ref`).
       requestBody:
         content:
           application/json:
@@ -885,6 +886,8 @@ paths:
                 watched: { type: number, description: "Segundos realmente tocados nesta reprodução (contagem do player)" }
                 ended: { type: boolean }
                 stream: { type: object, description: "Stream Stremio em uso (opcional)" }
+                ref: { type: string, description: "O `ref` da fonte (lista de fontes do app): o stream original lacrado, com o áudio" }
+                audio: { type: string, enum: [dublado, legendado], description: "Áudio da fonte em uso (só vale vindo do super admin, que não recebe `ref`)" }
       responses:
         "204": { description: OK }
   /api/errors:
@@ -1724,7 +1727,7 @@ paths:
         "200": { description: OK }
     patch:
       tags: [Telegram]
-      summary: "Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot, converter outros formatos"
+      summary: "Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, só dublados, menu do bot, converter outros formatos"
       requestBody:
         content:
           application/json:
@@ -1737,6 +1740,7 @@ paths:
                 auto: { type: boolean }
                 bot: { type: boolean }
                 convert: { type: boolean, description: "Converte para H.264 vídeo que não é H.264 nem HEVC (pesado; padrão desligado: a fonte não é guardada)" }
+                onlyDubbed: { type: boolean, description: "O automático guarda só fontes dubladas (áudio em português); padrão ligado" }
       responses:
         "200": { description: OK }
   /api/superadmin/telegram/credentials:

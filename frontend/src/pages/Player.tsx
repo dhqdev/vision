@@ -16,7 +16,7 @@ import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
 import type { LibraryItem, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
 import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type Pagina, type TimerDormir } from "../components/AjustesDoPlayer";
-import { canais, codigoIdioma, ehPortugues, faixaEhDoIdioma, idiomaDaFaixa, nomeIdioma, rotuloDoIdioma } from "../lib/idiomas";
+import { canais, codigoIdioma, ehComentario, ehPortugues, faixaEhDoIdioma, idiomaDaFaixa, linguaDaFaixa, nomeIdioma, rotuloDoIdioma } from "../lib/idiomas";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
 import { alternativesFor, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
@@ -620,6 +620,7 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
       void post("/api/playback/heartbeat", corpo({
         position: Math.floor(avisoRef.current.position()), duration: Math.floor(avisoRef.current.duration()),
         playing: !v.paused && !v.ended, watched: Math.floor(tocados.current.total), stream: state.item.stream, ref: state.item.ref,
+        audio: state.item.audio,
       })).catch(() => undefined);
     };
     avisarAgora.current = avisar;
@@ -1010,7 +1011,8 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
       get<{ streams: { type: string; language?: string; channels?: number; title?: string; default?: boolean }[] }>(pb.probeUrl ?? "")
         .then((r) => {
           const lista = r.streams.filter((x) => x.type === "audio").map((x, n) => ({
-            n, lingua: x.language ?? "", canais: x.channels ?? 0, titulo: x.title ?? "", padrao: !!x.default,
+            // Sem a etiqueta de idioma ("und"), vale o nome da faixa ("Português", "English").
+            n, lingua: linguaDaFaixa(x.language, x.title), canais: x.channels ?? 0, titulo: x.title ?? "", padrao: !!x.default,
           }));
           setFaixasArquivo(lista);
         })
@@ -1018,8 +1020,12 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     }, conferirCedo ? 0 : mode === "transcode" ? 500 : 4000);
     return () => window.clearTimeout(t);
   }, [tocando, conferirCedo, aoVivo, pb.probeUrl, pb.kind, mode]);
-  const faixaPadrao = Math.max(0, faixasArquivo.findIndex((f) => f.padrao));
-  // O servidor converte a faixa padrão do arquivo quando nenhuma foi pedida.
+  // A faixa que toca quando nenhuma foi pedida. Direto do arquivo, o Chrome e o
+  // Firefox tocam a PRIMEIRA faixa de áudio e ignoram a marcada como padrão
+  // (conferido no navegador com um MKV de duas faixas): achar que tocava a
+  // padrão fazia um multiáudio que começa em russo ou inglês passar por
+  // "dublado". A conversão do servidor usa a marcada como padrão.
+  const faixaPadrao = mode === "direct" ? 0 : Math.max(0, faixasArquivo.findIndex((f) => f.padrao));
   const faixaTocando = audioArquivo ?? faixaPadrao;
   const usaFaixasDoArquivo = faixasAudio.length <= 1 && faixasArquivo.length > 1;
   const faixasDoPainel: Escolha[] = usaFaixasDoArquivo
@@ -1046,14 +1052,15 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
   };
 
   /** As faixas de áudio que se conhece agora (do HLS ou do arquivo), com o idioma de cada uma. */
-  const faixasComIdioma = (): { n: number; lingua: string; hls: boolean }[] =>
+  const faixasComIdioma = (): { n: number; lingua: string; hls: boolean; comentario?: boolean }[] =>
     faixasAudio.length > 1
-      ? faixasAudio.map((f, i) => ({ n: i, lingua: f.lingua ?? "", hls: true }))
-      : faixasArquivo.map((f) => ({ n: f.n, lingua: f.lingua, hls: false }));
-  /** Põe a faixa de áudio deste idioma, se o arquivo tiver uma (sem trocar de fonte). */
+      ? faixasAudio.map((f, i) => ({ n: i, lingua: f.lingua ?? "", hls: true, comentario: ehComentario(f.detalhe) }))
+      : faixasArquivo.map((f) => ({ n: f.n, lingua: f.lingua, hls: false, comentario: ehComentario(f.titulo) }));
+  /** Põe a faixa de áudio deste idioma, se o arquivo tiver uma (sem trocar de fonte). Faixa de comentários só se não houver outra. */
   const porFaixaDoIdioma = (l: string, aviso: string): boolean => {
     const faixas = faixasComIdioma();
-    const certa = faixas.find((f) => faixaEhDoIdioma(f.lingua, l, state.linguaOriginal) === true);
+    const doIdioma = faixas.filter((f) => faixaEhDoIdioma(f.lingua, l, state.linguaOriginal) === true);
+    const certa = doIdioma.find((f) => !f.comentario) ?? doIdioma[0];
     if (!certa) return false;
     if (certa.hls) {
       if (String(certa.n) !== (faixaAudio || "0")) { escolherFaixa(String(certa.n)); setToast(aviso); }

@@ -257,6 +257,30 @@ func preferredAudio(r *http.Request, setting string) string {
 	return ""
 }
 
+// sealedRef is what StreamItem.Ref carries: the original stream and the audio
+// the server found for it (the add-on counts, and the client cannot see it).
+type sealedRef struct {
+	Stream stremio.Stream `json:"s"`
+	Audio  string         `json:"a,omitempty"`
+}
+
+// openRef reads a StreamItem.Ref back: the stream (JSON) and its audio.
+// Refs sealed before the audio was added hold the bare stream.
+func (s *Server) openRef(ref string) (json.RawMessage, string, bool) {
+	b, err := s.Signer.Open(ref)
+	if err != nil {
+		return nil, "", false
+	}
+	var w struct {
+		Stream json.RawMessage `json:"s"`
+		Audio  string          `json:"a"`
+	}
+	if json.Unmarshal(b, &w) == nil && len(w.Stream) > 0 && w.Stream[0] == '{' {
+		return w.Stream, w.Audio, true
+	}
+	return b, "", true
+}
+
 // seesSources tells whether the caller may see where videos come from
 // (add-on names, P2P, counts): only the super admin. Everyone else gets the
 // clean view of the client app.
@@ -271,7 +295,7 @@ func (s *Server) clientItem(it StreamItem) StreamItem {
 	} else {
 		it.Addon = aggregator.AddonRef{Key: telegramKey}
 	}
-	if b, err := json.Marshal(it.Stream); err == nil && len(b) < 16<<10 {
+	if b, err := json.Marshal(sealedRef{Stream: it.Stream, Audio: it.Audio}); err == nil && len(b) < 16<<10 {
 		it.Ref = s.Signer.Seal(b)
 	}
 	hints := stremio.StreamBehaviorHints{NotWebReady: it.Stream.BehaviorHints.NotWebReady}

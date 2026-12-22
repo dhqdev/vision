@@ -63,9 +63,12 @@ export interface PlayState {
 /** O player já aberto troca de vídeo na hora (fonte, qualidade, próximo episódio). */
 export const EVENTO_PLAY = "vision-play";
 
+/** O endereço de agora é o do player (ele ainda fica um instante na tela depois de fechar). */
+export const noPlayer = () => /^#\/player(\/|\?|$)/.test(window.location.hash);
+
 export function startPlayback(s: PlayState) {
   sessionStorage.setItem("vision.play", JSON.stringify(s));
-  if (/^#\/player(\/|\?|$)/.test(window.location.hash)) window.dispatchEvent(new Event(EVENTO_PLAY));
+  if (noPlayer()) window.dispatchEvent(new Event(EVENTO_PLAY));
   else navigate(`/player`);
 }
 
@@ -80,6 +83,19 @@ export function pontoDeRetomada(lib: LibraryItem | null | undefined, videoId: st
 function episodeLabel(v: Video) {
   if (v.season !== undefined && v.episode !== undefined) return `T${v.season}E${v.episode}${v.title || v.name ? " · " + (v.title ?? v.name) : ""}`;
   return v.title ?? v.name ?? v.id;
+}
+
+/**
+ * O episódio depois deste, na ordem da ficha. Os especiais ficam no fim da
+ * lista e não são continuação; o que ainda não estreou não tem o que tocar.
+ */
+export function episodioSeguinte(videos: Video[], videoId: string): PlayState["next"] {
+  const i = videos.findIndex((v) => v.id === videoId);
+  const n = i >= 0 ? videos[i + 1] : undefined;
+  if (!n || (n.released && Date.parse(n.released) > Date.now())) return undefined;
+  // Sem temporada: é um especial, a não ser que a série inteira venha assim (alguns animes).
+  if (!n.season && videos.some((v) => v.season)) return undefined;
+  return { videoId: n.id, label: episodeLabel(n) };
 }
 
 const AO_VIVO = new Set(["tv", "channel", "events"]);
@@ -281,12 +297,6 @@ export default function Detail({ route }: { route: Route }) {
     replaceRoute(rotaDaFicha(type, id, v.id));
   };
 
-  const nextOf = (vid: string) => {
-    const i = videos.findIndex((v) => v.id === vid);
-    const n = i >= 0 ? videos[i + 1] : undefined;
-    return n && (n.season ?? 0) !== 0 ? { videoId: n.id, label: episodeLabel(n) } : undefined;
-  };
-
   /** Super admin: põe esta fonte na fila do canal do Telegram (painel › Telegram). */
   const guardarNoTelegram = async (item: StreamItem) => {
     if (!m) return;
@@ -314,7 +324,7 @@ export default function Detail({ route }: { route: Route }) {
       posterShape: m.posterShape,
       item,
       alternatives,
-      next: isSeries ? nextOf(videoId) : undefined,
+      next: isSeries && !AO_VIVO.has(type) ? episodioSeguinte(videos, videoId) : undefined,
       resumeAt: pontoDeRetomada(lib, videoId),
       fundo: d?.backdrop || m.background || undefined,
       logo: d?.logo || m.logo || undefined,

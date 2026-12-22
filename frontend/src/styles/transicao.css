@@ -38,6 +38,7 @@
 
 /* ── O player fechando (App.tsx): sai por cima do catálogo ── */
 .player-casca { display: contents; }
+.player-casca:fullscreen { display: block; }
 .player-fechando > .movie-player-overlay {
   pointer-events: none; overflow: hidden; will-change: transform, opacity;
   animation: player-fecha 0.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;

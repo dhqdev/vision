@@ -14,18 +14,18 @@ import { relatarErro } from "../lib/erros";
 import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
 import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
-import type { LibraryItem, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
+import type { LibraryItem, Meta, Settings, StreamItem, StreamsResponse, SubtitleItem } from "../types";
 import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type Pagina, type TimerDormir } from "../components/AjustesDoPlayer";
 import { canais, codigoIdioma, ehPortugues, faixaDoIdioma, faixaEhDoIdioma, idiomaDaFaixa, lembrarIdioma, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
-import { alternativesFor, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
+import { alternativesFor, episodioSeguinte, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, noPlayer, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
 import { BarraDeTempo, formatarTempo } from "../components/player/BarraDeTempo";
 import type { FontePrevia } from "../components/player/PreviaQuadro";
 import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
 import { IconeMaisTitulos, SugestoesDoPlayer, useSugestoes } from "../components/player/Sugestoes";
 import { lembrarPrevia, rotaFicha } from "../lib/abrir";
-import { aquecer, esquecerAquecidos } from "../lib/aquecer";
+import { aquecer, esquecerAquecidos, urlDaFicha } from "../lib/aquecer";
 import { emJanelaFlutuante, encerrarJanela, entregarParaJanela } from "../lib/janelaFlutuante";
 import type { MetaPreview } from "../types";
 import "../styles/player.css";
@@ -222,7 +222,7 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
   /** O painel de ajustes aberto, e em qual página (a nuvem abre Servidor, o CC abre Legendas). */
   const [ajustes, setAjustes] = useState<false | Pagina>(false);
   const abrirAjustes = (p: Pagina) => setAjustes((a) => (a === p ? false : p));
-  const [telaCheia, setTelaCheia] = useState(false);
+  const [telaCheia, setTelaCheia] = useState(() => !!document.fullscreenElement);
   const [segurando, setSegurando] = useState(false);
   /** A abertura (imagem do título + logo) cobre a tela até o primeiro quadro tocar. */
   const [abertura, setAbertura] = useState<"sim" | "saindo" | "nao">(pb.kind === "youtube" ? "nao" : "sim");
@@ -783,6 +783,30 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
     };
   }, [carregando, offline]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /**
+   * O próximo episódio. A ficha manda o do primeiro que abriu; do segundo em
+   * diante, ele sai da lista da série (se ela falhar, tenta de novo: o episódio
+   * dura bem mais que isso).
+   */
+  const [proximo, setProximo] = useState(state.next);
+  useEffect(() => {
+    if (state.next || aoVivo || state.type === "movie" || state.videoId === state.id) return;
+    let espera = 0;
+    let vivo = true;
+    const buscar = (tentativas: number) => {
+      get<{ meta: Meta }>(urlDaFicha(state.type, state.id))
+        .then((r) => { if (vivo) setProximo(episodioSeguinte(r.meta.videos ?? [], state.videoId)); })
+        .catch(() => { if (vivo && tentativas > 1) espera = window.setTimeout(() => buscar(tentativas - 1), 15_000); });
+    };
+    buscar(4);
+    return () => { vivo = false; window.clearTimeout(espera); };
+  }, [state.next, state.type, state.id, state.videoId, aoVivo]);
+  const indoAoProximo = useRef(false);
+  /** Saiu do player (ou trocou de vídeo) enquanto o próximo era buscado: a resposta não muda mais a tela. */
+  const saiu = useRef(false);
+  useEffect(() => { saiu.current = false; return () => { saiu.current = true; }; }, []);
+  const aindaAqui = () => !saiu.current && noPlayer();
+
   /** A próxima fonte da mesma versão (dublado/legendado) com qualidade menor: carrega mais rápido. */
   const maisLeve = useMemo(() => {
     const r = state.item.info.resolution ?? 0;
@@ -798,21 +822,24 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
 
   async function onEnded() {
     setEnded(true);
-    if (!state.next && comSugestoes) setSugestoes("fim");
+    if (!proximo && comSugestoes) setSugestoes("fim");
     await report(true);
     if (timer?.tipo === "episodio") {
       setTimer(null);
       setToast("Timer para dormir: parou no fim do episódio");
       return;
     }
-    if (state.next && settings.data?.autoplayNextEpisode) await playNext();
+    if (proximo && settings.data?.autoplayNextEpisode) await playNext();
   }
 
   async function playNext() {
-    if (!state.next) return;
+    if (!proximo || indoAoProximo.current) return;
+    indoAoProximo.current = true;
+    const naFicha = withQuery(href("detail", state.type, state.id).slice(1), { video: proximo.videoId });
     setToast(fontes ? "Procurando a mesma fonte para o próximo episódio…" : "Preparando o próximo episódio…");
     try {
-      const r = await get<StreamsResponse>(`/api/streams/${enc(state.type)}/${enc(state.next.videoId)}?limit=40`);
+      const r = await get<StreamsResponse>(`/api/streams/${enc(state.type)}/${enc(proximo.videoId)}?limit=40`);
+      if (!aindaAqui()) return;
       const binge = state.item.stream.behaviorHints?.bingeGroup;
       const playable = r.streams.filter((s) => ["http", "hls"].includes(s.playback.kind) || (s.playback.kind === "torrent" && s.playback.url));
       const audio = state.item.audio;
@@ -827,23 +854,23 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
         || (audio && r.audio && r.audio[audio] >= 0 ? r.streams[r.audio[audio]] : null)
         || r.recommended || playable[0];
       if (!pick) {
-        replaceRoute(withQuery(href("detail", state.type, state.id).slice(1), { video: state.next.videoId }));
+        replaceRoute(naFicha);
         return;
       }
       startPlayback({
         ...state,
-        videoId: state.next.videoId,
-        episodeLabel: state.next.label,
+        videoId: proximo.videoId,
+        episodeLabel: proximo.label,
         item: pick,
         alternatives: alternativesFor(r, pick, l || undefined),
         idioma: l || undefined,
-        next: undefined,
+        next: undefined, // o player acha o seguinte na lista da série
         resumeAt: 0,
         voltarPara: undefined,
         noMeio: undefined,
       });
     } catch {
-      replaceRoute(withQuery(href("detail", state.type, state.id).slice(1), { video: state.next.videoId }));
+      if (aindaAqui()) replaceRoute(naFicha);
     }
   }
 
@@ -1289,7 +1316,9 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
   }, [volume, mudo]);
 
   const alternarTelaCheia = useCallback(() => {
-    const el = raiz.current;
+    // A tela cheia é da casca (App.tsx), que fica: o PlayerView remonta a cada
+    // episódio ou fonte, e com a tela cheia nele cada troca sairia dela.
+    const el = raiz.current?.closest(".player-casca") ?? raiz.current;
     const v = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (document.fullscreenElement) { void document.exitFullscreen().catch(() => undefined); return; }
     if (el?.requestFullscreen) void el.requestFullscreen().catch(() => v?.webkitEnterFullscreen?.());
@@ -1635,12 +1664,12 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
             </div>
           )}
 
-          {ended && state.next && !settings.data?.autoplayNextEpisode && (
+          {ended && proximo && !settings.data?.autoplayNextEpisode && (
             <div className="next-episode-overlay" onClick={(e) => e.stopPropagation()}>
               <div className="next-episode-card">
                 <div className="next-episode-info">
                   <span className="next-label">Próximo episódio</span>
-                  <h4>{state.next.label}</h4>
+                  <h4>{proximo.label}</h4>
                 </div>
                 <button className="next-episode-btn" onClick={playNext} autoFocus>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 6v12L15 12 6.5 6z" /><path d="M17.5 6v12" /></svg>
@@ -1649,7 +1678,7 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
               </div>
             </div>
           )}
-          {ended && !state.next && sugestoes !== "fim" && (
+          {ended && !proximo && sugestoes !== "fim" && (
             <div className="vs-player-aviso fim" role="status" onClick={(e) => e.stopPropagation()}>
               <p>Fim. O progresso foi salvo na sua lista.</p>
             </div>
@@ -1738,8 +1767,8 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
                   </div>
 
                   <div className="controls-right">
-                    {state.next && (
-                      <button className="control-btn next-ep-btn" onClick={playNext} title={`Próximo: ${state.next.label}`}>
+                    {proximo && (
+                      <button className="control-btn next-ep-btn" onClick={playNext} title={`Próximo: ${proximo.label}`}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 6v12L15 12 6.5 6z" /><path d="M17.5 6v12" /></svg>
                       </button>
                     )}
@@ -1812,7 +1841,7 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
               ajustes={prefs}
               aoMudarAjustes={mudarAjustes}
               somDisponivel={somMelhor.podeTratar(videoRef.current, apple)}
-              proximo={state.next?.label ?? null}
+              proximo={proximo?.label ?? null}
               proximoAutomatico={!!settings.data?.autoplayNextEpisode}
               aoMudarProximoAutomatico={mudarProximoAutomatico}
               aoTocarProximo={() => void playNext()}

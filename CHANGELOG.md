@@ -10,17 +10,24 @@ em `Unreleased`).
 
 ## [Unreleased]
 
-- Rolagem mais leve no celular, no computador e na TV: o fundo com profundidade é pintado uma vez só (antes era refeito a cada movimento) e a neve, as luzinhas e os enfeites esperam a página parar. O visual continua o mesmo.
+- Rolagem mais leve no celular, no tablet e no computador: o fundo com profundidade é pintado uma vez só (antes era refeito a cada movimento) e a neve, as luzinhas e os enfeites esperam a página parar. O visual continua o mesmo.
 - O menu de baixo aparece assim que o app abre, antes de o resto carregar. A barra de gêneros de Filmes, Séries e Anime entra logo que você troca de aba.
 - As fileiras longe da tela só são montadas quando você chega perto delas, e a página não muda mais de tamanho enquanto rola.
-- A roda do mouse em cima de uma fileira não prende mais a página: ela só anda de lado quando a página estava parada.
+- A roda do mouse em cima dos filtros ou dos episódios não prende mais a página no meio da rolagem.
 - App instalado com internet lenta: abre a versão guardada em menos de um segundo (antes esperava até 4 s) e abre também com o servidor reiniciando.
 - Ajustes e Preferências no celular: o vidro ficou igual, mas não pesa mais na rolagem.
+
+## [0.26.0] - 2026-12-22
+
 - Vision na TV: abrindo `vision.tekvosoft.com` numa Smart TV (LG, Samsung, Android TV, Google TV, Fire TV ou TV Box), aparece um app feito para a TV e para o controle remoto: Início com destaque e fileiras, Filmes, Séries, Anime, TV ao vivo, Busca com teclado na tela, Minha lista e Ajustes.
 - Na TV, tudo funciona com as setas, OK e Voltar: segurar OK abre as opções do título, ▲▼ trocam de canal, os números sintonizam o canal e as teclas de play e pausa do controle funcionam.
 - Player da TV com botões grandes: continuar, próximo episódio, áudio, legendas, trocar a fonte e ajustes numa gaveta ao lado.
 - Funciona também nas TVs antigas (LG e Samsung a partir de 2016), que recebem uma versão própria do app.
 - A TV se atualiza sozinha ao abrir.
+
+### Novidades
+
+- **tv:** app para Smart TV com controle remoto, inclusive TVs antigas (57cb2f6)
 
 ## [0.25.0] - 2026-12-22
 
@@ -382,7 +389,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/dhqdev/vision/releases/tag/v0.26.0
 [0.25.0]: https://github.com/dhqdev/vision/releases/tag/v0.25.0
 [0.24.0]: https://github.com/dhqdev/vision/releases/tag/v0.24.0
 [0.23.1]: https://github.com/dhqdev/vision/releases/tag/v0.23.1

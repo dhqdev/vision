@@ -17,7 +17,8 @@ import { enc, get, post, veFontes } from "../api";
 import { BotaoChat } from "../chat/BotaoChat";
 import { CartaoCapa, CartaoDeitado, CartaoRanking, Fileira, Heroi, HeroiCartaz, rotuloTipo, type Destaque } from "../components/Cartoes";
 import { EsqueletoFileiras } from "../components/Carregando";
-import { CartaoDoCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
+import { CartaoDoCatalogo } from "../components/FileiraCatalogo";
+import { FileirasAosPoucos } from "../components/FileirasAosPoucos";
 import { IconeInfo, IconeMais, IconeOk, IconePlay } from "../components/Icones";
 import { MarcaVision } from "../components/Marca";
 import { useFundo } from "../components/shell/Fundo";
@@ -250,10 +251,6 @@ export default function Home({ user }: { user: User }) {
   }, [ultimo?.type, ultimo?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const fileiraParecidos = parecidos && ultimo && parecidos.de === chave(ultimo) ? parecidos : null;
 
-  const fileiraDoCatalogo = (row: CatalogRow) => row.pending
-    ? <EsqueletoFileiras key={`${row.addon.key}/${row.type}/${row.id}`} quantas={1} deitado={deitado} rotulo={`Carregando ${row.name}`} />
-    : <FileiraCatalogo key={`${row.addon.key}/${row.type}/${row.id}`} row={row} deitado={deitado} />;
-
   return (
     <Tela className="tela-inicio">
       {celular && <TopoCelular user={user} />}
@@ -320,15 +317,12 @@ export default function Home({ user }: { user: User }) {
         </button>
       )}
 
-      {rows.slice(0, 3).map(fileiraDoCatalogo)}
-
-      {fileiraParecidos && (
+      {/* O destaque toma a primeira tela: das fileiras, só a primeira (no computador, duas) entra junto com ele. */}
+      <FileirasAosPoucos rows={rows} deitado={deitado} cabem={deitado ? 2 : 1} depoisDe={3} entre={fileiraParecidos && (
         <Fileira titulo={`Porque você assistiu ${fileiraParecidos.nome}`} className={`fileira-genero${classeDeitada}`}>
           {fileiraParecidos.itens.map((m) => <CartaoDoCatalogo key={chave(m)} m={m} deitado={deitado} />)}
         </Fileira>
-      )}
-
-      {rows.slice(3).map(fileiraDoCatalogo)}
+      )} />
 
       {board.rows && rows.length === 0 && !noAddons && (
         <div className="tela-vazio"><h2>Nada para mostrar</h2><p>{veFontes() ? "Os add-ons instalados não têm catálogos para o Início." : "Ainda não há títulos por aqui. Volte em instantes."}</p></div>

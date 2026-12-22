@@ -37,6 +37,8 @@
   .tela-inicio .fileira:not(.fileira-continuar) .cartao-capa strong,
   .tela-inicio .fileira:not(.fileira-continuar) .cartao-capa small { display: none; }
   .tela-inicio .fileira-continuar .cartao-capa strong { font-size: 0.76rem; }
+  .tela-inicio .fileira-longa:not(.fileira-continuar) .cartao-capa { min-height: 0; } /* aqui o nome é uma linha só */
+  .tela-inicio .fileira-longa.fileira-continuar .cartao-capa { --capa: calc((100vw - 32px - 16px) / 3.15); min-height: calc(var(--capa) * 1.5 + 12px + 2.5 * 0.76rem + 1.2 * 0.74rem); }
   .tela-inicio .fileira-continuar .cartao-capa-img { border-radius: 8px 8px 0 0; }
   .tela-inicio .cartao-capa-play { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
 
@@ -50,14 +52,24 @@
 /* Celular deitado: capas pelo tamanho da altura (umas 6 por tela), não 3 gigantes. */
 @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
   .tela-inicio .cartao-capa, .tela-inicio .cartao-capa-wrap, .tela-inicio .esq-capa { width: clamp(104px, calc((100vw - 80px) / 6.6), 150px); }
+  .tela-inicio .fileira-longa.fileira-continuar .cartao-capa { --capa: clamp(104px, calc((100vw - 80px) / 6.6), 150px); }
   .tela-inicio .cartao-ranking { width: clamp(150px, calc((100vw - 32px) / 4.6), 210px); }
   .tela-inicio .cartao-ranking .cartao-capa-img { width: clamp(104px, calc((100vw - 80px) / 6.6), 150px); }
   .tela-inicio .cartao-ranking:nth-child(10) { width: clamp(170px, calc((100vw - 32px) / 4.2), 230px); }
   .tela-inicio .cartao-ranking-num { font-size: 6rem; }
 }
 
-/* Fileiras fora da tela não são desenhadas (o navegador pula o layout e a pintura delas). */
-.tela-inicio .fileira { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+/* No celular em pé as capas seguem a largura da tela (o lugar guardado de cada fileira, em telas.css). */
+@media (orientation: portrait) and (max-width: 768px) {
+  .tela-inicio .fileira { --fileira-alta: calc(47.7vw + 73px); }
+  .tela-inicio .fileira-ranking { --fileira-alta: calc(47.7vw + 21px); }
+  .tela-inicio .fileira-streaming { --fileira-alta: 156px; }
+}
+@media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .tela-inicio .fileira { --fileira-alta: 270px; }
+  .tela-inicio .fileira-ranking { --fileira-alta: 218px; }
+  .tela-inicio .fileira-streaming { --fileira-alta: 156px; }
+}
 
 /* ═════════ Notebook e computador: o destaque ocupa a primeira tela inteira ═════════
    A imagem larga (original do TMDB em telas grandes) cobre a janela toda; o

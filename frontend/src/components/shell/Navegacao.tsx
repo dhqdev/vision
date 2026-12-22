@@ -20,6 +20,7 @@ import { poucoMovimento, trocarTela } from "../tela";
 import { EnfeiteDaMarca, Luzinhas } from "../../epoca/Ambiente";
 import { useClima } from "../../epoca/efeitos";
 import { BuscaUniversal } from "./Busca";
+import { colunasDaBarra, guardarFotosDaBarra } from "./fotoDaBarra";
 import { abrirPerfis, assinar as assinarPerfis, ativo, avatarUrl, versaoAtual as versaoDosPerfis } from "../../perfis/perfis";
 import type { Secao } from "./secao";
 import "../../styles/topbar.css";
@@ -255,7 +256,7 @@ const NA_BARRA_DO_CELULAR = new Set<Secao>(["inicio", "filmes", "series", "tv", 
 const LARGURA_DA_ABERTA = 2.1;
 
 /** A barra de baixo do celular, a mesma em todas as telas — como nos apps. */
-export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }) {
+export const NavegacaoMobile = memo(function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }) {
   const chat = useChat();
   const abas = useAbas();
   const clima = useClima();
@@ -293,15 +294,21 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
     window.addEventListener("resize", f);
     return () => window.removeEventListener("resize", f);
   }, []);
+  // Com a tela já parada, guarda a foto da barra: na próxima abertura ela aparece antes do app.
+  const rotas = ITENS_CELULAR.map((i) => i.rota).join("|");
+  useEffect(() => {
+    const t = window.setTimeout(() => { if (navRef.current) guardarFotosDaBarra(navRef.current, rotas.split("|"), LARGURA_DA_ABERTA); }, 3000);
+    return () => window.clearTimeout(t);
+  }, [rotas, clima]);
 
   return (
     <>
       <div className="ilha-ovion" aria-hidden="true" />
-      <nav ref={navRef} className="navegacao-mobile" aria-label="Seções" data-neve={clima ? "baixo" : undefined}
+      {/* "tocada": o nome da aba só entra animado depois de um toque (ao abrir, ele já está lá). */}
+      <nav ref={navRef} className={`navegacao-mobile${pedido ? " tocada" : ""}`} aria-label="Seções" data-neve={clima ? "baixo" : undefined}
         style={{
           "--itens": ITENS_CELULAR.length, "--ativo": Math.max(0, indice), "--f": indice < 0 ? 1 : LARGURA_DA_ABERTA,
-          // A aba aberta fica mais larga (ícone e nome na pílula branca).
-          gridTemplateColumns: ITENS_CELULAR.map((_, n) => `${n === indice ? LARGURA_DA_ABERTA : 1}fr`).join(" "),
+          gridTemplateColumns: colunasDaBarra(ITENS_CELULAR.length, indice, LARGURA_DA_ABERTA),
         } as React.CSSProperties}>
         <span className={`navegacao-mobile-indicador${indice < 0 ? " some" : ""}`} aria-hidden="true" />
         {ITENS_CELULAR.map((item, n) => {
@@ -310,6 +317,7 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
             <button
               key={item.rota}
               type="button"
+              data-rota={item.rota}
               className={`navegacao-mobile-item${ativa ? " ativa" : ""}`}
               aria-current={item.secao === secao ? "page" : undefined}
               aria-label={item.rotulo}
@@ -341,7 +349,7 @@ export function NavegacaoMobile({ secao, route }: { secao: Secao; route: Route }
       </nav>
     </>
   );
-}
+});
 
 function IconePerfis() {
   return (

@@ -3,7 +3,7 @@
  * marca (coroa, plumas, chapéu de palha, capacete...) e cada peça do varal da
  * navegação (lâmpadas, bandeirinhas, ovos, penas, abóboras...).
  */
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { tom } from './figuras';
 import type { Clima, TipoVaral } from './temas';
 
@@ -315,11 +315,11 @@ export const ENFEITES: Record<Exclude<Clima, 'natal'>, Enfeite> = {
  * O gorro do Natal: veludo vermelho, aba felpuda e o
  * pompom na ponta caída, balançando de leve.
  */
-export function GorroNatal({ className = '' }: { className?: string }) {
+export function GorroNatal({ className = '', ref }: { className?: string; ref?: Ref<SVGSVGElement> }) {
   // Cada gorro com os seus degradês: há dois na página (barra do topo e topo do celular).
   const id = useId().replace(/:/g, '');
   return (
-    <svg className={`enfeite-epoca enfeite-natal gorro-natal ${className}`.trim()} viewBox="0 0 44 36" style={{ '--largura': '30px' } as CSSProperties} aria-hidden="true">
+    <svg ref={ref} className={`enfeite-epoca enfeite-natal gorro-natal ${className}`.trim()} viewBox="0 0 44 36" style={{ '--largura': '30px' } as CSSProperties} aria-hidden="true">
       <defs>
         <linearGradient id={`${id}v`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#ff4b55" />

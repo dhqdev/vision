@@ -10,12 +10,19 @@
  * toque nem clique; o montinho vai num canvas pequeno DENTRO de cada peça, logo
  * acima da borda: anda junto com ela na rolagem do celular (a barra do Safari
  * encolhendo não o separa da barra) e some com ela (busca aberta).
+ *
+ * É enfeite e se comporta como enfeite: desenha 30 quadros por segundo (o que
+ * cai devagar não pede mais), só mede as peças de vez em quando e para tudo
+ * enquanto a página rola. Passando a tela com o dedo ninguém repara num floco
+ * parado, mas todo mundo sente a página engasgar.
  */
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
 import { ehTv } from './aparelho';
 import { ENFEITES, GorroNatal, PECAS_VARAL } from './enfeites';
 import { PROPORCAO, VARIANTES, figura, tom, type Figura } from './figuras';
 import { TEMAS, type Clima, type Desenho, type EspecParticula, type Tema } from './temas';
+import { NO_DEDO } from '../components/tela';
+import { aoMudarRolagem, estaRolando } from '../lib/rolagem';
 import '../styles/epoca.css';
 
 /** Largura de cada coluna do que se acumula, em px da tela. */
@@ -24,6 +31,10 @@ const CELULA = 3;
 const MONTE_MAX = 3;
 /** Quanto o canvas do montinho sobe acima da borda da peça, em px. */
 const ACIMA = MONTE_MAX * CELULA + 3;
+/** O descanso entre um quadro e o próximo: com a espera pela tela, dá uns 30 por segundo. */
+const DESCANSO_MS = 24;
+/** De quanto em quanto tempo a posição das peças é medida: elas quase não se mexem. */
+const MEDIR_MS = 250;
 
 /* ───────────── desenhos ───────────── */
 
@@ -368,18 +379,24 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
     const { tema, paleta, pedaco } = prep;
     const sombras = paleta.map((c) => tom(c, -0.28));
     const calmo = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    let w = 0, h = 0, dpr = 1, ox = 0, oy = 0;
+    let w = 0, h = 0, dpr = 1, dprMonte = 1, ox = 0, oy = 0;
+    /** Devolve se o tamanho mudou de verdade (o canvas só é refeito, e apagado, nesse caso). */
     const ajustar = () => {
-      dpr = Math.min(2, window.devicePixelRatio || 1);
-      // O tamanho de verdade do canvas (no celular a barra do navegador muda a altura).
+      dprMonte = Math.min(2, window.devicePixelRatio || 1);
+      // No celular a densidade é altíssima e o que cai é macio: 1,5 basta e é metade dos pontos.
+      dpr = Math.min(NO_DEDO ? 1.5 : 2, window.devicePixelRatio || 1);
       const r = cv.getBoundingClientRect();
       w = r.width || window.innerWidth;
       h = r.height || window.innerHeight;
       ox = r.left;
       oy = r.top;
-      cv.width = Math.round(w * dpr);
-      cv.height = Math.round(h * dpr);
+      const cw = Math.round(w * dpr);
+      const ch = Math.round(h * dpr);
+      if (cv.width === cw && cv.height === ch) return false;
+      cv.width = cw;
+      cv.height = ch;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return true;
     };
     ajustar();
 
@@ -391,9 +408,10 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
     const fagulhas: Fagulha[] = [];
     let proximoFogo = performance.now() + entre(1200, 2600);
 
-    // As peças: a lista é procurada de vez em quando; a posição, a cada quadro.
+    // As peças: a lista é procurada a cada meio segundo; a posição, um pouco mais vezes.
     let elementos: Elemento[] = [];
     let listadoEm = -1e9;
+    let medidoEm = -1e9;
     const criados = new Set<HTMLCanvasElement>();
     const listar = () => {
       const antes = new Map(elementos.map((e) => [e.el, e]));
@@ -433,8 +451,8 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
           // A peça mudou de tamanho: o canvas do montinho acompanha.
           e.larg = r.width;
           e.alt = alt;
-          e.cv.width = Math.round(r.width * dpr);
-          e.cv.height = Math.round(alt * dpr);
+          e.cv.width = Math.round(r.width * dprMonte);
+          e.cv.height = Math.round(alt * dprMonte);
           Object.assign(e.cv.style, { left: `${-e.bordaX}px`, top: `${-(ACIMA + e.bordaY)}px`, width: `${r.width}px`, height: `${alt}px` });
           e.sujo = true;
         }
@@ -444,6 +462,7 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
     };
     let pecas: Peca[] = [];
     let quadro = 0;
+    let relogio = 0;
     let ultimo = performance.now();
 
     const pousar = (p: Peca, x: number, tinta: number) => {
@@ -478,7 +497,7 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
         if (!e.sujo || !e.ctx) continue;
         e.sujo = false;
         const c = e.ctx;
-        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+        c.setTransform(dprMonte, 0, 0, dprMonte, 0, 0);
         c.clearRect(0, 0, e.larg, e.alt);
         if (tema.neveMacia) neveFofa(c, p);
         else pedacinhos(c, p);
@@ -648,11 +667,13 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
     };
 
     const passo = (t: number) => {
-      quadro = requestAnimationFrame(passo);
-      const dt = Math.min(0.05, (t - ultimo) / 1000);
+      quadro = 0;
+      // Um relógio, e não um pedido a cada quadro da tela: acordar só para pular a vez custa quase o mesmo.
+      relogio = window.setTimeout(() => { relogio = 0; quadro = requestAnimationFrame(passo); }, DESCANSO_MS);
+      const dt = Math.min(0.08, Math.max(0, t - ultimo) / 1000);
       ultimo = t;
-      if (t - listadoEm > 500) { listadoEm = t; listar(); }
-      pecas = medir();
+      if (t - listadoEm > 500) { listadoEm = t; medidoEm = -1e9; listar(); }
+      if (t - medidoEm > MEDIR_MS) { medidoEm = t; pecas = medir(); }
       ctx.clearRect(0, 0, w, h);
       fogos(t, dt);
       for (let n = 0; n < parts.length; n++) {
@@ -702,15 +723,21 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
 
     let parado = pausadoAgora.current;
     const comecar = () => {
-      if (quadro) return;
+      if (quadro || relogio || estaRolando()) return; // rolando: volta quando a rolagem acabar
       ultimo = performance.now();
+      medidoEm = -1e9; // o que estava medido pode ter saído do lugar
       if (calmo || parado) { quadro = requestAnimationFrame(() => { quadro = 0; estatico(); }); return; }
       quadro = requestAnimationFrame(passo);
     };
-    const parar = () => { cancelAnimationFrame(quadro); quadro = 0; };
+    const parar = () => {
+      cancelAnimationFrame(quadro);
+      window.clearTimeout(relogio);
+      quadro = relogio = 0;
+    };
     const aoMudarVisibilidade = () => (document.hidden ? parar() : comecar());
     const aoRedimensionar = () => {
-      ajustar();
+      medidoEm = -1e9;
+      if (!ajustar()) return; // a barra do navegador sumiu ou voltou: nada a refazer
       for (const e of elementos) e.larg = 0; // o dpr pode ter mudado: refaz os montinhos
       const alvo = quantos();
       if (!calmo && parts.length !== alvo) {
@@ -720,7 +747,7 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
       listadoEm = -1e9;
       if (calmo || parado) comecar();
     };
-    const aoRolar = () => { if (calmo || parado) comecar(); };
+    const soltarRolagem = aoMudarRolagem((rolando) => { if (rolando) parar(); else if (!document.hidden) comecar(); });
     aoPausar.current = (p) => {
       if (p === parado) return;
       parado = p;
@@ -733,15 +760,14 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
     comecar();
     document.addEventListener('visibilitychange', aoMudarVisibilidade);
     window.addEventListener('resize', aoRedimensionar);
-    window.addEventListener('scroll', aoRolar, { passive: true });
     return () => {
+      soltarRolagem();
       parar();
       aoPausar.current = null;
       ro?.disconnect();
       criados.forEach((c) => c.remove());
       document.removeEventListener('visibilitychange', aoMudarVisibilidade);
       window.removeEventListener('resize', aoRedimensionar);
-      window.removeEventListener('scroll', aoRolar);
     };
   }, [clima]);
 
@@ -749,6 +775,18 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
 }
 
 /* ───────────── varal e enfeite ───────────── */
+
+/**
+ * Rolando a página, o enfeite segura o movimento onde está (a classe `segura`)
+ * e segue quando ela para. As luzinhas são três animações por lâmpada, e um
+ * gorro ou uma bandeirinha é desenhado de novo a cada quadro: juntos, tomavam o
+ * tempo que a rolagem precisa.
+ */
+function useSeguraRolando<T extends Element>() {
+  const peca = useRef<T>(null);
+  useEffect(() => aoMudarRolagem((rolando) => peca.current?.classList.toggle('segura', rolando)), []);
+  return peca;
+}
 
 /**
  * O varal pendurado embaixo da navegação: luzinhas que piscam, bandeirinhas
@@ -760,8 +798,9 @@ export function Luzinhas({ clima, quantas = 18, className = '' }: { clima: Clima
   const luzes = tipo === 'luzes';
   const queda = luzes ? 13 : 9;
   const arcos = Array.from({ length: quantas }, (_, i) => `M${i * 20} 1 Q${i * 20 + 10} ${queda} ${i * 20 + 20} 1`).join(' ');
+  const fila = useSeguraRolando<HTMLSpanElement>();
   return (
-    <span className={`luzinhas varal-${tipo} ${luzes ? '' : 'varal-pecas '}${className}`.trim()} aria-hidden="true" style={{ '--quantas': quantas, '--fio': fio } as CSSProperties}>
+    <span ref={fila} className={`luzinhas varal-${tipo} ${luzes ? '' : 'varal-pecas '}${className}`.trim()} aria-hidden="true" style={{ '--quantas': quantas, '--fio': fio } as CSSProperties}>
       <svg className="varal-fio" viewBox={`0 0 ${quantas * 20} ${queda + 1}`} preserveAspectRatio="none">
         <path d={arcos} />
         {/* O fio de luzinha é trançado: um segundo fio, mais fino, por cima. */}
@@ -781,12 +820,13 @@ export function Luzinhas({ clima, quantas = 18, className = '' }: { clima: Clima
 
 /** O enfeite da data em cima da marca: gorro, chapéu de festa, coroa, plumas, orelhas, coração... */
 export function EnfeiteDaMarca({ clima, className = '' }: { clima: Clima; className?: string }) {
+  const peca = useSeguraRolando<SVGSVGElement>();
   // Cada enfeite com os seus degradês: há dois na página (barra do topo e topo do celular).
   const id = useId().replace(/:/g, '');
-  if (clima === 'natal') return <GorroNatal className={className} />;
+  if (clima === 'natal') return <GorroNatal ref={peca} className={className} />;
   const e = ENFEITES[clima];
   return (
-    <svg className={`enfeite-epoca enfeite-${clima}${e.classe ? ` ${e.classe}` : ''} ${className}`.trim()} viewBox={e.caixa}
+    <svg ref={peca} className={`enfeite-epoca enfeite-${clima}${e.classe ? ` ${e.classe}` : ''} ${className}`.trim()} viewBox={e.caixa}
       style={{ '--largura': `${e.largura}px` } as CSSProperties} aria-hidden="true">
       {e.desenho(id)}
     </svg>

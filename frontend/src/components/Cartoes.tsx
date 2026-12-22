@@ -5,10 +5,11 @@
  * mostra o play, o nome, o ano e a nota.
  * Os dados são os mesmos de sempre: os itens dos catálogos dos add-ons.
  */
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { Children, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { MetaPreview } from "../types";
 import { aquecer } from "../lib/aquecer";
 import { IconePlay } from "./Icones";
+import { NO_DEDO, SEM_MOUSE } from "./tela";
 import "../styles/telas.css";
 import "../styles/cartao-deitado.css";
 import "../styles/inicio.css";
@@ -123,8 +124,20 @@ interface PropsFileira {
   rotuloVerTodos?: string;
 }
 
+/**
+ * No celular e no tablet, cada fileira monta só o que cabe na tela (deitada) e
+ * uma folga; o resto entra quando ela anda para o lado. São uns 8 cartões em vez
+ * de 20, em dezenas de fileiras: a tela abre e troca de aba bem mais rápido.
+ */
+const PRIMEIROS = NO_DEDO ? Math.ceil(Math.max(window.screen.width, window.screen.height) / 150) + 2 : Infinity;
+
 export function Fileira({ titulo, children, aoVerTodos, rotuloVerTodos = "Ver todos", className = "" }: PropsFileira) {
   const trilho = useRef<HTMLDivElement>(null);
+  const [andou, setAndou] = useState(false);
+  const cartoes = Children.toArray(children);
+  const longa = cartoes.length > PRIMEIROS + 2;
+  const cortada = longa && !andou;
+  const mostrarTudo = cortada ? () => setAndou(true) : undefined;
   const [borda, setBorda] = useState({ esq: false, dir: true });
   const medir = () => {
     const el = trilho.current;
@@ -133,16 +146,23 @@ export function Fileira({ titulo, children, aoVerTodos, rotuloVerTodos = "Ver to
     const dir = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
     setBorda((prev) => (prev.esq !== esq || prev.dir !== dir ? { esq, dir } : prev));
   };
-  const corre = borda.esq || borda.dir;
+  const corre = !NO_DEDO && (borda.esq || borda.dir);
+  // As setas são de quem usa mouse ou controle. E só mede quando a fileira chega perto da tela: medir
+  // as vinte ao abrir obrigaria o navegador a montar também as que ninguém vê.
   useEffect(() => {
-    medir();
-    window.addEventListener("resize", medir);
-    return () => window.removeEventListener("resize", medir);
+    const el = trilho.current;
+    if (!el || NO_DEDO) return;
+    let perto = false;
+    const io = new IntersectionObserver((v) => { perto = v[v.length - 1].isIntersecting; if (perto) medir(); }, { rootMargin: "300px 0px" });
+    const aoMudarJanela = () => { if (perto) medir(); };
+    io.observe(el);
+    window.addEventListener("resize", aoMudarJanela);
+    return () => { io.disconnect(); window.removeEventListener("resize", aoMudarJanela); };
   }, []);
   const rolar = (sentido: number) => trilho.current?.scrollBy({ left: sentido * trilho.current.clientWidth * 0.85, behavior: "smooth" });
 
   return (
-    <section className={`fileira ${className}`}>
+    <section className={`fileira ${className}${longa ? " fileira-longa" : ""}`}>
       <header>
         <h2>{titulo}</h2>
         {aoVerTodos && <button className="fileira-ver" onClick={aoVerTodos}>{rotuloVerTodos} ›</button>}
@@ -153,7 +173,9 @@ export function Fileira({ titulo, children, aoVerTodos, rotuloVerTodos = "Ver to
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m14.5 6-6 6 6 6" /></svg>
           </button>
         )}
-        <div className="fileira-trilho" ref={trilho} onScroll={medir}>{children}</div>
+        <div className="fileira-trilho" ref={trilho} onScroll={NO_DEDO ? mostrarTudo : medir} onFocus={mostrarTudo}>
+          {cortada ? cartoes.slice(0, PRIMEIROS) : cartoes}
+        </div>
         {corre && (
           <button type="button" className="fileira-seta dir" onClick={() => rolar(1)} disabled={!borda.dir} aria-label="Próximo" tabIndex={-1}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9.5 6 6 6-6 6" /></svg>
@@ -186,7 +208,7 @@ export function CartaoCapa({ titulo, capa, rotulo, progresso, aoAbrir, aoRemover
         {selo && <em className="cartao-capa-selo">{selo}</em>}
         {progresso != null && <i className="cartao-capa-prog"><b style={{ width: `${Math.round(Math.min(1, progresso) * 100)}%` }} /></i>}
         {extra}
-        {!extra && capa && <SobreOCartao nome={titulo} ano={progresso != null ? rotulo : anoDe(rotulo)} nota={nota} />}
+        {!SEM_MOUSE && !extra && capa && <SobreOCartao nome={titulo} ano={progresso != null ? rotulo : anoDe(rotulo)} nota={nota} />}
       </div>
       <strong>{titulo}</strong>
       {rotulo && <small>{rotulo}</small>}
@@ -275,9 +297,11 @@ export function CartaoDeitado({ meta, rotulo, progresso, aoAbrir, aoAssistir, ao
           {rotulo && <small>{rotulo}</small>}
         </span>
       </button>
-      <span className="cartao-deitado-sobre">
-        <SobreOCartao nome={meta.name} ano={progresso != null ? rotulo : anoDe(meta.releaseInfo)} nota={meta.imdbRating} aoAssistir={aoAssistir ?? aoAbrir} />
-      </span>
+      {!SEM_MOUSE && (
+        <span className="cartao-deitado-sobre">
+          <SobreOCartao nome={meta.name} ano={progresso != null ? rotulo : anoDe(meta.releaseInfo)} nota={meta.imdbRating} aoAssistir={aoAssistir ?? aoAbrir} />
+        </span>
+      )}
       {aoRemover && (
         <button type="button" className="cartao-deitado-remover" title="Remover de Continuar assistindo"
           aria-label={`Remover ${meta.name} de Continuar assistindo`} tabIndex={-1}

@@ -2,9 +2,14 @@
  * A barra solta embaixo de Filmes, Séries e Anime (como no exemplo): Filtros
  * à esquerda, os gêneros no meio (rolam de lado, com setas no computador) e o
  * sorteio à direita. Filtros abre os catálogos (Populares, Em alta…).
+ *
+ * Fica solta no body, e não dentro da tela: enquanto a tela entra deslizando, o
+ * que é fixo dentro dela vai junto (e aparecia só no fim). Como a barra de
+ * baixo do app, ela já nasce no lugar.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { ContextoSaindo } from "./shell/Tela";
 import "../styles/barra-generos.css";
 
 /** O gênero dos add-ons (em inglês, como o Cinemeta lista) em português. */
@@ -25,10 +30,17 @@ export const nomeDoGenero = (g: string) => TRADUCAO[g] ?? g;
 
 export interface OpcaoFiltro { chave: string; nome: string; ativa: boolean }
 
+/** Quantas barras há na tela: de Filmes para Séries a nova toma o lugar da outra, sem entrar de novo. */
+let naTela = 0;
+/** O tamanho dos blocos que guardam o lugar dos gêneros na primeira visita. */
+const VAGAS = [58, 84, 72, 64, 90, 70, 60];
+
 export function BarraGeneros({
-  generos, genero, aoEscolherGenero, atalho, filtros, aoEscolherFiltro, aoSortear,
+  generos, carregando = false, genero, aoEscolherGenero, atalho, filtros, aoEscolherFiltro, aoSortear,
 }: {
   generos: string[];
+  /** Os gêneros ainda estão chegando (só na primeira visita): a barra aparece com o lugar deles. */
+  carregando?: boolean;
   genero: string;
   aoEscolherGenero: (g: string) => void;
   /** Um atalho no começo da lista (Anime nas Séries, Séries no Anime). */
@@ -40,6 +52,9 @@ export function BarraGeneros({
   const trilho = useRef<HTMLDivElement>(null);
   const [pontas, setPontas] = useState({ ini: true, fim: false });
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const saindo = useContext(ContextoSaindo);
+  const [trocou] = useState(() => naTela > 0);
+  useEffect(() => { naTela++; return () => { naTela--; }; }, []);
 
   // As setas somem nas pontas da lista.
   useEffect(() => {
@@ -66,9 +81,9 @@ export function BarraGeneros({
     if (t) t.scrollBy({ left: lado * t.clientWidth * 0.7, behavior: "smooth" });
   };
 
-  return (
+  return createPortal(
     <>
-      <div className="barra-generos" role="toolbar" aria-label="Gêneros">
+      <div className={`barra-generos${trocou ? " ja-estava" : ""}${saindo ? " saindo" : ""}`} role="toolbar" aria-label="Gêneros" inert={saindo || undefined}>
         <button type="button" className={`bg-botao bg-filtros${filtrosAbertos ? " ativo" : ""}`} onClick={() => setFiltrosAbertos((v) => !v)} aria-expanded={filtrosAbertos}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
           <span>Filtros</span>
@@ -81,6 +96,7 @@ export function BarraGeneros({
           {atalho && (
             <button type="button" className="bg-chip bg-atalho" onClick={atalho.aoEscolher}>{atalho.icone}{atalho.nome}</button>
           )}
+          {carregando && VAGAS.map((l, i) => <i key={i} className="bg-vaga" style={{ width: l }} aria-hidden="true" />)}
           {generos.map((g) => (
             <button key={g} type="button" className={`bg-chip${genero === g ? " ativo" : ""}`} aria-pressed={genero === g}
               onClick={() => aoEscolherGenero(genero === g ? "" : g)}>
@@ -98,7 +114,7 @@ export function BarraGeneros({
           </svg>
         </button>
       </div>
-      {filtrosAbertos && createPortal(
+      {filtrosAbertos && (
         <div className="bg-filtros-fundo" onClick={() => setFiltrosAbertos(false)}>
           <div className="bg-filtros-painel" role="dialog" aria-label="Filtros" onClick={(e) => e.stopPropagation()}>
             <h3>Listas</h3>
@@ -121,9 +137,9 @@ export function BarraGeneros({
               </>
             )}
           </div>
-        </div>,
-        document.body,
+        </div>
       )}
-    </>
+    </>,
+    document.body,
   );
 }

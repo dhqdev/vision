@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { errorMessage, get } from "../api";
 import { EsqueletoGrade } from "../components/Carregando";
+import { FundoDestaque, passarPor } from "../components/FundoDestaque";
 import { Segmentado } from "../components/Segmentado";
 import { LogoDoServico, nomeDoServico, useServicos } from "../components/Streamings";
 import { Tela } from "../components/shell/Tela";
@@ -32,7 +33,6 @@ export default function Streaming({ route }: { route: Route }) {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [vez, setVez] = useState(0);
-  const [passando, setPassando] = useState<string | null>(null);
 
   useEffect(() => {
     let vivo = true;
@@ -53,15 +53,11 @@ export default function Streaming({ route }: { route: Route }) {
   }, [id, tipo, chave, pagina, vez]);
 
   const nome = s ? nomeDoServico(s) : "Streaming";
-  const fundo = passando ?? itens.find((m) => m.background)?.background ?? null;
+  const fundo = itens.find((m) => m.background)?.background ?? null;
   return (
     <Tela className="tela-catalogo tela-streaming">
       <div className="vod-catalog">
-        <div className="vod-fundo-destaque" aria-hidden="true">
-          {fundo && <img key={fundo} src={fundo} alt="" referrerPolicy="no-referrer" className={passando ? "" : "idle"} />}
-          <div className="vod-fundo-destaque-veu-horiz" />
-          <div className="vod-fundo-destaque-veu-vert" />
-        </div>
+        <FundoDestaque url={fundo} />
         <header className="st-topo">
           <button type="button" className="vs-voltar-secao" onClick={() => goBack("/")}>‹ Início</button>
           <div className="st-topo-linha">
@@ -77,7 +73,7 @@ export default function Streaming({ route }: { route: Route }) {
           {erro && <ErrorBox error={erro} onRetry={() => setVez((v) => v + 1)} />}
           {itens.length > 0 && (
             <div className="vod-grade-cards">
-              {itens.map((m) => <Capa key={`${m.type}/${m.id}`} m={m} aoPassar={setPassando} />)}
+              {itens.map((m) => <Capa key={`${m.type}/${m.id}`} m={m} aoPassar={passarPor} />)}
             </div>
           )}
           {carregando && <EsqueletoGrade quantos={pagina === 1 ? 18 : 6} rotulo="Carregando os títulos" formato="capa" />}

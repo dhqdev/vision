@@ -12,24 +12,28 @@
  * ..." dos gêneros favoritos do perfil (como no Ovion).
  */
 import { nomeCatalogo, nomesUnicos } from "../lib/nomes";
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { enc, get, veFontes } from "../api";
+import { useAosPoucos } from "../components/aosPoucos";
 import { rotuloTipo } from "../components/Cartoes";
 import { EsqueletoFileiras, EsqueletoGrade } from "../components/Carregando";
-import { chaveCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
+import { chaveCatalogo } from "../components/FileiraCatalogo";
+import { FileirasAosPoucos } from "../components/FileirasAosPoucos";
 import { FileirasDoGosto } from "../components/FileirasDoGosto";
+import { FundoDestaque, passarPor } from "../components/FundoDestaque";
 import { secaoDoDescobrir } from "../components/shell/secao";
 import { Tela, useCasca } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
 import { abrirTitulo } from "../lib/abrir";
 import { useBoard, visiveis } from "../lib/board";
+import { useCatalogos } from "../lib/catalogos";
 import { naLista, useBiblioteca } from "../lib/biblioteca";
 import { navigate, withQuery, type Route } from "../router";
 import { temSecao, useSecoes } from "../lib/secoes";
 import { BarraGeneros, nomeDoGenero } from "../components/BarraGeneros";
 import { Sorteio } from "../components/Sorteio";
-import type { CatalogInfo, CatalogRow, MetaPreview } from "../types";
+import type { CatalogRow, MetaPreview } from "../types";
 import "../styles/vod.css";
 import "../styles/telas-vs.css";
 import { imagemPara } from "../lib/imagens";
@@ -37,8 +41,9 @@ import { imagemPara } from "../lib/imagens";
 const PLURAL: Record<string, string> = { movie: "Filmes", series: "Séries", anime: "Anime", channel: "Canais", tv: "TV ao vivo" };
 export const pluralTipo = (t: string) => PLURAL[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
 
-export function Capa({ m, aoPassar }: { m: MetaPreview; aoPassar?: (fundo: string | null) => void }) {
+export const Capa = memo(function Capa({ m, aoPassar }: { m: MetaPreview; aoPassar?: (fundo: string | null) => void }) {
   const [quebrou, setQuebrou] = useState(false);
+  useBiblioteca(); // a estrela da Minha lista
   const fav = naLista(m.type, m.id);
   return (
     <button type="button" className="vod-card-poster" onClick={() => abrirTitulo(m)} title={m.name}
@@ -53,6 +58,16 @@ export function Capa({ m, aoPassar }: { m: MetaPreview; aoPassar?: (fundo: strin
       {(m.releaseInfo || m.imdbRating) && <small className="vod-card-poster-ano">{[m.releaseInfo, m.imdbRating ? `★ ${m.imdbRating}` : ""].filter(Boolean).join(" · ")}</small>}
     </button>
   );
+});
+
+/** A grade de um catálogo (até 100 títulos): os da primeira tela na hora, o resto em levas. */
+function Grade({ itens, larga }: { itens: MetaPreview[]; larga: boolean }) {
+  const montados = useAosPoucos(itens.length, 24, 12);
+  return (
+    <div className={`vod-grade-cards${larga ? " larga" : ""}`}>
+      {itens.slice(0, montados).map((m) => <Capa key={`${m.type}/${m.id}`} m={m} aoPassar={passarPor} />)}
+    </div>
+  );
 }
 
 export default function Discover({ route }: { route: Route }) {
@@ -60,23 +75,22 @@ export default function Discover({ route }: { route: Route }) {
   const user = useCasca()?.user;
   useBiblioteca();
   const secao = secaoDoDescobrir(route);
-  const catalogs = useLoad(() => get<{ catalogs: CatalogInfo[] }>(withQuery("/api/catalogs", { section: secao || undefined })), [secao]);
+  const catalogs = useCatalogos(secao);
   const q = route.query;
   const selectedKey = q.get("catalog") ?? "";
   const genre = q.get("genre") ?? "";
   const skip = Number(q.get("skip") ?? 0) || 0;
   const [termo, setTermo] = useState("");
-  const [passando, setPassando] = useState<string | null>(null);
   const [sorteando, setSorteando] = useState(false);
   const secoes = useSecoes();
 
   const browsable = useMemo(
-    () => (catalogs.data?.catalogs ?? []).filter((c) => c.boardEligible || c.supportsGenre),
+    () => (catalogs.data ?? []).filter((c) => c.boardEligible || c.supportsGenre),
     [catalogs.data],
   );
   const tipos = useMemo(() => Array.from(new Set(browsable.map((c) => c.type))), [browsable]);
   const selected = useMemo(
-    () => (selectedKey ? (catalogs.data?.catalogs ?? []).find((c) => chaveCatalogo(c) === selectedKey) ?? null : null),
+    () => (selectedKey ? (catalogs.data ?? []).find((c) => chaveCatalogo(c) === selectedKey) ?? null : null),
     [catalogs.data, selectedKey],
   );
   const modoGrade = selectedKey !== "";
@@ -103,7 +117,7 @@ export default function Discover({ route }: { route: Route }) {
   // As fileiras da seção (ou do tipo), aparecendo conforme os add-ons respondem.
   const board = useBoard(modoGrade || (!secao && !tipo) ? null : secao ? { section: secao, limit: 20 } : { type: tipo, limit: 20 });
 
-  useEffect(() => { setPassando(null); }, [selectedKey, tipo]);
+  useEffect(() => { passarPor(null); }, [selectedKey, tipo]);
 
   const go = (params: Record<string, string | number | undefined>) =>
     navigate(withQuery("/discover", { section: secao || undefined, catalog: selected ? chaveCatalogo(selected) : undefined, genre, skip, ...params }));
@@ -125,8 +139,7 @@ export default function Discover({ route }: { route: Route }) {
       return true;
     });
   }, [page.data]);
-  const primeiroFundo = (modoGrade ? itens : rows.flatMap((r) => r.items)).find((m) => m.background)?.background ?? null;
-  const fundo = passando ?? primeiroFundo;
+  const fundo = (modoGrade ? itens : rows.flatMap((r) => r.items)).find((m) => m.background)?.background ?? null;
   const catalogosDoTipo = secao ? browsable : browsable.filter((c) => c.type === tipo);
   const nomeSecao = secao ? pluralTipo(secao) : tipo ? pluralTipo(tipo) : "Catálogos";
   const larga = itens.length > 0 && itens.every((m) => m.posterShape === "landscape");
@@ -158,11 +171,7 @@ export default function Discover({ route }: { route: Route }) {
   return (
     <Tela className={`tela-catalogo${comBarra ? " com-barra-generos" : ""}`}>
       <div className="vod-catalog">
-        <div className="vod-fundo-destaque" aria-hidden="true">
-          {fundo && <img key={fundo} src={fundo} alt="" referrerPolicy="no-referrer" className={passando ? "" : "idle"} />}
-          <div className="vod-fundo-destaque-veu-horiz" />
-          <div className="vod-fundo-destaque-veu-vert" />
-        </div>
+        <FundoDestaque url={fundo} />
 
         {!comBarra && <nav className="vod-sub-barra" aria-label="Catálogos">
           <form className="vod-sub-barra-acoes" onSubmit={buscar} role="search">
@@ -236,14 +245,10 @@ export default function Discover({ route }: { route: Route }) {
           <div className="vod-conteudo-fileiras vs-fileiras">
             {board.loading && !board.rows && <EsqueletoFileiras quantas={3} deitado={!celular} rotulo="Carregando os catálogos" />}
             {board.error && <div className="vod-conteudo-grade"><ErrorBox error={board.error} onRetry={board.reload} /></div>}
-            {rows.map((row, n) => (
-              <Fragment key={chaveCatalogo(row)}>
-                {row.pending
-                  ? <EsqueletoFileiras quantas={1} deitado={!celular} rotulo={`Carregando ${nomeCatalogo(row.name)}`} />
-                  : <FileiraCatalogo row={row} deitado={!celular} comTipo={!secao || secao === "anime"} />}
-                {n === 0 && tipoDoGosto && <FileirasDoGosto tipo={tipoDoGosto} deitado={!celular} />}
-              </Fragment>
-            ))}
+            {rows.length > 0 && (
+              <FileirasAosPoucos rows={rows} deitado={!celular} comTipo={!secao || secao === "anime"} cabem={celular ? 3 : 4}
+                depoisDe={1} entre={tipoDoGosto && <FileirasDoGosto tipo={tipoDoGosto} deitado={!celular} />} />
+            )}
             {!board.loading && board.rows && rows.length === 0 && browsable.length > 0 && (
               <p className="vod-aviso">Os catálogos de {nomeSecao.toLowerCase()} ainda estão respondendo. Escolha uma lista em Filtros, embaixo.</p>
             )}
@@ -265,9 +270,7 @@ export default function Discover({ route }: { route: Route }) {
             {page.error && <ErrorBox error={page.error} onRetry={page.reload} />}
             {page.data?.row.error && <p className="vod-aviso">Este catálogo não respondeu agora. Escolha outro nas pílulas acima — o Vision tenta de novo sozinho.</p>}
             {!page.loading && (
-              <div className={`vod-grade-cards${larga ? " larga" : ""}`}>
-                {itens.map((m) => <Capa key={`${m.type}/${m.id}`} m={m} aoPassar={setPassando} />)}
-              </div>
+              <Grade key={`${selectedKey}|${effectiveGenre}|${skip}`} itens={itens} larga={larga} />
             )}
             {page.data && itens.length === 0 && !page.data.row.error && <p className="vod-aviso">Nada aqui.</p>}
             {selected.supportsSkip && page.data && (skip > 0 || page.data.row.hasMore) && (
@@ -280,9 +283,10 @@ export default function Discover({ route }: { route: Route }) {
           </div>
         )}
       </div>
-      {comBarra && catalogs.data && browsable.length > 0 && (
+      {comBarra && !catalogs.error && (!catalogs.data || browsable.length > 0) && (
         <BarraGeneros
           generos={catGenero?.genres ?? []}
+          carregando={!catalogs.data}
           genero={generoAtivo}
           aoEscolherGenero={escolherGenero}
           atalho={atalho}

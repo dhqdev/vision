@@ -10,6 +10,13 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Rolagem mais leve no celular, no computador e na TV: o fundo com profundidade é pintado uma vez só (antes era refeito a cada movimento) e a neve, as luzinhas e os enfeites esperam a página parar. O visual continua o mesmo.
+- O menu de baixo aparece assim que o app abre, antes de o resto carregar. A barra de gêneros de Filmes, Séries e Anime entra logo que você troca de aba.
+- As fileiras longe da tela só são montadas quando você chega perto delas, e a página não muda mais de tamanho enquanto rola.
+- A roda do mouse em cima de uma fileira não prende mais a página: ela só anda de lado quando a página estava parada.
+- App instalado com internet lenta: abre a versão guardada em menos de um segundo (antes esperava até 4 s) e abre também com o servidor reiniciando.
+- Ajustes e Preferências no celular: o vidro ficou igual, mas não pesa mais na rolagem.
+
 ## [0.25.0] - 2026-12-22
 
 - Configurações com cara nova: botões e cartões de vidro, transparentes, com luz na borda e manchas de cor atrás. Vale para Ajustes, Preferências, Add-ons, Administração, Perfis e o painel do super admin.

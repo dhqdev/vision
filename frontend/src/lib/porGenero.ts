@@ -8,6 +8,7 @@
 import { enc, get } from "../api";
 import { GENEROS, generoDoNome, nomeNoCatalogo, type Genero } from "../onboarding/generos";
 import { withQuery } from "../router";
+import { pedirCatalogos } from "./catalogos";
 import type { CatalogInfo, CatalogRow, MetaPreview, TmdbDetails } from "../types";
 
 export type TipoVod = "movie" | "series";
@@ -16,8 +17,7 @@ let catalogos: Promise<CatalogInfo[]> | null = null;
 
 /** Os catálogos de filme e de série que aceitam gênero (pedidos uma vez por visita). */
 export function catalogosComGenero(): Promise<CatalogInfo[]> {
-  catalogos ??= Promise.all((["movie", "series"] as const).map((section) =>
-    get<{ catalogs: CatalogInfo[] }>(withQuery("/api/catalogs", { section })).then((r) => r.catalogs).catch(() => [] as CatalogInfo[])))
+  catalogos ??= Promise.all((["movie", "series"] as const).map((secao) => pedirCatalogos(secao).catch(() => [] as CatalogInfo[])))
     .then((l) => {
       const out = l.flat().filter((c) => c.supportsGenre && (c.type === "movie" || c.type === "series") && (c.genres?.length ?? 0) > 0);
       if (!out.length) catalogos = null; // tenta de novo na próxima vez

@@ -108,18 +108,21 @@
     font-weight: 700;
     letter-spacing: -0.01em;
   }
-  .navegacao-mobile-item.ativa .navegacao-mobile-rotulo { display: inline; animation: rotulo-entra 0.3s 0.1s ease both; }
+  .navegacao-mobile-item.ativa .navegacao-mobile-rotulo { display: inline; }
+  .navegacao-mobile.tocada .navegacao-mobile-item.ativa .navegacao-mobile-rotulo { animation: rotulo-entra 0.3s 0.1s ease both; }
   @keyframes rotulo-entra { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
     .navegacao-mobile .navegacao-mobile-indicador { transition: none; }
-    .navegacao-mobile-item.ativa .navegacao-mobile-rotulo { animation: none; }
+    .navegacao-mobile.tocada .navegacao-mobile-item.ativa .navegacao-mobile-rotulo { animation: none; }
   }
 }
 
 /* ── A marca (components/Marca.tsx) ──
    Entrada (~1,2 s): as fitas descem abertas e se fecham no V com um leve
    balanço; quando se encontram, o foco acende e solta uma onda de luz.
-   Parada: o foco respira e um brilho atravessa o V a cada 7 s (SMIL no SVG).
+   Parada: descansa; a cada 20 s um brilho atravessa o V (Marca.tsx). Nada
+   aqui pode rodar sem parar: animação dentro de SVG refaz a página inteira a
+   cada quadro, em toda tela com a marca.
    Mouse em cima do link/botão: as fitas se abrem, o foco cresce e brilha, e
    sai outra onda. Clique: a marca afunda um pouco. */
 .marca-vision { overflow: visible; transition: scale 0.25s cubic-bezier(0.3, 1.6, 0.5, 1), filter 0.35s ease; }
@@ -136,7 +139,7 @@
 .marca-vision .marca-foco {
   transform-box: fill-box;
   transform-origin: center;
-  animation: marca-foco-acende 0.75s cubic-bezier(0.3, 1.5, 0.5, 1) 0.58s both, marca-foco-respira 4.8s ease-in-out 1.4s infinite;
+  animation: marca-foco-acende 0.75s cubic-bezier(0.3, 1.5, 0.5, 1) 0.58s both;
   transition: scale 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
 }
 .marca-vision .marca-onda {
@@ -169,10 +172,6 @@
 @keyframes marca-foco-acende {
   from { transform: scale(0); opacity: 0; }
   55% { transform: scale(1.6); opacity: 1; }
-}
-@keyframes marca-foco-respira {
-  0%, 100% { opacity: 0.85; }
-  50% { opacity: 1; }
 }
 @keyframes marca-onda {
   from { transform: scale(0.45); opacity: 0.95; stroke-width: 2.6; }

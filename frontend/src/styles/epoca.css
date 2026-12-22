@@ -2,9 +2,12 @@
 
 .ambiente-epoca {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100%;
-  height: 100%;
+  /* A altura sem a barra do navegador: ela some e volta sem que nada seja refeito. */
+  height: 100vh;
+  height: 100lvh;
   z-index: 905; /* acima das barras (900), abaixo de prévias, chat e janelas */
   pointer-events: none;
   animation: ambiente-entra 1.6s ease both;
@@ -47,6 +50,10 @@
   position: absolute;
   left: calc((var(--n) + 0.5) / var(--quantas) * 100%);
 }
+
+/* A página está rolando: tudo fica como está até ela parar. */
+.luzinhas.segura i, .luzinhas.segura i::after, .luzinhas.segura i *,
+.enfeite-epoca.segura, .enfeite-epoca.segura * { animation-play-state: paused !important; }
 
 /* As peças desenhadas (bandeirinhas, ovos, penas, abóboras...): cada uma presa
    no fundo da curva do fio, balançando no vento, uma depois da outra. */

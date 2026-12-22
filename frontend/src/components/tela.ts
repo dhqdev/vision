@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ehTv } from "../epoca/aparelho";
 
 /** Celular (em pé ou deitado): a barra de baixo no lugar da barra do topo. */
 export const CONSULTA_CELULAR = "(max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse)";
@@ -24,6 +25,14 @@ export function useConsulta(consulta: string): boolean {
 
 export const useEhCelular = () => useConsulta(CONSULTA_CELULAR);
 export const ehToque = () => bate(CONSULTA_TOQUE);
+/**
+ * Quem navega com o dedo (celular, tablet). Aqui só o ponteiro conta: muitos
+ * celulares da Samsung dizem ter `hover` sem ter mouse nenhum. TV fica de fora:
+ * o controle com ponteiro usa as setas das fileiras.
+ */
+export const NO_DEDO = bate("(pointer: coarse)") && !ehTv();
+/** O que só aparece com o mouse em cima nem precisa ser montado (a mesma condição que o esconde em telas.css). */
+export const SEM_MOUSE = bate("(hover: none), (pointer: coarse)");
 export const poucoMovimento = () => bate("(prefers-reduced-motion: reduce)");
 
 /**

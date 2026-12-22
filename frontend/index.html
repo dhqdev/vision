@@ -20,6 +20,28 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      /* A barra de baixo do celular já na primeira pintura: a foto dela, guardada
+         na visita passada (src/components/shell/fotoDaBarra.ts), até o app montar
+         a de verdade no mesmo lugar. O toque nela já troca de aba. */
+      try {
+        (function () {
+          var g = JSON.parse(localStorage.getItem("vision.barra.v1")), s = JSON.parse(localStorage.getItem("vision.session"));
+          var aqui = location.hash.slice(1) || "/";
+          if (!g || !s || g.de !== s.user.id || !g.fotos[aqui]) return;
+          // No painel não há barra; e "Quem está assistindo?" ainda vai cobrir a tela toda.
+          if (/^\/admin(\/|$)/.test(location.pathname) || sessionStorage.getItem("vision.perfil-escolhido") !== "1") return;
+          var foto = document.createElement("div");
+          foto.id = "foto-da-barra";
+          foto.innerHTML = g.fotos[aqui];
+          foto.onclick = function (e) {
+            var b = e.target.closest("[data-rota]"), r = b && b.getAttribute("data-rota");
+            if (r && g.fotos[r]) { location.hash = r; foto.innerHTML = g.fotos[r]; }
+          };
+          document.getElementById("root").appendChild(foto);
+        })();
+      } catch (e) { /* sem a foto, a barra aparece junto com o app */ }
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

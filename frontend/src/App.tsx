@@ -7,8 +7,8 @@ import { AvisoConexao } from "./components/shell/Conexao";
 import { BotaoTopo, FundoAmbiente } from "./components/shell/Fundo";
 import { Rodape } from "./components/shell/Rodape";
 import { administra, BarraTopo, NavegacaoMobile } from "./components/shell/Navegacao";
-import { secaoDa } from "./components/shell/secao";
-import { ContextoCasca, Tela } from "./components/shell/Tela";
+import { secaoDa, secaoDoDescobrir } from "./components/shell/secao";
+import { ContextoCasca, ContextoSaindo, Tela } from "./components/shell/Tela";
 import { direcaoPendente, poucoMovimento, telaTrocou, type Direcao } from "./components/tela";
 import { Toast } from "./components/ui";
 import { Ambiente } from "./epoca/Ambiente";
@@ -76,7 +76,7 @@ function telaDa(route: Route, user: User): ReactNode {
     case undefined:
       return <Home user={user} />;
     case "discover":
-      return <Discover route={route} />;
+      return <Discover key={secaoDoDescobrir(route) || "tudo"} route={route} />;
     case "tv":
       return <TvAoVivo key="tv" route={route} />;
     case "search":
@@ -223,12 +223,12 @@ export default function App() {
           saida && (
             <div key={saida.chave} className={`tela-raiz tela-saindo para-${saida.dir}`} aria-hidden="true" inert
               style={{ "--rolagem": `${-saida.y}px` } as React.CSSProperties}>
-              {telaDa(saida.rota, user)}
+              <ContextoSaindo.Provider value={true}>{telaDa(saida.rota, user)}</ContextoSaindo.Provider>
               {COM_RODAPE.has(saida.chave) && <Rodape />}
             </div>
           ),
           <div key={chaveTela} className={`tela-raiz${saida ? ` tela-entrando para-${saida.dir}` : ""}`}>
-            {telaDa(fundo, user)}
+            <ContextoSaindo.Provider value={false}>{telaDa(fundo, user)}</ContextoSaindo.Provider>
             {COM_RODAPE.has(chaveTela) && <Rodape />}
           </div>,
         ] : <div className="tela-raiz tela-raiz-vazia" />}

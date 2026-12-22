@@ -1,11 +1,12 @@
-/* Esqueletos (Esqueleto.tsx): blocos cinza no formato do conteúdo, pulsando devagar. */
-.esq-raiz { --esq-cor: rgba(255, 255, 255, 0.085); width: 100%; }
+/* Esqueletos (Carregando.tsx): blocos cinza no formato do conteúdo, pulsando devagar.
+   Quem pulsa é o conjunto, uma animação só: com uma em cada bloco eram dezenas
+   de camadas para o aparelho juntar justo na hora em que a tela está carregando. */
+.esq-raiz { --esq-cor: rgba(255, 255, 255, 0.085); width: 100%; animation: esq-pulsa 1.6s ease-in-out infinite; }
 .esq-b {
   display: block; background: var(--esq-cor, rgba(255, 255, 255, 0.085)); border-radius: 6px;
-  opacity: var(--esq-tom, 1); animation: esq-pulsa 1.6s ease-in-out infinite;
+  opacity: var(--esq-tom, 1);
 }
-.esq-linha .esq-b, .esq-grade .esq-b { animation-delay: calc((1 - var(--esq-tom, 1)) * 0.6s); }
-@keyframes esq-pulsa { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(0.62); } }
+@keyframes esq-pulsa { 50% { opacity: 0.6; } }
 
 /* Fileiras: o mesmo tamanho dos cartões de verdade (as classes .fileira e .fileira-trilho põem o espaço). */
 .esq-fileiras { pointer-events: none; }
@@ -53,7 +54,7 @@
 .esq-tela .fileira > header, .esq-tela .fileira-trilho { padding-left: 0; padding-right: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .esq-b { animation: none; }
+  .esq-raiz { animation: none; }
 }
 
 /* Grades e fileiras soltas nas telas: a mesma borda das telas. */

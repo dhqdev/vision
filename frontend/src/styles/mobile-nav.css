@@ -61,14 +61,15 @@
     padding-bottom: calc(68px + env(safe-area-inset-bottom));
   }
 
-  /* Vídeo ocupando a tela: a barra sai da frente. */
-  body:has(.movie-player-overlay) .navegacao-mobile,
+  /* Vídeo ocupando a tela: a barra sai da frente. Com o player já fechando
+     (.player-fechando), ela volta na hora, atrás dele. */
+  body:has(.player-casca:not(.player-fechando) > .movie-player-overlay) .navegacao-mobile,
   body:has(.tv-page.theater-mode) .navegacao-mobile,
   body:has(:fullscreen) .navegacao-mobile {
     display: none;
   }
 
-  body:has(.movie-player-overlay),
+  body:has(.player-casca:not(.player-fechando) > .movie-player-overlay),
   body:has(.tv-page.theater-mode) {
     padding-bottom: 0;
   }
@@ -168,7 +169,7 @@
 
   /* Vídeo na tela inteira: preto até a borda, sem faixa (como o body::before
      em styles/mobile.css). Os painéis do player recuam o próprio topo. */
-  body:has(.movie-player-overlay) .ilha-ovion,
+  body:has(.player-casca:not(.player-fechando) > .movie-player-overlay) .ilha-ovion,
   body:has(.tv-page.theater-mode) .ilha-ovion,
   body:has(.tv-page.deitado.tocando) .ilha-ovion,
   body:has(:fullscreen) .ilha-ovion {

@@ -2,6 +2,7 @@
  * Uma fileira de um catálogo de add-on (a mesma linha do /api/board): cartões
  * deitados no computador e no tablet, capas em pé no celular.
  */
+import { memo } from "react";
 import { veFontes } from "../api";
 import { abrirTitulo, assistir } from "../lib/abrir";
 import { navigate, withQuery } from "../router";
@@ -22,7 +23,16 @@ export function CartaoDoCatalogo({ m, deitado }: { m: MetaPreview; deitado: bool
   );
 }
 
-export function FileiraCatalogo({ row, deitado, comTipo = true, verMais = true }: { row: CatalogRow; deitado: boolean; comTipo?: boolean; verMais?: boolean }) {
+/** O mesmo cartão para quem olha: o mesmo título, com o mesmo texto e a mesma imagem. */
+const mesmoCartao = (a: MetaPreview, b: MetaPreview) => a === b || (a.id === b.id && a.type === b.type && a.name === b.name && a.poster === b.poster
+  && a.background === b.background && a.posterShape === b.posterShape && a.releaseInfo === b.releaseInfo && a.imdbRating === b.imdbRating);
+const mesmaFileira = (a: CatalogRow, b: CatalogRow) => a === b || (a.addon.key === b.addon.key && a.type === b.type && a.id === b.id && a.name === b.name
+  && a.section === b.section && a.error === b.error && a.items.length === b.items.length && a.items.every((m, i) => mesmoCartao(m, b.items[i])));
+
+interface PropsFileiraCatalogo { row: CatalogRow; deitado: boolean; comTipo?: boolean; verMais?: boolean }
+
+/** As fileiras guardadas aparecem na hora e as do servidor chegam por trás, quase sempre iguais: aí nada é refeito. */
+export const FileiraCatalogo = memo(function FileiraCatalogo({ row, deitado, comTipo = true, verMais = true }: PropsFileiraCatalogo) {
   return (
     <Fileira
       className={deitado ? "fileira-deitada" : ""}
@@ -35,4 +45,4 @@ export function FileiraCatalogo({ row, deitado, comTipo = true, verMais = true }
         : row.items.map((m) => <CartaoDoCatalogo key={`${m.type}/${m.id}`} m={m} deitado={deitado} />)}
     </Fileira>
   );
-}
+}, (a, b) => a.deitado === b.deitado && a.comTipo === b.comTipo && a.verMais === b.verMais && mesmaFileira(a.row, b.row));

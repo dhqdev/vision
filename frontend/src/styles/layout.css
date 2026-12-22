@@ -3,24 +3,73 @@
    destaque, o cartaz de tela cheia no celular e o rodapé. Vem por último no
    CSS: ajusta o que topbar.css, mobile-nav.css, telas.css e inicio.css fazem. */
 
-/* ═════════ Fundo ambiente ═════════ */
+/* ═════════ Fundo ambiente ═════════
+   Camadas do mais longe ao mais perto (components/shell/Fundo.tsx): céu,
+   estrelas, luz, a imagem do destaque e as colinas. --mx e --my (-1 a 1) são o
+   mouse; a rolagem move as camadas onde o navegador tem animation-timeline. */
 .fundo-ambiente {
+  --cor-1: rgba(124, 58, 237, 0.32);
+  --cor-2: rgba(59, 130, 246, 0.24);
+  --mx: 0;
+  --my: 0;
   position: fixed;
   inset: 0;
   z-index: -1;
   overflow: hidden;
   pointer-events: none;
   background:
-    radial-gradient(55% 45% at 12% 6%, rgba(124, 58, 237, 0.16), transparent 70%),
-    radial-gradient(45% 40% at 92% 28%, rgba(59, 130, 246, 0.1), transparent 70%),
-    var(--ovion-fundo, #0b0a12);
+    radial-gradient(62% 52% at 10% 2%, var(--cor-1), transparent 74%),
+    radial-gradient(54% 48% at 94% 18%, var(--cor-2), transparent 74%),
+    linear-gradient(180deg, #100d1e 0%, #0d0b18 48%, #15102a 82%, #0a0812 100%);
 }
-/* Numa data comemorativa, as duas manchas ganham as cores dela (temas.ts). */
-.fundo-ambiente.com-clima {
+/* Numa data comemorativa, as manchas ganham as cores dela (temas.ts). */
+.fundo-ambiente.com-clima { --cor-1: var(--clima-1); --cor-2: var(--clima-2); }
+
+/* As estrelas, repetidas num azulejo grande. As de longe são menores, mais
+   apagadas e quase não andam; as de perto brilham e andam mais. */
+.fundo-estrelas { position: absolute; inset: -60px; }
+.fundo-estrelas.longe {
+  opacity: 0.7;
+  transform: translate3d(calc(var(--mx) * -6px), calc(var(--my) * -4px), 0);
+  background-size: 290px 290px;
+  background-image:
+    radial-gradient(circle at 239px 246px, rgba(221, 214, 254, 0.69) 0.4px, transparent 1.1px),
+    radial-gradient(circle at 102px 270px, rgba(221, 214, 254, 0.60) 0.4px, transparent 1.1px),
+    radial-gradient(circle at 56px 236px, rgba(255, 255, 255, 0.39) 0.4px, transparent 1.1px),
+    radial-gradient(circle at 210px 239px, rgba(221, 214, 254, 0.60) 0.5px, transparent 1.2px),
+    radial-gradient(circle at 15px 278px, rgba(221, 214, 254, 0.36) 0.3px, transparent 1.0px),
+    radial-gradient(circle at 23px 245px, rgba(221, 214, 254, 0.59) 0.4px, transparent 1.1px),
+    radial-gradient(circle at 273px 127px, rgba(255, 255, 255, 0.55) 0.5px, transparent 1.2px),
+    radial-gradient(circle at 242px 150px, rgba(255, 255, 255, 0.57) 0.4px, transparent 1.1px),
+    radial-gradient(circle at 138px 169px, rgba(255, 255, 255, 0.56) 0.5px, transparent 1.2px),
+    radial-gradient(circle at 43px 63px, rgba(255, 255, 255, 0.69) 0.4px, transparent 1.1px),
+    radial-gradient(circle at 42px 16px, rgba(221, 214, 254, 0.35) 0.6px, transparent 1.3px);
+}
+.fundo-estrelas.perto {
+  opacity: 0.95;
+  transform: translate3d(calc(var(--mx) * -18px), calc(var(--my) * -12px), 0);
+  background-size: 470px 470px;
+  background-image:
+    radial-gradient(circle at 34px 248px, rgba(255, 255, 255, 0.85) 1.0px, transparent 1.7px),
+    radial-gradient(circle at 45px 297px, rgba(191, 219, 254, 0.87) 1.1px, transparent 1.8px),
+    radial-gradient(circle at 180px 52px, rgba(255, 255, 255, 0.61) 1.0px, transparent 1.7px),
+    radial-gradient(circle at 396px 68px, rgba(255, 255, 255, 0.85) 0.9px, transparent 1.6px),
+    radial-gradient(circle at 38px 246px, rgba(221, 214, 254, 0.66) 1.2px, transparent 1.9px),
+    radial-gradient(circle at 237px 268px, rgba(221, 214, 254, 0.86) 0.9px, transparent 1.6px),
+    radial-gradient(circle at 222px 337px, rgba(221, 214, 254, 0.74) 1.0px, transparent 1.7px);
+}
+/* A luz: um facho largo que atravessa o fundo devagar. */
+.fundo-luz {
+  position: absolute;
+  inset: -20%;
   background:
-    radial-gradient(55% 45% at 10% 4%, var(--clima-1), transparent 70%),
-    radial-gradient(48% 42% at 90% 24%, var(--clima-2), transparent 70%),
-    #0a0a0f;
+    radial-gradient(34% 26% at 30% 34%, color-mix(in srgb, var(--cor-1) 85%, transparent), transparent 70%),
+    radial-gradient(30% 24% at 74% 62%, color-mix(in srgb, var(--cor-2) 90%, transparent), transparent 70%);
+  animation: fundo-luz-anda 46s ease-in-out infinite alternate;
+}
+@keyframes fundo-luz-anda {
+  from { transform: translate3d(-4%, -2%, 0) scale(1); }
+  to { transform: translate3d(5%, 4%, 0) scale(1.14); }
 }
 .fundo-ambiente img {
   position: absolute;
@@ -35,13 +84,53 @@
   animation: fundo-entra 1.3s ease forwards;
 }
 @keyframes fundo-entra { to { opacity: 0.6; } }
+/* As colinas: cada uma mais escura e mais perto, com a crista acesa pela luz
+   de trás e a névoa entre elas. */
+.fundo-colinas { position: absolute; left: -3%; right: -3%; bottom: -8px; width: 106%; height: clamp(190px, 38vh, 420px); overflow: visible; }
+.fundo-colinas path {
+  transform: translate3d(calc(var(--mx) * var(--anda)), calc(var(--my) * var(--anda) * 0.4), 0);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+.fundo-colinas path:nth-of-type(1) { --anda: -9px; fill: color-mix(in srgb, var(--cor-1) 46%, #17122c); stroke: color-mix(in srgb, var(--cor-1) 60%, rgba(255, 255, 255, 0.16)); }
+.fundo-colinas path:nth-of-type(2) { --anda: -19px; fill: color-mix(in srgb, var(--cor-2) 26%, #110e20); stroke: color-mix(in srgb, var(--cor-2) 60%, rgba(255, 255, 255, 0.12)); }
+.fundo-colinas path:nth-of-type(3) { --anda: -34px; fill: #0a0813; stroke: rgba(196, 181, 253, 0.1); }
+/* O clarão atrás das colinas, na linha do horizonte. */
+.fundo-ambiente::before {
+  content: "";
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  bottom: clamp(60px, 14vh, 170px);
+  height: 46vh;
+  background: radial-gradient(50% 50% at 50% 60%, color-mix(in srgb, var(--cor-1) 90%, transparent), transparent 72%);
+}
+/* A vinheta: escurece as bordas e assenta o texto. */
 .fundo-ambiente::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(10, 10, 15, 0.1) 0%, rgba(10, 10, 15, 0.55) 55%, rgba(10, 10, 15, 0.82) 100%);
+  background:
+    radial-gradient(120% 95% at 50% 42%, transparent 55%, rgba(5, 4, 9, 0.5) 100%),
+    linear-gradient(180deg, rgba(10, 10, 15, 0) 0%, rgba(10, 10, 15, 0.16) 100%);
 }
+/* A página rolando, as camadas sobem em velocidades diferentes. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not(.modo-tv) .fundo-estrelas { animation: fundo-sobe linear both; animation-timeline: scroll(root); }
+    html:not(.modo-tv) .fundo-estrelas.longe { --sobe: -24px; }
+    html:not(.modo-tv) .fundo-estrelas.perto { --sobe: -56px; }
+    html:not(.modo-tv) .fundo-colinas { animation: fundo-sobe linear both; animation-timeline: scroll(root); --sobe: 46px; }
+  }
+}
+@keyframes fundo-sobe { to { translate: 0 var(--sobe); } }
+html.modo-tv .fundo-luz { animation: none; }
 body { background: #0a0a0f; }
+/* As páginas não pintam por cima do fundo: ele aparece entre as fileiras e os
+   cartões. No Início e nos catálogos o destaque termina na cor escura de
+   sempre, que vai se abrindo para o fundo logo abaixo dele. */
+.app-vision .tela { background: none; }
+.app-vision .tela-inicio, .app-vision .tela-catalogo { background: linear-gradient(180deg, #0b0a12 0, #0b0a12 min(100vh, 900px), rgba(11, 10, 18, 0) calc(min(100vh, 900px) + 420px)); }
 
 /* ═════════ Barra do topo (notebook e tablet) ═════════ */
 .barra-topo {
@@ -69,6 +158,8 @@ body { background: #0a0a0f; }
 .barra-logo { gap: 10px; padding: 4px 6px; font-size: 1.14rem; font-weight: 800; letter-spacing: -0.02em; }
 .barra-logo:hover { background: none; opacity: 0.85; }
 .barra-logo-marca { position: relative; display: grid; place-items: center; }
+/* O enfeite da data tem o tamanho dele (o da marca é 26 × 26). */
+.barra-logo-marca .enfeite-epoca { width: var(--largura, 24px); height: auto; }
 
 .barra-lado { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 1; }
 .barra-pilula {
@@ -221,6 +312,8 @@ body { background: #0a0a0f; }
   .inicio-topo-logo { position: relative; display: grid; place-items: center; }
   /* O enfeite da data não é a marca: fica no tamanho dele (o svg da marca tem 30 px). */
   .inicio-topo-marca .enfeite-epoca { width: var(--largura, 22px); height: auto; }
+  /* O chapéu passa por cima da marca: a barra desce um pouco para ele caber inteiro. */
+  .inicio-topo:has(.enfeite-epoca) { padding-top: calc(env(safe-area-inset-top, 0px) + 21px); }
   .inicio-topo-botoes { gap: 8px; }
   .inicio-topo-botoes button {
     background: rgba(255, 255, 255, 0.12);
@@ -339,7 +432,11 @@ body { background: #0a0a0f; }
   height: 104px;
   padding: 0 4%;
 }
-.rodape-grupo { display: flex; align-items: flex-end; gap: 6px; padding-bottom: 14px; }
+/* As colinas ao longe, na cor do chão da data, apagadas pela distância. */
+.rodape-colinas { position: absolute; inset: 0 0 12px; width: 100%; height: calc(100% - 12px); }
+.rodape-colinas path { fill: var(--chao-sombra, #d6dee8); opacity: 0.16; }
+.rodape-colinas path + path { opacity: 0.3; }
+.rodape-grupo { position: relative; display: flex; align-items: flex-end; gap: 6px; padding-bottom: 14px; }
 .rodape-sprite { display: block; flex: none; }
 .rodape-sprite.atras { filter: brightness(0.78); margin-bottom: 4px; }
 .rodape-chao {
@@ -379,6 +476,17 @@ body { background: #0a0a0f; }
   gap: 0.7rem;
 }
 .rodape-marca { display: flex; align-items: center; gap: 8px; color: #fff; font-size: 1rem; font-weight: 800; letter-spacing: -0.01em; }
+.rodape-saudacao {
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--cor) 45%, transparent);
+  background: color-mix(in srgb, var(--cor) 14%, transparent);
+  color: color-mix(in srgb, var(--cor) 45%, #fff);
+  font-size: 0.78rem;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0;
+}
 .rodape p { max-width: 44rem; line-height: 1.6; }
 .rodape small { font-size: 0.76rem; color: rgba(255, 255, 255, 0.36); }
 @media (max-width: 768px) {
@@ -444,6 +552,7 @@ html.busca-aberta .botao-topo { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .fundo-ambiente img { animation: none; opacity: 0.6; }
+  .fundo-luz { animation: none; }
   .rodape-sprite { animation: none !important; }
   .inicio-topo::before, .inicio-topo::after { transition: none; }
   .barra-topo .barra-abas button.on { animation: none; }

@@ -1,0 +1,75 @@
+/* TV ao vivo na TV (tv/CanaisTv.tsx): 1920 x 1080. */
+
+.modo-tv .tela-tvo { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; min-height: 0; padding: 0; background: #000; }
+.modo-tv .tvo, .modo-tv .tvo-palco { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; padding: 0; }
+.modo-tv .tvo-palco.vazio { display: none; }
+.modo-tv .tvo-veu-topo, .modo-tv .tvo-veu-fundo { display: none; }
+.modo-tv .tvo-palco .tvo-sintonia, .modo-tv .tvo-palco.com-painel .tvo-sintonia { padding-left: 0; }
+.modo-tv .tvo-sintonia strong { font-size: 42px; line-height: 52px; }
+.modo-tv .tvo-sintonia-programa { max-width: 900px; font-size: 27px; }
+.modo-tv .tvo-sintonia-texto { font-size: 23px; margin-top: 8px; }
+.modo-tv .tvo-sintonia-logo { width: 190px; height: 190px; margin-bottom: 22px; }
+.modo-tv .tvo-sintonia-logo .gt-logo { width: 150px; height: 150px; }
+.modo-tv .painel-aberto .tvo-sintonia { visibility: hidden; }
+/* O canal na tela toda: o menu lateral sai da frente. */
+.tv-canal-cheio .menu-tv { display: none; }
+
+.tvv { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 20; overflow: hidden; color: #fff; background: linear-gradient(90deg, rgba(8, 9, 15, 0.98) 0%, rgba(8, 9, 15, 0.96) 62%, rgba(8, 9, 15, 0.8) 78%, rgba(8, 9, 15, 0.62) 100%); animation: tv-aparece 0.18s ease-out both; }
+.tvv-cats { position: absolute; top: 0; left: 152px; width: 320px; height: 1080px; overflow: hidden; }
+.tvv-cats h2 { position: relative; z-index: 1; margin: 0; padding: 48px 0 28px 26px; font-size: 38px; line-height: 48px; font-weight: 800; background: #08090f; }
+.tvv-cats > div { transition: transform 0.2s ease-out; }
+.tvv-cat { display: block; width: 312px; height: 64px; margin: 0 0 8px 4px; padding: 0 24px; border: 0; border-radius: 32px; background: none; color: rgba(255, 255, 255, 0.74); font: inherit; font-size: 25px; font-weight: 600; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvv-cat[aria-pressed='true'] { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.modo-tv .tvv-cat.dpad-focused { background: #fff; color: #12121a; outline: none; }
+
+.tvv-lista { position: absolute; top: 40px; left: 500px; width: 760px; height: 1040px; overflow: hidden; }
+.tvv-trilho { position: relative; transition: transform 0.18s ease-out; will-change: transform; }
+.tv-lenta .tvv-trilho, .tv-lenta .tvv-cats > div { transition: none; }
+.tvv-canal { position: absolute; left: 0; display: flex; align-items: center; width: 752px; height: 98px; padding: 0 24px 0 0; box-sizing: border-box; border: 0; border-radius: 20px; background: rgba(255, 255, 255, 0.05); color: #fff; font: inherit; text-align: left; }
+.tvv-numero { flex: none; width: 84px; text-align: center; font-size: 24px; font-weight: 700; opacity: 0.55; }
+.tvv-hora { flex: none; width: 132px; text-align: center; font-size: 24px; font-weight: 700; }
+.modo-tv .tvv .gt-logo, .modo-tv .tvv-faixa .gt-logo { flex: none; width: 70px; height: 70px; border-radius: 16px; }
+.tvv-texto { flex: 1; min-width: 0; margin-left: 20px; }
+.tvv-texto b { display: block; font-size: 26px; line-height: 32px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvv-texto small { display: block; font-size: 21px; line-height: 27px; opacity: 0.66; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvv-barra { display: block; height: 4px; margin-top: 5px; border-radius: 2px; background: rgba(140, 140, 155, 0.4); overflow: hidden; }
+.tvv-barra i { display: block; height: 100%; background: #8b5cf6; }
+.tvv-estrela { margin-left: 12px; font-style: normal; color: #facc15; }
+.tvv-selo { flex: none; margin-left: 16px; padding: 4px 14px; border-radius: 16px; background: #ef4444; color: #fff; font-size: 19px; font-weight: 800; }
+.tvv-canal.no-ar { background: rgba(139, 92, 246, 0.24); }
+.modo-tv .tvv-canal.dpad-focused { background: #fff; color: #12121a; outline: none; }
+.modo-tv .tvv-canal.dpad-focused .tvv-estrela { color: #b07a00; }
+.tvv-vazio { padding: 40px 20px; font-size: 26px; line-height: 1.45; color: rgba(255, 255, 255, 0.72); }
+.tvv-vazio p { margin: 0 0 28px; }
+
+.tvv-guia { position: absolute; top: 48px; left: 1310px; width: 550px; }
+.tvv-guia-canal { display: flex; align-items: center; margin-bottom: 26px; font-size: 26px; }
+.tvv-guia-canal b { margin-left: 20px; }
+.tvv-guia h3 { margin: 0 0 8px; font-size: 38px; line-height: 46px; font-weight: 800; max-height: 138px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.tvv-guia-hora { margin: 0 0 16px; font-size: 24px; color: rgba(255, 255, 255, 0.7); }
+.tvv-guia-texto { margin: 0 0 24px; font-size: 23px; line-height: 1.45; color: rgba(255, 255, 255, 0.76); max-height: 168px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
+.tvv-guia ol { margin: 0; padding: 20px 0 0; border-top: 2px solid rgba(255, 255, 255, 0.12); list-style: none; }
+.tvv-guia li { display: flex; margin: 0 0 16px; font-size: 23px; line-height: 30px; }
+.tvv-guia time { flex: none; width: 92px; font-weight: 700; color: rgba(255, 255, 255, 0.6); }
+.tvv-guia li span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvv-dica { position: fixed; right: 60px; bottom: 44px; margin: 0; font-size: 21px; color: rgba(255, 255, 255, 0.5); }
+
+.tvv-tela { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 3; }
+.modo-tv .tvv-tela.dpad-focused { outline: none; box-shadow: none; }
+.tvv-fora { position: absolute; top: 400px; left: 0; width: 1920px; z-index: 4; text-align: center; color: #fff; }
+.tvv-fora h2 { margin: 0 0 16px; font-size: 44px; }
+.tvv-fora p { margin: 0; font-size: 27px; color: rgba(255, 255, 255, 0.7); }
+.tvv-digitos { position: absolute; top: 60px; right: 80px; z-index: 30; min-width: 120px; padding: 14px 32px; border-radius: 22px; background: rgba(8, 9, 15, 0.92); color: #fff; font-size: 76px; line-height: 90px; font-weight: 800; text-align: center; }
+.tvv-faixa { position: absolute; left: 0; bottom: 0; width: 1920px; height: 420px; z-index: 6; padding: 150px 90px 0; box-sizing: border-box; display: flex; align-items: flex-start; color: #fff; background: linear-gradient(0deg, rgba(4, 5, 10, 0.94) 0%, rgba(4, 5, 10, 0.72) 48%, rgba(4, 5, 10, 0) 100%); opacity: 0; transform: translateY(30px); transition: opacity 0.2s, transform 0.2s; pointer-events: none; }
+.tvv-faixa.visivel { opacity: 1; transform: none; pointer-events: auto; }
+.modo-tv .tvv-faixa .gt-logo { width: 140px; height: 140px; border-radius: 28px; }
+.tvv-faixa-texto { flex: 1; min-width: 0; margin: 0 50px 0 40px; }
+.tvv-faixa-texto p { margin: 0 0 6px; font-size: 26px; line-height: 34px; font-weight: 600; color: rgba(255, 255, 255, 0.82); }
+.tvv-faixa-texto p b { margin-right: 16px; color: #fff; }
+.tvv-faixa-texto h2 { margin: 0 0 12px; font-size: 44px; line-height: 54px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvv-faixa-tempo { display: flex; align-items: center; font-size: 22px; color: rgba(255, 255, 255, 0.75); }
+.tvv-faixa-tempo .tvv-barra { width: 420px; height: 6px; margin: 0 18px; border-radius: 3px; }
+.tvv-faixa-texto small { display: block; margin-top: 12px; font-size: 23px; color: rgba(255, 255, 255, 0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvv-faixa-dica { flex: none; margin: 12px 0 0; font-size: 21px; color: rgba(255, 255, 255, 0.55); }
+.tvv-botoes { flex: none; display: flex; margin-top: 44px; }
+html.legado .gt-logo { background: #37296b; }

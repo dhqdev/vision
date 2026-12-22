@@ -17,6 +17,61 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Vision</title>
+    <!-- Fundo escuro desde o primeiro quadro: na TV não pisca branco enquanto o Vision abre. -->
+    <style>body{background:#0b0a12}</style>
+    <!-- TV antiga (LG e Samsung de 2016 a 2020): marca no <html> o que o navegador não tem, e o
+         CSS de reserva (vite/cssLegado.ts) entra só aí. Navegador novo não ganha classe nenhuma. -->
+    <script>
+      (function () {
+        var h = document.documentElement, c = [];
+        function tem(p, v) { try { return !!(window.CSS && CSS.supports && CSS.supports(p, v)); } catch (e) { return false; } }
+        if (!tem('display', 'grid')) c.push('sem-grid');
+        if (!tem('aspect-ratio', '1')) c.push('sem-aspect');
+        try { document.querySelector(':focus-visible'); } catch (e) { c.push('sem-fv'); }
+        try {
+          // O gap no flex não aparece no CSS.supports: mede uma coluna com dois filhos vazios.
+          var t = document.createElement('div');
+          t.style.cssText = 'display:-webkit-flex;display:flex;-webkit-flex-direction:column;flex-direction:column;row-gap:1px;position:absolute;visibility:hidden';
+          t.appendChild(document.createElement('div'));
+          t.appendChild(document.createElement('div'));
+          h.appendChild(t);
+          if (t.scrollHeight !== 1) c.push('sem-gap');
+          if (getComputedStyle(t.firstChild).minHeight !== 'auto') c.push('sem-min');
+          h.removeChild(t);
+        } catch (e) { c.push('sem-gap'); }
+        if (c.length) h.className += (h.className ? ' ' : '') + c.join(' ') + ' legado';
+      })();
+    </script>
+    <!-- Se o Vision não chegar a desenhar (a internet falhou no meio), tenta de novo sozinho e,
+         depois de duas vezes, avisa em vez de deixar a tela preta. -->
+    <script>
+      (function () {
+        function abriu() { var r = document.getElementById('root'); return !!r && !!r.firstChild; }
+        function falhou() {
+          if (abriu() || document.getElementById('nao-abriu')) return;
+          var vezes = 9;
+          try { vezes = +(sessionStorage.getItem('vision.tentativas') || 0); sessionStorage.setItem('vision.tentativas', vezes + 1); } catch (e) { /* segue */ }
+          if (vezes < 2) { location.reload(); return; }
+          try { sessionStorage.removeItem('vision.tentativas'); } catch (e) { /* segue */ }
+          var d = document.createElement('div');
+          d.id = 'nao-abriu';
+          d.style.cssText = 'position:fixed;top:32%;left:0;right:0;padding:0 24px;text-align:center;color:#fff;font:400 20px/1.5 system-ui,sans-serif';
+          d.innerHTML = '<p style="font-size:28px;font-weight:700;margin:0 0 8px">O Vision não abriu</p><p style="margin:0 0 28px;opacity:.75">Confira a internet e tente de novo.</p><button type="button" style="padding:16px 34px;border:0;border-radius:30px;background:#fff;color:#12121a;font:700 20px system-ui,sans-serif">Tentar de novo</button>';
+          document.body.appendChild(d);
+          var b = d.getElementsByTagName('button')[0];
+          b.onclick = function () { location.reload(); };
+          b.focus();
+        }
+        window.addEventListener('error', function (e) {
+          var el = e.target;
+          if (el && el !== window && /^(SCRIPT|LINK)$/.test(el.tagName) && /\/assets\//.test(el.src || el.href || '')) setTimeout(falhou, 1200);
+        }, true);
+        window.addEventListener('load', function () {
+          setTimeout(falhou, 30000);
+          var i = setInterval(function () { if (abriu()) { clearInterval(i); try { sessionStorage.removeItem('vision.tentativas'); } catch (e) { /* segue */ } } }, 1000);
+        });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

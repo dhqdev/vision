@@ -1,0 +1,212 @@
+/*
+ * Vision na TV (html.modo-tv): a área é sempre 1920 x 1080 (tv/tv.ts), então
+ * tudo aqui é em px. Regras da casa: letra nunca menor que 20px, nada de blur
+ * nem sombra borrada (a TV desenha tudo no processador), e só transform e
+ * opacity se mexem.
+ */
+
+.modo-tv { --tv-margem: 168px; --tv-fundo: #0a0b12; --tv-cartao: #1b1e2e; --tv-roxo: #a78bfa; scrollbar-width: none; }
+.modo-tv, .modo-tv body { background: var(--tv-fundo); overflow-x: hidden; }
+.modo-tv ::-webkit-scrollbar { display: none; }
+.modo-tv body { cursor: default; -webkit-tap-highlight-color: transparent; user-select: none; }
+.modo-tv *:focus { outline: none; }
+.modo-tv .app-vision { min-height: 1080px; }
+
+/* O foco de qualquer coisa que não tem um desenho próprio. */
+.modo-tv .dpad-focused { outline: 4px solid #fff; outline-offset: 4px; }
+
+/* Navegador de TV antiga: ícone e capa não ganham a largura mínima do conteúdo (vite/cssLegado.ts, 4b). */
+html.sem-min svg, html.sem-min img { min-width: 0 !important; }
+.modo-tv .vs-avatar { display: flex; align-items: center; justify-content: center; flex: none; overflow: hidden; border-radius: 22%; background: linear-gradient(150deg, #a78bfa, #6d28d9); color: #fff; font-weight: 800; }
+.modo-tv .vs-avatar.com-desenho { background: none; }
+.modo-tv .vs-avatar img { display: block; width: 100%; height: 100%; }
+
+/* ───────────── A tela ───────────── */
+
+.tv-tela { position: fixed; top: 0; left: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--tv-fundo); color: #fff; font-size: 26px; }
+.tv-vazia { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 300px; }
+.tv-vazia h1 { font-size: 46px; margin: 0 0 14px; }
+.tv-vazia p { font-size: 27px; color: rgba(255, 255, 255, 0.7); margin: 0 0 34px; }
+
+.tv-fundo { position: absolute; top: 0; right: 0; width: 1500px; height: 844px; overflow: hidden; transition: opacity 0.3s; }
+.tv-fundo img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
+.tv-fundo .entrando { animation: tv-aparece 0.42s ease-out both; }
+.tv-fundo .saindo { opacity: 1; }
+.tv-fundo i {
+  position: absolute; top: -1px; left: -1px; right: -1px; bottom: -1px;
+  background:
+    linear-gradient(90deg, #0a0b12 0%, rgba(10, 11, 18, 0.93) 16%, rgba(10, 11, 18, 0.55) 40%, rgba(10, 11, 18, 0.06) 72%, rgba(10, 11, 18, 0.12) 100%),
+    linear-gradient(0deg, #0a0b12 0%, rgba(10, 11, 18, 0.86) 22%, rgba(10, 11, 18, 0.12) 52%, rgba(10, 11, 18, 0) 78%);
+}
+.tv-fundo.apagado { opacity: 0.22; }
+@keyframes tv-aparece { from { opacity: 0; } to { opacity: 1; } }
+
+/* ───────────── O destaque e a vitrine ───────────── */
+
+.tv-heroi { position: absolute; top: 0; left: 0; right: 0; height: 760px; opacity: 0; pointer-events: none; transition: opacity 0.22s; }
+/* Escondido, os botões continuam no lugar: subindo da primeira fileira, o foco volta para eles. */
+.tv-heroi .tv-vitrine-acoes { pointer-events: auto; }
+.no-alto .tv-heroi { opacity: 1; pointer-events: auto; }
+.tv-vitrine { position: absolute; top: 0; left: var(--tv-margem); width: 860px; height: 540px; display: flex; flex-direction: column; justify-content: flex-end; }
+.tv-vitrine.grande { height: 712px; width: 900px; }
+.tv-vitrine-texto { animation: tv-sobe 0.32s ease-out both; }
+@keyframes tv-sobe { from { opacity: 0; transform: translate3d(0, 12px, 0); } to { opacity: 1; transform: none; } }
+.tv-vitrine h1 { font-size: 58px; line-height: 1.08; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 16px; max-height: 128px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tv-vitrine.grande h1 { font-size: 72px; max-height: 158px; }
+.tv-vitrine-logo { display: flex !important; align-items: flex-end; height: 150px; max-height: none !important; }
+.tv-vitrine.grande .tv-vitrine-logo { height: 210px; }
+.tv-vitrine-logo img { max-width: 560px; max-height: 100%; object-fit: contain; object-position: left bottom; }
+.tv-vitrine.grande .tv-vitrine-logo img { max-width: 660px; }
+.tv-vitrine-selo { display: inline-block; margin-bottom: 16px; color: var(--tv-roxo); font-size: 23px; font-weight: 700; letter-spacing: 0.02em; }
+.tv-vitrine-linha { display: flex; align-items: center; margin: 0 0 14px; font-size: 25px; font-weight: 600; color: rgba(255, 255, 255, 0.86); height: 36px; overflow: hidden; }
+.tv-vitrine-linha > span { margin-right: 20px; white-space: nowrap; }
+.tv-nota { color: #ffd34d; }
+.tv-idade { min-width: 36px; height: 34px; line-height: 34px; padding: 0 7px; border-radius: 7px; text-align: center; font-size: 21px; font-weight: 800; color: #fff; }
+.tv-vitrine-sinopse { margin: 0; font-size: 26px; line-height: 1.42; color: rgba(255, 255, 255, 0.78); min-height: 111px; max-height: 111px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.tv-vitrine-sinopse.sem { display: none; }
+.tv-vitrine-dica { margin: 12px 0 0; font-size: 21px; color: rgba(255, 255, 255, 0.55); }
+.tv-vitrine-dica b { color: #fff; }
+.tv-vitrine-progresso { display: block; width: 420px; height: 6px; margin: 0 0 16px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
+.tv-vitrine-progresso i { display: block; height: 100%; background: var(--tv-roxo); }
+.tv-vitrine-acoes { display: flex; margin-top: 30px; }
+
+.tv-botao {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; height: 72px; padding: 0 34px; margin-right: 18px; border: 0; border-radius: 36px;
+  background: rgba(255, 255, 255, 0.16); color: #fff; font: inherit; font-size: 27px; font-weight: 700; white-space: nowrap; transition: transform 0.16s ease-out;
+}
+.tv-botao svg { flex: none; margin-right: 14px; }
+.tv-botao.redondo { width: 72px; padding: 0; }
+.tv-botao.redondo svg { margin: 0; }
+.modo-tv .tv-botao.dpad-focused { background: #fff; color: #12121a; outline: none; transform: scale(1.06); }
+
+/* ───────────── As fileiras ───────────── */
+
+.tv-lista { position: absolute; top: 0; left: var(--tv-margem); width: 1752px; transition: transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
+.tv-fileira { position: relative; transition: opacity 0.2s; }
+.tv-fileira.passou { opacity: 0; }
+.tv-fileira h2 { margin: 0; height: 58px; line-height: 40px; font-size: 29px; font-weight: 700; color: rgba(255, 255, 255, 0.92); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.no-alto .tv-fileira h2 { color: rgba(255, 255, 255, 0.75); }
+.tv-trilho { position: relative; display: flex; width: max-content; transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
+.tvc { position: relative; flex: none; padding: 0; border: 0; border-radius: 14px; background: none; color: #fff; font: inherit; text-align: left; transition: transform 0.16s ease-out; }
+.tvc-img { display: block; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 14px; overflow: hidden; background: var(--tv-cartao); }
+.tvc-img img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.tvc-img .so-capa { object-position: center 18%; }
+.tvc-img em { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 18px 14px; font-style: normal; font-size: 23px; line-height: 1.2; font-weight: 700; background: linear-gradient(0deg, rgba(6, 7, 12, 0.92), rgba(6, 7, 12, 0)); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modo-tv .tvc.dpad-focused { outline: none; transform: scale(1.05); z-index: 2; }
+.modo-tv .tvc.dpad-focused .tvc-img { box-shadow: 0 0 0 4px #fff; }
+
+.tvc-capa .tvc-img em, .tvc-grade .tvc-img em, .tvc-ranking .tvc-img em { background: none; top: 0; bottom: 0; padding: 20px; white-space: normal; display: flex; align-items: center; justify-content: center; text-align: center; }
+.tvc-genero .tvc-img em { background: none; top: 0; padding: 0 20px 16px; display: flex; align-items: flex-end; font-size: 26px; line-height: 1.15; white-space: normal; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+.tvc-servico .tvc-img { background: #161925; }
+.tvc-servico .tvc-img img { top: 18px; left: 50%; width: 82px; height: 82px; margin-left: -41px; border-radius: 18px; }
+.tvc-servico .tvc-img em { background: none; padding: 0 8px 12px; text-align: center; font-size: 21px; }
+
+.tvc-ranking .tvc-numero { position: absolute; left: 0; bottom: -26px; width: 150px; text-align: right; font-size: 270px; line-height: 1; font-weight: 900; letter-spacing: -0.09em; color: #0a0b12; -webkit-text-stroke: 5px rgba(255, 255, 255, 0.5); }
+.tvc-ranking .tvc-img { left: 118px; width: 200px; }
+.modo-tv .tvc-ranking.dpad-focused .tvc-numero { -webkit-text-stroke-color: #fff; }
+
+.tvc-progresso { position: absolute; left: 14px; right: 14px; bottom: 8px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.32); overflow: hidden; }
+.tvc-progresso b { display: block; height: 100%; background: var(--tv-roxo); }
+.tvc-deitado .tvc-progresso ~ em, .tvc-img em + .tvc-progresso { z-index: 1; }
+
+.tvc-nome { position: absolute; top: 100%; left: 2px; right: -14px; padding-top: 12px; }
+.tvc-nome strong { display: block; font-size: 22px; line-height: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255, 255, 255, 0.86); }
+.tvc-nome small { display: block; font-size: 20px; line-height: 26px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modo-tv .tvc.dpad-focused .tvc-nome strong { color: #fff; }
+
+.tv-esqueleto span { border-radius: 14px; background: #171a28; animation: tv-pulsa 1.6s ease-in-out infinite; }
+@keyframes tv-pulsa { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+/* ───────────── Grades, busca e filtros ───────────── */
+
+.tv-grade-topo { position: absolute; top: 0; left: var(--tv-margem); right: 0; padding-top: 56px; z-index: 3; }
+.tv-grade-topo h1 { margin: 0 0 26px; font-size: 48px; line-height: 58px; font-weight: 800; letter-spacing: -0.015em; }
+.tv-grade-marca { display: flex; align-items: center; margin-bottom: 26px; }
+.tv-grade-marca h1 { margin: 0; line-height: 1.1; }
+.tv-grade-marca h1 small { display: block; margin-top: 4px; font-size: 24px; font-weight: 500; letter-spacing: 0; color: rgba(255, 255, 255, 0.65); }
+.modo-tv .tv-grade-marca .st-logo { width: 92px; height: 92px; margin-right: 24px; border-radius: 20px; flex: none; }
+/* As linhas que sobem somem antes de chegar ao título. */
+.tv-grade-janela { position: absolute; top: 0; left: 0; right: 0; bottom: 0; overflow: hidden; }
+.tv-grade-vazia { position: absolute; top: 300px; left: var(--tv-margem); width: 1100px; }
+.tv-grade-vazia h2 { margin: 0 0 12px; font-size: 40px; }
+.tv-grade-vazia p { margin: 0 0 30px; font-size: 26px; line-height: 1.45; color: rgba(255, 255, 255, 0.7); }
+
+.tv-pilulas { width: 1700px; padding: 8px 0 8px 6px; margin-left: -6px; overflow: hidden; }
+.tv-pilulas > div { position: relative; display: flex; width: max-content; transition: transform 0.24s ease-out; }
+.tv-pilula { flex: none; height: 58px; padding: 0 26px; margin-right: 14px; border: 0; border-radius: 29px; background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.86); font: inherit; font-size: 24px; font-weight: 600; white-space: nowrap; }
+.tv-pilula.ativa { background: #4b3a92; color: #fff; }
+.modo-tv .tv-pilula.dpad-focused { background: #fff; color: #12121a; outline: none; }
+
+.tv-busca-lado { position: absolute; top: 60px; left: var(--tv-margem); width: 484px; }
+.tv-busca-campo { display: flex; align-items: center; height: 80px; margin-bottom: 26px; border-radius: 18px; background: rgba(255, 255, 255, 0.1); }
+.tv-busca-campo svg { flex: none; width: 34px; height: 34px; margin: 0 6px 0 22px; color: rgba(255, 255, 255, 0.7); }
+.tv-busca-campo input { flex: 1; min-width: 0; height: 80px; padding: 0 18px 0 10px; border: 0; border-radius: 18px; background: none; color: #fff; font: inherit; font-size: 30px; font-weight: 600; -webkit-appearance: none; appearance: none; }
+.tv-busca-campo input::placeholder { color: rgba(255, 255, 255, 0.5); }
+.tv-busca-campo input::-webkit-search-cancel-button { display: none; }
+.modo-tv .tv-busca-campo input.dpad-focused { outline-offset: -4px; }
+.tv-teclado { display: flex; flex-wrap: wrap; width: 492px; }
+.tv-teclado button { width: 74px; height: 68px; margin: 0 8px 8px 0; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 29px; font-weight: 600; text-transform: uppercase; display: flex; align-items: center; justify-content: center; }
+.tv-teclado button svg { width: 32px; height: 32px; }
+.tv-teclado .larga { width: 156px; text-transform: none; font-size: 24px; }
+.modo-tv .tv-teclado button.dpad-focused { background: #fff; color: #12121a; outline: none; transform: scale(1.08); }
+.tv-busca-dica { margin: 14px 0 0; font-size: 21px; line-height: 1.4; color: rgba(255, 255, 255, 0.5); }
+.tv-busca-resultados { position: absolute; top: 0; left: 712px; right: 0; bottom: 0; overflow: hidden; }
+.tv-busca-resultados .tv-lista { left: 14px; }
+.tv-busca-resultados .tv-grade-vazia { left: 14px; top: 200px; }
+
+/* ───────────── O menu lateral ───────────── */
+
+.menu-tv { position: fixed; top: 0; left: 0; z-index: 60; width: 112px; height: 1080px; overflow: hidden; color: rgba(255, 255, 255, 0.72); }
+.menu-tv::before { content: ""; position: absolute; top: 0; left: 0; width: 860px; height: 100%; opacity: 0; background: linear-gradient(90deg, #08090f 0%, rgba(8, 9, 15, 0.96) 48%, rgba(8, 9, 15, 0) 100%); transition: opacity 0.2s; }
+.menu-tv.aberto { width: 860px; }
+.menu-tv.aberto::before { opacity: 1; }
+.menu-tv-marca { position: absolute; top: 40px; left: 34px; display: flex; align-items: center; height: 48px; }
+.menu-tv-marca span { margin-left: 18px; font-size: 30px; font-weight: 800; letter-spacing: -0.01em; color: #fff; opacity: 0; transition: opacity 0.2s; }
+.menu-tv nav { position: absolute; top: 128px; left: 20px; width: 380px; }
+.menu-tv button { position: relative; display: flex; align-items: center; width: 100%; height: 76px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 38px; background: none; color: inherit; font: inherit; font-size: 28px; font-weight: 600; text-align: left; }
+.menu-tv .menu-tv-perfil { height: 84px; margin-bottom: 22px; border-radius: 42px; }
+.menu-tv-icone { flex: none; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; }
+.menu-tv-icone > svg { width: 34px; height: 34px; }
+.menu-tv-nome { opacity: 0; white-space: nowrap; margin-left: 10px; transition: opacity 0.16s; }
+.menu-tv-nome b { display: block; font-size: 27px; line-height: 32px; }
+.menu-tv-nome small { display: block; font-size: 20px; line-height: 26px; opacity: 0.65; }
+.menu-tv.aberto .menu-tv-nome, .menu-tv.aberto .menu-tv-marca span { opacity: 1; }
+.menu-tv .aceso { color: #fff; }
+.menu-tv .aceso .menu-tv-icone::after { content: ""; position: absolute; left: 24px; bottom: 8px; width: 24px; height: 4px; border-radius: 2px; background: var(--tv-roxo); }
+.modo-tv .menu-tv .dpad-focused { background: #fff; color: #12121a; outline: none; }
+
+/* ───────────── Painéis da TV ───────────── */
+
+.tv-opcoes, .tv-escolha { position: fixed; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 900; background: rgba(4, 5, 10, 0.72); animation: tv-aparece 0.18s ease-out both; }
+.tv-opcoes-painel, .tv-escolha-caixa { position: absolute; top: 0; right: 0; bottom: 0; width: 620px; padding: 90px 50px; background: #141726; animation: tv-entra-direita 0.24s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes tv-entra-direita { from { transform: translate3d(80px, 0, 0); } to { transform: none; } }
+.tv-opcoes h2, .tv-escolha h2 { margin: 0 0 34px; font-size: 38px; line-height: 1.2; }
+.tv-opcao, .tv-escolha button { display: flex; align-items: center; width: 100%; min-height: 78px; margin-bottom: 12px; padding: 10px 28px; border: 0; border-radius: 18px; background: rgba(255, 255, 255, 0.07); color: #fff; font: inherit; font-size: 27px; font-weight: 600; text-align: left; }
+.tv-opcao svg { flex: none; width: 32px; height: 32px; margin-right: 22px; }
+.tv-escolha-caixa > div { max-height: 850px; overflow-y: auto; padding: 6px; margin: -6px; }
+.tv-escolha button[aria-checked='true'] { background: #3b2f78; }
+.modo-tv .tv-opcao.dpad-focused, .modo-tv .tv-escolha button.dpad-focused { background: #fff; color: #12121a; outline: none; }
+.tv-aviso { position: fixed; left: 50%; bottom: 80px; z-index: 990; transform: translateX(-50%); padding: 20px 38px; border-radius: 40px; background: #f4f4f7; color: #14141c; font-size: 27px; font-weight: 600; animation: tv-aparece 0.2s ease-out both; }
+
+/* TV lenta: nada se mexe, só troca. */
+.tv-lenta .tv-lista, .tv-lenta .tv-trilho, .tv-lenta .tvc, .tv-lenta .tv-botao, .tv-lenta .tv-fileira { transition: none; }
+.tv-lenta .tv-vitrine-texto, .tv-lenta .tv-fundo .entrando { animation: none; }
+
+/* ───────────── Entrar ───────────── */
+
+.tv-entrar { background: linear-gradient(120deg, #1a1436 0%, #0c0d17 55%, #0a0b12 100%); }
+.tv-entrar-marca { position: absolute; top: 70px; left: 110px; display: flex; align-items: center; font-size: 42px; font-weight: 800; }
+.tv-entrar-marca span { margin-left: 18px; }
+.tv-entrar-conta { position: absolute; top: 210px; left: 50%; width: 700px; margin-left: -350px; }
+.tv-entrar-conta h1 { margin: 0 0 40px; font-size: 48px; }
+.tv-entrar-conta label { display: block; margin-bottom: 26px; }
+.tv-entrar-conta label span { display: block; margin: 0 0 10px 4px; font-size: 24px; color: rgba(255, 255, 255, 0.7); }
+.tv-entrar-conta input { width: 100%; height: 84px; padding: 0 26px; border: 2px solid rgba(255, 255, 255, 0.18); border-radius: 18px; background: #161929; color: #fff; font: inherit; font-size: 30px; box-sizing: border-box; }
+.tv-entrar-ver { height: 56px; margin-bottom: 26px; padding: 0 22px; border: 0; border-radius: 28px; background: none; color: rgba(255, 255, 255, 0.75); font: inherit; font-size: 24px; }
+.modo-tv .tv-entrar-ver.dpad-focused { background: #fff; color: #12121a; outline: none; }
+.tv-entrar-conta .tv-botao { width: 100%; }
+.tv-entrar-conta .tv-botao[disabled] { opacity: 0.45; }
+.tv-entrar-erro { margin: 0 0 22px; font-size: 25px; color: #ff9b9b; }
+
+/* Embaixo da ficha ou do player, a tela de antes fica como estava, sem ser desenhada. */
+.app-tv > .por-baixo { visibility: hidden; }

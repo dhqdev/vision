@@ -1,0 +1,66 @@
+/* Ajustes, PIN e avisos na TV. */
+
+.tva-lado { position: absolute; top: 0; left: 152px; width: 340px; }
+.tva-lado h1 { margin: 0; padding: 60px 0 34px 28px; font-size: 44px; line-height: 54px; font-weight: 800; }
+.tva-lado .tvv-cat { width: 332px; height: 68px; border-radius: 34px; }
+.tva-miolo { position: absolute; top: 0; left: 560px; width: 1280px; height: 1080px; padding: 66px 12px 120px; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; animation: tv-aparece 0.18s ease-out both; }
+.tva-nota { margin: 0 0 28px; font-size: 26px; line-height: 1.45; color: rgba(255, 255, 255, 0.72); }
+.tva-conta { display: flex; align-items: center; margin-bottom: 40px; }
+.tva-conta > div { margin-left: 34px; }
+.tva-conta strong { display: block; font-size: 44px; line-height: 54px; }
+.tva-conta span { font-size: 25px; color: rgba(255, 255, 255, 0.62); }
+.tva-linha { display: block; position: relative; width: 1000px; min-height: 104px; margin: 0 0 14px; padding: 18px 32px; box-sizing: border-box; border: 0; border-radius: 22px; background: rgba(255, 255, 255, 0.07); color: #fff; font: inherit; text-align: left; }
+.tva-linha b { display: block; font-size: 28px; line-height: 36px; font-weight: 700; }
+.tva-linha small { display: block; font-size: 22px; line-height: 30px; opacity: 0.64; }
+.tva-linha.com-bandeira { display: flex; align-items: center; }
+.tva-linha > i { display: none; position: absolute; right: 34px; top: 50%; margin-top: -22px; font-style: normal; font-size: 34px; line-height: 44px; }
+.tva-linha[aria-pressed='true'] { background: #3b2f78; }
+.tva-linha[aria-pressed='true'] > i { display: block; }
+.modo-tv .tva-linha.dpad-focused { background: #fff; color: #12121a; outline: none; }
+.tva-escolha { margin: 0 0 38px; }
+.tva-escolha h3 { margin: 0 0 6px; font-size: 30px; line-height: 38px; font-weight: 700; }
+.tva-escolha p { margin: 0 0 14px; font-size: 23px; color: rgba(255, 255, 255, 0.6); }
+.tva-escolha > div { display: flex; flex-wrap: wrap; padding-top: 6px; }
+.tva-opcao { flex: none; height: 70px; margin: 0 14px 14px 0; padding: 0 32px; border: 0; border-radius: 35px; background: rgba(255, 255, 255, 0.09); color: #fff; font: inherit; font-size: 25px; font-weight: 600; }
+.tva-opcao[aria-pressed='true'] { background: #5b3fc4; }
+.modo-tv .tva-opcao.dpad-focused { background: #fff; color: #12121a; outline: none; }
+.tva-previa { display: flex; align-items: center; justify-content: center; width: 1000px; height: 190px; margin-bottom: 36px; border-radius: 24px; background: linear-gradient(135deg, #3a4a3e, #1d2a35 60%, #2c2233); }
+.tva-previa span { font-size: 34px; font-weight: 600; }
+.tva-generos { display: flex; flex-wrap: wrap; }
+.tva-genero { position: relative; width: 290px; height: 132px; margin: 0 20px 20px 0; padding: 0 24px; border: 0; border-radius: 20px; color: #fff; font: inherit; font-size: 27px; font-weight: 800; text-align: left; opacity: 0.62; }
+.tva-genero[aria-pressed='true'] { opacity: 1; }
+.tva-genero i { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 20px; background: #fff; color: #12121a; font-style: normal; font-size: 26px; line-height: 40px; text-align: center; }
+.modo-tv .tva-genero.dpad-focused { opacity: 1; outline: none; box-shadow: 0 0 0 5px #fff; }
+
+.tv-pin { position: relative; padding-top: 90px; width: 760px; margin: 0 auto; text-align: center; color: #fff; }
+.tv-pin h1 { margin: 0 0 12px; font-size: 48px; line-height: 58px; font-weight: 800; }
+.tv-pin p { margin: 0; font-size: 26px; color: rgba(255, 255, 255, 0.72); }
+.tv-pin-casas { display: flex; justify-content: center; margin: 38px 0 14px; }
+.tv-pin-casas i { width: 34px; height: 34px; margin: 0 16px; box-sizing: border-box; border: 3px solid rgba(255, 255, 255, 0.55); border-radius: 17px; }
+.tv-pin-casas .cheia { border-color: #fff; background: #fff; }
+.tv-pin-casas.errado i { border-color: #ff8a8a; }
+.tv-pin .tv-pin-erro { height: 40px; font-size: 24px; line-height: 40px; color: #ff9b9b; }
+.tv-pin-teclas { display: flex; flex-wrap: wrap; width: 600px; margin: 14px auto 0; }
+.tv-pin-teclas button { width: 184px; height: 92px; margin: 8px; border: 0; border-radius: 24px; background: rgba(255, 255, 255, 0.1); color: #fff; font: inherit; font-size: 38px; font-weight: 700; }
+.tv-pin-teclas .texto { font-size: 25px; font-weight: 600; background: none; }
+.modo-tv .tv-pin-teclas button.dpad-focused { background: #fff; color: #12121a; outline: none; }
+
+/* Avisos e perguntas (components/Dialogo). */
+.modo-tv .dlg-fundo { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(6, 7, 12, 0.88); }
+.modo-tv .dlg { width: 820px; padding: 48px; gap: 0; border-radius: 30px; background: #1b1e2e; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
+.modo-tv .dlg h2 { margin: 0 0 16px; font-size: 38px; line-height: 48px; }
+.modo-tv .dlg p { margin: 0 0 34px; font-size: 26px; line-height: 38px; }
+.modo-tv .dlg-botoes { margin: 0; }
+.modo-tv .dlg-botao { min-width: 220px; height: 76px; margin-left: 18px; padding: 0 34px; border: 0; border-radius: 38px; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 27px; font-weight: 700; box-shadow: none; }
+.modo-tv .dlg-botao.dpad-focused { background: #fff; color: #12121a; outline: none; }
+.modo-tv .perfis-ligados strong { white-space: nowrap; }
+.modo-tv .perfis-ligados { max-width: 1000px; }
+/* As abas dos avatares (perfis/EscolherAvatar). */
+.modo-tv .av-abas { display: flex; flex-wrap: wrap; gap: 0; margin: 16px 0 6px; overflow: visible; }
+.modo-tv .av-aba { flex: none; height: 56px; margin: 0 12px 12px 0; padding: 0 24px; border-radius: 28px; font-size: 22px; }
+.modo-tv .av-aba.dpad-focused { outline: none; box-shadow: 0 0 0 4px #fff !important; }
+
+/* "Surpreenda-me" (components/Sorteio): a mesma janela, no tamanho da TV. */
+.modo-tv .sorteio-fundo { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(6, 7, 12, 0.92); }
+.modo-tv .sorteio { zoom: 1.7; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.modo-tv .sorteio button.dpad-focused { background: #fff; color: #12121a; outline: none; }

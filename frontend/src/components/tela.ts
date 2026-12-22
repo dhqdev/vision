@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ehTv } from "../tv/tv";
 
 /** Celular (em pé ou deitado): a barra de baixo no lugar da barra do topo. */
 export const CONSULTA_CELULAR = "(max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse)";
@@ -23,7 +24,8 @@ export function useConsulta(consulta: string): boolean {
 }
 
 export const useEhCelular = () => useConsulta(CONSULTA_CELULAR);
-export const ehToque = () => bate(CONSULTA_TOQUE);
+/** A TV também diz "sem mouse": lá quem manda é o controle remoto. */
+export const ehToque = () => !ehTv() && bate(CONSULTA_TOQUE);
 export const poucoMovimento = () => bate("(prefers-reduced-motion: reduce)");
 
 /**

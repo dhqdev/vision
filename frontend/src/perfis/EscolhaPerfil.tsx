@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { currentUser, errorMessage } from '../api';
 import { MarcaVision } from '../components/Marca';
 import { ehTv } from '../epoca/aparelho';
+import { pedirParaSair } from '../tv/tv';
 import { veioDoAviso } from '../lib/avisos';
 import { onboardingDe } from '../onboarding/estado';
 import {
@@ -49,7 +50,7 @@ export function EscolhaPerfil() {
   // Conta nova: o onboarding abre no lugar dela (e já entra no perfil principal no fim).
   // Veio pelo toque num aviso de jogo: vai direto ao canal, no perfil de sempre (com PIN, pergunta).
   const [aberto, setAberto] = useState(() => {
-    if (!currentUser() || jaEscolheu() || onboardingDe(currentUser())) return false;
+    if (!currentUser() || jaEscolheu() || (!ehTv() && onboardingDe(currentUser()))) return false;
     if (!veioDoAviso() || ativo().hasPin) return true;
     marcarEscolhido();
     return false;
@@ -108,11 +109,12 @@ export function EscolhaPerfil() {
       e.stopPropagation();
       if (typeof modo === 'object') setModo('codigo' in modo ? modo.voltar : (modo.volta ?? 'gerenciar'));
       else if (modo === 'gerenciar') setModo('escolher');
+      else if (obrigatoria && ehTv()) pedirParaSair(); // sem perfil não há para onde voltar: o Voltar sai do app
       else fechar();
     };
     window.addEventListener('keydown', tecla, true);
     return () => window.removeEventListener('keydown', tecla, true);
-  }, [aberto, modo, fechar]);
+  }, [aberto, modo, obrigatoria, fechar]);
 
   // Trava a rolagem da página por baixo.
   useEffect(() => {

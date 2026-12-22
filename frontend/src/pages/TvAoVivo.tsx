@@ -26,6 +26,7 @@ import { idAtivo } from "../perfis/perfis";
 import { replaceRoute, withQuery, type Route } from "../router";
 import type { MetaPreview, TvChannelsResponse, TvProgram } from "../types";
 import { startPlayback } from "./Detail";
+import { pecasDaTv } from "../tv/pecas";
 import "../styles/tv-ovion.css";
 
 /** Um canal da lista (das categorias, com o que passa agora) ou da busca (sem guia). */
@@ -115,9 +116,15 @@ interface PropsPalco {
   aoAnterior?: () => void;
   aoProximo?: () => void;
   aoAbrirGuia: () => void;
+  /** Só na TV (tv/CanaisTv.tsx): o canal pelo número e o favorito. */
+  aoNumero: (n: number) => Promise<boolean>;
+  favorito: boolean;
+  aoFavoritar: () => void;
 }
 
-function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnterior, aoProximo, aoAbrirGuia }: PropsPalco) {
+function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnterior, aoProximo, aoAbrirGuia, aoNumero, favorito, aoFavoritar }: PropsPalco) {
+  const AoVivoTv = pecasDaTv.AoVivo;
+  const trocarPara = useRef<((t: Tentativa[]) => void) | null>(null);
   const caixa = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [fase, setFase] = useState<Fase>({ tipo: "buscando" });
@@ -175,6 +182,7 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
         setFase(f);
       });
     };
+    trocarPara.current = tocar;
     buscarFontes(canal, "tv", { novas: rodada > 0 })
       .then((r) => { if (vivo) tocar(tentativasDe(r)); })
       .catch(() => vivo && setFase({ tipo: "fora", motivo: "Não deu para buscar as fontes deste canal." }));
@@ -295,6 +303,11 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
   })();
 
   const recuo = painelAberto && !celular && !cheia;
+  /** A pessoa pediu outra fonte: a de agora vai para o fim da fila. */
+  const trocarFonte = () => {
+    const n = fase.tipo === "tocando" || fase.tipo === "conectando" ? fase.n : 1;
+    trocarPara.current?.([...tentativas.slice(n), ...tentativas.slice(0, n)]);
+  };
 
   return (
     <div ref={caixa} className={`tvo-palco${recuo ? " com-painel" : ""}${mostrar ? " mostrando" : ""}${cheia ? " cheia" : ""}`}
@@ -319,10 +332,15 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
           <span className="tvo-sintonia-pontos" aria-hidden="true"><i /><i /><i /></span>
         </div>
       )}
-      {(fase.tipo === "fora" || fase.tipo === "bloqueado") && <div className={`tvo-status${fase.tipo === "bloqueado" ? " so-botao" : ""}`} role="status" aria-live="polite">{status}</div>}
+      {AoVivoTv && (
+        <AoVivoTv canal={canal} numero={numero} atual={atual} seguinte={seguinte} agora={agora} fase={fase.tipo} listaAberta={painelAberto} aoAbrirLista={aoAlternarPainel}
+          aoZapear={aoProximo && aoAnterior ? (n) => (n > 0 ? aoProximo() : aoAnterior()) : undefined} aoNumero={aoNumero} favorito={favorito} aoFavoritar={aoFavoritar}
+          aoTentar={() => setRodada((r) => r + 1)} aoTocar={() => void video.current?.play()} aoTrocarFonte={tentativas.length > 1 ? trocarFonte : undefined} />
+      )}
+      {!AoVivoTv && (fase.tipo === "fora" || fase.tipo === "bloqueado") && <div className={`tvo-status${fase.tipo === "bloqueado" ? " so-botao" : ""}`} role="status" aria-live="polite">{status}</div>}
 
       {/* A faixa do programa, no alto do vídeo */}
-      <section className={`tvo-programa${mostrar ? " visivel" : ""}${expandido ? " expandido" : ""}`} aria-label={`Agora em ${canal.name}`}>
+      {!AoVivoTv && <section className={`tvo-programa${mostrar ? " visivel" : ""}${expandido ? " expandido" : ""}`} aria-label={`Agora em ${canal.name}`}>
         {atual && <span className="tvo-programa-barra" aria-hidden="true"><i style={{ width: `${progresso(atual, agora)}%` }} /></span>}
         <div className="tvo-programa-conteudo">
           <div className="tvo-programa-canal">
@@ -366,10 +384,10 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
             ))}
           </ol>
         )}
-      </section>
+      </section>}
 
       {/* A barra de vidro com os controles, embaixo */}
-      <div className={`tvo-controles${mostrar ? " visivel" : ""}`}>
+      {!AoVivoTv && <div className={`tvo-controles${mostrar ? " visivel" : ""}`}>
         <div className="tvo-barra-vidro">
           {!celular && (
             <button type="button" className={`tvo-ctl tvo-ctl-canais${painelAberto ? " ativo" : ""}`} onClick={() => { mexeu(); aoAlternarPainel(); }}
@@ -395,7 +413,7 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
           <button type="button" className="tvo-ctl" onClick={aoAbrirGuia} title="Guia de programação (G)" aria-label="Guia de programação"><IconeGuia /></button>
           <button type="button" className="tvo-ctl" onClick={alternarTelaCheia} title="Tela cheia (F)" aria-label={cheia ? "Sair da tela cheia" : "Tela cheia"}><IconeTelaCheia sair={cheia} /></button>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -818,7 +836,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
     const tecla = (e: KeyboardEvent) => {
       const alvo = e.target as HTMLElement | null;
       const digitando = !!alvo && (alvo.tagName === "INPUT" || alvo.tagName === "TEXTAREA" || alvo.isContentEditable);
-      if (guia || document.querySelector(".busca-painel")) return;
+      if (guia || pecasDaTv.Canais || document.querySelector(".busca-painel")) return; // na TV, quem trata é o controle remoto
       if (e.key === "PageUp" || (e.key === "ArrowUp" && e.altKey)) { e.preventDefault(); zapear(-1); return; }
       if (e.key === "PageDown" || (e.key === "ArrowDown" && e.altKey)) { e.preventDefault(); zapear(1); return; }
       if (digitando || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -838,6 +856,26 @@ export default function TvAoVivo({ route }: { route: Route }) {
   }, [categorias, favoritos, atualizado, paginaCat]);
   const fecharGuia = useCallback(() => setGuia(false), []);
 
+  const CanaisTv = pecasDaTv.Canais;
+  // Na TV, escolher um canal abre ele na tela toda.
+  const tocarNaTv = useCallback((c: Canal) => { tocar(atualizado(c)); setPainelAberto(false); }, [tocar, atualizado]);
+  const cheiaNaTv = !!CanaisTv && !painelAberto && !!canal;
+  useEffect(() => {
+    document.documentElement.classList.toggle("tv-canal-cheio", cheiaNaTv);
+    return () => document.documentElement.classList.remove("tv-canal-cheio");
+  }, [cheiaNaTv]);
+  /** O canal pelo número discado no controle (a posição na lista inteira). */
+  const irParaNumero = async (n: number): Promise<boolean> => {
+    for (const x of conhecidos.values()) if (x.n === n) { tocarNaTv(x.c); return true; }
+    const cat = categorias.find((c) => { const i = inicioDa.get(c.id) ?? 0; return n > i && n <= i + c.count; });
+    if (!cat) return false;
+    const r = await get<TvChannelsResponse>(withQuery("/api/tv/channels", { category: cat.id, limit: 1, skip: n - 1 - (inicioDa.get(cat.id) ?? 0) })).catch(() => null);
+    const c = r?.categories[0]?.channels[0];
+    // A lista passa a ser a da categoria dele: as setas seguem dali.
+    if (c) { setFiltro(cat.id); tocarNaTv(c); }
+    return !!c;
+  };
+
   const canalNaTela = canal ? atualizado(canal) : null;
   const zap = plana.length > 1 || categorias.length > 0;
   const semCanais = tv.data && tv.data.total === 0;
@@ -854,9 +892,15 @@ export default function TvAoVivo({ route }: { route: Route }) {
         {(!celular || canalNaTela) && (
           <Palco key="palco" canal={canalNaTela} numero={canalNaTela ? numeroDe(canalNaTela) : undefined} celular={celular} painelAberto={painelAberto}
             aoAlternarPainel={() => setPainelAberto((v) => !v)} aoAbrirGuia={() => setGuia(true)}
+            aoNumero={irParaNumero} favorito={!!canalNaTela && favSet.has(chave(canalNaTela))} aoFavoritar={() => canalNaTela && favoritar(canalNaTela)}
             aoAnterior={zap ? () => zapear(-1) : undefined} aoProximo={zap ? () => zapear(1) : undefined} />
         )}
-        {(celular || painelAberto) && (
+        {CanaisTv && (painelAberto || !canalNaTela) && (
+          <CanaisTv pilulas={pilulas} filtro={filtro} aoFiltrar={setFiltro} canais={plana} ativo={atual} numeroDe={numeroDe} favoritos={favSet} aoFavoritar={favoritar} aoTocar={tocarNaTv}
+            carregando={carregando} erro={erro} aoTentar={() => (catAtiva ? setRodadaCat((r) => r + 1) : tv.reload())}
+            temMais={!!catAtiva && !!paginaCat && !paginaCat.carregando && paginaCat.canais.length < paginaCat.total} aoPedirMais={pedirMaisCat} vazio={vazio} />
+        )}
+        {!CanaisTv && (celular || painelAberto) && (
           <PainelCanais grupos={grupos} pilulas={pilulas} filtro={filtro} aoFiltrar={setFiltro} busca={busca} aoBuscar={setBusca}
             ativo={atual} numeroDe={numeroDe} favoritos={favSet} aoFavoritar={favoritar} aoTocar={tocar}
             total={tv.data?.total ?? 0} inline={celular} aoFechar={() => setPainelAberto(false)}

@@ -16,6 +16,7 @@ import {
   type AjustesPlayer, type Cores, type ModoTela, type Nitidez,
 } from "../lib/ajustesPlayer";
 import { Bandeira } from "./Bandeira";
+import { ehTv } from "../tv/tv";
 import "../styles/ajustes-player.css";
 
 export interface Escolha {
@@ -121,7 +122,7 @@ function Opcao({ ativa, aoEscolher, titulo, detalhe, desligada, lingua }: {
   ativa: boolean; aoEscolher?: () => void; titulo: ReactNode; detalhe?: ReactNode; desligada?: boolean; lingua?: string;
 }) {
   return (
-    <button type="button" className={`pa-opcao${ativa ? " ativa" : ""}${lingua !== undefined ? " com-bandeira" : ""}`} onClick={aoEscolher} disabled={desligada} aria-pressed={ativa}>
+    <button type="button" className={`pa-opcao${ativa ? " ativa" : ""}${lingua !== undefined ? " com-bandeira" : ""}`} onClick={aoEscolher} disabled={desligada} aria-pressed={ativa} data-tv-inicio={ativa ? "" : undefined}>
       {lingua !== undefined && <Bandeira idioma={lingua} className="pa-bandeira" />}
       <span className="pa-opcao-texto">
         <strong>{titulo}</strong>
@@ -138,11 +139,11 @@ function Segmentos<T extends string | number>({ valor, opcoes, aoEscolher, rotul
 }) {
   const i = Math.max(0, opcoes.findIndex(([v]) => v === valor));
   return (
-    <div className="pa-segmentos" role="radiogroup" aria-label={rotulo}
+    <div className="pa-segmentos" role="radiogroup" aria-label={rotulo} data-tv-linha=""
       style={{ "--n": opcoes.length, "--i": i } as CSSProperties}>
       <span className="pa-segmentos-marca" aria-hidden="true" />
       {opcoes.map(([v, nome]) => (
-        <button key={String(v)} type="button" role="radio" aria-checked={v === valor} className={v === valor ? "ativa" : ""} onClick={() => aoEscolher(v)}>
+        <button key={String(v)} type="button" role="radio" aria-checked={v === valor} data-tv-inicio={v === valor ? "" : undefined} className={v === valor ? "ativa" : ""} onClick={() => aoEscolher(v)}>
           {nome}
         </button>
       ))}
@@ -241,7 +242,8 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
       if (e.key !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
-      if (paraTecla.current.pagina !== "inicio") { setSentido(-1); setPagina("inicio"); } else paraTecla.current.aoFechar();
+      // Na TV, o botão do player abriu direto numa página: o Voltar fecha.
+      if (paraTecla.current.pagina !== "inicio" && !(ehTv() && paraTecla.current.pagina === p.paginaInicial)) { setSentido(-1); setPagina("inicio"); } else paraTecla.current.aoFechar();
     };
     window.addEventListener("keydown", tecla, true);
     return () => window.removeEventListener("keydown", tecla, true);
@@ -268,17 +270,17 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
       case "inicio":
         return (
           <>
-            <div className="pa-blocos">
+            <div className="pa-blocos" data-tv-coluna="" data-tv-aberta="">
               <Bloco icone={I.qualidade} rotulo="Qualidade" valor={valorQualidade} aoAbrir={() => ir("qualidade")} apagado={p.qualidades.length <= 1} />
               <Bloco icone={I.servidor} rotulo="Servidor" valor={valorServidor} aoAbrir={() => ir("servidor")} apagado={p.servidores.length <= 1} />
               <Bloco icone={I.legendas} rotulo="Legendas" valor={valorLegenda} aoAbrir={() => ir("legendas")} apagado={!temLegenda} />
               <Bloco icone={I.audio} rotulo="Áudio" valor={valorAudio} aoAbrir={() => ir("audio")} apagado={p.idiomas.length <= 1 && p.faixas.length <= 1 && !p.procurandoIdiomas} />
             </div>
-            <div className="pa-grupo">
+            <div className="pa-grupo" data-tv-coluna="" data-tv-aberta="">
               {!p.aoVivo && <Linha icone={I.lua} titulo="Timer para dormir" valor={p.timer ? restante(p.timer, agora) : undefined} aoAbrir={() => ir("timer")} />}
             </div>
             <hr className="pa-divisor" />
-            <div className="pa-grupo">
+            <div className="pa-grupo" data-tv-coluna="" data-tv-aberta="">
               <Interruptor icone={I.legendaTela} titulo="Legendas" ligado={!!p.legenda} aoMudar={ligarLegendas} desligado={!temLegenda}
                 detalhe={!temLegenda ? (p.procurandoLegendas ? "Procurando legendas…" : "Nenhuma para este título") : undefined} />
               <Linha icone={I.velocimetro} titulo="Reprodução" aoAbrir={() => ir("reproducao")} />
@@ -289,7 +291,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
       case "qualidade":
         return (
           <>
-            <div className="pa-lista">
+            <div className="pa-lista" data-tv-coluna="" data-tv-aberta="">
               {p.qualidades.length > 1
                 ? p.qualidades.map((q) => (
                   <Opcao key={q.id} ativa={p.qualidade === q.id} aoEscolher={() => p.aoEscolherQualidade(q.id)} titulo={q.titulo} detalhe={q.detalhe} />
@@ -312,7 +314,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
       case "servidor":
         return (
           <>
-            <div className="pa-lista">
+            <div className="pa-lista" data-tv-coluna="" data-tv-aberta="">
               {p.servidores.length > 0
                 ? p.servidores.map((s) => (
                   <Opcao key={s.id} ativa={p.servidor === s.id} aoEscolher={() => p.aoEscolherServidor(s.id)} titulo={s.titulo} detalhe={s.detalhe} />
@@ -325,7 +327,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
       case "legendas":
         return (
           <>
-            <div className="pa-lista">
+            <div className="pa-lista" data-tv-coluna="" data-tv-aberta="">
               <Opcao ativa={!p.legenda} aoEscolher={() => p.aoEscolherLegenda("")} titulo="Desligadas" />
               {p.legendas.map((l) => (
                 <Opcao key={l.id} ativa={p.legenda === l.id} aoEscolher={() => p.aoEscolherLegenda(l.id)} titulo={l.titulo} detalhe={l.detalhe} />
@@ -340,7 +342,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
                   <div className="pa-linha-titulo"><h4>Sincronia</h4>
                     {p.atrasoLegenda !== 0 && <button type="button" className="pa-refazer" onClick={() => p.aoMudarAtrasoLegenda(0)} aria-label="Voltar ao tempo original">{I.refazer}</button>}
                   </div>
-                  <div className="pa-passo">
+                  <div className="pa-passo" data-tv-linha="">
                     <button type="button" onClick={() => p.aoMudarAtrasoLegenda(Math.max(-10, p.atrasoLegenda - 0.25))} aria-label="Adiantar a legenda">−</button>
                     <span>
                       <strong>{p.atrasoLegenda === 0 ? "Original" : `${numero(Math.abs(p.atrasoLegenda))} s`}</strong>
@@ -359,7 +361,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
             {p.idiomas.length > 0 && (
               <div className="pa-secao pa-secao-primeira">
                 {p.faixas.length > 1 && <h4>Idioma</h4>}
-                <div className="pa-lista pa-idiomas">
+                <div className="pa-lista pa-idiomas" data-tv-coluna="" data-tv-aberta="">
                   {p.idiomas.map((v) => (
                     <Opcao key={v.id} lingua={v.lingua ?? ""} ativa={p.idioma === v.id} aoEscolher={() => p.aoEscolherIdioma(v.id)} titulo={v.titulo} detalhe={v.detalhe} />
                   ))}
@@ -371,7 +373,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
             {p.faixas.length > 1 && (
               <div className={`pa-secao${p.idiomas.length > 0 ? "" : " pa-secao-primeira"}`}>
                 {p.idiomas.length > 0 && <h4>Faixas deste vídeo</h4>}
-                <div className="pa-lista pa-idiomas">
+                <div className="pa-lista pa-idiomas" data-tv-coluna="" data-tv-aberta="">
                   {p.faixas.map((f) => (
                     <Opcao key={f.id} lingua={f.lingua ?? ""} ativa={p.faixa === f.id} aoEscolher={p.faixasTravadas ? undefined : () => p.aoEscolherFaixa(f.id)}
                       desligada={!!p.faixasTravadas && p.faixa !== f.id} titulo={f.titulo} detalhe={f.detalhe} />
@@ -381,10 +383,10 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
               </div>
             )}
             {p.idiomas.length === 0 && p.faixas.length <= 1 && !p.procurandoIdiomas && (
-              <div className="pa-lista pa-idiomas"><Opcao ativa lingua={p.faixas[0]?.lingua ?? ""} titulo={p.faixas[0]?.titulo ?? "Original"} detalhe="Este vídeo tem um áudio só." desligada /></div>
+              <div className="pa-lista pa-idiomas" data-tv-coluna="" data-tv-aberta=""><Opcao ativa lingua={p.faixas[0]?.lingua ?? ""} titulo={p.faixas[0]?.titulo ?? "Original"} detalhe="Este vídeo tem um áudio só." desligada /></div>
             )}
             <hr className="pa-divisor" />
-            <div className="pa-grupo">
+            <div className="pa-grupo" data-tv-coluna="" data-tv-aberta="">
               <Interruptor ligado={a.nivelar} aoMudar={(v) => p.aoMudarAjustes({ nivelar: v })} desligado={!p.somDisponivel}
                 titulo="Nivelar volume" detalhe="Sobe os diálogos baixos e segura as explosões" />
               <Interruptor ligado={a.vozes} aoMudar={(v) => p.aoMudarAjustes({ vozes: v })} desligado={!p.somDisponivel}
@@ -399,7 +401,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
             <p className="pa-aviso pa-aviso-topo">
               {p.timer ? `O vídeo pausa sozinho: ${p.timer.tipo === "episodio" ? "no fim deste episódio" : `daqui a ${restante(p.timer, agora)}`}.` : "Pausa o vídeo sozinho depois de um tempo, para você não perder onde parou."}
             </p>
-            <div className="pa-lista">
+            <div className="pa-lista" data-tv-coluna="" data-tv-aberta="">
               <Opcao ativa={!p.timer} aoEscolher={() => p.aoMudarTimer(null)} titulo="Desligado" />
               {TIMERS.map((m) => (
                 <Opcao key={m} ativa={p.timer?.tipo === "min" && p.timer.minutos === m}
@@ -452,7 +454,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
             {p.proximo && (
               <>
                 <hr className="pa-divisor" />
-                <div className="pa-grupo">
+                <div className="pa-grupo" data-tv-coluna="" data-tv-aberta="">
                   <Interruptor ligado={p.proximoAutomatico} aoMudar={p.aoMudarProximoAutomatico}
                     titulo="Próximo episódio sozinho" detalhe="Começa o próximo assim que este acabar" />
                   <Linha icone={I.seta} titulo={`Assistir agora: ${p.proximo}`} aoAbrir={p.aoTocarProximo} />
@@ -504,7 +506,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
           </div>
         </header>
         <div ref={cartao} className="pa-cartao">
-          <div key={pagina} className={`pa-pagina ${sentido > 0 ? "entra-frente" : "entra-tras"}`}>
+          <div key={pagina} className={`pa-pagina ${sentido > 0 ? "entra-frente" : "entra-tras"}`} data-tv-pilha="">
             {pagina !== "inicio" && (
               <div className="pa-pagina-topo">
                 <button type="button" onClick={() => ir("inicio")} aria-label="Voltar">{I.voltar}</button>

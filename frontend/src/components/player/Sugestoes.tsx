@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { parecidosCom } from "../../lib/porGenero";
+import { ehTv } from "../../tv/tv";
 import type { MetaPreview } from "../../types";
 import { Trilho } from "../Trilho";
 import { imagemPara } from "../../lib/imagens";
@@ -29,13 +30,13 @@ export function SugestoesDoPlayer({ itens, fim, aoFechar, aoEscolher }: {
   aoEscolher: (m: MetaPreview) => void;
 }) {
   useEffect(() => {
-    const f = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); aoFechar(); } };
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); aoFechar(); } };
     window.addEventListener("keydown", f, true);
     return () => window.removeEventListener("keydown", f, true);
   }, [aoFechar]);
 
   return (
-    <div className={`pv-sugestoes${fim ? " fim" : ""}`} onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) aoFechar(); }}>
+    <div className={`pv-sugestoes${fim ? " fim" : ""}`} data-tv-janela="" onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) aoFechar(); }}>
       <section className="pv-sugestoes-painel" aria-label="Mais títulos">
         <header>
           <div>
@@ -51,7 +52,10 @@ export function SugestoesDoPlayer({ itens, fim, aoFechar, aoEscolher }: {
             {Array.from({ length: 8 }, (_, i) => <span key={i} className="pv-sugestao-esqueleto" style={{ animationDelay: `${i * 80}ms` }} />)}
           </div>
         ) : itens.length === 0 ? (
-          <p className="pv-sugestoes-vazio">Nada parecido por aqui agora. Volte à ficha para ver o catálogo.</p>
+          <>
+            <p className="pv-sugestoes-vazio">Nada parecido por aqui agora. Volte à ficha para ver o catálogo.</p>
+            {ehTv() && <button type="button" className="tv-botao" onClick={aoFechar}>Voltar ao vídeo</button>}
+          </>
         ) : (
           <Trilho rotulo="Sugestões" faixaClassName="pv-sugestoes-lista">
             {itens.map((m, i) => (

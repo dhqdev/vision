@@ -1,6 +1,7 @@
 /** Pede o PIN de 4 números do perfil (entrar, sair do Kids, editar, gerenciar). Conferido no servidor. */
 import { useEffect, useRef, useState } from 'react';
 import { conferirPin, type Perfil } from './perfis';
+import { pecasDaTv } from '../tv/pecas';
 
 export function PedirCodigo({ perfil, motivo, aoConfirmar, aoCancelar }: {
   perfil: Perfil;
@@ -25,6 +26,14 @@ export function PedirCodigo({ perfil, motivo, aoConfirmar, aoCancelar }: {
     campo.current?.focus();
   };
 
+  const mudar = (v: string) => {
+    setCodigo(v);
+    setErro(false);
+    if (v.length === 4) void enviar(v);
+  };
+
+  const PinTv = pecasDaTv.Pin;
+  if (PinTv) return <PinTv titulo={`PIN do perfil ${perfil.name}`} motivo={motivo} codigo={codigo} erro={erro} conferindo={conferindo} aoMudar={mudar} aoCancelar={aoCancelar} />;
   return (
     <div className="perfis-caixa perfis-codigo">
       <h1 id="perfis-titulo">PIN do perfil {perfil.name}</h1>
@@ -40,12 +49,7 @@ export function PedirCodigo({ perfil, motivo, aoConfirmar, aoCancelar }: {
         placeholder="••••"
         value={codigo}
         disabled={conferindo}
-        onChange={(e) => {
-          const v = e.target.value.replace(/\D/g, '').slice(0, 4);
-          setCodigo(v);
-          setErro(false);
-          if (v.length === 4) void enviar(v);
-        }}
+        onChange={(e) => mudar(e.target.value.replace(/\D/g, '').slice(0, 4))}
         onKeyDown={(e) => { if (e.key === 'Enter') void enviar(); }}
       />
       <p className="perfis-aviso" role="alert">{erro ? 'PIN errado. Tente de novo.' : ''}</p>

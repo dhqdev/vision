@@ -13,6 +13,7 @@ tecla() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.7; done; }
 CIMA=19 BAIXO=20 ESQ=21 DIR=22 OK=23 VOLTAR=4
 
 python3 -m pip install --quiet --break-system-packages opencv-python-headless 2>/dev/null || python3 -m pip install --quiet opencv-python-headless
+pkill -x vision; sleep 1   # sobra da primeira tentativa
 VISION_ADDR=127.0.0.1:18100 VISION_WEB_DIR="$PWD/frontend/dist" VISION_DATA_DIR=/tmp/dados VISION_AUTO_UPDATE=false \
   VISION_TORRENT_ENABLED=false VISION_ALLOW_LOOPBACK=true VISION_SUPERADMIN_EMAIL=tv@example.com VISION_SUPERADMIN_PASSWORD=Emulador-12345 \
   /tmp/vision > "$F/servidor.txt" 2>&1 &

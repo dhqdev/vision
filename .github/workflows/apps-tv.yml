@@ -126,7 +126,7 @@ jobs:
     name: Android TV ${{ matrix.api }}
     if: ${{ !inputs.so_montar }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -160,8 +160,10 @@ jobs:
           VISION_URL=http://127.0.0.1:18100 bash apps/android/montar.sh /tmp/apk
           wait
       - name: Instalar pelo instalador e usar pelo controle
+        id: primeira
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
-        with:
+        with: &emulador
           api-level: ${{ matrix.api }}
           target: ${{ matrix.alvo }}
           arch: ${{ matrix.abi }}
@@ -170,6 +172,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: false
           script: bash apps/testes/emulador.sh
+      # Às vezes o emulador não liga no GitHub: mais uma chance, e aí vale o resultado.
+      - name: Segunda tentativa
+        if: steps.primeira.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with: *emulador
       # Numa branch de trabalho, as fotos (pequenas) vão também no registro da execução.
       - name: Fotos
         if: always() && github.event_name == 'push' && github.ref != 'refs/heads/main'

@@ -24,6 +24,16 @@ export interface DadosDasFontes {
 const nomeDaFonte = (s: StreamItem, comNomes: boolean) =>
   comNomes ? [s.addon.name, s.info.quality, s.audio === "dublado" ? "Dublado" : s.audio ? "Legendado" : ""].filter(Boolean).join(" · ") : s.label || s.info.quality || "Opção";
 
+/** Nomes iguais ganham um número, para dar para escolher entre eles. */
+function nomesDasFontes(opcoes: StreamItem[], comNomes: boolean): string[] {
+  const vezes = new Map<string, number>();
+  return opcoes.map((s) => {
+    const nome = nomeDaFonte(s, comNomes), n = (vezes.get(nome) ?? 0) + 1;
+    vezes.set(nome, n);
+    return n > 1 ? `${nome} · ${n}` : nome;
+  });
+}
+
 export function FontesTv({ carregando, erro, tentar, semNada, semTocar, idiomas, idioma, aoIdioma, opcoes, escolhida, aoTocar, comNomes }: DadosDasFontes) {
   if (carregando) return <section className="tvf-bloco tvf-fontes"><h2>Áudio e qualidade</h2><p className="tvf-aviso">Preparando o vídeo…</p></section>;
   if (erro || semNada || semTocar) {
@@ -35,6 +45,7 @@ export function FontesTv({ carregando, erro, tentar, semNada, semTocar, idiomas,
       </section>
     );
   }
+  const nomes = nomesDasFontes(opcoes, comNomes);
   return (
     <section className="tvf-bloco tvf-fontes" data-tv-pilha="" data-tv-aberta="">
       <h2>Áudio e qualidade</h2>
@@ -55,7 +66,7 @@ export function FontesTv({ carregando, erro, tentar, semNada, semTocar, idiomas,
         <Fila rotulo="Qualidade">
           {opcoes.map((s, i) => (
             <button key={i} type="button" className="tvf-opcao" onClick={() => aoTocar(s)}>
-              <span><b>{nomeDaFonte(s, comNomes)}</b><small>{s === escolhida ? "Recomendada para a sua TV" : "Assistir nesta versão"}</small></span>
+              <span><b>{nomes[i]}</b><small>{s === escolhida ? "Recomendada para a sua TV" : "Assistir nesta versão"}</small></span>
             </button>
           ))}
         </Fila>

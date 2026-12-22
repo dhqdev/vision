@@ -30,6 +30,7 @@ __pycache__/
 
 # Apps montados (apps/montar.sh)
 apps/saida/
+frontend/public/apps/
 apps/instalador/pacotes/*
 !apps/instalador/pacotes/pacotes.go
 apps/instalador/*.syso

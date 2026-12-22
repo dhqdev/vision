@@ -156,7 +156,8 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 
 /* ───────────── O menu lateral ───────────── */
 
-.menu-tv { position: fixed; top: 0; left: 0; z-index: 60; width: 112px; height: 1080px; overflow: hidden; color: rgba(255, 255, 255, 0.72); }
+/* O fundo próprio cobre o cartão que sai pela esquerda quando a fileira anda. */
+.menu-tv { position: fixed; top: 0; left: 0; z-index: 60; width: 160px; height: 1080px; overflow: hidden; color: rgba(255, 255, 255, 0.72); background: linear-gradient(90deg, #0a0b12 0, #0a0b12 100px, rgba(10, 11, 18, 0) 156px) no-repeat; }
 .menu-tv::before { content: ""; position: absolute; top: 0; left: 0; width: 860px; height: 100%; opacity: 0; background: linear-gradient(90deg, #08090f 0%, rgba(8, 9, 15, 0.96) 48%, rgba(8, 9, 15, 0) 100%); transition: opacity 0.2s; }
 .menu-tv.aberto { width: 860px; }
 .menu-tv.aberto::before { opacity: 1; }

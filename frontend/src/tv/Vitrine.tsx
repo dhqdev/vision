@@ -73,7 +73,7 @@ export function Vitrine({ item, ficha, grande, selo, acoes, dica }: {
         <p className="tv-vitrine-linha">
           {nota && <span className="tv-nota">★ {nota}</span>}
           {idade && <span className="tv-idade" style={{ background: COR_IDADE[idade] ?? "#333" }}>{idade}</span>}
-          {[item.linha, ano, tempo, ...(generos.length ? generos : [rotuloTipo(m.type)])].filter(Boolean).map((t, i) => <span key={i}>{t}</span>)}
+          {[item.linha, ano, tempo, ...(generos.length ? generos : [rotuloTipo(m.type)])].filter((t, i, l) => t && l.indexOf(t) === i).map((t, i) => <span key={i}>{t}</span>)}
         </p>
         {item.progresso !== undefined && <span className="tv-vitrine-progresso"><i style={{ width: `${Math.round(item.progresso * 100)}%` }} /></span>}
         <p className={`tv-vitrine-sinopse${ficha !== undefined && !sinopse ? " sem" : ""}`}>{sinopse}</p>

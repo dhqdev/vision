@@ -1168,6 +1168,7 @@ paths:
         - $ref: "#/components/parameters/sig"
       responses:
         "200": { description: video/mp4 }
+        "429": { description: Servidor ocupado com outras conversões (as que só trocam o áudio têm um limite próprio, maior que o das de vídeo) }
   /api/stream/probe:
     get:
       tags: [Streaming]

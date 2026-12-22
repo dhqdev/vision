@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,8 +26,13 @@ type Transcoder struct {
 	internalURL     string
 	allowVideo      bool
 	readRate        bool // ffmpeg >= 6.1: -readrate with an initial burst
-	sem             chan struct{}
-	log             *slog.Logger
+	// Conversions running at once. Re-encoding the video takes most of a CPU
+	// and some 400 MB; changing only the audio (every dual-audio film whose
+	// first track is not the language asked for), 3% of a CPU and 70 MB.
+	videoSlots chan struct{}
+	audioSlots chan struct{}
+	slotWait   time.Duration
+	log        *slog.Logger
 
 	probeMu sync.Mutex
 	probes  map[string]*probeEntry
@@ -57,7 +63,8 @@ func NewTranscoder(ffmpeg, ffprobe, internalURL string, allowVideo bool, maxConc
 		maxConcurrent = 2
 	}
 	t := &Transcoder{ffmpeg: fp, ffprobe: pp, internalURL: strings.TrimRight(internalURL, "/"), allowVideo: allowVideo,
-		sem: make(chan struct{}, maxConcurrent), log: log, probes: map[string]*probeEntry{}}
+		videoSlots: make(chan struct{}, maxConcurrent), audioSlots: make(chan struct{}, min(24, 4+2*runtime.GOMAXPROCS(0))),
+		slotWait: 3 * time.Second, log: log, probes: map[string]*probeEntry{}}
 	t.readRate = supportsReadRate(t.Version())
 	t.hls.init(maxConcurrent + 1)
 	cleanOldHLSDirs()
@@ -314,13 +321,6 @@ func (t *Transcoder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	select {
-	case t.sem <- struct{}{}:
-		defer func() { <-t.sem }()
-	default:
-		http.Error(w, "too many concurrent transcodes", http.StatusTooManyRequests)
-		return
-	}
 	start, _ := strconv.ParseFloat(q.Get("t"), 64)
 	audio := -1 // by language, else the file's default track
 	if v := q.Get("audio"); v != "" {
@@ -333,10 +333,19 @@ func (t *Transcoder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if audio < 0 {
 		audio = PickAudio(probe, q.Get("lang"), q.Get("orig"))
 	}
+	args, copyVideo := t.encodeArgs(u, start, audio, probe, false)
+	slots := t.videoSlots
+	if copyVideo {
+		slots = t.audioSlots
+	}
+	if !takeSlot(r.Context(), slots, t.slotWait) {
+		http.Error(w, "too many concurrent transcodes", http.StatusTooManyRequests)
+		return
+	}
+	defer func() { <-slots }()
 	if probe != nil && probe.Duration > 0 {
 		w.Header().Set("X-Vision-Duration", strconv.FormatFloat(probe.Duration, 'f', 3, 64))
 	}
-	args, copyVideo := t.encodeArgs(u, start, audio, probe, false)
 	args = append(args, "-f", "mp4", "-movflags", "frag_keyframe+empty_moov+default_base_moof", "pipe:1")
 
 	cmd := exec.CommandContext(r.Context(), t.ffmpeg, args...)
@@ -359,6 +368,21 @@ func (t *Transcoder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err := cmd.Wait(); err != nil && r.Context().Err() == nil {
 		t.log.Warn("ffmpeg exited with error", "err", err, "stderr", stderr.String())
 	}
+}
+
+// takeSlot takes a place among the running conversions. When all are taken it
+// waits a little: on a seek or a change of track, the new request arrives
+// before the browser has closed the one it replaces.
+func takeSlot(ctx context.Context, slots chan struct{}, wait time.Duration) bool {
+	timeout := time.NewTimer(wait)
+	defer timeout.Stop()
+	select {
+	case slots <- struct{}{}:
+		return true
+	case <-timeout.C:
+	case <-ctx.Done():
+	}
+	return false
 }
 
 type limitedWriter struct {

@@ -1545,6 +1545,7 @@ Parâmetros:
 Respostas:
 
 - `200`: video/mp4
+- `429`: Servidor ocupado com outras conversões (as que só trocam o áudio têm um limite próprio
 
 ### `GET /api/stream/probe`
 

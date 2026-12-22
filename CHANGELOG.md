@@ -10,7 +10,17 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-22
+
 - Séries: o botão Próximo e a reprodução automática seguem por todos os episódios (paravam no segundo), sem sair da tela cheia e sem oferecer o que ainda não estreou.
+
+### Correções
+
+- o Próximo das séries continua em todos os episódios, sem sair da tela cheia (80fe24b)
+
+### Outras mudanças
+
+- nota do Próximo no CHANGELOG (c69fc98)
 
 ## [0.22.0] - 2026-12-22
 
@@ -313,7 +323,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.22.1...HEAD
+[0.22.1]: https://github.com/dhqdev/vision/releases/tag/v0.22.1
 [0.22.0]: https://github.com/dhqdev/vision/releases/tag/v0.22.0
 [0.21.0]: https://github.com/dhqdev/vision/releases/tag/v0.21.0
 [0.20.0]: https://github.com/dhqdev/vision/releases/tag/v0.20.0

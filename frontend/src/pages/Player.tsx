@@ -1027,8 +1027,10 @@ function PlayerView({ state, aviso }: { state: PlayState; aviso?: string }) {
   const sondou = useRef(false);
   useEffect(() => {
     if ((!tocando && !conferirCedo) || sondou.current || aoVivo || !pb.probeUrl || (pb.kind !== "http" && pb.kind !== "torrent")) return;
-    sondou.current = true;
+    // A marca fica para quando a consulta sai: o vídeo parando para carregar logo
+    // no começo cancela esta espera, e a próxima volta marca de novo.
     const t = window.setTimeout(() => {
+      sondou.current = true;
       get<{ picked?: number; streams: { type: string; language?: string; channels?: number; title?: string; default?: boolean }[] }>((pb.probeUrl ?? "") + idiomaNaUrl)
         .then((r) => {
           setFaixaDoServidor(r.picked ?? null);

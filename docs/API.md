@@ -677,7 +677,8 @@ Respostas:
 Primeira página de cada catálogo que não exige extras (tela inicial)  
 Acesso: **usuário logado**
 
-Responde em até `VISION_BOARD_TIMEOUT` (padrão 3s): os catálogos que ainda não responderam
+Responde em até `VISION_BOARD_TIMEOUT` (padrão 3s), ou já em 1/3 desse tempo se houver pelo
+menos 4 fileiras prontas: os catálogos que ainda não responderam
 voltam com `pending: true` (sem itens) e continuam carregando em segundo plano — peça de novo
 a linha em `/api/catalog/...` em alguns segundos. Catálogos já vistos são servidos do cache
 mesmo vencidos (e atualizados em segundo plano), e falhas recentes não são repetidas.

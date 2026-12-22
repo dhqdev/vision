@@ -3,6 +3,8 @@
 package main
 
 import (
+	"bufio"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -120,7 +123,9 @@ func run() error {
 	mediaHTTP := netguard.NewClient(policy, 0) // long-lived media streams: contexts bound them
 	subsHTTP := netguard.NewClient(policy, 30*time.Second)
 
-	client := stremio.NewClient(addonHTTP, cache.New[[]byte](cfg.CacheMaxEntries), cfg.AddonTimeout)
+	answers := cache.New[[]byte](cfg.CacheMaxEntries)
+	restoreCatalogs(answers, filepath.Join(cfg.DataDir, "catalogs.cache"), log)
+	client := stremio.NewClient(addonHTTP, answers, cfg.AddonTimeout)
 	addonSvc := addons.NewService(st, client, cfg.DefaultAddons, cfg.RegistrySources, log.With("component", "addons"))
 	authSvc := auth.NewService(st, cfg.JWTSecret, cfg.AccessTokenTTL, cfg.RefreshTokenTTL)
 	signer := streaming.NewSigner(cfg.JWTSecret, cfg.StreamTokenTTL)
@@ -160,15 +165,13 @@ func run() error {
 	addonSvc.SetRouter(router)
 	agg := aggregator.New(client, cfg.AddonTimeout, log.With("component", "aggregator"))
 	agg.Router, agg.SoftTimeout, agg.BoardTimeout = router, cfg.StreamSoftTimeout, cfg.BoardTimeout
-	routingCtx, stopRouting := context.WithCancel(ctx)
-	routingDone := make(chan struct{})
-	go func() {
-		defer close(routingDone)
-		saveRouting(routingCtx, st, router, log)
-	}()
-	defer func() { // save the ranking one last time on the way out
-		stopRouting()
-		<-routingDone
+	savingCtx, stopSaving := context.WithCancel(ctx)
+	var saving sync.WaitGroup
+	saving.Go(func() { saveRouting(savingCtx, st, router, log) })
+	saving.Go(func() { keepCatalogs(savingCtx, answers, filepath.Join(cfg.DataDir, "catalogs.cache"), log) })
+	defer func() { // save both one last time on the way out
+		stopSaving()
+		saving.Wait()
 	}()
 
 	go func() {
@@ -321,8 +324,9 @@ func warmCatalogs(ctx context.Context, every time.Duration, addonSvc *addons.Ser
 	if every <= 0 {
 		return
 	}
-	t := time.NewTimer(20 * time.Second) // after the first add-on manifests are in
+	t := time.NewTimer(3 * time.Second)
 	defer t.Stop()
+	first := true
 	for {
 		select {
 		case <-ctx.Done():
@@ -334,7 +338,69 @@ func warmCatalogs(ctx context.Context, every time.Duration, addonSvc *addons.Ser
 				rows := agg.WarmBoard(ctx, list)
 				log.Debug("catalogs warmed", "rows", rows, "took", time.Since(start).Round(time.Millisecond))
 			}
+			if first { // again once a new install has its first add-on manifests in
+				first = false
+				t.Reset(min(every, 20*time.Second))
+				continue
+			}
 			t.Reset(every)
+		}
+	}
+}
+
+// catalogsMax bounds the catalogs kept on disk between restarts.
+const catalogsMax = 48 << 20
+
+// restoreCatalogs brings back the catalogs and title pages of the last run:
+// after an update of the server the screens still open at once, while fresh
+// copies come in the background.
+func restoreCatalogs(c *cache.Cache[[]byte], path string, log *slog.Logger) {
+	f, err := os.Open(path)
+	if err != nil {
+		return // first run
+	}
+	defer f.Close()
+	z, err := gzip.NewReader(bufio.NewReader(f))
+	if err == nil {
+		var n int
+		if n, err = c.Restore(z); err == nil {
+			log.Info("catalogs restored from the last run", "entries", n)
+			return
+		}
+	}
+	log.Warn("catalogs of the last run not restored", "err", err)
+}
+
+// keepCatalogs saves them every 10 minutes and on shutdown. Only the owner can
+// read the file: like the database, it has the add-on addresses.
+func keepCatalogs(ctx context.Context, c *cache.Cache[[]byte], path string, log *slog.Logger) {
+	save := func() error {
+		f, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(f.Name())
+		z, _ := gzip.NewWriterLevel(f, gzip.BestSpeed)
+		_, err = c.Snapshot(z, func(b []byte) int { return len(b) }, catalogsMax)
+		if err = errors.Join(err, z.Close(), f.Close()); err != nil {
+			return err
+		}
+		return os.Rename(f.Name(), path)
+	}
+	t := time.NewTicker(10 * time.Minute)
+	defer t.Stop()
+	for {
+		done := false
+		select {
+		case <-t.C:
+		case <-ctx.Done():
+			done = true
+		}
+		if err := save(); err != nil {
+			log.Warn("save catalogs", "err", err)
+		}
+		if done {
+			return
 		}
 	}
 }

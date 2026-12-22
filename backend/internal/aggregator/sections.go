@@ -264,7 +264,7 @@ func (g *Aggregator) SameChannel(ctx context.Context, list []addons.Installed, s
 	if len(jobs) == 0 {
 		return nil
 	}
-	rows := g.runCatalogs(ctx, jobs, 0, 3*time.Second)
+	rows := g.runCatalogs(ctx, jobs, 0, 3*time.Second, 0)
 	byAddon := map[string]ChannelMatch{}
 	for i, r := range rows {
 		for _, m := range r.Items {

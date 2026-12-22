@@ -23,10 +23,10 @@ import (
 
 // Aggregator performs aggregated add-on requests.
 type Aggregator struct {
-	client      *stremio.Client
-	timeout     time.Duration
-	concurrency int
-	log         *slog.Logger
+	client   *stremio.Client
+	timeout  time.Duration
+	perAddon int // catalogs asked at once to the same add-on
+	log      *slog.Logger
 
 	// Router ranks the system add-ons per kind of content (nil: collection order).
 	Router *routing.Tracker
@@ -43,7 +43,7 @@ type Aggregator struct {
 
 // New creates an aggregator.
 func New(c *stremio.Client, timeout time.Duration, log *slog.Logger) *Aggregator {
-	return &Aggregator{client: c, timeout: timeout, concurrency: 8, log: log}
+	return &Aggregator{client: c, timeout: timeout, perAddon: 8, log: log}
 }
 
 // AddonRef identifies the add-on a result came from.
@@ -174,7 +174,7 @@ func (g *Aggregator) Board(ctx context.Context, list []addons.Installed, typ, se
 			}
 		}
 	}
-	return g.runCatalogs(ctx, jobs, limit, g.BoardTimeout)
+	return g.runCatalogs(ctx, jobs, limit, g.BoardTimeout, g.BoardTimeout/3)
 }
 
 // WarmBoard loads every board catalog into the cache (no deadline, nothing
@@ -188,7 +188,7 @@ func (g *Aggregator) WarmBoard(ctx context.Context, list []addons.Installed) int
 			}
 		}
 	}
-	g.runCatalogs(ctx, jobs, 1, 0)
+	g.runCatalogs(ctx, jobs, 1, 0, 0)
 	return len(jobs)
 }
 
@@ -203,7 +203,7 @@ func (g *Aggregator) Search(ctx context.Context, list []addons.Installed, query,
 			}
 		}
 	}
-	return g.runCatalogs(ctx, jobs, limit, 2*g.BoardTimeout)
+	return g.runCatalogs(ctx, jobs, limit, 2*g.BoardTimeout, 0)
 }
 
 // ErrUnsupported is returned when the add-on does not provide the resource.
@@ -221,48 +221,68 @@ func (g *Aggregator) Catalog(ctx context.Context, a addons.Installed, typ, id st
 			cat = c
 		}
 	}
-	rows := g.runCatalogs(ctx, []catalogJob{{addon: a, catalog: cat, extra: extra}}, 0, 0)
+	rows := g.runCatalogs(ctx, []catalogJob{{addon: a, catalog: cat, extra: extra}}, 0, 0, 0)
 	return rows[0], nil
 }
 
-func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit int, deadline time.Duration) []CatalogRow {
+// enoughRows: with this many rows ready, the board answers at the early mark.
+const enoughRows = 4
+
+// runCatalogs loads the catalogs, in order, a few at a time per add-on: a slow
+// add-on with many catalogs only holds back its own. It answers when all are
+// in, at the deadline (0: none), or at the early mark (0: none) if there are
+// already enough rows to fill the screen; what is missing comes as Pending.
+func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit int, deadline, early time.Duration) []CatalogRow {
 	rows := make([]CatalogRow, len(jobs))
 	done := make([]bool, len(jobs))
 	var mu sync.Mutex
-	sem := make(chan struct{}, g.concurrency)
 	var wg sync.WaitGroup
 	start := time.Now()
+	load := func(i int) {
+		j, t0 := jobs[i], time.Now()
+		// Detached from the request: a catalog that misses the deadline
+		// still lands in the cache for the next visit.
+		cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
+		defer cancel()
+		var resp stremio.CatalogResponse
+		err := g.client.Get(cctx, j.addon.TransportURL, stremio.ResourcePath{
+			Resource: stremio.ResourceCatalog, Type: j.catalog.Type, ID: j.catalog.ID, Extra: j.extra}, &resp)
+		row := CatalogRow{Addon: refOf(j.addon), Type: j.catalog.Type, ID: j.catalog.ID, Name: catalogName(j.addon, j.catalog), Items: []stremio.MetaPreview{}, Section: SectionOf(j.addon, j.catalog)}
+		row.DurationMs = time.Since(t0).Milliseconds()
+		if err != nil {
+			row.Error = errText(err)
+		} else {
+			items := cleanMetas(resp.Metas, j.catalog.Type)
+			row.HasMore = len(items) >= 100 && hasProp(j.catalog, "skip")
+			if limit > 0 && len(items) > limit {
+				items = items[:limit]
+			}
+			row.Items = items
+		}
+		mu.Lock()
+		rows[i], done[i] = row, true
+		mu.Unlock()
+	}
+	queues := map[string][]int{}
 	for i, j := range jobs {
 		rows[i] = CatalogRow{Addon: refOf(j.addon), Type: j.catalog.Type, ID: j.catalog.ID, Name: catalogName(j.addon, j.catalog), Items: []stremio.MetaPreview{}, Section: SectionOf(j.addon, j.catalog)}
-		wg.Add(1)
-		go func(i int, j catalogJob) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			t0 := time.Now()
-			// Detached from the request: a catalog that misses the deadline
-			// still lands in the cache for the next visit.
-			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
-			defer cancel()
-			var resp stremio.CatalogResponse
-			err := g.client.Get(cctx, j.addon.TransportURL, stremio.ResourcePath{
-				Resource: stremio.ResourceCatalog, Type: j.catalog.Type, ID: j.catalog.ID, Extra: j.extra}, &resp)
-			row := CatalogRow{Addon: refOf(j.addon), Type: j.catalog.Type, ID: j.catalog.ID, Name: catalogName(j.addon, j.catalog), Items: []stremio.MetaPreview{}, Section: SectionOf(j.addon, j.catalog)}
-			row.DurationMs = time.Since(t0).Milliseconds()
-			if err != nil {
-				row.Error = errText(err)
-			} else {
-				items := cleanMetas(resp.Metas, j.catalog.Type)
-				row.HasMore = len(items) >= 100 && hasProp(j.catalog, "skip")
-				if limit > 0 && len(items) > limit {
-					items = items[:limit]
+		queues[j.addon.TransportURL] = append(queues[j.addon.TransportURL], i)
+	}
+	for _, idx := range queues {
+		next := make(chan int, len(idx))
+		for _, i := range idx {
+			next <- i
+		}
+		close(next)
+		for range min(g.perAddon, len(idx)) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := range next {
+					load(i)
 				}
-				row.Items = items
-			}
-			mu.Lock()
-			rows[i], done[i] = row, true
-			mu.Unlock()
-		}(i, j)
+			}()
+		}
 	}
 	all := make(chan struct{})
 	go func() { wg.Wait(); close(all) }()
@@ -272,10 +292,37 @@ func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit i
 		defer t.Stop()
 		timeout = t.C
 	}
-	select {
-	case <-all:
-	case <-timeout:
-	case <-ctx.Done():
+	var tick <-chan time.Time
+	if early > 0 {
+		t := time.NewTicker(early)
+		defer t.Stop()
+		tick = t.C
+	}
+	enough := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		n := 0
+		for i := range rows {
+			if done[i] && len(rows[i].Items) > 0 {
+				n++
+			}
+		}
+		return n >= enoughRows
+	}
+wait:
+	for {
+		select {
+		case <-all:
+			break wait
+		case <-timeout:
+			break wait
+		case <-ctx.Done():
+			break wait
+		case <-tick:
+			if enough() {
+				break wait
+			}
+		}
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -343,8 +390,14 @@ type MetaResult struct {
 // ErrNoAddon means no installed add-on supports the request.
 var ErrNoAddon = errors.New("no installed add-on supports this request")
 
-// Meta requests every supporting add-on concurrently and returns the first
-// successful answer in collection order.
+// MetaGrace is how long, once some add-on has the title, the ones before it in
+// the collection order still have to answer.
+const MetaGrace = 1200 * time.Millisecond
+
+// Meta requests every supporting add-on concurrently and returns the best
+// placed answer: the first in collection order, without letting a slow one
+// hold the page once another has the title (it still lands in the cache, for
+// the next visit).
 func (g *Aggregator) Meta(ctx context.Context, list []addons.Installed, typ, id string) (*MetaResult, error) {
 	p := stremio.ResourcePath{Resource: stremio.ResourceMeta, Type: typ, ID: id}
 	var cands []addons.Installed
@@ -357,16 +410,16 @@ func (g *Aggregator) Meta(ctx context.Context, list []addons.Installed, typ, id 
 		return &MetaResult{Attempts: []Attempt{}}, ErrNoAddon
 	}
 	type res struct {
+		i    int
 		meta *stremio.Meta
 		att  Attempt
 	}
-	results := make([]chan res, len(cands))
+	results := make(chan res, len(cands))
+	start := time.Now()
 	cctx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
 	for i, a := range cands {
-		results[i] = make(chan res, 1)
 		go func(i int, a addons.Installed) {
-			start := time.Now()
 			var r stremio.MetaResponse
 			err := g.client.Get(cctx, a.TransportURL, p, &r)
 			at := Attempt{Addon: refOf(a), DurationMs: time.Since(start).Milliseconds()}
@@ -378,26 +431,60 @@ func (g *Aggregator) Meta(ctx context.Context, list []addons.Installed, typ, id 
 			default:
 				at.OK = true
 			}
-			results[i] <- res{meta: r.Meta, att: at}
+			results <- res{i: i, meta: r.Meta, att: at}
 		}(i, a)
 	}
-	out := &MetaResult{Attempts: []Attempt{}}
-	for i := range cands {
-		r := <-results[i]
-		out.Attempts = append(out.Attempts, r.att)
-		if r.att.OK {
-			m := r.meta
-			if m.Type == "" {
-				m.Type = typ
+	got := make([]*res, len(cands))
+	best := -1
+	var grace <-chan time.Time
+	// settled: the best answer so far cannot be beaten by one still on its way.
+	settled := func() bool {
+		if best < 0 {
+			return false
+		}
+		for i := range best {
+			if got[i] == nil {
+				return false
 			}
-			ref := r.att.Addon
-			out.Meta, out.Addon = m, &ref
-			sortVideos(m)
-			cancel() // stop the remaining (lower priority) requests
-			return out, nil
+		}
+		return true
+	}
+	for n := 0; n < len(cands) && !settled(); n++ {
+		select {
+		case r := <-results:
+			got[r.i] = &r
+			if r.att.OK && (best < 0 || r.i < best) {
+				best = r.i
+				if grace == nil {
+					t := time.NewTimer(MetaGrace)
+					defer t.Stop()
+					grace = t.C
+				}
+			}
+			continue
+		case <-grace:
+		}
+		break
+	}
+	out := &MetaResult{Attempts: []Attempt{}}
+	for i, r := range got {
+		if r != nil {
+			out.Attempts = append(out.Attempts, r.att)
+		} else if i < best {
+			out.Attempts = append(out.Attempts, Attempt{Addon: refOf(cands[i]), Error: "slower than the others", DurationMs: time.Since(start).Milliseconds()})
 		}
 	}
-	return out, errors.New("no add-on returned metadata for this item")
+	if best < 0 {
+		return out, errors.New("no add-on returned metadata for this item")
+	}
+	m := got[best].meta
+	if m.Type == "" {
+		m.Type = typ
+	}
+	ref := got[best].att.Addon
+	out.Meta, out.Addon = m, &ref
+	sortVideos(m)
+	return out, nil
 }
 
 // sortVideos orders episodes by season/episode, leaving season 0 (specials) last.

@@ -1,6 +1,6 @@
 /**
- * As fileiras do board, aparecendo aos poucos: o servidor responde em até
- * 3 s com o que já tem (do cache, na hora) e marca `pending` os catálogos que
+ * As fileiras do board, aparecendo aos poucos: o servidor responde em 1 s se
+ * já dá para encher a tela (em até 3 s, se não dá) com o que já tem (do cache, na hora) e marca `pending` os catálogos que
  * ainda não chegaram. Aqui elas aparecem como esqueleto e são pedidas de novo
  * em segundo plano, sem travar a tela, até chegarem (ou desistirmos).
  *
@@ -104,8 +104,8 @@ export function useBoard(params: Record<string, string | number | undefined> | n
           if (!vivo()) return;
           setLoading(false);
           guardar(url, memoria.get(url)?.rows ?? b.rows);
-          if ((b.pending ?? 0) > 0 && rodada < 4) timer = window.setTimeout(() => pedir(rodada + 1), 2500 + rodada * 1500);
-          else if (rodada >= 4) setRows((rs) => rs && rs.map((r) => (r.pending ? { ...r, pending: false } : r)));
+          if ((b.pending ?? 0) > 0 && rodada < 5) timer = window.setTimeout(() => pedir(rodada + 1), 1200 + rodada * 1500);
+          else if (rodada >= 5) setRows((rs) => rs && rs.map((r) => (r.pending ? { ...r, pending: false } : r)));
         })
         .catch((e) => {
           if (!vivo()) return;

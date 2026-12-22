@@ -560,13 +560,15 @@ func firstNonEmpty(v ...string) string {
 type cachedErr struct{ err error }
 
 // cached runs load once per key (concurrent callers share it) and keeps the
-// answer for ttl; "not found" answers are kept for an hour.
+// answer for ttl; "not found" answers are kept for an hour. After its ttl an
+// answer is still given at once for a week, renewed in the background.
 func (c *Client) cached(ctx context.Context, key string, ttl time.Duration, load func(context.Context) (any, error)) (any, error) {
-	if v, ok := c.cache.Get(key); ok {
-		if ce, isErr := v.(cachedErr); isErr {
-			return nil, ce.err
-		}
-		return v, nil
+	old, fresh, have := c.cache.GetStale(key)
+	if ce, isErr := old.(cachedErr); isErr {
+		return nil, ce.err
+	}
+	if have && fresh {
+		return old, nil
 	}
 	ch := c.group.DoChan(key, func() (any, error) {
 		lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 12*time.Second)
@@ -576,10 +578,13 @@ func (c *Client) cached(ctx context.Context, key string, ttl time.Duration, load
 		case errors.Is(err, ErrNotFound):
 			c.cache.Set(key, cachedErr{err}, time.Hour)
 		case err == nil:
-			c.cache.Set(key, v, ttl)
+			c.cache.SetStale(key, v, ttl, 7*24*time.Hour)
 		}
 		return v, err
 	})
+	if have {
+		return old, nil
+	}
 	select {
 	case <-ctx.Done():
 		return nil, ctx.Err()

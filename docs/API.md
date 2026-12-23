@@ -135,8 +135,8 @@ Cadastro, login, renovação de tokens e a conta do usuário.
 | `POST` | `/api/auth/logout` | público | Revoga um refresh token |
 | `POST` | `/api/auth/tv` | público | Começa a entrada por código numa TV |
 | `POST` | `/api/auth/tv/token` | público | A TV pergunta se o código já foi confirmado |
-| `GET` | `/api/auth/tv/{code}` | público | Mostra qual aparelho está pedindo para entrar |
-| `POST` | `/api/auth/tv/{code}` | público | Confirma (ou recusa) a entrada da TV na sua conta |
+| `GET` | `/api/auth/tv/{code}` | usuário logado | Mostra qual aparelho está pedindo para entrar |
+| `POST` | `/api/auth/tv/{code}` | usuário logado | Confirma (ou recusa) a entrada da TV na sua conta |
 | `GET` | `/api/me` | usuário logado | Usuário atual |
 | `PATCH` | `/api/me` | usuário logado | Altera nome e/ou e-mail |
 | `DELETE` | `/api/me` | usuário logado | Exclui a própria conta (confirmação com senha) |
@@ -232,7 +232,7 @@ Respostas:
 ### `GET /api/auth/tv/{code}`
 
 Mostra qual aparelho está pedindo para entrar  
-Acesso: **público**
+Acesso: **usuário logado**
 
 Parâmetros:
 
@@ -246,7 +246,7 @@ Respostas:
 ### `POST /api/auth/tv/{code}`
 
 Confirma (ou recusa) a entrada da TV na sua conta  
-Acesso: **público**
+Acesso: **usuário logado**
 
 Parâmetros:
 
@@ -321,7 +321,7 @@ Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes
 | `POST` | `/api/profiles` | usuário logado | Cria um perfil |
 | `PATCH` | `/api/profiles/{id}` | usuário logado | Altera nome, avatar, Kids, faixa etária ou PIN (`pin: ""` remove) |
 | `DELETE` | `/api/profiles/{id}` | usuário logado | Exclui o perfil e tudo dele (o principal só sai com a conta) |
-| `POST` | `/api/profiles/{id}/unlock` | público | Confere o PIN do perfil (antes de entrar ou editar) |
+| `POST` | `/api/profiles/{id}/unlock` | usuário logado | Confere o PIN do perfil (antes de entrar ou editar) |
 
 ### `GET /api/profiles`
 
@@ -384,7 +384,7 @@ Respostas:
 ### `POST /api/profiles/{id}/unlock`
 
 Confere o PIN do perfil (antes de entrar ou editar)  
-Acesso: **público**
+Acesso: **usuário logado**
 
 Parâmetros:
 
@@ -1056,7 +1056,7 @@ Avisos no celular (Web Push), mesmo com o app fechado: o perfil escolhe jogos e 
 | `GET` | `/api/push` | usuário logado | Chave pública do servidor (VAPID) e quantos aparelhos o perfil tem |
 | `POST` | `/api/push/subscribe` | usuário logado | Inscrever este aparelho (o corpo é a PushSubscription do navegador) |
 | `POST` | `/api/push/unsubscribe` | usuário logado | Parar de avisar este perfil neste aparelho (os outros perfis continuam) |
-| `POST` | `/api/push/test` | público | Mandar uma notificação de teste para os aparelhos do perfil |
+| `POST` | `/api/push/test` | usuário logado | Mandar uma notificação de teste para os aparelhos do perfil |
 
 ### `GET /api/tv/reminders`
 
@@ -1151,7 +1151,7 @@ Respostas:
 ### `POST /api/push/test`
 
 Mandar uma notificação de teste para os aparelhos do perfil  
-Acesso: **público**
+Acesso: **usuário logado**
 
 Respostas:
 
@@ -2264,8 +2264,8 @@ Painel separado do super admin (`/admin`): números, gráficos, saúde do servid
 |---|---|---|---|
 | `GET` | `/api/superadmin/2fa` | super admin | Estado da verificação em duas etapas (ligada, conferida neste aparelho, aparelhos lembrados) |
 | `POST` | `/api/superadmin/2fa/setup` | super admin | Gera o segredo e o link otpauth:// do QR code (ainda não liga) |
-| `POST` | `/api/superadmin/2fa/enable` | público | Liga com o primeiro código; devolve o token e os 10 códigos de recuperação |
-| `POST` | `/api/superadmin/2fa/verify` | público | Confere um código (ou de recuperação) e devolve o token para X-Vision-2FA |
+| `POST` | `/api/superadmin/2fa/enable` | super admin | Liga com o primeiro código; devolve o token e os 10 códigos de recuperação |
+| `POST` | `/api/superadmin/2fa/verify` | super admin | Confere um código (ou de recuperação) e devolve o token para X-Vision-2FA |
 | `POST` | `/api/superadmin/2fa/recovery-codes` | público | Gera novos códigos de recuperação (os antigos deixam de valer) |
 | `POST` | `/api/superadmin/2fa/disable` | público | Desliga a verificação (pede um código) |
 | `DELETE` | `/api/superadmin/2fa/devices` | público | Esquece todos os aparelhos lembrados |
@@ -2312,7 +2312,7 @@ Respostas:
 ### `POST /api/superadmin/2fa/enable`
 
 Liga com o primeiro código; devolve o token e os 10 códigos de recuperação  
-Acesso: **público**
+Acesso: **super admin**
 
 Corpo (JSON):
 
@@ -2327,7 +2327,7 @@ Respostas:
 ### `POST /api/superadmin/2fa/verify`
 
 Confere um código (ou de recuperação) e devolve o token para X-Vision-2FA  
-Acesso: **público**
+Acesso: **super admin**
 
 Corpo (JSON):
 

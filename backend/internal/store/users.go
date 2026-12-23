@@ -243,6 +243,21 @@ func (s *Store) RevokeUserTokens(ctx context.Context, userID string) error {
 	return err
 }
 
+// SessionActive reports whether an access token already handed out still counts:
+// the account exists, is not disabled and the session (the refresh token family)
+// was not ended. Tokens from before the session was recorded in them carry no
+// family: only the account is checked.
+func (s *Store) SessionActive(ctx context.Context, userID, family string) (bool, error) {
+	var active bool
+	err := s.ro.QueryRowContext(ctx, `SELECT disabled = 0 AND (? = '' OR EXISTS (
+			SELECT 1 FROM refresh_tokens t WHERE t.user_id = users.id AND t.family = ? AND t.revoked_at IS NULL))
+		FROM users WHERE id = ?`, family, family, userID).Scan(&active)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return active, err
+}
+
 // DeleteExpiredTokens purges expired or revoked sessions older than a day.
 func (s *Store) DeleteExpiredTokens(ctx context.Context) (int64, error) {
 	cutoff := time.Now().Add(-24 * time.Hour).UnixMilli()

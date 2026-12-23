@@ -10,6 +10,9 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Suspender ou apagar uma conta, desconectar os aparelhos ou trocar a senha tira a pessoa na hora, até no meio do filme. Antes, quem já estava dentro continuava assistindo por até uma hora.
+- Documentação da API: as rotas que confirmam a TV, conferem o PIN e testam a notificação aparecem como "usuário logado", e as da verificação em duas etapas, como "super admin". Elas sempre exigiram isso; a página dizia "público".
+
 ## [0.29.2] - 2026-12-23
 
 - Player: quando a fonte aceita a conexão e não manda nada, o Vision troca para a próxima em cerca de 25 segundos. Antes eram mais de um minuto e meio em "Preparando o vídeo…".

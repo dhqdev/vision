@@ -511,6 +511,12 @@ func (s *Server) authed(h http.HandlerFunc) http.Handler {
 			writeError(w, r, http.StatusTooManyRequests, "rate_limited", "too many requests")
 			return
 		}
+		// The token is good for an hour by itself: suspending or deleting the account, or
+		// ending the session, takes effect now. A database hiccup signs nobody out.
+		if active, err := s.Store.SessionActive(r.Context(), p.UserID, claims.Session); err == nil && !active {
+			writeError(w, r, http.StatusUnauthorized, "unauthorized", "session ended")
+			return
+		}
 		s.withProfile(r, p)
 		h(w, r.WithContext(auth.WithPrincipal(r.Context(), p)))
 	})

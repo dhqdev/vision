@@ -28,7 +28,8 @@ def access_map():
     out = {}
     for m in re.finditer(r'm\.Handle(?:Func)?\("([A-Z]+) (/[^"]*)",\s*(.*)\)\s*$', src, re.M):
         method, path, handler = m.group(1), m.group(2), m.group(3)
-        w = re.match(r"s\.(authed|admin|superadmin)\(", handler)
+        # O limite de tentativas pode vir por fora: s.limited(s.authLimit, s.authed(...)).
+        w = re.search(r"s\.(authed|admin|superadmin)\(", handler)
         if w:
             out[(method, path)] = ACCESS[w.group(1)]
         elif path.startswith("/api/stream/") and "torrents" not in path and "resolve" not in path:

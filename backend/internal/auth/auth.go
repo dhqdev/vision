@@ -34,6 +34,9 @@ type Claims struct {
 	Role       string `json:"role"`
 	Email      string `json:"email"`
 	SuperAdmin bool   `json:"sa,omitempty"`
+	// Session is the family of the refresh token issued with it, so ending the
+	// session (or the account) also ends the access token already handed out.
+	Session string `json:"sid,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -149,7 +152,12 @@ func truncate(s string, n int) string {
 // who stays signed in still counts as active), except when the super admin
 // opens a session as the user.
 func (s *Service) Issue(ctx context.Context, u *store.User, userAgent string) (*TokenPair, error) {
-	access, err := s.signAccess(u)
+	ci := clientFrom(ctx)
+	id := NewID()
+	if ci.Family == "" {
+		ci.Family = id
+	}
+	access, err := s.signAccess(u, ci.Family)
 	if err != nil {
 		return nil, err
 	}
@@ -162,9 +170,8 @@ func (s *Service) Issue(ctx context.Context, u *store.User, userAgent string) (*
 	if len(userAgent) > 255 {
 		userAgent = userAgent[:255]
 	}
-	ci := clientFrom(ctx)
 	if err := s.store.CreateRefreshToken(ctx, &store.RefreshToken{
-		ID: NewID(), UserID: u.ID, TokenHash: hashToken(refresh), UserAgent: userAgent,
+		ID: id, UserID: u.ID, TokenHash: hashToken(refresh), UserAgent: userAgent,
 		CreatedAt: now, ExpiresAt: now.Add(s.refreshTTL), IP: ci.IP, Family: ci.Family, ByAdmin: ci.ByAdmin,
 	}); err != nil {
 		return nil, err
@@ -202,12 +209,18 @@ func (s *Service) Refresh(ctx context.Context, refreshToken, userAgent string) (
 	if u.Disabled {
 		return nil, ErrAccountDisabled
 	}
+	ci := clientFrom(ctx)
+	ci.Family, ci.ByAdmin = t.Family, t.ByAdmin
+	// The new pair first: with the old one revoked before, the session would look
+	// ended for an instant to whatever else the device is asking for.
+	pair, err := s.Issue(WithClient(ctx, ci), u, userAgent)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.store.RevokeRefreshToken(ctx, t.ID); err != nil {
 		return nil, err
 	}
-	ci := clientFrom(ctx)
-	ci.Family, ci.ByAdmin = t.Family, t.ByAdmin
-	return s.Issue(WithClient(ctx, ci), u, userAgent)
+	return pair, nil
 }
 
 // Logout revokes a refresh token (unknown tokens are ignored).
@@ -219,12 +232,13 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	return s.store.RevokeRefreshToken(ctx, t.ID)
 }
 
-func (s *Service) signAccess(u *store.User) (string, error) {
+func (s *Service) signAccess(u *store.User, session string) (string, error) {
 	now := time.Now()
 	claims := Claims{
 		Role:       u.Role,
 		Email:      u.Email,
 		SuperAdmin: u.SuperAdmin,
+		Session:    session,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   u.ID,
 			Issuer:    s.issuer,

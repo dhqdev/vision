@@ -239,7 +239,9 @@ func TestSuperAdminSystemAddons(t *testing.T) {
 	}
 	api.do("POST", "/api/auth/refresh", "", map[string]string{"refreshToken": root.RefreshToken}, 401, nil)
 	api.do("POST", "/api/auth/login", "", map[string]string{"email": "root@example.com", "password": "super-senha-123"}, 401, nil)
-	api.do("POST", "/api/auth/login", "", map[string]string{"email": "root@example.com", "password": "senha-nova-456"}, 200, nil)
+	api.do("GET", "/api/superadmin/addons", sa, nil, 401, nil)
+	api.do("POST", "/api/auth/login", "", map[string]string{"email": "root@example.com", "password": "senha-nova-456"}, 200, &root)
+	sa = root.AccessToken
 	if _, res, _ = api.auth.EnsureSuperAdmin(ctx, "root@example.com", "senha-nova-456"); res.PasswordUpdated || res.Created {
 		t.Fatalf("idempotent boot changed something: %+v", res)
 	}

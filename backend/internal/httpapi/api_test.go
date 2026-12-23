@@ -480,6 +480,9 @@ func TestAPIEndToEnd(t *testing.T) {
 	api.do("PUT", "/api/me/password", tok, map[string]string{"currentPassword": "senha-forte-123", "newPassword": "nova-senha-456"}, 200, &pw)
 	api.do("POST", "/api/auth/login", "", map[string]string{"email": "admin@example.com", "password": "nova-senha-456"}, 200, nil)
 	api.do("DELETE", "/api/me", pw.AccessToken, map[string]string{"password": "nova-senha-456"}, 409, nil) // last admin
+	// The new password ended the session of the previous token.
+	api.do("GET", "/api/me", tok, nil, 401, nil)
+	tok = pw.AccessToken
 
 	// Remove the add-on, then discovery has nothing to ask.
 	api.do("DELETE", "/api/addons/"+key, tok, nil, 204, nil)

@@ -10,6 +10,8 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-23
+
 - Busca: os filmes e séries aparecem a cada letra, já na primeira, no celular, no tablet, no computador e na TV. No celular, antes era preciso apertar Enter.
 - Busca inteligente: entende erro de digitação ("segrdeo da sera"), falta de acento, palavras juntas ou fora de ordem, o ano, o nome do ator e pedidos como "série vento sul". O que mais combina vem primeiro, e a tela diz quando corrigiu o que foi escrito.
 - Comentários: escrever não trava mais. Cada letra custava ao aparelho refazer a página inteira, em qualquer campo do Vision, e os enfeites da época agora esperam enquanto você digita.
@@ -18,6 +20,10 @@ em `Unreleased`).
 - Celular deitado: todas as telas foram refeitas para a tela larga e baixa. O menu vai para a lateral, o botão de voltar divide a linha com o título e nada fica por baixo do entalhe do iPhone.
 - TV ao vivo com o celular deitado: o canal ocupa a tela toda e continua tocando ao virar. O botão "Canais" abre a lista por cima do vídeo.
 - Ficha, Início, sorteio, filtros e guia de programação cabem na tela com o celular deitado, com o Assistir sempre à vista.
+
+### Novidades
+
+- **busca:** filmes a cada letra e busca que entende erros; comentar sem travar; sem zoom de dois dedos (9908a34)
 
 ## [0.28.1] - 2026-12-23
 
@@ -464,7 +470,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.28.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.29.0...HEAD
+[0.29.0]: https://github.com/dhqdev/vision/releases/tag/v0.29.0
 [0.28.1]: https://github.com/dhqdev/vision/releases/tag/v0.28.1
 [0.28.0]: https://github.com/dhqdev/vision/releases/tag/v0.28.0
 [0.27.1]: https://github.com/dhqdev/vision/releases/tag/v0.27.1

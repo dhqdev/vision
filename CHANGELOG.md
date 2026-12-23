@@ -10,6 +10,8 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-23
+
 - Prévia da barra de tempo bem mais rápida: abre antes de você chegar na barra, vai direto aos quadros que carregam mais depressa (gastando menos internet), mostra na hora o quadro mais próximo e guarda os que já apareceram.
 - A barra de tempo e a prévia não somem mais no meio do arraste quando você segura por mais de 3 segundos.
 - Nomes em português em todas as telas: cartões, busca, Minha lista, Continuar assistindo e player mostram o mesmo nome da ficha, e o player também usa o nome do episódio em português.
@@ -17,6 +19,14 @@ em `Unreleased`).
 - Player: ao avançar ou voltar 10 segundos, o número dentro do círculo não sai mais do lugar no iPhone.
 - Pôr na Minha lista ou marcar como visto não recarrega mais a ficha inteira.
 - TV: a sinopse não encosta mais na fileira de baixo, o menu aberto não deixa passar o texto de trás, o "Surpreenda-me" já para com o Assistir escolhido, os avisos ficaram num tamanho legível, e o foco continua no botão Minha lista depois de apertá-lo.
+
+### Novidades
+
+- **player:** prévia da barra mais rápida, nomes em português em todas as telas e revisão da TV (b13878e)
+
+### Correções
+
+- **player:** a prévia abre antes mesmo no começo do filme e não some no meio do arraste (5a18971)
 
 ## [0.31.0] - 2026-12-23
 
@@ -537,7 +547,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.31.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.32.0...HEAD
+[0.32.0]: https://github.com/dhqdev/vision/releases/tag/v0.32.0
 [0.31.0]: https://github.com/dhqdev/vision/releases/tag/v0.31.0
 [0.30.0]: https://github.com/dhqdev/vision/releases/tag/v0.30.0
 [0.29.3]: https://github.com/dhqdev/vision/releases/tag/v0.29.3

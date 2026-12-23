@@ -83,6 +83,16 @@ const relatar = (s: StreamItem, tipo: string, ok: boolean) => {
 
 export const nomeDaFonte = (s: StreamItem) => s.addon.name + (s.stream.name && s.stream.name !== s.addon.name ? ` · ${s.stream.name.split("\n")[0]}` : "");
 
+/** Conta as quedas do vídeo: true quando passam de 4 em 20 segundos (a fonte não presta neste aparelho). */
+export function quebraDemais(): () => boolean {
+  let quedas: number[] = [];
+  return () => {
+    const agora = Date.now();
+    quedas = [...quedas.filter((t) => agora - t < 20_000), agora];
+    return quedas.length > 4;
+  };
+}
+
 /**
  * Liga as tentativas ao elemento de mídia. Devolve a função que para tudo.
  * `espera`: quanto cada fonte tem para começar a tocar.
@@ -161,7 +171,6 @@ export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tent
           manifestLoadingMaxRetry: 1, manifestLoadingTimeOut: 7000, levelLoadingMaxRetry: 2, levelLoadingTimeOut: 7000,
           fragLoadingMaxRetry: 2, fragLoadingTimeOut: 12000, maxBufferLength: 20, backBufferLength: 30,
         });
-        hlsDestroy = () => hls.destroy();
         hls.on(Hls.Events.ERROR, (_e, d) => {
           if (!d.fatal || parado) return;
           // Já tocando: tenta se recuperar antes de trocar de fonte.
@@ -170,8 +179,15 @@ export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tent
           proxima();
         });
         // Um erro do <video> aqui o hls.js resolve sozinho, sem perder a fonte (o que não
-        // tem jeito chega em Events.ERROR; e o prazo de `espera` continua valendo).
+        // tem jeito chega em Events.ERROR; e o prazo de `espera` continua valendo). Mas uma
+        // fonte que quebra sem parar passa a vez.
         el.removeEventListener("error", aoErro);
+        const demais = quebraDemais();
+        const contar = () => { if (demais()) aoErro(); };
+        el.addEventListener("error", contar);
+        hlsDestroy = () => { el.removeEventListener("error", contar); hls.destroy(); };
+        let ligacoes = 0;
+        hls.on(Hls.Events.MEDIA_ATTACHED, () => { if (ligacoes++ && !parado) tocar(); }); // religou: volta a tocar
         hls.loadSource(t.url);
         hls.attachMedia(el);
         tocar();

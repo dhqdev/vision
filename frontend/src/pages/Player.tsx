@@ -29,6 +29,7 @@ import { lembrarPrevia, rotaFicha } from "../lib/abrir";
 import { aquecer, esquecerAquecidos, urlDaFicha } from "../lib/aquecer";
 import { emJanelaFlutuante, encerrarJanela, entregarParaJanela } from "../lib/janelaFlutuante";
 import type { MetaPreview } from "../types";
+import { quebraDemais } from "../lib/aoVivo";
 import { pecasDaTv } from "../tv/pecas";
 import "../styles/player.css";
 import "../styles/player-vs.css";
@@ -141,6 +142,11 @@ export default function Player() {
 
 /** A qualidade como a pessoa lê, pela resolução da fonte. */
 const nomeQualidade = (r?: number) => (!r ? "" : r >= 2000 ? "4K" : r >= 1000 ? "Full HD" : r >= 700 ? "HD" : "SD");
+const tocouMesmo = (v: HTMLVideoElement) => {
+  let t = 0;
+  for (let i = 0; i < v.played.length; i++) t += v.played.end(i) - v.played.start(i);
+  return t;
+};
 const PAROU = (fontes: boolean) =>
   fontes ? "A fonte parou de responder. Tente outro servidor nos ajustes ou volte e tente de novo." : "O vídeo parou de responder. Tente de novo em instantes ou escolha outro servidor nos ajustes.";
 const VERSAO: Record<string, string> = { dublado: "Dublado", legendado: "Legendado" };
@@ -199,6 +205,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   /** Voltou para a fonte direta: o ponto onde continuar quando ela carregar. */
   const pularAoCarregar = useRef<number | null>(null);
   const reinicios = useRef(0);
+  const demais = useRef(quebraDemais());
   const [semSom, setSemSom] = useState(false);
   const [torrent, setTorrent] = useState<TorrentAgora | null>(null);
   const torrentRef = useRef<TorrentAgora | null>(null);
@@ -289,7 +296,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   const [velocidadeVideo, setVelocidadeVideo] = useState(1);
   const [atrasoLegenda, setAtrasoLegenda] = useState(0);
   /** Qualidades do HLS (canais ao vivo com várias resoluções), pelo hls.js. */
-  const hlsRef = useRef<{ startLoad: () => void; currentLevel: number; levels: { height: number }[]; audioTrack: number; audioTracks: { name: string; lang?: string }[] } | null>(null);
+  const hlsRef = useRef<{ startLoad: () => void; stopLoad: () => void; detachMedia: () => void; currentLevel: number; levels: { height: number }[]; audioTrack: number; audioTracks: { name: string; lang?: string }[] } | null>(null);
   const [niveis, setNiveis] = useState<number[]>([]);
   const [nivel, setNivel] = useState(-1);
   const [faixasAudio, setFaixasAudio] = useState<Escolha[]>([]);
@@ -368,7 +375,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       conferirFaixas(v);
     }
     if (started.current) return;
-    if (v && v.currentTime > 2) {
+    // Conta o que tocou de verdade: quem retoma já começa lá na frente.
+    if (v && tocouMesmo(v) > 2) {
       started.current = true;
       if (failed.current) setMessage(null); // demorou, mas tocou: o aviso de falha não vale mais
       reportPlayback(true);
@@ -744,7 +752,16 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     const v = videoRef.current;
     // Com o hls.js, quem cuida do erro é ele: refaz a ligação e segue tocando, e só avisa
     // (Events.ERROR, fatal) quando não tem jeito. Trocar aqui queimava uma fonte boa atrás da outra.
-    if (hlsRef.current && mode === "direct") return;
+    const hls = hlsRef.current;
+    if (hls && mode === "direct") {
+      if (!demais.current()) return;
+      // Quebra sem parar: esta fonte não toca neste aparelho.
+      hls.stopLoad();
+      hls.detachMedia();
+      if (!started.current) fallback("Falha ao reproduzir esta fonte.");
+      else { setCarregando(false); setMessage(PAROU(fontes)); }
+      return;
+    }
     console.error("[player] o vídeo não abriu:", v?.error?.code ?? "sem código", v?.error?.message ?? "", mode, (v?.currentSrc ?? "").split("?")[0], "tempo", v?.currentTime);
     // Caiu a internet: espera ela voltar (o aviso "online" retoma do mesmo ponto).
     if (navigator.onLine === false) {

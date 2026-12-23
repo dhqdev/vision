@@ -1335,12 +1335,13 @@ paths:
     get:
       tags: [Streaming]
       summary: "Mídia: ffprobe (codecs, faixas, duração) (URL assinada)"
-      description: "`picked` é o índice da faixa de áudio escolhida para `lang`/`orig`."
+      description: "`picked` é o índice da faixa de áudio escolhida para `lang`/`orig`. Com `keyframes=1`, responde só `{keyframes: [segundos…]}`: os quadros-chave do vídeo, lidos do índice do arquivo (lista vazia quando ele não tem)."
       security: []
       parameters:
         - { name: src, in: query, required: true, schema: { type: string } }
         - { name: lang, in: query, description: "idioma do áudio (ex.: pt-BR, en, original); vale quando `audio` não vem (não assinado)", schema: { type: string } }
         - { name: orig, in: query, description: "idioma original do título, para `lang=original` (não assinado)", schema: { type: string } }
+        - { name: keyframes, in: query, description: "`1`: a lista de quadros-chave, para a miniatura da barra de tempo (não assinado)", schema: { type: string } }
         - $ref: "#/components/parameters/exp"
         - $ref: "#/components/parameters/sig"
       responses:

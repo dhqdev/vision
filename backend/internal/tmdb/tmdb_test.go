@@ -24,9 +24,9 @@ func fakeTMDB(t *testing.T) (*httptest.Server, *atomic.Int32) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/find/tt0133093":
-			_, _ = w.Write([]byte(`{"movie_results":[{"id":603}],"tv_results":[]}`))
+			_, _ = w.Write([]byte(`{"movie_results":[{"id":603,"title":"Matrix"}],"tv_results":[]}`))
 		case "/find/tt0903747":
-			_, _ = w.Write([]byte(`{"movie_results":[],"tv_results":[{"id":1396}]}`))
+			_, _ = w.Write([]byte(`{"movie_results":[],"tv_results":[{"id":1396,"name":"Breaking Bad: A Química do Mal"}]}`))
 		case "/find/tt0000001":
 			_, _ = w.Write([]byte(`{"movie_results":[],"tv_results":[]}`))
 		case "/movie/603":

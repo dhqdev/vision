@@ -1,64 +1,152 @@
 /**
  * A miniatura da barra de tempo: um segundo <video>, mudo e invisível, da
- * mesma fonte, que pula para o ponto apontado e mostra aquele quadro.
+ * mesma fonte, que pula para perto do ponto apontado e mostra aquele quadro.
  *
- * Só nasce na primeira vez que a pessoa passa o mouse ou o dedo na barra (até
- * lá não baixa nada). Os pulos não se acumulam: enquanto um quadro decodifica,
- * guarda só o último ponto pedido e vai para ele depois, então o arraste fica
- * fluido mesmo numa conexão lenta. Quando dá (mesma origem ou CORS), o quadro
- * vai para um canvas e fica guardado em memória por trecho: voltar a um ponto
- * já visto é instantâneo.
+ * O que a deixa rápida:
+ * - `aquecida`: a pessoa mexeu no player, então a fonte já abre (só o índice do
+ *   arquivo) antes de ela chegar na barra;
+ * - só para em quadros-chave (o servidor lê onde estão no índice do arquivo):
+ *   em outro ponto, o navegador baixa e decodifica tudo desde o anterior;
+ * - cada quadro fica guardado num canvas por trecho do filme: voltar a um ponto
+ *   já visto é instantâneo, e num ponto novo aparece na hora o guardado mais
+ *   próximo enquanto o exato chega;
+ * - parada num ponto, busca os vizinhos; com o filme folgado, também uma grade
+ *   de pontos espalhados pelo filme (menos no celular, para poupar a internet).
+ *
+ * O canvas nunca é lido, só desenhado: por isso serve para qualquer fonte,
+ * mesmo de outro site sem CORS.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { get } from "../../api";
 
 export interface FontePrevia {
   src: string;
   /** "hls": playlist (hls.js); "progressivo": MP4/WebM/MKV por faixa de bytes. */
   tipo: "hls" | "progressivo";
-  /** Pedir com CORS (a fonte é a API do Vision): deixa guardar os quadros. */
+  /** Pedir com CORS (a fonte é a API do Vision). */
   cors: boolean;
+  /** Onde o servidor conta os quadros-chave do arquivo ({keyframes: segundos[]}). */
+  indice?: string;
 }
 
-const TRECHO = 5; // segundos por quadro guardado
-const MAX_GUARDADOS = 160;
+const MAX_GUARDADOS = 260;
+/** Até onde (s) um quadro guardado serve de amostra do ponto apontado. */
+const PERTO = 90;
+/** Parou o ponteiro por este tempo: larga o quadro a caminho e vai direto para onde ele está. */
+const DESCANSO = 130;
+/** A grade espalhada: quantos pontos antes de usar a barra e depois. */
+const GRADE = { mouse: [24, 64], toque: [0, 12] };
 
 interface HlsMin { destroy(): void; loadSource(s: string): void; attachMedia(v: HTMLVideoElement): void; currentLevel: number; on(e: string, f: () => void): void }
 
-export function PreviaQuadro({ fonte, tempo, ativa }: { fonte: FontePrevia; tempo: number; ativa: boolean }) {
+/** Segundos por quadro guardado: 4 num episódio curto, 10 num filme. */
+const passoDe = (total: number) => Math.max(4, Math.min(10, total / 400));
+
+/** O maior i com lista[i] <= t (0 quando nenhum). */
+function ate(lista: number[], t: number): number {
+  let a = 0, b = lista.length - 1;
+  while (a < b) {
+    const m = (a + b + 1) >> 1;
+    if (lista[m] <= t) a = m; else b = m - 1;
+  }
+  return a;
+}
+
+/** 1/2, 1/4, 3/4, 1/8…: cada ponto novo cai no meio do maior buraco. */
+function espalhado(n: number): number {
+  let f = 0.5, r = 0;
+  for (let k = n + 1; k > 0; k = Math.floor(k / 2), f /= 2) r += (k % 2) * f;
+  return r;
+}
+
+export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folga }: {
+  fonte: FontePrevia;
+  tempo: number;
+  total: number;
+  ativa: boolean;
+  /** Já pode abrir a fonte, antes de a barra ser usada. */
+  aquecida: boolean;
+  toque: boolean;
+  /** O filme tem reserva para a prévia adiantar quadros sem atrapalhar? */
+  folga: () => boolean;
+}) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [ligada, setLigada] = useState(false);
-  const [buscando, setBuscando] = useState(false);
-  const [temQuadro, setTemQuadro] = useState(false);
-  const [semCanvas, setSemCanvas] = useState(!fonte.cors);
+  /** exato: o quadro deste ponto; perto: um vizinho; longe: ainda o de antes. */
+  const [mostrando, setMostrando] = useState<"nada" | "longe" | "perto" | "exato">("nada");
+  const [semCanvas, setSemCanvas] = useState(false);
   const [falhou, setFalhou] = useState(false);
-  const estado = useRef({ ocupado: false, pendente: null as number | null, vigia: 0 });
-  const guardados = useRef(new Map<number, ImageBitmap | HTMLCanvasElement>());
+  /** Quadros já vistos, pelo ponto do filme (s). */
+  const guardados = useRef(new Map<number, HTMLCanvasElement>());
+  const [chaves, setChaves] = useState<number[]>([]);
+  const e = useRef({
+    quer: null as number | null, // o ponto (s) que a pessoa quer ver agora
+    voo: null as number | null, // o ponto que está carregando
+    adiantado: false, // o do voo ninguém pediu ainda
+    rumo: 1,
+    usada: false,
+    vigia: 0,
+    descanso: 0,
+    espera: 0,
+  }).current;
+  /** Os pontos do filme que têm miniatura: um quadro-chave por trecho ou, sem a lista deles, o meio de cada trecho. */
+  const pontos = useMemo(() => {
+    const passo = passoDe(total);
+    const lista: number[] = [];
+    if (chaves.length > 1) {
+      for (const t of chaves) if (t < total && (!lista.length || t >= lista[lista.length - 1] + passo * 0.8)) lista.push(t);
+    } else for (let t = passo / 2; t < total; t += passo) lista.push(t);
+    return lista;
+  }, [chaves, total]);
+  const pontoDe = (t: number): number | null => {
+    if (!pontos.length) return null;
+    const i = ate(pontos, t);
+    return pontos[i + 1] !== undefined && pontos[i + 1] - t < t - pontos[i] ? pontos[i + 1] : pontos[i];
+  };
+  const agora = useRef({ pontos, pontoDe, total, ativa, toque, folga, temChaves: false });
+  agora.current = { pontos, pontoDe, total, ativa, toque, folga, temChaves: chaves.length > 1 };
 
-  // Liga na primeira vez que a barra é usada.
-  useEffect(() => { if (ativa) setLigada(true); }, [ativa]);
+  useEffect(() => { if (ativa || aquecida) setLigada(true); }, [ativa, aquecida]);
   // Outra fonte (troca de qualidade, via servidor): tenta de novo.
-  useEffect(() => { setFalhou(false); setSemCanvas(!fonte.cors); }, [fonte.src, fonte.cors]);
+  useEffect(() => { setFalhou(false); setSemCanvas(false); }, [fonte.src, fonte.cors]);
+
+  const pararRelogios = () => {
+    window.clearTimeout(e.vigia);
+    window.clearTimeout(e.descanso);
+    window.clearTimeout(e.espera);
+  };
 
   // Anexa a fonte (hls.js sob demanda para playlists).
   useEffect(() => {
     const v = videoRef.current;
     if (!ligada || !v || falhou) return;
-    setTemQuadro(false);
+    setMostrando("nada");
+    setChaves([]);
     guardados.current.clear();
+    e.voo = null;
     let hls: HlsMin | null = null;
     let vivo = true;
+    if (fonte.indice) {
+      get<{ keyframes?: number[] }>(fonte.indice).then((r) => { if (vivo) setChaves(r.keyframes ?? []); }).catch(() => undefined);
+    }
     if (fonte.tipo === "hls") {
       import("hls.js").then(({ default: Hls }) => {
         if (!vivo) return;
         if (!Hls.isSupported()) {
-          if (v.canPlayType("application/vnd.apple.mpegurl")) { v.src = fonte.src; v.load(); }
-          else setFalhou(true);
+          if (v.canPlayType("application/vnd.apple.mpegurl")) {
+            // HLS do próprio Safari: o canvas pode sair preto; mostra o vídeo.
+            if (!fonte.cors) setSemCanvas(true);
+            v.src = fonte.src;
+            v.load();
+          } else setFalhou(true);
           return;
         }
         const inteiro = new Hls({ startLevel: 0, maxBufferLength: 2, maxMaxBufferLength: 4, backBufferLength: 0, capLevelToPlayerSize: false });
         // Os erros do vídeo o hls.js resolve sozinho; só os sem jeito desligam a miniatura.
         inteiro.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) setFalhou(true); });
+        // Cada pedaço da lista começa num quadro-chave.
+        inteiro.on(Hls.Events.LEVEL_LOADED, (_e, d) => setChaves((antes) => (antes.length ? antes : d.details.fragments.map((f) => f.start))));
         const h = inteiro as unknown as HlsMin;
         hls = h;
         h.loadSource(fonte.src);
@@ -72,66 +160,112 @@ export function PreviaQuadro({ fonte, tempo, ativa }: { fonte: FontePrevia; temp
     }
     return () => {
       vivo = false;
+      pararRelogios();
       hls?.destroy();
       v.removeAttribute("src");
       v.load();
     };
-  }, [ligada, fonte.src, fonte.tipo, falhou]);
+  }, [ligada, fonte.src, fonte.tipo, falhou]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const desenhar = (t: number) => {
-    const v = videoRef.current;
+  /** Põe na tela o quadro do ponto apontado ou o guardado mais próximo. */
+  const mostrar = () => {
+    if (e.quer === null) return;
+    const g = guardados.current;
+    let melhor = g.has(e.quer) ? e.quer : null;
+    if (melhor === null) for (const t of g.keys()) if (melhor === null || Math.abs(t - e.quer) < Math.abs(melhor - e.quer)) melhor = t;
+    if (melhor === null) { setMostrando((m) => (m === "nada" ? m : "longe")); return; }
     const c = canvasRef.current;
-    if (!v || !c || semCanvas || !v.videoWidth) return;
-    const ctx = c.getContext("2d");
-    if (!ctx) return;
-    try {
-      ctx.drawImage(v, 0, 0, c.width, c.height);
-      // Testa se o canvas pode ser lido (fonte sem CORS deixa o canvas "sujo").
-      ctx.getImageData(0, 0, 1, 1);
-      const copia = document.createElement("canvas");
-      copia.width = c.width;
-      copia.height = c.height;
-      copia.getContext("2d")?.drawImage(c, 0, 0);
-      const g = guardados.current;
-      g.set(Math.floor(t / TRECHO), copia);
-      if (g.size > MAX_GUARDADOS) g.delete(g.keys().next().value as number);
-    } catch {
-      setSemCanvas(true);
-    }
+    c?.getContext("2d")?.drawImage(g.get(melhor)!, 0, 0);
+    setMostrando(melhor === e.quer ? "exato" : Math.abs(melhor - e.quer) <= Math.max(PERTO, agora.current.total / 60) ? "perto" : "longe");
   };
 
-  const puxar = () => {
+  const guardar = (t: number) => {
     const v = videoRef.current;
-    const e = estado.current;
-    if (!v || e.ocupado || e.pendente === null || v.readyState < 1) return;
-    const t = e.pendente;
-    e.pendente = null;
-    if (Math.abs(v.currentTime - t) < 0.4 && temQuadro) return;
-    e.ocupado = true;
-    setBuscando(true);
+    if (!v?.videoWidth) return;
+    const copia = document.createElement("canvas");
+    copia.width = 320;
+    copia.height = 180;
+    // Preenche o 16:9 sem esticar (filme 2.39:1 perde as pontas).
+    const escala = Math.max(copia.width / v.videoWidth, copia.height / v.videoHeight);
+    const [l, a] = [v.videoWidth * escala, v.videoHeight * escala];
+    copia.getContext("2d")?.drawImage(v, (copia.width - l) / 2, (copia.height - a) / 2, l, a);
+    const g = guardados.current;
+    g.set(t, copia);
+    if (g.size > MAX_GUARDADOS) g.delete(g.keys().next().value as number);
+  };
+
+  const buscar = (ponto: number, adiantado: boolean) => {
+    const v = videoRef.current;
+    if (!v) return;
+    const { total, temChaves } = agora.current;
+    e.voo = ponto;
+    e.adiantado = adiantado;
     window.clearTimeout(e.vigia);
     // Um quadro que nunca chega não pode travar a prévia.
-    e.vigia = window.setTimeout(() => { e.ocupado = false; setBuscando(false); puxar(); }, 4000);
+    e.vigia = window.setTimeout(() => { e.voo = null; if (!adiantado) proximo(); }, 6000);
+    // Um tiquinho depois do quadro-chave: antes dele, valeria o grupo anterior inteiro.
+    const t = Math.max(0, Math.min((v.duration || total) - 0.5, ponto + (temChaves ? 0.08 : 0)));
     const comRapido = v as HTMLVideoElement & { fastSeek?: (t: number) => void };
-    if (typeof comRapido.fastSeek === "function") comRapido.fastSeek(t);
+    if (!temChaves && typeof comRapido.fastSeek === "function") comRapido.fastSeek(t);
     else v.currentTime = t;
   };
 
-  // Cada ponto novo: mostra o quadro guardado na hora (se houver) e pede o exato.
-  useEffect(() => {
-    if (!ligada || !ativa) return;
-    const g = guardados.current.get(Math.floor(tempo / TRECHO));
-    const c = canvasRef.current;
-    if (g && c) c.getContext("2d")?.drawImage(g, 0, 0, c.width, c.height);
-    estado.current.pendente = tempo;
-    puxar();
-  }, [tempo, ativa, ligada]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Ninguém está esperando um quadro: qual vale adiantar? */
+  const paraAdiantar = (): number | null => {
+    const { pontos, pontoDe, total, ativa, toque } = agora.current;
+    const g = guardados.current;
+    const aqui = ativa && e.quer !== null ? ate(pontos, e.quer) : -1;
+    const vizinho = (alcance: number): number | null => {
+      if (aqui < 0) return null;
+      for (let d = 1; d <= alcance; d++) {
+        for (const t of [pontos[aqui + d * e.rumo], pontos[aqui - d * e.rumo]]) if (t !== undefined && !g.has(t)) return t;
+      }
+      return null;
+    };
+    const daGrade = (quantos: number): number | null => {
+      for (let n = 0; n < quantos; n++) {
+        const t = pontoDe(espalhado(n) * total);
+        if (t !== null && !g.has(t)) return t;
+      }
+      return null;
+    };
+    const [antes, depois] = GRADE[toque ? "toque" : "mouse"];
+    return vizinho(1) ?? daGrade(antes) ?? vizinho(toque ? 2 : 4) ?? (e.usada ? daGrade(depois) : null);
+  };
 
-  useEffect(() => () => window.clearTimeout(estado.current.vigia), []);
+  const proximo = () => {
+    const v = videoRef.current;
+    if (!v || v.readyState < 1 || e.voo !== null) return;
+    window.clearTimeout(e.espera);
+    if (agora.current.ativa && e.quer !== null && !guardados.current.has(e.quer)) { buscar(e.quer, false); return; }
+    if (semCanvas) return;
+    const ponto = paraAdiantar();
+    if (ponto === null) return;
+    if (agora.current.folga()) buscar(ponto, true);
+    else e.espera = window.setTimeout(proximo, 2000);
+  };
+
+  // Cada ponto novo: mostra na hora o que houver e pede o exato.
+  const alvo = pontoDe(tempo);
+  useEffect(() => {
+    if (!ligada || !ativa || alvo === null) return;
+    e.usada = true;
+    if (e.quer !== null && alvo !== e.quer) e.rumo = alvo > e.quer ? 1 : -1;
+    e.quer = alvo;
+    mostrar();
+    window.clearTimeout(e.descanso);
+    if (e.voo === null) { proximo(); return; }
+    if (e.voo === alvo) { e.adiantado = false; return; }
+    if (guardados.current.has(alvo)) return;
+    // Um quadro adiantado dá a vez na hora; um pedido, só se a pessoa parou aqui
+    // (largar a cada movimento não deixaria nenhum chegar durante o arraste).
+    if (e.adiantado) buscar(alvo, false);
+    else e.descanso = window.setTimeout(() => { if (e.voo !== null && e.voo !== alvo) buscar(alvo, false); }, DESCANSO);
+  }, [alvo, ativa, ligada]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (falhou) return null;
   return (
-    <div className={`pv-previa-quadro${buscando ? " buscando" : ""}${temQuadro ? " com-quadro" : ""}`} aria-hidden="true">
+    <div className={`pv-previa-quadro ${mostrando}`} aria-hidden="true">
       {ligada && (
         <video
           ref={videoRef}
@@ -141,17 +275,18 @@ export function PreviaQuadro({ fonte, tempo, ativa }: { fonte: FontePrevia; temp
           preload="metadata"
           disablePictureInPicture
           crossOrigin={fonte.cors ? "anonymous" : undefined}
-          onLoadedMetadata={() => puxar()}
-          onSeeked={(e) => {
-            const s = estado.current;
-            window.clearTimeout(s.vigia);
-            s.ocupado = false;
-            desenhar(e.currentTarget.currentTime);
-            setTemQuadro(true);
-            setBuscando(false);
-            puxar();
+          onLoadedMetadata={() => proximo()}
+          onSeeked={() => {
+            window.clearTimeout(e.vigia);
+            window.clearTimeout(e.descanso);
+            const ponto = e.voo;
+            e.voo = null;
+            if (ponto === null) return;
+            if (semCanvas) setMostrando("exato");
+            else { guardar(ponto); if (agora.current.ativa) mostrar(); }
+            proximo();
           }}
-          onError={(e) => { if (fonte.tipo !== "hls" && e.currentTarget.error) setFalhou(true); }}
+          onError={(ev) => { if (fonte.tipo !== "hls" && ev.currentTarget.error) setFalhou(true); }}
         />
       )}
       <canvas ref={canvasRef} className={`pv-previa-canvas${semCanvas ? " escondido" : ""}`} width={320} height={180} />

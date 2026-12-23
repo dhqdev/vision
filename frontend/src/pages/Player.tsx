@@ -12,6 +12,7 @@ import { LogoTitulo } from "../components/LogoTitulo";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { absoluteUrl, currentUser, enc, get, mediaUrl, patch, post } from "../api";
 import { relatarErro } from "../lib/erros";
+import { useRotuloEpisodio } from "../lib/rotuloEpisodio";
 import { Toast, copyText, formatDuration, useLoad } from "../components/ui";
 import { ehToque } from "../components/tela";
 import { goBack, href, replaceRoute, withQuery } from "../router";
@@ -880,6 +881,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
    * dura bem mais que isso).
    */
   const [proximo, setProximo] = useState(state.next);
+  const rotuloEp = useRotuloEpisodio(state.type, state.id, state.episodeLabel);
+  const rotuloProximo = useRotuloEpisodio(state.type, state.id, proximo?.label);
   useEffect(() => {
     if (state.next || aoVivo || state.type === "movie" || state.videoId === state.id) return;
     let espera = 0;
@@ -1550,9 +1553,9 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   };
   const comMidia = !ControlesTv && pb.kind !== "youtube";
   useEffect(() => {
-    if (comMidia) nomearMidia({ titulo: state.name, detalhe: state.episodeLabel, capa: state.poster });
+    if (comMidia) nomearMidia({ titulo: state.name, detalhe: rotuloEp, capa: state.poster });
     return esquecerMidia;
-  }, [comMidia, state]);
+  }, [comMidia, state, rotuloEp]);
   const temProximo = !!proximo;
   useEffect(() => (comMidia ? ligarMidia(() => midia.current, { tempo: !aoVivo, proximo: temProximo, janela: pipDisponivel }) : undefined), [comMidia, aoVivo, temProximo, pipDisponivel]);
   const durTotal = duration();
@@ -1643,6 +1646,15 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   };
   useEffect(() => () => window.clearTimeout(toques.current.timer), []);
 
+  /** Pelo menos 8 s de filme já carregados (ou parado): a miniatura pode usar a internet. */
+  const folgaDoFilme = useCallback(() => {
+    const v = videoRef.current;
+    if (!v || v.seeking || v.readyState < 3) return false;
+    for (let i = 0; i < v.buffered.length; i++) {
+      if (v.buffered.start(i) <= v.currentTime && v.buffered.end(i) >= Math.min(v.currentTime + 8, (v.duration || Infinity) - 1)) return true;
+    }
+    return false;
+  }, []);
   /** A miniatura da barra: a mesma fonte, num segundo vídeo mudo (o arquivo inteiro, mesmo convertendo o som). */
   const previa = useMemo<FontePrevia | null>(() => {
     // A TV tem um decodificador de vídeo só: a miniatura parava o filme.
@@ -1654,7 +1666,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     // Safari não abre MKV/AVI: sem miniatura (o tempo continua aparecendo).
     if (apple && !pb.webReady) return null;
     const src = mediaUrl(base) + (pb.kind === "torrent" ? "&preview=1" : "");
-    return { src, tipo: "progressivo", cors: isApiUrl(src) };
+    return { src, tipo: "progressivo", cors: isApiUrl(src), indice: pb.probeUrl ? pb.probeUrl + "&keyframes=1" : undefined };
   }, [aoVivo, pb, viaServidor, apple, ControlesTv]);
 
   const textoCarregando = (() => {
@@ -1671,7 +1683,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     if (preparando) return "Preparando o vídeo…";
     return undefined;
   })();
-  const subtitulo = state.episodeLabel ?? (fontes
+  const subtitulo = rotuloEp ?? (fontes
     ? [state.item.addon.name, state.item.info.quality].filter(Boolean).join(" · ")
     : state.item.label ?? "");
 
@@ -1772,7 +1784,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               <div className="pv-abertura-veu" />
               <div className="pv-abertura-miolo">
                 <LogoTitulo className="pv-abertura-logo" src={state.logo} alt={state.name} senao={<strong className="pv-abertura-nome">{state.name}</strong>} />
-                {state.episodeLabel && <span className="pv-abertura-ep">{state.episodeLabel}</span>}
+                {rotuloEp && <span className="pv-abertura-ep">{rotuloEp}</span>}
                 {!message && <span className="pv-abertura-linha"><i /></span>}
                 {!message && textoCarregando && <span className="pv-abertura-texto">{textoCarregando}</span>}
               </div>
@@ -1822,7 +1834,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               <div className="next-episode-card">
                 <div className="next-episode-info">
                   <span className="next-label">Próximo episódio</span>
-                  <h4>{proximo.label}</h4>
+                  <h4>{rotuloProximo}</h4>
                 </div>
                 <button className="next-episode-btn" onClick={playNext} autoFocus>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 6v12L15 12 6.5 6z" /><path d="M17.5 6v12" /></svg>
@@ -1836,7 +1848,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               nome={state.name}
               logo={state.logo}
               fundo={state.fundo || state.poster}
-              proximo={proximo.label}
+              proximo={rotuloProximo ?? proximo.label}
               aoContinuar={() => { setPerguntando(false); void playNext(); }}
               aoParar={sair}
             />
@@ -1849,12 +1861,12 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
 
           {ControlesTv && (
             <ControlesTv
-              titulo={state.name} logo={state.logo} subtitulo={state.episodeLabel ?? undefined} abrindo={abertura !== "nao" && !message}
+              titulo={state.name} logo={state.logo} subtitulo={rotuloEp} abrindo={abertura !== "nao" && !message}
               visivel={controles} mostrar={mostrarControles} esconder={() => setControles(false)}
               ocupado={!!ajustes || !!sugestoes || perguntando || (ended && !!proximo && !settings.data?.autoplayNextEpisode)}
               tocando={tocando} aoVivo={aoVivo} atual={mostrado} total={total} carregado={mode === "direct" ? carregado : 0} velocidade={velocidadeVideo} passo={pulo}
               irPara={irPara} alternar={() => { ligarSom(); alternarPlay(); }} mudo={semSom} ligarSom={tirarDoMudo}
-              proximo={proximo?.label} aoProximo={() => void playNext()}
+              proximo={rotuloProximo} aoProximo={() => void playNext()}
               audio={!aoVivo && (idiomas.length > 1 || faixasDoPainel.length > 1) ? (faixasDoPainel.length > 1 ? faixasDoPainel.find((f) => f.id === faixaDoPainel)?.titulo : undefined) ?? idiomas.find((x) => x.id === idiomaAgora)?.titulo : undefined}
               legenda={subtitle ? legendas.find((l) => l.id === subtitle)?.titulo ?? "Ligadas" : legendas.length ? "Desligadas" : undefined}
               comServidores={!aoVivo && servidores.length > 1} leve={lento && maisLeve && !offline ? maisLeve.label?.split(" · ")[0] || "uma versão mais leve" : undefined} aoLeve={() => void usarMaisLeve()}
@@ -1911,7 +1923,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               <div className="controls-bottom" onClick={(e) => e.stopPropagation()}>
                 {aoVivo ? <div className="vs-player-aovivo"><span><i /> AO VIVO</span></div> : (
                   <BarraDeTempo total={total} atual={atual} carregado={mode === "direct" ? carregado : 0}
-                    aoIrPara={irPara} aoSegurar={(sim) => { setSegurando(sim); if (sim) mostrarControles(); }} previa={previa} />
+                    aoIrPara={irPara} aoSegurar={(sim) => { setSegurando(sim); if (sim) mostrarControles(); }} previa={previa} folga={folgaDoFilme} />
                 )}
 
                 <div className="controls-row">
@@ -1950,7 +1962,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
 
                   <div className="controls-right">
                     {proximo && (
-                      <button className="control-btn next-ep-btn" onClick={playNext} title={`Próximo: ${proximo.label}`}>
+                      <button className="control-btn next-ep-btn" onClick={playNext} title={`Próximo: ${rotuloProximo}`}>
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M6.5 6v12L15 12 6.5 6z" /><path d="M17.5 6v12" /></svg>
                       </button>
                     )}
@@ -1994,7 +2006,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               aoFechar={() => setAjustes(false)}
               aoVivo={aoVivo}
               titulo={state.name}
-              subtitulo={state.episodeLabel}
+              subtitulo={rotuloEp}
               servidores={servidores}
               servidor="atual"
               aoEscolherServidor={escolherServidor}
@@ -2023,7 +2035,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               ajustes={prefs}
               aoMudarAjustes={mudarAjustes}
               somDisponivel={somMelhor.podeTratar(videoRef.current, apple)}
-              proximo={proximo?.label ?? null}
+              proximo={rotuloProximo ?? null}
               proximoAutomatico={!!settings.data?.autoplayNextEpisode}
               aoMudarProximoAutomatico={mudarProximoAutomatico}
               aoTocarProximo={() => void playNext()}

@@ -94,7 +94,7 @@ func (s *Server) handleBoard(w http.ResponseWriter, r *http.Request) {
 			pending++
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": aggregator.SlimRows(rows), "pending": pending})
+	writeJSON(w, http.StatusOK, map[string]any{"rows": s.names.rows(aggregator.SlimRows(rows)), "pending": pending})
 }
 
 func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +143,9 @@ func (s *Server) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	if p := principal(r); p.Kids {
 		row.Items = aggregator.KidsItems(row.Items, p.MaxAge)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"row": row.Slim(), "catalog": cat, "extra": extra})
+	slim := row.Slim()
+	s.names.items(slim.Items)
+	writeJSON(w, http.StatusOK, map[string]any{"row": slim, "catalog": cat, "extra": extra})
 }
 
 func requiredExtras(c *stremio.Catalog) []string {
@@ -240,7 +242,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	merged := aggregator.RankSearch(queries, vouched, sure, append(lists, known)...)
 	rows := answers[0]
 	writeJSON(w, http.StatusOK, map[string]any{
-		"query": query, "rows": aggregator.SlimRows(rows), "merged": stremio.Previews(merged), "corrected": corrected, "pending": pending,
+		"query": query, "rows": s.names.rows(aggregator.SlimRows(rows)), "merged": s.names.items(stremio.Previews(merged)), "corrected": corrected, "pending": pending,
 	})
 }
 
@@ -260,7 +262,7 @@ func (s *Server) handleSearchSuggest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, corrected := s.Agg.Suggest(list, query, r.URL.Query().Get("type"), sectionParam(r), queryInt(r, "limit", suggestMax, 1, 100), kidsFilter(principal(r)))
-	writeJSON(w, http.StatusOK, map[string]any{"query": query, "items": items, "corrected": corrected})
+	writeJSON(w, http.StatusOK, map[string]any{"query": query, "items": s.names.items(items), "corrected": corrected})
 }
 
 // kidsFilter keeps what the profile may see (nil: everything).
@@ -379,8 +381,21 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	if !seesSources(r) {
 		addon, attempts = nil, nil // clients never see which add-on answered
 	}
+	info := <-details
+	if info != nil && info.Title != "" {
+		s.names.set(typ, id, info.Title)
+	}
+	meta := res.Meta
+	if meta != nil {
+		m := *meta // the cached one keeps the name of the add-on
+		m.Name = s.names.of(typ, id, m.Name)
+		meta = &m
+	}
+	if item != nil {
+		item.Name = s.names.of(item.Type, item.ID, item.Name)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"meta": res.Meta, "addon": addon, "attempts": attempts, "libraryItem": item, "details": <-details,
+		"meta": meta, "addon": addon, "attempts": attempts, "libraryItem": item, "details": info,
 	})
 }
 

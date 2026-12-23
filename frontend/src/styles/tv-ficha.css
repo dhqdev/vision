@@ -16,7 +16,7 @@
 .tvf-alto { position: relative; height: 760px; padding-top: 90px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; }
 .tvf-alto { transition: opacity 0.2s; }
 .desceu .tvf-alto { opacity: 0; }
-.tvf-alto h1 { margin: 0 0 20px; max-width: 1050px; font-size: 76px; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tvf-alto h1 { margin: 0 0 10px; max-width: 1050px; font-size: 76px; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .tvf-alto .tvf-logo { display: flex; align-items: flex-end; height: 220px; }
 .tvf-logo img { max-width: 700px; max-height: 220px; object-fit: contain; object-position: left bottom; }
 .tvf-selo { padding: 1px 10px; border: 2px solid rgba(255, 255, 255, 0.6); border-radius: 8px; font-size: 20px; font-weight: 800; }

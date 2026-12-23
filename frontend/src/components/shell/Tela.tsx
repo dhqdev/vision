@@ -18,11 +18,12 @@ export function useCasca(): Casca | null {
   return useContext(ContextoCasca);
 }
 
-export function Tela({ className = "", children }: { className?: string; children: ReactNode }) {
+/** `semVoltar`: a tela é uma aba do menu de baixo e o alto dela é outra coisa (a busca). */
+export function Tela({ className = "", semVoltar, children }: { className?: string; semVoltar?: boolean; children: ReactNode }) {
   const casca = useCasca();
   return (
     <div className={`tela tela-com-barra ${className}`.trim()}>
-      {casca && <BotaoVoltar />}
+      {casca && !semVoltar && <BotaoVoltar />}
       {children}
     </div>
   );

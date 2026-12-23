@@ -16,6 +16,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
+
+	"github.com/dhqdev/vision/backend/internal/cache"
 )
 
 // Transcoder remuxes/transcodes any source to fragmented MP4 with ffmpeg so
@@ -38,6 +42,9 @@ type Transcoder struct {
 	probes  map[string]*probeEntry
 
 	hls hlsSessions
+
+	keyframes    *cache.Cache[[]float64] // see Keyframes
+	keyframesRun singleflight.Group
 }
 
 // probeEntry caches one ffprobe result: the player asks for the duration and
@@ -64,7 +71,8 @@ func NewTranscoder(ffmpeg, ffprobe, internalURL string, allowVideo bool, maxConc
 	}
 	t := &Transcoder{ffmpeg: fp, ffprobe: pp, internalURL: strings.TrimRight(internalURL, "/"), allowVideo: allowVideo,
 		videoSlots: make(chan struct{}, maxConcurrent), audioSlots: make(chan struct{}, min(24, 4+2*runtime.GOMAXPROCS(0))),
-		slotWait: 3 * time.Second, log: log, probes: map[string]*probeEntry{}}
+		slotWait: 3 * time.Second, log: log, probes: map[string]*probeEntry{},
+		keyframes: cache.New[[]float64](500)}
 	t.readRate = supportsReadRate(t.Version())
 	t.hls.init(maxConcurrent + 1)
 	cleanOldHLSDirs()

@@ -3,7 +3,7 @@
  * até onde já carregou e, acima do ponteiro (ou do dedo), a miniatura do filme
  * naquele ponto com o tempo. Arrastando, mostra também quanto vai pular.
  */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PreviaQuadro, type FontePrevia } from "./PreviaQuadro";
 
 export const formatarTempo = (s: number) => {
@@ -23,16 +23,31 @@ interface Props {
   /** Segurando a barra (o player esconde o resto da interface). */
   aoSegurar?: (sim: boolean) => void;
   previa: FontePrevia | null;
+  /** O filme tem reserva carregada: a prévia pode adiantar quadros. */
+  folga: () => boolean;
 }
 
+const SO_TOQUE = typeof window !== "undefined" && !!window.matchMedia?.("(hover: none)").matches;
 const MEIA_PREVIA = 104; // metade da largura da prévia (px), para não sair da tela
 
-export function BarraDeTempo({ total, atual, carregado, aoIrPara, aoSegurar, previa }: Props) {
+export function BarraDeTempo({ total, atual, carregado, aoIrPara, aoSegurar, previa, folga }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [sobre, setSobre] = useState<number | null>(null);
   const [arrastando, setArrastando] = useState<number | null>(null);
   const [largura, setLargura] = useState(0);
   const [dedo, setDedo] = useState(false);
+  const [aquecida, setAquecida] = useState(false);
+
+  // Mexeu no player com o filme já tocando: a prévia abre a fonte antes de a
+  // pessoa chegar na barra. Quem só assiste não baixa nada a mais.
+  const tocou = atual > 0;
+  useEffect(() => {
+    if (!previa || !tocou || aquecida) return;
+    const aquecer = () => { if (folga()) setAquecida(true); };
+    window.addEventListener("pointermove", aquecer, { passive: true });
+    window.addEventListener("pointerdown", aquecer, { passive: true });
+    return () => { window.removeEventListener("pointermove", aquecer); window.removeEventListener("pointerdown", aquecer); };
+  }, [!!previa, tocou, aquecida, folga]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fracao = (x: number) => {
     const r = ref.current?.getBoundingClientRect();
@@ -91,7 +106,7 @@ export function BarraDeTempo({ total, atual, carregado, aoIrPara, aoSegurar, pre
       </div>
       <div className="pv-barra-bolinha" style={{ left: `${tocado}%` }} />
       <div className={`pv-previa${mostrar ? " visivel" : ""}`} style={{ left: esquerda }} aria-hidden="true">
-        {previa && <PreviaQuadro fonte={previa} tempo={tempoAlvo} ativa={mostrar} />}
+        {previa && <PreviaQuadro fonte={previa} tempo={tempoAlvo} total={total} ativa={mostrar} aquecida={aquecida} toque={dedo || SO_TOQUE} folga={folga} />}
         <span className="pv-previa-tempo">
           {formatarTempo(tempoAlvo)}
           {arrastando !== null && Math.abs(diferenca) >= 1 && (

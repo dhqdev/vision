@@ -208,7 +208,8 @@ func (g *Aggregator) Suggest(list []addons.Installed, query, typ, section string
 }
 
 // LearnNames records the other names of a title (Portuguese, English, the
-// original one), so that it is found by any of them as the person types.
+// original one), so that it is found by any of them as the person types. They
+// add to the ones already recorded.
 func (g *Aggregator) LearnNames(typ, id string, names []string) {
 	list := make([]titleName, 0, len(names))
 	for _, n := range names {
@@ -225,7 +226,14 @@ func (g *Aggregator) LearnNames(typ, id string, names []string) {
 	if len(x.aliases) >= maxAliases {
 		clear(x.aliases)
 	}
-	x.aliases[titleKey{typ, id}] = list
+	k := titleKey{typ, id}
+	all := slices.Clone(x.aliases[k]) // copied: a search may be reading the old list
+	for _, n := range list {
+		if len(all) < 6 && !slices.ContainsFunc(all, func(o titleName) bool { return o.joined == n.joined }) {
+			all = append(all, n)
+		}
+	}
+	x.aliases[k] = all
 }
 
 // Reference is a title that TMDB found for the search, with its names in the

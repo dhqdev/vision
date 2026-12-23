@@ -198,11 +198,19 @@ export default function Detail({ route }: { route: Route }) {
   const [abrindo, setAbrindo] = useState(() => route.query.get("play") === "1");
 
   type RespostaFicha = { meta: Meta; addon: AddonRef; libraryItem: LibraryItem | null; details?: TmdbDetails };
-  const meta = useLoad(() => {
+  const chaveDaFicha = `${type}/${id}`;
+  const meta = useLoad(async () => {
     // As fontes já saem junto com a ficha (não esperam ela chegar).
     aquecer(type, id, { video: videoParam || undefined });
-    return aquecido<RespostaFicha>(urlDaFicha(type, id)) ?? get<RespostaFicha>(urlDaFicha(type, id));
+    const r = await (aquecido<RespostaFicha>(urlDaFicha(type, id)) ?? get<RespostaFicha>(urlDaFicha(type, id)));
+    return { ...r, chave: chaveDaFicha };
   }, [type, id]);
+  /**
+   * A primeira carga deste título. Recarregar (pôs na lista, marcou como visto)
+   * só troca os dados: a tela não volta ao esqueleto, e as fontes não recarregam.
+   */
+  const jaVeio = meta.data?.chave === chaveDaFicha;
+  const carregandoFicha = meta.loading && !jaVeio;
   const m = meta.data?.meta;
   /** A ficha do TMDB em português (sinopse, elenco com fotos, trailer, logo), quando há. */
   const d = meta.data?.details;
@@ -433,12 +441,12 @@ export default function Detail({ route }: { route: Route }) {
 
   let corpo;
   if (FichaTv) {
-    const previa = meta.loading ? previaGuardada(type, id) : null;
+    const previa = carregandoFicha ? previaGuardada(type, id) : null;
     const nTemporadas = seasons.filter((s) => s !== 0).length;
     corpo = (
       <FichaTv
         type={type} id={id} titulo={titulo || previa?.name || ""} logo={logo || previa?.logo} fundo={fundo || previa?.background} capa={capa || previa?.poster}
-        carregando={meta.loading} erro={!meta.loading && (meta.error || !m) ? meta.error || "Não conseguimos carregar este título agora. Tente de novo em instantes." : undefined} tentar={meta.reload}
+        carregando={carregandoFicha} erro={!carregandoFicha && !jaVeio ? meta.error || "Não conseguimos carregar este título agora. Tente de novo em instantes." : undefined} tentar={meta.reload}
         sinopse={sinopse} generos={generos ?? previa?.genres ?? []} ano={m?.releaseInfo || (d?.year ? String(d.year) : "") || previa?.releaseInfo}
         nota={Number(m?.imdbRating) > 0 ? m?.imdbRating : d?.rating ? d.rating.toFixed(1) : previa?.imdbRating} idade={d?.certification}
         tempo={isSeries && nTemporadas ? `${nTemporadas} temporada${nTemporadas > 1 ? "s" : ""}` : d?.runtime ? duracao(d.runtime) : m?.runtime}
@@ -463,9 +471,9 @@ export default function Detail({ route }: { route: Route }) {
         fontes={fontes}
       />
     );
-  } else if (meta.loading) {
+  } else if (carregandoFicha) {
     corpo = <FichaCarregando previa={previaGuardada(type, id)} type={type} aoFechar={fechar} />;
-  } else if (meta.error || !m) {
+  } else if (!m || !jaVeio) {
     corpo = (
       <div className="vs-ficha-erro">
         <button className="vod-btn-fechar" onClick={fechar} aria-label="Fechar">×</button>

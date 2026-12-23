@@ -167,43 +167,74 @@ func (c *Client) Resolve(ctx context.Context, typ, id string) (Ref, error) {
 	if !imdbRe.MatchString(base) {
 		return Ref{}, ErrNotFound
 	}
-	key := "find:" + base
-	v, err := c.cached(ctx, key, 7*24*time.Hour, func(ctx context.Context) (any, error) {
-		var r struct {
-			Movie []struct {
-				ID int `json:"id"`
-			} `json:"movie_results"`
-			TV []struct {
-				ID int `json:"id"`
-			} `json:"tv_results"`
-		}
-		if err := c.get(ctx, "find/"+base, url.Values{"external_source": {"imdb_id"}}, &r); err != nil {
-			return nil, err
-		}
-		out := map[string]int{}
-		if len(r.Movie) > 0 {
-			out["movie"] = r.Movie[0].ID
-		}
-		if len(r.TV) > 0 {
-			out["tv"] = r.TV[0].ID
-		}
-		return out, nil
-	})
+	found, err := c.find(ctx, base)
 	if err != nil {
 		return Ref{}, err
 	}
-	ids := v.(map[string]int)
-	want, other := "movie", "tv"
-	if series {
-		want, other = "tv", "movie"
+	ref, _, err := found.pick(series)
+	return ref, err
+}
+
+// found is what TMDB has under an IMDb id: a movie, a series or both.
+type found struct {
+	movie, tv         int
+	movieName, tvName string // in Portuguese
+}
+
+func (f found) pick(series bool) (Ref, string, error) {
+	switch {
+	case f.tv > 0 && (series || f.movie == 0): // the add-on and TMDB may disagree on the kind: trust TMDB
+		return Ref{ID: f.tv, Series: true}, f.tvName, nil
+	case f.movie > 0:
+		return Ref{ID: f.movie}, f.movieName, nil
 	}
-	if n := ids[want]; n > 0 {
-		return Ref{ID: n, Series: series}, nil
+	return Ref{}, "", ErrNotFound
+}
+
+func (c *Client) find(ctx context.Context, imdb string) (found, error) {
+	v, err := c.cached(ctx, "find:"+imdb, 7*24*time.Hour, func(ctx context.Context) (any, error) {
+		var r struct {
+			Movie []struct {
+				ID    int    `json:"id"`
+				Title string `json:"title"`
+			} `json:"movie_results"`
+			TV []struct {
+				ID   int    `json:"id"`
+				Name string `json:"name"`
+			} `json:"tv_results"`
+		}
+		if err := c.get(ctx, "find/"+imdb, url.Values{"external_source": {"imdb_id"}, "language": {"pt-BR"}}, &r); err != nil {
+			return nil, err
+		}
+		var f found
+		if len(r.Movie) > 0 {
+			f.movie, f.movieName = r.Movie[0].ID, r.Movie[0].Title
+		}
+		if len(r.TV) > 0 {
+			f.tv, f.tvName = r.TV[0].ID, r.TV[0].Name
+		}
+		return f, nil
+	})
+	if err != nil {
+		return found{}, err
 	}
-	if n := ids[other]; n > 0 { // the add-on and TMDB disagree on the kind: trust TMDB
-		return Ref{ID: n, Series: other == "tv"}, nil
+	return v.(found), nil
+}
+
+// Name returns the Portuguese name of a movie or series by its IMDb id.
+func (c *Client) Name(ctx context.Context, typ, imdb string) (string, error) {
+	if !c.Enabled() {
+		return "", ErrDisabled
 	}
-	return Ref{}, ErrNotFound
+	if !imdbRe.MatchString(imdb) {
+		return "", ErrNotFound
+	}
+	f, err := c.find(ctx, imdb)
+	if err != nil {
+		return "", err
+	}
+	_, name, err := f.pick(typ == "series")
+	return strings.TrimSpace(name), err
 }
 
 // Details returns the enriched information of a Stremio title.

@@ -65,6 +65,7 @@ type Server struct {
 	pairLimit *rateLimiter
 	pairs     *pairBook
 	chat      *chatHub
+	names     *titleNames                  // the Portuguese names, for the catalogs in English
 	charts    *cache.Cache[map[string]any] // charts of the panel, per period
 	chartsRun singleflight.Group
 }
@@ -79,6 +80,7 @@ func New(d Deps) http.Handler {
 		pairLimit: newRateLimiter(d.Config.AuthRatePerMinute * 6), // a TV asks every 3 s
 		pairs:     newPairBook(),
 		chat:      newChatHub(),
+		names:     newTitleNames(d),
 		charts:    cache.New[map[string]any](8),
 	}
 	s.routes()

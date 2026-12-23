@@ -87,15 +87,17 @@ export default function Search({ route }: { route: Route }) {
   const comErro = rows.filter((r) => r.error);
 
   return (
-    <Tela className="tela-busca-vs">
+    <Tela className="tela-busca-vs" semVoltar>
       <div className="tela-miolo">
         <h1 className="tela-titulo">Buscar</h1>
+        <div className="vs-campo-busca-topo">
         <form className="campo-busca vs-campo-busca" onSubmit={submit} role="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input autoFocus={!naRota} autoComplete="off" autoCorrect="off" spellCheck={false} type="search" enterKeyHint="search" value={input} onChange={(e) => setInput(e.target.value)}
             placeholder="Filmes, séries, animes, canais…" aria-label="Buscar" />
           {input && <button type="button" aria-label="Limpar" onClick={() => setInput("")}>×</button>}
         </form>
+        </div>
 
         {!q && history.data && history.data.history.length > 0 && (
           <section className="vs-busca-recentes">

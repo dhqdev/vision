@@ -29,7 +29,7 @@ func (s *Server) handleLibrary(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": s.names.library(items)})
 }
 
 func (s *Server) handleContinueWatching(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +38,7 @@ func (s *Server) handleContinueWatching(w http.ResponseWriter, r *http.Request) 
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": s.names.library(items)})
 }
 
 func (s *Server) handleGetLibraryItem(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +47,7 @@ func (s *Server) handleGetLibraryItem(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	it.Name = s.names.of(it.Type, it.ID, it.Name)
 	writeJSON(w, http.StatusOK, it)
 }
 

@@ -10,6 +10,13 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Prévia da barra de tempo bem mais rápida: abre antes de você chegar na barra, vai direto aos quadros que carregam mais depressa (gastando menos internet), mostra na hora o quadro mais próximo e guarda os que já apareceram.
+- Nomes em português em todas as telas: cartões, busca, Minha lista, Continuar assistindo e player mostram o mesmo nome da ficha, e o player também usa o nome do episódio em português.
+- Busca no celular: a barra fica fixa no alto, sem o botão Voltar e sem o título "Buscar".
+- Player: ao avançar ou voltar 10 segundos, o número dentro do círculo não sai mais do lugar no iPhone.
+- Pôr na Minha lista ou marcar como visto não recarrega mais a ficha inteira.
+- TV: a sinopse não encosta mais na fileira de baixo, o menu aberto não deixa passar o texto de trás, o "Surpreenda-me" já para com o Assistir escolhido, os avisos ficaram num tamanho legível, e o foco continua no botão Minha lista depois de apertá-lo.
+
 ## [0.31.0] - 2026-12-23
 
 - Busca: o título é achado pelo nome em português ou em inglês ("fome de poder" ou "the founder"), até com erro de digitação, e aparece com o nome em português. O que não tem a ver com o que foi digitado saiu dos resultados, e o mesmo título não aparece mais repetido.

@@ -78,6 +78,15 @@ func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if q.Get("keyframes") == "1" {
+		times, err := s.Transcoder.Keyframes(r.Context(), q.Get("src"))
+		if err != nil {
+			writeError(w, r, http.StatusBadGateway, "probe_failed", err.Error())
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"keyframes": times})
+		return
+	}
 	res, err := s.Transcoder.Probe(r.Context(), q.Get("src"))
 	if err != nil {
 		writeError(w, r, http.StatusBadGateway, "probe_failed", err.Error())

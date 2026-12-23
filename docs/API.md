@@ -1733,13 +1733,14 @@ Respostas:
 Mídia: ffprobe (codecs, faixas, duração) (URL assinada)  
 Acesso: **URL assinada**
 
-`picked` é o índice da faixa de áudio escolhida para `lang`/`orig`.
+`picked` é o índice da faixa de áudio escolhida para `lang`/`orig`. Com `keyframes=1`, responde só `{keyframes: [segundos…]}`: os quadros-chave do vídeo, lidos do índice do arquivo (lista vazia quando ele não tem).
 
 Parâmetros:
 
 - `src` (string, na query, obrigatório)
 - `lang` (string, na query): idioma do áudio (ex.: pt-BR, en, original); vale quando `audio` não vem (não assinado)
 - `orig` (string, na query): idioma original do título, para `lang=original` (não assinado)
+- `keyframes` (string, na query): `1`: a lista de quadros-chave, para a miniatura da barra de tempo (não assinado)
 - `exp` (integer, na query, obrigatório): expiração (unix)
 - `sig` (string, na query, obrigatório): assinatura HMAC
 

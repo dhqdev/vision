@@ -50,6 +50,18 @@
 .vs-campo-busca { max-width: 720px; height: 52px; border-radius: 16px; margin: 0.4rem 0 1.2rem; background: rgba(24, 20, 36, 0.9); }
 .vs-campo-busca input { font-size: 16px; background: none; border: 0; outline: none; }
 .vs-campo-busca input::-webkit-search-cancel-button { display: none; }
+/* Celular: a busca é uma aba. Sem título nem voltar, o campo fica preso no alto e os resultados passam por baixo. */
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .tela-busca-vs .tela-titulo { position: absolute; width: 1px; height: 1px; min-height: 0; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tela-busca-vs { padding-top: 0; }
+  .tela-busca-vs .tela-miolo { padding-top: 0; }
+  .vs-campo-busca-topo {
+    position: sticky; top: 0; z-index: 55; margin: 0 calc(-1 * clamp(1rem, 3vw, 3rem)) 0.4rem;
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) clamp(1rem, 3vw, 3rem) 10px;
+    background: linear-gradient(to bottom, #0b0a12 78%, rgba(11, 10, 18, 0));
+  }
+  .vs-campo-busca-topo .vs-campo-busca { max-width: none; margin: 0; }
+}
 .vs-busca-cabeca { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 16px; }
 .vs-busca-cabeca .grade-titulo small { margin-left: 6px; font-size: 0.8rem; color: rgba(255, 255, 255, 0.45); }
 .vs-busca-cabeca .pilulas { margin: 0.8rem 0; }

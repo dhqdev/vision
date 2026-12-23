@@ -281,7 +281,7 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
             </div>
             <hr className="pa-divisor" />
             <div className="pa-grupo" data-tv-coluna="" data-tv-aberta="">
-              <Interruptor icone={I.legendaTela} titulo="Legendas" ligado={!!p.legenda} aoMudar={ligarLegendas} desligado={!temLegenda}
+              <Interruptor icone={I.legendaTela} titulo="Mostrar legendas" ligado={!!p.legenda} aoMudar={ligarLegendas} desligado={!temLegenda}
                 detalhe={!temLegenda ? (p.procurandoLegendas ? "Procurando legendas…" : "Nenhuma para este título") : undefined} />
               <Linha icone={I.velocimetro} titulo="Reprodução" aoAbrir={() => ir("reproducao")} />
               <Linha icone={I.letras} titulo="Aparência da legenda" aoAbrir={() => ir("aparencia")} />

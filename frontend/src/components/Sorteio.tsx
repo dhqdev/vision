@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { ehTv } from "../tv/tv";
 import { abrirTitulo, assistir } from "../lib/abrir";
 import type { MetaPreview } from "../types";
 import "../styles/sorteio.css";
@@ -72,6 +73,10 @@ export function Sorteio({ titulos, descricao, aoFechar }: {
     return () => anim.cancel();
   }, [capas]);
 
+  // Na TV, o controle vai direto para o Assistir quando a roleta para.
+  const assistirRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (parou && ehTv()) assistirRef.current?.focus({ preventScroll: true }); }, [parou]);
+
   const fechar = useCallback(() => aoFechar(), [aoFechar]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fechar(); } };
@@ -106,8 +111,8 @@ export function Sorteio({ titulos, descricao, aoFechar }: {
             <>
               <strong>{escolhida.name}</strong>
               <small>{[escolhida.releaseInfo, escolhida.imdbRating ? `★ ${escolhida.imdbRating}` : ""].filter(Boolean).join(" · ")}</small>
-              <div className="sorteio-acoes">
-                <button type="button" className="sorteio-play" disabled={!parou} onClick={() => { fechar(); assistir(escolhida.type, escolhida.id, undefined, escolhida.releaseInfo); }}>
+              <div className="sorteio-acoes" data-tv-linha="">
+                <button ref={assistirRef} type="button" className="sorteio-play" disabled={!parou} onClick={() => { fechar(); assistir(escolhida.type, escolhida.id, undefined, escolhida.releaseInfo); }}>
                   <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7.5 4.9v14.2a.9.9 0 0 0 1.4.8l11-7.1a.9.9 0 0 0 0-1.6l-11-7.1a.9.9 0 0 0-1.4.8z" /></svg>
                   Assistir
                 </button>

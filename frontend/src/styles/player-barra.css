@@ -106,9 +106,10 @@
 .pv-previa-video { opacity: 0; }
 .pv-previa-video.visivel { opacity: 1; }
 .pv-previa-canvas.escondido { display: none; }
-.pv-previa-quadro:not(.com-quadro) .pv-previa-canvas { opacity: 0; }
-.pv-previa-canvas { transition: opacity 0.2s ease, filter 0.2s ease; }
-.pv-previa-quadro.buscando .pv-previa-canvas { filter: brightness(0.82); }
+.pv-previa-canvas { transition: opacity 0.12s ease; }
+.pv-previa-quadro.nada .pv-previa-canvas { opacity: 0; }
+/* Ainda o quadro de outro ponto do filme: apaga um pouco até chegar o certo. */
+.pv-previa-quadro.longe .pv-previa-canvas { opacity: 0.45; }
 .pv-previa-girando {
   position: absolute;
   top: 50%;
@@ -120,11 +121,10 @@
   border: 2px solid rgba(255, 255, 255, 0.25);
   border-top-color: #fff;
   opacity: 0;
-  transition: opacity 0.2s ease 0.15s;
   animation: pv-gira 0.8s linear infinite;
 }
-.pv-previa-quadro.buscando .pv-previa-girando,
-.pv-previa-quadro:not(.com-quadro) .pv-previa-girando { opacity: 1; }
+.pv-previa-quadro.nada .pv-previa-girando,
+.pv-previa-quadro.longe .pv-previa-girando { opacity: 1; transition: opacity 0.2s ease 0.15s; }
 @keyframes pv-gira { to { transform: rotate(360deg); } }
 
 .pv-previa-tempo {
@@ -210,9 +210,10 @@
 .control-btn.control-pulo { width: 48px; height: 48px; }
 .control-btn.control-pulo svg { width: 32px; height: 32px; }
 
-/* A seta dos botões de pular gira em torno do centro do círculo. */
-.pv-giro { transform-box: view-box; transform-origin: 12px 12px; }
-.pv-pulo-num { transform-box: fill-box; transform-origin: center; }
+/* A seta e o número são dois desenhos do mesmo tamanho, um sobre o outro: cada um se anima pelo próprio centro. */
+.pv-pulo { position: relative; display: block; }
+.pv-pulo svg { display: block; transform-origin: 50% 50%; }
+.pv-pulo .pv-pulo-num { position: absolute; top: 0; left: 0; }
 
 /* Play/pausa do meio (toque): o ícone troca com um pulinho, sem nada por cima. */
 .centro-play svg { animation: pv-troca 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.3); }

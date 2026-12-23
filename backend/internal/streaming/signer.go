@@ -77,8 +77,8 @@ func (s *Signer) Verify(path string, q url.Values) error {
 // URL: they only select a position or a track inside the signed resource
 // (players seek a transcoded stream by rewriting "t"; "replace" names the
 // HLS session a seek supersedes; "preview" asks for a lighter read for the
-// seek-bar thumbnails).
-var UnsignedParams = map[string]bool{"t": true, "audio": true, "lang": true, "orig": true, "replace": true, "preview": true}
+// seek-bar thumbnails; "keyframes" asks a probe for them instead).
+var UnsignedParams = map[string]bool{"t": true, "audio": true, "lang": true, "orig": true, "replace": true, "preview": true, "keyframes": true}
 
 func (s *Signer) mac(path string, q url.Values) string {
 	v := url.Values{}

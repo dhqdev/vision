@@ -223,15 +223,37 @@ func (s *Server) handlePanelOverview(w http.ResponseWriter, r *http.Request) {
 // handlePanelCharts: series per day of the period (?days=7|30|90) and the
 // totals of the period before, to compare.
 func (s *Server) handlePanelCharts(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
 	days := queryInt(r, "days", 30, 7, 365)
+	key := strconv.Itoa(days)
+	out, ok := s.charts.Get(key)
+	if !ok {
+		// The heaviest report of the panel: calls at the same time share one run,
+		// which goes on for the others when the first one leaves the page.
+		v, err, _ := s.chartsRun.Do(key, func() (any, error) {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), time.Minute)
+			defer cancel()
+			return s.panelCharts(ctx, days)
+		})
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		out = v.(map[string]any)
+		s.charts.Set(key, out, chartsTTL)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// chartsTTL is how long the charts of a period are answered from memory.
+const chartsTTL = 30 * time.Second
+
+func (s *Server) panelCharts(ctx context.Context, days int) (map[string]any, error) {
 	now := time.Now().UTC()
 	from := now.AddDate(0, 0, -(2*days - 1))
 	from = time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, time.UTC)
 	signups, err := s.Store.SignupsPerDay(ctx, from)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	logins, _ := s.Store.LoginsPerDay(ctx, from, true)
 	failed, _ := s.Store.LoginsPerDay(ctx, from, false)
@@ -283,10 +305,10 @@ func (s *Server) handlePanelCharts(w http.ResponseWriter, r *http.Request) {
 		sources[src] += p.Seconds
 	}
 	top, _ := s.Store.TopTitles(ctx, now.AddDate(0, 0, -days), 10)
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"days": days, "series": series, "previous": prev, "hours": hours,
 		"devices": rank(devices), "sources": rank(sources), "topTitles": top,
-	})
+	}, nil
 }
 
 type ranked struct {

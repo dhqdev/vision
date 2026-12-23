@@ -117,7 +117,8 @@ type testAPI struct {
 
 func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAPI {
 	t.Helper()
-	st, err := store.Open(":memory:")
+	// On disk, like in production: reads and writes use separate connections.
+	st, err := store.Open(filepath.Join(t.TempDir(), "vision.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -760,6 +760,10 @@ type SubtitlesResult struct {
 	Attempts  []Attempt       `json:"attempts"`
 }
 
+// subtitlesEnough is how long the slow add-ons are waited for when another one
+// already sent subtitles (the slow answer still lands in the cache).
+const subtitlesEnough = 4 * time.Second
+
 // Subtitles requests every subtitles add-on. extra may carry videoHash,
 // videoSize and filename.
 func (g *Aggregator) Subtitles(ctx context.Context, list []addons.Installed, typ, videoID string, extra []stremio.ExtraValue) SubtitlesResult {
@@ -772,16 +776,16 @@ func (g *Aggregator) Subtitles(ctx context.Context, list []addons.Installed, typ
 		}
 	}
 	type res struct {
+		i    int
 		subs []AddonSubtitle
 		att  Attempt
 	}
+	start := time.Now()
 	results := make([]res, len(cands))
-	var wg sync.WaitGroup
+	answers := make(chan res, len(cands))
 	for i, a := range cands {
-		wg.Add(1)
+		results[i].att = Attempt{Addon: refOf(a), Error: errText(context.DeadlineExceeded)}
 		go func(i int, a addons.Installed) {
-			defer wg.Done()
-			start := time.Now()
 			cctx, cancel := context.WithTimeout(ctx, g.timeout)
 			defer cancel()
 			var r stremio.SubtitlesResponse
@@ -797,10 +801,29 @@ func (g *Aggregator) Subtitles(ctx context.Context, list []addons.Installed, typ
 					}
 				}
 			}
-			results[i] = res{subs: subs, att: at}
+			answers <- res{i: i, subs: subs, att: at}
 		}(i, a)
 	}
-	wg.Wait()
+	// The film is already playing: once there are subtitles to choose from, an
+	// add-on that does not answer no longer holds the list of the others.
+	enough := time.NewTimer(subtitlesEnough)
+	defer enough.Stop()
+	found, late := false, false
+	for left := len(cands); left > 0 && !(late && found); {
+		select {
+		case r := <-answers:
+			results[r.i], left = r, left-1
+			found = found || len(r.subs) > 0
+		case <-enough.C:
+			late = true
+		}
+	}
+	waited := time.Since(start).Milliseconds()
+	for i := range results {
+		if at := &results[i].att; !at.OK && at.DurationMs == 0 {
+			at.DurationMs = waited
+		}
+	}
 	out := SubtitlesResult{Subtitles: []AddonSubtitle{}, Attempts: []Attempt{}}
 	for _, r := range results {
 		out.Subtitles = append(out.Subtitles, r.subs...)

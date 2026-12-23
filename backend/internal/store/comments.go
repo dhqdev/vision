@@ -49,7 +49,7 @@ func (s *Store) AddComment(ctx context.Context, c *Comment) error {
 
 // GetComment returns one comment.
 func (s *Store) GetComment(ctx context.Context, id int64) (*Comment, error) {
-	c, err := scanComment(s.db.QueryRowContext(ctx, `SELECT `+commentCols+` FROM comments WHERE id = ?`, id))
+	c, err := scanComment(s.ro.QueryRowContext(ctx, `SELECT `+commentCols+` FROM comments WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -65,7 +65,7 @@ func (s *Store) ListComments(ctx context.Context, itemID string, before int64, l
 	if before <= 0 {
 		before = 1<<62 - 1
 	}
-	rows, err := s.db.QueryContext(ctx,
+	rows, err := s.ro.QueryContext(ctx,
 		`SELECT `+commentCols+` FROM comments WHERE item_id = ? AND id < ? ORDER BY id DESC LIMIT ?`, itemID, before, limit+1)
 	if err != nil {
 		return nil, false, 0, err
@@ -87,7 +87,7 @@ func (s *Store) ListComments(ctx context.Context, itemID string, before int64, l
 		out = out[:limit]
 	}
 	var total int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM comments WHERE item_id = ?`, itemID).Scan(&total); err != nil {
+	if err := s.ro.QueryRowContext(ctx, `SELECT COUNT(*) FROM comments WHERE item_id = ?`, itemID).Scan(&total); err != nil {
 		return nil, false, 0, err
 	}
 	return out, more, total, nil
@@ -96,7 +96,7 @@ func (s *Store) ListComments(ctx context.Context, itemID string, before int64, l
 // LastCommentAt is when the profile last commented (zero if never).
 func (s *Store) LastCommentAt(ctx context.Context, profileID string) (time.Time, error) {
 	var at sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT MAX(created_at) FROM comments WHERE profile_id = ?`, profileID).Scan(&at)
+	err := s.ro.QueryRowContext(ctx, `SELECT MAX(created_at) FROM comments WHERE profile_id = ?`, profileID).Scan(&at)
 	if err != nil || !at.Valid {
 		return time.Time{}, err
 	}

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -26,10 +27,17 @@ var (
 	ErrConflict = errors.New("already exists")
 )
 
-// Store wraps the database handle.
+// Store wraps the database handles.
 type Store struct {
-	db *sql.DB
+	db *sql.DB // every write, and the transactions (one connection)
+	// ro answers the plain queries. In WAL mode readers wait neither for the
+	// writer nor for each other: a heavy report of the panel, or a big chat
+	// file being saved, does not hold the screens of who is watching.
+	ro *sql.DB
 }
+
+// readConns is how many queries run at the same time; the others wait their turn.
+func readConns() int { return min(8, max(4, runtime.NumCPU())) }
 
 // Open opens (creating if needed) the database and applies migrations.
 func Open(path string) (*Store, error) {
@@ -38,7 +46,8 @@ func Open(path string) (*Store, error) {
 			path = abs
 		}
 	}
-	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	const pragmas = "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	dsn := "file:" + path + pragmas
 	if path == ":memory:" {
 		dsn = "file::memory:?_pragma=foreign_keys(1)"
 	}
@@ -46,19 +55,34 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	// SQLite allows a single writer; one connection avoids SQLITE_BUSY storms and
-	// is plenty for a self-hosted media server.
+	// SQLite allows a single writer: one connection for it avoids SQLITE_BUSY storms.
 	db.SetMaxOpenConns(1)
-	s := &Store{db: db}
+	s := &Store{db: db, ro: db}
 	if err := s.migrate(context.Background()); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
+	if path == ":memory:" {
+		return s, nil // private to its connection: the same one reads and writes
+	}
+	ro, err := sql.Open("sqlite", dsn+"&_pragma=query_only(1)")
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	ro.SetMaxOpenConns(readConns())
+	ro.SetMaxIdleConns(readConns())
+	s.ro = ro
 	return s, nil
 }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	if s.ro != s.db {
+		_ = s.ro.Close()
+	}
+	return s.db.Close()
+}
 
 // Ping checks the database connection.
 func (s *Store) Ping(ctx context.Context) error { return s.db.PingContext(ctx) }
@@ -107,7 +131,7 @@ func (s *Store) migrate(ctx context.Context) error {
 // SchemaVersion returns the latest applied migration.
 func (s *Store) SchemaVersion(ctx context.Context) (string, error) {
 	var v sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&v)
+	err := s.ro.QueryRowContext(ctx, `SELECT MAX(version) FROM schema_migrations`).Scan(&v)
 	return v.String, err
 }
 

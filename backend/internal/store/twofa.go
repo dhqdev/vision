@@ -22,7 +22,7 @@ func (s *Store) GetTwoFactor(ctx context.Context, userID string) (*TwoFactor, er
 	var t TwoFactor
 	var active int
 	var rec string
-	err := s.db.QueryRowContext(ctx, `SELECT user_id, secret, active, recovery, last_step FROM admin_2fa WHERE user_id = ?`, userID).
+	err := s.ro.QueryRowContext(ctx, `SELECT user_id, secret, active, recovery, last_step FROM admin_2fa WHERE user_id = ?`, userID).
 		Scan(&t.UserID, &t.Secret, &active, &rec, &t.LastStep)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -90,7 +90,7 @@ func (s *Store) AddTrustedDevice(ctx context.Context, userID, tokenHash, name, i
 // have been used within maxIdle. Using it renews the deadline.
 func (s *Store) UseTrustedDevice(ctx context.Context, userID, tokenHash, ip string, maxIdle time.Duration) (int64, bool) {
 	var id, last int64
-	err := s.db.QueryRowContext(ctx, `SELECT id, last_used_at FROM admin_devices WHERE user_id = ? AND token_hash = ?`, userID, tokenHash).Scan(&id, &last)
+	err := s.ro.QueryRowContext(ctx, `SELECT id, last_used_at FROM admin_devices WHERE user_id = ? AND token_hash = ?`, userID, tokenHash).Scan(&id, &last)
 	if err != nil {
 		return 0, false
 	}
@@ -107,7 +107,7 @@ func (s *Store) UseTrustedDevice(ctx context.Context, userID, tokenHash, ip stri
 
 // ListTrustedDevices returns the remembered devices of an account.
 func (s *Store) ListTrustedDevices(ctx context.Context, userID string, currentID int64) ([]TrustedDevice, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, ip, created_at, last_used_at FROM admin_devices WHERE user_id = ? ORDER BY last_used_at DESC`, userID)
+	rows, err := s.ro.QueryContext(ctx, `SELECT id, name, ip, created_at, last_used_at FROM admin_devices WHERE user_id = ? ORDER BY last_used_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}

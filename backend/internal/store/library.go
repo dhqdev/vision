@@ -71,7 +71,7 @@ func scanLibrary(row interface{ Scan(...any) error }) (*LibraryItem, error) {
 
 // GetLibraryItem loads an item (including removed ones).
 func (s *Store) GetLibraryItem(ctx context.Context, userID, id string) (*LibraryItem, error) {
-	return scanLibrary(s.db.QueryRowContext(ctx, `SELECT `+libCols+` FROM library_items WHERE user_id = ? AND id = ?`, userID, id))
+	return scanLibrary(s.ro.QueryRowContext(ctx, `SELECT `+libCols+` FROM library_items WHERE user_id = ? AND id = ?`, userID, id))
 }
 
 // SaveLibraryItem inserts or replaces an item.
@@ -146,7 +146,7 @@ func (s *Store) ListLibrary(ctx context.Context, userID string, f LibraryFilter)
 	}
 	q += ` LIMIT ? OFFSET ?`
 	args = append(args, f.Limit, f.Offset)
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.ro.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func (s *Store) DeleteLibraryItem(ctx context.Context, userID, id string) error 
 // GetSettings returns the raw settings JSON of a user (nil if never saved).
 func (s *Store) GetSettings(ctx context.Context, userID string) ([]byte, error) {
 	var data string
-	err := s.db.QueryRowContext(ctx, `SELECT data FROM user_settings WHERE user_id = ?`, userID).Scan(&data)
+	err := s.ro.QueryRowContext(ctx, `SELECT data FROM user_settings WHERE user_id = ?`, userID).Scan(&data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -205,7 +205,7 @@ func (s *Store) ListSearches(ctx context.Context, userID string, limit int) ([]s
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT query FROM search_history WHERE user_id = ? ORDER BY searched_at DESC LIMIT ?`, userID, limit)
+	rows, err := s.ro.QueryContext(ctx, `SELECT query FROM search_history WHERE user_id = ? ORDER BY searched_at DESC LIMIT ?`, userID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -260,7 +260,7 @@ func (s *Store) ReplaceCommunitySource(ctx context.Context, source string, addon
 
 // ListCommunityAddons returns every synced community add-on.
 func (s *Store) ListCommunityAddons(ctx context.Context) ([]CommunityAddon, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT transport_url, manifest, source, rank, fetched_at FROM registry_community ORDER BY source, rank`)
+	rows, err := s.ro.QueryContext(ctx, `SELECT transport_url, manifest, source, rank, fetched_at FROM registry_community ORDER BY source, rank`)
 	if err != nil {
 		return nil, err
 	}

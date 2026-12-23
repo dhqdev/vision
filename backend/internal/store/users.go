@@ -74,17 +74,17 @@ func (s *Store) CreateUser(ctx context.Context, u *User) error {
 
 // GetUserByID loads a user.
 func (s *Store) GetUserByID(ctx context.Context, id string) (*User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id))
+	return scanUser(s.ro.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id))
 }
 
 // GetUserByEmail loads a user by email (case-insensitive).
 func (s *Store) GetUserByEmail(ctx context.Context, email string) (*User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email = ?`, email))
+	return scanUser(s.ro.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE email = ?`, email))
 }
 
 // ListUsers returns every user, oldest first.
 func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+userCols+` FROM users ORDER BY created_at`)
+	rows, err := s.ro.QueryContext(ctx, `SELECT `+userCols+` FROM users ORDER BY created_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +103,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
 // CountUsers returns how many accounts exist.
 func (s *Store) CountUsers(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM users`).Scan(&n)
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM users`).Scan(&n)
 	return n, err
 }
 
@@ -168,7 +168,7 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 // CountAdmins returns the number of enabled admins.
 func (s *Store) CountAdmins(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM users WHERE role = 'admin' AND disabled = 0`).Scan(&n)
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM users WHERE role = 'admin' AND disabled = 0`).Scan(&n)
 	return n, err
 }
 
@@ -219,7 +219,7 @@ func (s *Store) GetRefreshTokenByHash(ctx context.Context, hash string) (*Refres
 	var t RefreshToken
 	var created, expires int64
 	var revoked sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT id, user_id, token_hash, user_agent, created_at, expires_at, revoked_at, ip, family, by_admin FROM refresh_tokens WHERE token_hash = ?`, hash).
+	err := s.ro.QueryRowContext(ctx, `SELECT id, user_id, token_hash, user_agent, created_at, expires_at, revoked_at, ip, family, by_admin FROM refresh_tokens WHERE token_hash = ?`, hash).
 		Scan(&t.ID, &t.UserID, &t.TokenHash, &t.UserAgent, &created, &expires, &revoked, &t.IP, &t.Family, &t.ByAdmin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound

@@ -138,3 +138,41 @@ func TestNextPageFollowsTheAddonPageSize(t *testing.T) {
 		}
 	}
 }
+
+// The subtitles of the add-ons that answered do not wait for one that is stuck.
+func TestSubtitlesDoNotWaitForASlowAddon(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/slow/") {
+			<-release
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasPrefix(r.URL.Path, "/empty/") {
+			_, _ = io.WriteString(w, `{"subtitles":[]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"subtitles":[{"id":"1","url":"https://example.com/a.srt","lang":"por"}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	client := stremio.NewClient(srv.Client(), cache.New[[]byte](50), 30*time.Second)
+	g := New(client, 30*time.Second, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	addon := func(key string) addons.Installed {
+		return addons.Installed{Key: key, TransportURL: srv.URL + "/" + key + "/manifest.json", Manifest: &stremio.Manifest{
+			ID: key, Name: key, Types: []string{"movie"}, Resources: []stremio.Resource{{Name: "subtitles", Short: true}},
+		}}
+	}
+	start := time.Now()
+	res := g.Subtitles(context.Background(), []addons.Installed{addon("slow"), addon("fast")}, "movie", "tt1", nil)
+	if took := time.Since(start); took > 2*subtitlesEnough {
+		t.Errorf("the list took %v", took)
+	}
+	if len(res.Subtitles) != 1 || len(res.Attempts) != 2 || res.Attempts[0].OK || res.Attempts[0].Error != "timeout" || !res.Attempts[1].OK {
+		t.Errorf("result = %+v", res)
+	}
+	// Nobody else has subtitles: the slow add-on is worth waiting for.
+	time.AfterFunc(subtitlesEnough+500*time.Millisecond, func() { close(release) })
+	res = g.Subtitles(context.Background(), []addons.Installed{addon("slow"), addon("empty")}, "movie", "tt2", nil)
+	if len(res.Subtitles) != 1 || !res.Attempts[0].OK {
+		t.Errorf("result with only the slow one = %+v", res)
+	}
+}

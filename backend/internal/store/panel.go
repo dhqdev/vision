@@ -70,7 +70,7 @@ func (s *Store) ListLogins(ctx context.Context, f LoginFilter) ([]LoginEvent, er
 	}
 	q += ` ORDER BY l.created_at DESC, l.id DESC LIMIT ?`
 	args = append(args, clampLimit(f.Limit, 100, 1000))
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.ro.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func (s *Store) ListLogins(ctx context.Context, f LoginFilter) ([]LoginEvent, er
 // CountLogins counts attempts since a moment.
 func (s *Store) CountLogins(ctx context.Context, since time.Time, ok bool) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM login_events WHERE created_at >= ? AND ok = ?`, since.UnixMilli(), boolInt(ok)).Scan(&n)
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM login_events WHERE created_at >= ? AND ok = ?`, since.UnixMilli(), boolInt(ok)).Scan(&n)
 	return n, err
 }
 
@@ -124,7 +124,7 @@ func (s *Store) ListSessions(ctx context.Context, userID string, limit int) ([]S
 	}
 	q += ` ORDER BY t.created_at DESC LIMIT ?`
 	args = append(args, clampLimit(limit, 200, 1000))
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.ro.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +155,7 @@ func (s *Store) ListSessions(ctx context.Context, userID string, limit int) ([]S
 // CountActiveSessions counts sessions used since a moment.
 func (s *Store) CountActiveSessions(ctx context.Context, since time.Time) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM refresh_tokens WHERE revoked_at IS NULL AND expires_at > ? AND created_at >= ?`,
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM refresh_tokens WHERE revoked_at IS NULL AND expires_at > ? AND created_at >= ?`,
 		nowMs(), since.UnixMilli()).Scan(&n)
 	return n, err
 }
@@ -297,7 +297,7 @@ func (s *Store) ListPlayback(ctx context.Context, f PlaybackFilter) ([]Playback,
 	}
 	q += ` ORDER BY p.last_seen_at DESC LIMIT ?`
 	args = append(args, clampLimit(f.Limit, 50, 500))
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.ro.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -333,7 +333,7 @@ type TopTitle struct {
 
 // TopTitles ranks what was watched since a moment.
 func (s *Store) TopTitles(ctx context.Context, since time.Time, limit int) ([]TopTitle, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT item_type, item_id, MAX(name), MAX(poster), SUM(seconds), COUNT(DISTINCT user_id)
+	rows, err := s.ro.QueryContext(ctx, `SELECT item_type, item_id, MAX(name), MAX(poster), SUM(seconds), COUNT(DISTINCT user_id)
 		FROM playback_sessions WHERE started_at >= ? AND item_id <> '' GROUP BY item_type, item_id
 		HAVING SUM(seconds) > 0 ORDER BY SUM(seconds) DESC LIMIT ?`, since.UnixMilli(), clampLimit(limit, 10, 100))
 	if err != nil {
@@ -367,19 +367,19 @@ func (s *Store) WatchedPerDay(ctx context.Context, userID string, since time.Tim
 
 // LoginsPerDay counts sign-ins per day (ok or failed).
 func (s *Store) LoginsPerDay(ctx context.Context, since time.Time, ok bool) (DayCount, error) {
-	return s.dayCounts(ctx, `SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch'), COUNT(1) FROM login_events
+	return s.dayNumbers(ctx, `SELECT created_at / 86400000, COUNT(1) FROM login_events
 		WHERE created_at >= ? AND ok = ? GROUP BY 1`, since.UnixMilli(), boolInt(ok))
 }
 
 // SignupsPerDay counts new accounts per day.
 func (s *Store) SignupsPerDay(ctx context.Context, since time.Time) (DayCount, error) {
-	return s.dayCounts(ctx, `SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch'), COUNT(1) FROM users
+	return s.dayNumbers(ctx, `SELECT created_at / 86400000, COUNT(1) FROM users
 		WHERE created_at >= ? GROUP BY 1`, since.UnixMilli())
 }
 
 // ErrorsPerDay counts recorded errors per day.
 func (s *Store) ErrorsPerDay(ctx context.Context, since time.Time) (DayCount, error) {
-	return s.dayCounts(ctx, `SELECT strftime('%Y-%m-%d', created_at / 1000, 'unixepoch'), COUNT(1) FROM app_errors
+	return s.dayNumbers(ctx, `SELECT created_at / 86400000, COUNT(1) FROM app_errors
 		WHERE created_at >= ? GROUP BY 1`, since.UnixMilli())
 }
 
@@ -393,7 +393,7 @@ func (s *Store) ViewersPerDay(ctx context.Context, since time.Time) (DayCount, e
 // the sessions started since a moment.
 func (s *Store) WatchedPerHour(ctx context.Context, since time.Time) ([24]int, error) {
 	var out [24]int
-	rows, err := s.db.QueryContext(ctx, `SELECT CAST(strftime('%H', started_at / 1000, 'unixepoch') AS INTEGER), SUM(seconds)
+	rows, err := s.ro.QueryContext(ctx, `SELECT started_at / 3600000 % 24, SUM(seconds)
 		FROM playback_sessions WHERE started_at >= ? GROUP BY 1`, since.UnixMilli())
 	if err != nil {
 		return out, err
@@ -412,7 +412,7 @@ func (s *Store) WatchedPerHour(ctx context.Context, since time.Time) ([24]int, e
 }
 
 func (s *Store) dayCounts(ctx context.Context, q string, args ...any) (DayCount, error) {
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.ro.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -431,6 +431,26 @@ func (s *Store) dayCounts(ctx context.Context, q string, args ...any) (DayCount,
 	return out, rows.Err()
 }
 
+// dayNumbers is dayCounts for queries that group by the number of the UTC day
+// since 1970: much cheaper than formatting the date of every row.
+func (s *Store) dayNumbers(ctx context.Context, q string, args ...any) (DayCount, error) {
+	rows, err := s.ro.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := DayCount{}
+	for rows.Next() {
+		var d int64
+		var n int
+		if err := rows.Scan(&d, &n); err != nil {
+			return nil, err
+		}
+		out[time.Unix(d*86400, 0).UTC().Format("2006-01-02")] = n
+	}
+	return out, rows.Err()
+}
+
 // UserUsage sums a user's watched time and sessions.
 type UserUsage struct {
 	Seconds30d   int        `json:"seconds30d"`
@@ -443,20 +463,20 @@ type UserUsage struct {
 func (s *Store) UsageOf(ctx context.Context, userID string) (UserUsage, error) {
 	var u UserUsage
 	var last sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(seconds), 0), COUNT(DISTINCT item_id), MAX(last_seen_at) FROM playback_sessions WHERE user_id = ?`, userID).
+	err := s.ro.QueryRowContext(ctx, `SELECT COALESCE(SUM(seconds), 0), COUNT(DISTINCT item_id), MAX(last_seen_at) FROM playback_sessions WHERE user_id = ?`, userID).
 		Scan(&u.SecondsTotal, &u.Titles, &last)
 	if err != nil {
 		return u, err
 	}
 	u.LastWatched = nullMsToTime(last)
-	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(seconds), 0) FROM playback_daily WHERE user_id = ? AND day >= ?`,
+	err = s.ro.QueryRowContext(ctx, `SELECT COALESCE(SUM(seconds), 0) FROM playback_daily WHERE user_id = ? AND day >= ?`,
 		userID, time.Now().UTC().AddDate(0, 0, -29).Format("2006-01-02")).Scan(&u.Seconds30d)
 	return u, err
 }
 
 // UsageAll returns the watched seconds of the last 30 days per account.
 func (s *Store) UsageAll(ctx context.Context) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT user_id, SUM(seconds) FROM playback_daily WHERE day >= ? GROUP BY user_id`,
+	rows, err := s.ro.QueryContext(ctx, `SELECT user_id, SUM(seconds) FROM playback_daily WHERE day >= ? GROUP BY user_id`,
 		time.Now().UTC().AddDate(0, 0, -29).Format("2006-01-02"))
 	if err != nil {
 		return nil, err
@@ -476,7 +496,7 @@ func (s *Store) UsageAll(ctx context.Context) (map[string]int, error) {
 
 // SessionsPerUser counts the active sessions of each account.
 func (s *Store) SessionsPerUser(ctx context.Context) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT user_id, COUNT(1) FROM refresh_tokens WHERE revoked_at IS NULL AND expires_at > ? GROUP BY user_id`, nowMs())
+	rows, err := s.ro.QueryContext(ctx, `SELECT user_id, COUNT(1) FROM refresh_tokens WHERE revoked_at IS NULL AND expires_at > ? GROUP BY user_id`, nowMs())
 	if err != nil {
 		return nil, err
 	}
@@ -548,7 +568,7 @@ func (s *Store) ListErrors(ctx context.Context, kind string, limit int) ([]AppEr
 	}
 	q += ` ORDER BY e.id DESC LIMIT ?`
 	args = append(args, clampLimit(limit, 100, 1000))
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.ro.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -568,7 +588,7 @@ func (s *Store) ListErrors(ctx context.Context, kind string, limit int) ([]AppEr
 
 // CountErrors counts failures since a moment, per kind.
 func (s *Store) CountErrors(ctx context.Context, since time.Time) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT kind, COUNT(1) FROM app_errors WHERE created_at >= ? GROUP BY kind`, since.UnixMilli())
+	rows, err := s.ro.QueryContext(ctx, `SELECT kind, COUNT(1) FROM app_errors WHERE created_at >= ? GROUP BY kind`, since.UnixMilli())
 	if err != nil {
 		return nil, err
 	}
@@ -615,7 +635,7 @@ func (s *Store) PurgePanelData(ctx context.Context, keep time.Duration) error {
 func (s *Store) DBLatency(ctx context.Context) (time.Duration, error) {
 	start := time.Now()
 	var one int
-	err := s.db.QueryRowContext(ctx, `SELECT 1`).Scan(&one)
+	err := s.ro.QueryRowContext(ctx, `SELECT 1`).Scan(&one)
 	return time.Since(start), err
 }
 
@@ -624,7 +644,7 @@ func (s *Store) CountRows(ctx context.Context) (map[string]int, error) {
 	out := map[string]int{}
 	for _, t := range []string{"users", "profiles", "library_items", "user_addons", "chat_messages", "login_events", "playback_sessions", "telegram_files"} {
 		var n int
-		if err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM `+t).Scan(&n); err != nil {
+		if err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM `+t).Scan(&n); err != nil {
 			return nil, err
 		}
 		out[t] = n
@@ -649,7 +669,7 @@ func escapeLike(v string) string {
 
 // ProfilesPerUser counts the profiles of each account.
 func (s *Store) ProfilesPerUser(ctx context.Context) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT user_id, COUNT(1) FROM profiles GROUP BY user_id`)
+	rows, err := s.ro.QueryContext(ctx, `SELECT user_id, COUNT(1) FROM profiles GROUP BY user_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -676,7 +696,7 @@ type LibraryCount struct {
 // LibraryCountOf counts the saved titles of every profile of an account.
 func (s *Store) LibraryCountOf(ctx context.Context, userID string) (LibraryCount, error) {
 	var c LibraryCount
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1),
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1),
 			COALESCE(SUM(CASE WHEN time_offset > 0 AND flagged_watched = 0 THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN times_watched > 0 OR flagged_watched = 1 THEN 1 ELSE 0 END), 0)
 		FROM library_items WHERE removed = 0 AND temp = 0 AND (user_id = ? OR user_id IN (SELECT id FROM profiles WHERE user_id = ?))`,

@@ -42,7 +42,7 @@ func scanAddon(row interface{ Scan(...any) error }) (*UserAddon, error) {
 
 // ListUserAddons returns the user's add-ons in collection order.
 func (s *Store) ListUserAddons(ctx context.Context, userID string) ([]UserAddon, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+addonCols+` FROM user_addons WHERE user_id = ? ORDER BY position, installed_at`, userID)
+	rows, err := s.ro.QueryContext(ctx, `SELECT `+addonCols+` FROM user_addons WHERE user_id = ? ORDER BY position, installed_at`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (s *Store) ListUserAddons(ctx context.Context, userID string) ([]UserAddon,
 
 // GetUserAddon loads one installed add-on.
 func (s *Store) GetUserAddon(ctx context.Context, userID, key string) (*UserAddon, error) {
-	return scanAddon(s.db.QueryRowContext(ctx, `SELECT `+addonCols+` FROM user_addons WHERE user_id = ? AND addon_key = ?`, userID, key))
+	return scanAddon(s.ro.QueryRowContext(ctx, `SELECT `+addonCols+` FROM user_addons WHERE user_id = ? AND addon_key = ?`, userID, key))
 }
 
 // UpsertUserAddon installs or updates an add-on. New add-ons go to the end of
@@ -164,7 +164,7 @@ func (s *Store) ReorderUserAddons(ctx context.Context, userID string, keys []str
 
 // CountAddonInstalls returns how many users installed each transport URL.
 func (s *Store) CountAddonInstalls(ctx context.Context) (map[string]int, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT transport_url, COUNT(1) FROM user_addons GROUP BY transport_url`)
+	rows, err := s.ro.QueryContext(ctx, `SELECT transport_url, COUNT(1) FROM user_addons GROUP BY transport_url`)
 	if err != nil {
 		return nil, err
 	}

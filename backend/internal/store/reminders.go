@@ -60,7 +60,7 @@ func (s *Store) DeletePushSubscription(ctx context.Context, profileID, endpoint 
 
 // PushSubscriptions lists the devices of a profile.
 func (s *Store) PushSubscriptions(ctx context.Context, profileID string) ([]PushSubscription, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT endpoint, user_id, profile_id, p256dh, auth FROM push_subscriptions
+	rows, err := s.ro.QueryContext(ctx, `SELECT endpoint, user_id, profile_id, p256dh, auth FROM push_subscriptions
 		WHERE profile_id = ? ORDER BY updated_at DESC`, profileID)
 	if err != nil {
 		return nil, err
@@ -80,7 +80,7 @@ func (s *Store) PushSubscriptions(ctx context.Context, profileID string) ([]Push
 const reminderCols = `id, profile_id, channel_type, channel_id, channel_name, channel_logo, title, starts_at, ends_at, minutes_before, sent_at`
 
 func (s *Store) reminders(ctx context.Context, where string, args ...any) ([]Reminder, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+reminderCols+` FROM tv_reminders WHERE `+where+` ORDER BY starts_at, id`, args...)
+	rows, err := s.ro.QueryContext(ctx, `SELECT `+reminderCols+` FROM tv_reminders WHERE `+where+` ORDER BY starts_at, id`, args...)
 	if err != nil {
 		return nil, err
 	}

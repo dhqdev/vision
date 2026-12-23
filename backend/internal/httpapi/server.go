@@ -13,9 +13,12 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/dhqdev/vision/backend/internal/addons"
 	"github.com/dhqdev/vision/backend/internal/aggregator"
 	"github.com/dhqdev/vision/backend/internal/auth"
+	"github.com/dhqdev/vision/backend/internal/cache"
 	"github.com/dhqdev/vision/backend/internal/config"
 	"github.com/dhqdev/vision/backend/internal/epg"
 	"github.com/dhqdev/vision/backend/internal/library"
@@ -62,6 +65,8 @@ type Server struct {
 	pairLimit *rateLimiter
 	pairs     *pairBook
 	chat      *chatHub
+	charts    *cache.Cache[map[string]any] // charts of the panel, per period
+	chartsRun singleflight.Group
 }
 
 // New builds the HTTP handler with every route and middleware.
@@ -74,6 +79,7 @@ func New(d Deps) http.Handler {
 		pairLimit: newRateLimiter(d.Config.AuthRatePerMinute * 6), // a TV asks every 3 s
 		pairs:     newPairBook(),
 		chat:      newChatHub(),
+		charts:    cache.New[map[string]any](8),
 	}
 	s.routes()
 	var h http.Handler = s.mux

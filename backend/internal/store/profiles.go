@@ -109,12 +109,12 @@ func (s *Store) EnsureMainProfile(ctx context.Context, u *User) (*Profile, error
 
 // GetProfile loads a profile of the given account.
 func (s *Store) GetProfile(ctx context.Context, userID, id string) (*Profile, error) {
-	return scanProfile(s.db.QueryRowContext(ctx, `SELECT `+profileCols+` FROM profiles WHERE id = ? AND user_id = ?`, id, userID))
+	return scanProfile(s.ro.QueryRowContext(ctx, `SELECT `+profileCols+` FROM profiles WHERE id = ? AND user_id = ?`, id, userID))
 }
 
 // ListProfiles returns the account's profiles, the main one first.
 func (s *Store) ListProfiles(ctx context.Context, userID string) ([]Profile, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+profileCols+` FROM profiles WHERE user_id = ? ORDER BY (id = user_id) DESC, position, created_at`, userID)
+	rows, err := s.ro.QueryContext(ctx, `SELECT `+profileCols+` FROM profiles WHERE user_id = ? ORDER BY (id = user_id) DESC, position, created_at`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +133,7 @@ func (s *Store) ListProfiles(ctx context.Context, userID string) ([]Profile, err
 // CountProfiles returns how many profiles the account has.
 func (s *Store) CountProfiles(ctx context.Context, userID string) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM profiles WHERE user_id = ?`, userID).Scan(&n)
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM profiles WHERE user_id = ?`, userID).Scan(&n)
 	return n, err
 }
 

@@ -72,7 +72,7 @@ func scanSystemAddon(row interface{ Scan(...any) error }) (*SystemAddon, error) 
 
 // ListSystemAddons returns the system add-ons in order.
 func (s *Store) ListSystemAddons(ctx context.Context) ([]SystemAddon, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+systemCols+` FROM system_addons ORDER BY position, added_at`)
+	rows, err := s.ro.QueryContext(ctx, `SELECT `+systemCols+` FROM system_addons ORDER BY position, added_at`)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func (s *Store) ListSystemAddons(ctx context.Context) ([]SystemAddon, error) {
 
 // GetSystemAddon loads one system add-on.
 func (s *Store) GetSystemAddon(ctx context.Context, key string) (*SystemAddon, error) {
-	return scanSystemAddon(s.db.QueryRowContext(ctx, `SELECT `+systemCols+` FROM system_addons WHERE addon_key = ?`, key))
+	return scanSystemAddon(s.ro.QueryRowContext(ctx, `SELECT `+systemCols+` FROM system_addons WHERE addon_key = ?`, key))
 }
 
 // InsertSystemAddon appends a system add-on at the end of the list.
@@ -191,7 +191,7 @@ func (s *Store) ReorderSystemAddons(ctx context.Context, keys []string) error {
 // GetState reads an internal key (ErrNotFound when absent).
 func (s *Store) GetState(ctx context.Context, key string) (string, error) {
 	var v string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM app_state WHERE key = ?`, key).Scan(&v)
+	err := s.ro.QueryRowContext(ctx, `SELECT value FROM app_state WHERE key = ?`, key).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}

@@ -124,7 +124,7 @@ func scanChatMessage(sc interface{ Scan(...any) error }) (*ChatMessage, error) {
 }
 
 func (s *Store) queryChatMessages(ctx context.Context, q string, args ...any) ([]ChatMessage, error) {
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.ro.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func (s *Store) queryChatMessages(ctx context.Context, q string, args ...any) ([
 
 // GetChatMessage returns one message.
 func (s *Store) GetChatMessage(ctx context.Context, id int64) (*ChatMessage, error) {
-	m, err := scanChatMessage(s.db.QueryRowContext(ctx, `SELECT `+chatMessageCols+chatMessageFrom+` WHERE m.id = ?`, id))
+	m, err := scanChatMessage(s.ro.QueryRowContext(ctx, `SELECT `+chatMessageCols+chatMessageFrom+` WHERE m.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -155,7 +155,7 @@ func (s *Store) ChatMessageByLocalID(ctx context.Context, userID, localID string
 	if localID == "" {
 		return nil, ErrNotFound
 	}
-	m, err := scanChatMessage(s.db.QueryRowContext(ctx,
+	m, err := scanChatMessage(s.ro.QueryRowContext(ctx,
 		`SELECT `+chatMessageCols+chatMessageFrom+` WHERE m.user_id = ? AND m.local_id = ?`, userID, localID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -203,7 +203,7 @@ func (s *Store) ListChatMessages(ctx context.Context, userID string, before, aft
 // never wrote).
 func (s *Store) GetChatConversation(ctx context.Context, userID string) (ChatConversation, error) {
 	c := ChatConversation{UserID: userID}
-	err := s.db.QueryRowContext(ctx, `SELECT last_at, read_user_until, read_admin_until FROM chat_conversations WHERE user_id = ?`, userID).
+	err := s.ro.QueryRowContext(ctx, `SELECT last_at, read_user_until, read_admin_until FROM chat_conversations WHERE user_id = ?`, userID).
 		Scan(&c.LastAt, &c.ReadUserUntil, &c.ReadAdminUntil)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, nil
@@ -214,7 +214,7 @@ func (s *Store) GetChatConversation(ctx context.Context, userID string) (ChatCon
 // ChatUnreadForUser counts the support and system messages the user has not seen.
 func (s *Store) ChatUnreadForUser(ctx context.Context, userID string) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM chat_messages m
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM chat_messages m
 		LEFT JOIN chat_conversations c ON c.user_id = m.user_id
 		WHERE m.user_id = ? AND m.sender <> 'user' AND m.deleted = 0 AND m.id > COALESCE(c.read_user_until, 0)`, userID).Scan(&n)
 	return n, err
@@ -224,7 +224,7 @@ func (s *Store) ChatUnreadForUser(ctx context.Context, userID string) (int, erro
 // every conversation.
 func (s *Store) ChatUnreadForSupport(ctx context.Context) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM chat_messages m
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM chat_messages m
 		JOIN chat_conversations c ON c.user_id = m.user_id
 		WHERE m.sender = 'user' AND m.deleted = 0 AND m.id > c.read_admin_until`).Scan(&n)
 	return n, err
@@ -233,7 +233,7 @@ func (s *Store) ChatUnreadForSupport(ctx context.Context) (int, error) {
 // ChatSentRecently counts the messages a user sent since the given time.
 func (s *Store) ChatSentRecently(ctx context.Context, userID string, sinceMs int64) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM chat_messages WHERE user_id = ? AND sender = 'user' AND created_at > ?`,
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM chat_messages WHERE user_id = ? AND sender = 'user' AND created_at > ?`,
 		userID, sinceMs).Scan(&n)
 	return n, err
 }
@@ -241,7 +241,7 @@ func (s *Store) ChatSentRecently(ctx context.Context, userID string, sinceMs int
 // ChatUploadsSince counts the files a user uploaded since the given time.
 func (s *Store) ChatUploadsSince(ctx context.Context, userID string, sinceMs int64) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM chat_attachments WHERE user_id = ? AND uploaded_by = 'user' AND created_at > ?`,
+	err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM chat_attachments WHERE user_id = ? AND uploaded_by = 'user' AND created_at > ?`,
 		userID, sinceMs).Scan(&n)
 	return n, err
 }
@@ -274,7 +274,7 @@ func (s *Store) GetChatAttachment(ctx context.Context, id int64, withData bool) 
 		cols += `, data`
 		dest = append(dest, &data)
 	}
-	err := s.db.QueryRowContext(ctx, `SELECT `+cols+` FROM chat_attachments WHERE id = ?`, id).Scan(dest...)
+	err := s.ro.QueryRowContext(ctx, `SELECT `+cols+` FROM chat_attachments WHERE id = ?`, id).Scan(dest...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, ErrNotFound
 	}
@@ -411,7 +411,7 @@ func (s *Store) ChatInbox(ctx context.Context, query string, limit int) ([]ChatI
 	}
 	q += ` ORDER BY c.last_at DESC LIMIT ?`
 	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.ro.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

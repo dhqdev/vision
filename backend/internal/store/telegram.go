@@ -141,18 +141,18 @@ func (s *Store) QueueTelegramFile(ctx context.Context, f *TelegramFile) (*Telegr
 // HasTelegramFile reports whether a video already has a row (any status).
 func (s *Store) HasTelegramFile(ctx context.Context, contentID string) bool {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM telegram_files WHERE content_id = ? LIMIT 1`, contentID).Scan(&n)
+	err := s.ro.QueryRowContext(ctx, `SELECT 1 FROM telegram_files WHERE content_id = ? LIMIT 1`, contentID).Scan(&n)
 	return err == nil
 }
 
 // GetTelegramFile loads one row.
 func (s *Store) GetTelegramFile(ctx context.Context, id int64) (*TelegramFile, error) {
-	return scanTelegramFile(s.db.QueryRowContext(ctx, `SELECT `+telegramFileCols+` FROM telegram_files WHERE id = ?`, id))
+	return scanTelegramFile(s.ro.QueryRowContext(ctx, `SELECT `+telegramFileCols+` FROM telegram_files WHERE id = ?`, id))
 }
 
 // ArchivedFor returns the archived copy of a video (ErrNotFound when none).
 func (s *Store) ArchivedFor(ctx context.Context, itemType, videoID string) (*TelegramFile, error) {
-	return scanTelegramFile(s.db.QueryRowContext(ctx, `SELECT `+telegramFileCols+` FROM telegram_files
+	return scanTelegramFile(s.ro.QueryRowContext(ctx, `SELECT `+telegramFileCols+` FROM telegram_files
 		WHERE item_type = ? AND video_id = ? AND status = ? AND message_id > 0 ORDER BY updated_at DESC LIMIT 1`, itemType, videoID, TelegramDone))
 }
 
@@ -173,7 +173,7 @@ func (s *Store) ListTelegramFiles(ctx context.Context, statuses []string, limit,
 
 // TelegramCategories lists the categories with archived videos.
 func (s *Store) TelegramCategories(ctx context.Context) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT category FROM telegram_files WHERE status = ? AND message_id > 0 ORDER BY category`, TelegramDone)
+	rows, err := s.ro.QueryContext(ctx, `SELECT DISTINCT category FROM telegram_files WHERE status = ? AND message_id > 0 ORDER BY category`, TelegramDone)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +192,7 @@ func (s *Store) TelegramCategories(ctx context.Context) ([]string, error) {
 // TelegramInCategory pages the archived videos of a category by title.
 func (s *Store) TelegramInCategory(ctx context.Context, category string, limit, offset int) ([]TelegramFile, int, error) {
 	var total int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM telegram_files WHERE status = ? AND message_id > 0 AND category = ?`, TelegramDone, category).Scan(&total); err != nil {
+	if err := s.ro.QueryRowContext(ctx, `SELECT COUNT(1) FROM telegram_files WHERE status = ? AND message_id > 0 AND category = ?`, TelegramDone, category).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 	list, err := s.queryTelegramFiles(ctx, `SELECT `+telegramFileCols+` FROM telegram_files WHERE status = ? AND message_id > 0 AND category = ?
@@ -201,7 +201,7 @@ func (s *Store) TelegramInCategory(ctx context.Context, category string, limit, 
 }
 
 func (s *Store) queryTelegramFiles(ctx context.Context, q string, args ...any) ([]TelegramFile, error) {
-	rows, err := s.db.QueryContext(ctx, q, args...)
+	rows, err := s.ro.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +219,7 @@ func (s *Store) queryTelegramFiles(ctx context.Context, q string, args ...any) (
 
 // TelegramCounts sums the archive by status, plus the bytes in the channel.
 func (s *Store) TelegramCounts(ctx context.Context) (map[string]int, int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT status, COUNT(1) FROM telegram_files GROUP BY status`)
+	rows, err := s.ro.QueryContext(ctx, `SELECT status, COUNT(1) FROM telegram_files GROUP BY status`)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -237,14 +237,14 @@ func (s *Store) TelegramCounts(ctx context.Context) (map[string]int, int64, erro
 		return nil, 0, err
 	}
 	var bytes int64
-	err = s.db.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM telegram_files WHERE status = ?`, TelegramDone).Scan(&bytes)
+	err = s.ro.QueryRowContext(ctx, `SELECT COALESCE(SUM(size_bytes), 0) FROM telegram_files WHERE status = ?`, TelegramDone).Scan(&bytes)
 	return out, bytes, err
 }
 
 // ClaimNextTelegramFile marks the oldest pending row as being sent.
 func (s *Store) ClaimNextTelegramFile(ctx context.Context) (*TelegramFile, error) {
 	var id int64
-	err := s.db.QueryRowContext(ctx, `SELECT id FROM telegram_files WHERE status = ? ORDER BY created_at, id LIMIT 1`, TelegramPending).Scan(&id)
+	err := s.ro.QueryRowContext(ctx, `SELECT id FROM telegram_files WHERE status = ? ORDER BY created_at, id LIMIT 1`, TelegramPending).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}

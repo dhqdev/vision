@@ -178,68 +178,67 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	// What the server already knows: titles seen in the catalogs, typos forgiven.
 	known, corrected := s.Agg.Suggest(list, query, typ, section, suggestMax, kidsFilter(p))
-	var (
-		wg               sync.WaitGroup
-		rows, fixed      []aggregator.CatalogRow
-		byName, byPerson []stremio.MetaPreview
-	)
-	wg.Add(1)
-	go func() { defer wg.Done(); rows = ask(r.Context(), list, query, typ, section, limit) }()
+	queries := []string{query}
 	if corrected != "" { // the add-ons rarely forgive a typo: ask them for the right name too
-		wg.Add(1)
-		go func() { defer wg.Done(); fixed = ask(r.Context(), list, corrected, typ, section, limit) }()
+		queries = append(queries, corrected)
 	}
-	if s.TMDB.Enabled() && typ != "tv" && typ != "channel" && section != aggregator.SectionTV {
+	var wg sync.WaitGroup
+	answers := make([][]aggregator.CatalogRow, len(queries))
+	refs := make([][]aggregator.Reference, len(queries))
+	errs := make([]error, len(queries))
+	askTMDB := s.TMDB.Enabled() && typ != "tv" && typ != "channel" && section != aggregator.SectionTV
+	budget := 2500 * time.Millisecond
+	if quick {
+		budget = 900 * time.Millisecond
+	}
+	for i, term := range queries {
 		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			budget := 2500 * time.Millisecond
-			if quick {
-				budget = 900 * time.Millisecond
-			}
-			ctx, cancel := context.WithTimeout(r.Context(), budget)
-			defer cancel()
-			term := query
-			if corrected != "" {
-				term = corrected
-			}
-			names, people, err := s.TMDB.Search(ctx, term)
-			if err == nil {
-				byName, byPerson = searchPreviews(names, typ, section), searchPreviews(people, typ, section)
-			}
-		}()
+		go func() { defer wg.Done(); answers[i] = ask(r.Context(), list, term, typ, section, limit) }()
+		if askTMDB {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				ctx, cancel := context.WithTimeout(r.Context(), budget)
+				defer cancel()
+				refs[i], errs[i] = s.searchReferences(ctx, term, typ, section)
+			}()
+		}
 	}
 	wg.Wait()
-	if p.Kids {
-		rows, fixed = aggregator.KidsRows(rows, p.MaxAge), aggregator.KidsRows(fixed, p.MaxAge)
-		byName, byPerson = aggregator.KidsItems(byName, p.MaxAge), aggregator.KidsItems(byPerson, p.MaxAge)
-	}
 	// save=false: busca ao vivo (enquanto se digita) não entra no histórico.
 	if r.URL.Query().Get("save") != "false" {
 		_ = s.Store.AddSearch(r.Context(), owner(r), query)
 	}
-	pending := 0
-	var found, foundFixed []stremio.MetaPreview
-	for _, row := range rows {
-		if row.Pending {
-			pending++
+	pending, sure := 0, askTMDB && section != aggregator.SectionAnime && section != aggregator.SectionOther
+	for _, err := range errs {
+		switch {
+		case err == nil:
+		case quick && errors.Is(err, context.DeadlineExceeded):
+			pending++ // it keeps loading: the next question finds it ready
+		default:
+			sure = false
 		}
-		found = append(found, row.Items...)
 	}
-	for _, row := range fixed {
-		if row.Pending {
-			pending++
+	var lists [][]stremio.MetaPreview
+	for i := range answers {
+		if p.Kids {
+			answers[i] = aggregator.KidsRows(answers[i], p.MaxAge)
 		}
-		foundFixed = append(foundFixed, row.Items...)
+		var found []stremio.MetaPreview
+		for _, row := range answers[i] {
+			if row.Pending {
+				pending++
+			}
+			found = append(found, row.Items...)
+		}
+		lists = append(lists, found)
 	}
-	merged := []stremio.MetaPreview{}
-	// The titles of the person searched ("keanu reeves") before the loose guesses of the add-ons.
-	direct := aggregator.RankSearch(query, byPerson, found, known, byName)
-	if corrected == "" {
-		merged = direct
-	} else { // what matches the right name comes first
-		merged = aggregator.RankSearch(corrected, known, foundFixed, direct)
-	}
+	vouched := slices.DeleteFunc(slices.Concat(refs...), func(x aggregator.Reference) bool {
+		return p.Kids && !aggregator.KidsAllowed(x.Meta, p.MaxAge)
+	})
+	slices.Reverse(lists) // what answers the right name first
+	merged := aggregator.RankSearch(queries, vouched, sure, append(lists, known)...)
+	rows := answers[0]
 	writeJSON(w, http.StatusOK, map[string]any{
 		"query": query, "rows": aggregator.SlimRows(rows), "merged": stremio.Previews(merged), "corrected": corrected, "pending": pending,
 	})
@@ -270,6 +269,25 @@ func kidsFilter(p *auth.Principal) func(stremio.MetaPreview) bool {
 		return nil
 	}
 	return func(m stremio.MetaPreview) bool { return aggregator.KidsAllowed(m, p.MaxAge) }
+}
+
+// searchReferences asks TMDB what the search is about, in Portuguese and in
+// English, and teaches the search as you type the names it finds.
+func (s *Server) searchReferences(ctx context.Context, term, typ, section string) ([]aggregator.Reference, error) {
+	names, people, err := s.TMDB.Search(ctx, term)
+	if err != nil {
+		return nil, err
+	}
+	var out []aggregator.Reference
+	for i, l := range [][]tmdb.SearchItem{names, people} {
+		for _, x := range l {
+			s.Agg.LearnNames(x.Type, x.ID, x.Names)
+			for _, m := range searchPreviews([]tmdb.SearchItem{x}, typ, section) {
+				out = append(out, aggregator.Reference{Meta: m, Names: x.Names, TMDBID: x.TMDBID, Person: i == 1})
+			}
+		}
+	}
+	return out, nil
 }
 
 // searchPreviews turns titles found by TMDB into list items.

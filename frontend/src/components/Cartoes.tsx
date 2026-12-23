@@ -5,6 +5,7 @@
  * mostra o play, o nome, o ano e a nota.
  * Os dados são os mesmos de sempre: os itens dos catálogos dos add-ons.
  */
+import { LogoTitulo } from "./LogoTitulo";
 import { Children, useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { MetaPreview } from "../types";
 import { aquecer } from "../lib/aquecer";
@@ -36,8 +37,6 @@ function Imagem({ src, className, onLoad }: { src: string; className?: string; o
 }
 
 export function Heroi({ item, acoes, logo }: { item: Destaque | null; acoes?: ReactNode; logo?: string | null }) {
-  const [logoQuebrou, setLogoQuebrou] = useState(false);
-  useEffect(() => setLogoQuebrou(false), [logo]);
   if (!item) return <div className="heroi heroi-vazio" />;
   const fundo = item.fundo || null;
   const capa = item.capa || null;
@@ -54,9 +53,7 @@ export function Heroi({ item, acoes, logo }: { item: Destaque | null; acoes?: Re
       <div className="heroi-vinheta" />
       <div className="heroi-texto">
         {!!item.selos?.length && <div className="heroi-selos">{item.selos.map((s) => <span key={s}>{s}</span>)}</div>}
-        {logo && !logoQuebrou
-          ? <h1 className="heroi-logo"><img key={logo} src={logo} alt={item.titulo} referrerPolicy="no-referrer" onError={() => setLogoQuebrou(true)} /></h1>
-          : <h1>{item.titulo}</h1>}
+        <LogoTitulo src={logo} alt={item.titulo} envolver={(img) => <h1 className="heroi-logo">{img}</h1>} senao={<h1>{item.titulo}</h1>} />
         {item.sinopse && <p>{item.sinopse}</p>}
         {acoes && <div className="heroi-acoes">{acoes}</div>}
       </div>
@@ -71,8 +68,6 @@ export function HeroiCartaz({ item, logo, linha, acoes, aoAbrir }: {
   acoes?: ReactNode;
   aoAbrir?: () => void;
 }) {
-  const [logoQuebrou, setLogoQuebrou] = useState(false);
-  useEffect(() => setLogoQuebrou(false), [logo]);
   if (!item) return <div className="heroi-cartaz heroi-cartaz-vazio" aria-hidden="true"><div className="heroi-cartaz-moldura" /></div>;
   // A capa comum já traz o título desenhado: com ela, nada de logo por cima
   // (o nome aparecia duas vezes). Com a capa sem texto do TMDB, vai o logo.
@@ -93,9 +88,7 @@ export function HeroiCartaz({ item, logo, linha, acoes, aoAbrir }: {
         <div className="heroi-cartaz-texto">
           {tituloNaCapa
             ? <h1 className="visualmente-oculto">{item.titulo}</h1>
-            : logo && !logoQuebrou
-              ? <img key={logo} className="heroi-cartaz-logo" src={logo} alt={item.titulo} referrerPolicy="no-referrer" onError={() => setLogoQuebrou(true)} />
-              : <h1>{item.titulo}</h1>}
+            : <LogoTitulo className="heroi-cartaz-logo" src={logo} alt={item.titulo} senao={<h1>{item.titulo}</h1>} />}
           {!!linha?.length && <p className="heroi-cartaz-linha">{linha.map((t, i) => <span key={i}>{t}</span>)}</p>}
           {item.sinopse && <p className="heroi-cartaz-sinopse">{item.sinopse}</p>}
           {acoes && <div className="heroi-cartaz-acoes" onClick={(e) => e.stopPropagation()}>{acoes}</div>}

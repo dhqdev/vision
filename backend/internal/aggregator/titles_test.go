@@ -118,12 +118,12 @@ func TestRankSearch(t *testing.T) {
 	m := func(id, name string) stremio.MetaPreview {
 		return stremio.MetaPreview{ID: id, Type: "movie", Name: name}
 	}
-	got := RankSearch("matrix", []stremio.MetaPreview{m("1", "Um Hacker"), m("2", "Dentro da Matrix"), m("3", "Matrix Reloaded")}, []stremio.MetaPreview{m("4", "Matrix"), m("3", "Matrix Reloaded")})
+	got := RankSearch([]string{"matrix"}, nil, false, []stremio.MetaPreview{m("1", "Um Hacker"), m("2", "Dentro da Matrix"), m("3", "Matrix Reloaded")}, []stremio.MetaPreview{m("4", "Matrix"), m("3", "Matrix Reloaded")})
 	var names []string
 	for _, x := range got {
 		names = append(names, x.Name)
 	}
-	if want := []string{"Matrix", "Matrix Reloaded", "Dentro da Matrix", "Um Hacker"}; !slices.Equal(names, want) {
+	if want := []string{"Matrix", "Matrix Reloaded", "Dentro da Matrix"}; !slices.Equal(names, want) {
 		t.Fatalf("order = %q, want %q", names, want)
 	}
 }
@@ -159,5 +159,48 @@ func BenchmarkSuggest(b *testing.B) {
 				g.Suggest(list, q, "", "", 40, nil)
 			}
 		})
+	}
+}
+
+// The same movie by its Portuguese and by its English name; what the add-ons
+// answered just to answer something stays out.
+func TestRankSearchBothLanguages(t *testing.T) {
+	m := func(id, name, year string) stremio.MetaPreview {
+		return stremio.MetaPreview{ID: id, Type: "movie", Name: name, ReleaseInfo: stremio.FlexString(year)}
+	}
+	popular := []stremio.MetaPreview{m("tt1", "Batman: A Queda do Morcego", "2026"), m("tt2", "O Poderoso Chefão", "1972")}
+	refs := []Reference{{Meta: m("tt4276820", "Fome de Poder", "2017"), Names: []string{"Fome de Poder", "The Founder"}, TMDBID: 310307}}
+	addon := append([]stremio.MetaPreview{m("tmdb:310307", "Fome de Poder", "2017"), m("tt4276820", "The Founder", "2016")}, popular...)
+	for _, q := range []string{"fome de poder", "the founder", "founder", "fome poder"} {
+		got := RankSearch([]string{q}, refs, true, addon)
+		if len(got) != 1 || got[0].ID != "tt4276820" || got[0].Name != "Fome de Poder" {
+			t.Errorf("%q = %+v", q, got)
+		}
+	}
+	// Nothing matches: with TMDB's word, nothing is shown; without it, the add-ons' answer stays.
+	if got := RankSearch([]string{"xyzabc"}, nil, true, popular); len(got) != 0 {
+		t.Errorf("sure = %+v", got)
+	}
+	if got := RankSearch([]string{"keanu reeves"}, nil, false, popular); len(got) != 2 {
+		t.Errorf("not sure = %+v", got)
+	}
+	// Anime add-ons answer with the Japanese name.
+	if got := RankSearch([]string{"attack on titan"}, nil, true, append([]stremio.MetaPreview{m("kitsu:7442", "Shingeki no Kyojin", "2013")}, popular...)); len(got) != 1 {
+		t.Errorf("anime = %+v", got)
+	}
+	// By a person: their titles, whatever the names.
+	person := []Reference{{Meta: m("tt2", "O Poderoso Chefão", "1972"), Names: []string{"O Poderoso Chefão", "The Godfather"}, Person: true}}
+	if got := RankSearch([]string{"al pacino"}, person, true, popular); len(got) != 1 || got[0].ID != "tt2" {
+		t.Errorf("person = %+v", got)
+	}
+}
+
+func TestSuggestLearnsNames(t *testing.T) {
+	g, list := titlesFixture()
+	g.LearnNames("movie", "tt3", []string{"O Poderoso Chefão", "The Godfather"})
+	for q, corrected := range map[string]string{"godf": "", "the godfather": "", "godfahter": "godfather"} {
+		if items, c := g.Suggest(list, q, "", "", 10, nil); len(items) != 1 || items[0].Name != "O Poderoso Chefão" || c != corrected {
+			t.Errorf("%q = %+v, %q", q, items, c)
+		}
 	}
 }

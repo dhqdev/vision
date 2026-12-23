@@ -8,6 +8,7 @@
  * (ordem, qualidade e P2P), a escolha automática da melhor fonte com as
  * alternativas para o player trocar sozinho, a biblioteca e os assistidos.
  */
+import { LogoTitulo } from "../components/LogoTitulo";
 import { encerrarJanela, janelaAberta } from "../lib/janelaFlutuante";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
@@ -128,7 +129,6 @@ const rotaDaFicha = (type: string, id: string, video?: string) => withQuery(href
 function FichaCarregando({ previa, type, aoFechar }: { previa: PreviaDaFicha | null; type: string; aoFechar: () => void }) {
   const fundo = previa?.background;
   const capa = previa?.poster;
-  const [logoQuebrou, setLogoQuebrou] = useState(false);
   return (
     <>
       <div className="vod-ficha-hero com-fundo vs-ficha-carregando" aria-busy="true">
@@ -144,9 +144,8 @@ function FichaCarregando({ previa, type, aoFechar }: { previa: PreviaDaFicha | n
           <div className="vod-ficha-hero-capa">{capa ? <img src={capa} alt="" referrerPolicy="no-referrer" /> : <span className="vs-brilho vs-brilho-capa" />}</div>
           <div className="vod-ficha-hero-detalhes">
             <span className="vod-ficha-tag-tipo">{TIPO[type] ?? type.toUpperCase()}</span>
-            {previa?.logo && !logoQuebrou
-              ? <h2 className="vod-ficha-titulo vs-ficha-logo"><img src={previa.logo} alt={previa.name} referrerPolicy="no-referrer" onError={() => setLogoQuebrou(true)} /></h2>
-              : previa?.name ? <h2 className="vod-ficha-titulo">{previa.name}</h2> : <span className="vs-brilho vs-brilho-titulo" />}
+            <LogoTitulo src={previa?.logo} alt={previa?.name ?? ""} envolver={(img) => <h2 className="vod-ficha-titulo vs-ficha-logo">{img}</h2>}
+              senao={previa?.name ? <h2 className="vod-ficha-titulo">{previa.name}</h2> : <span className="vs-brilho vs-brilho-titulo" />} />
             <div className="vod-ficha-selos">
               {previa?.imdbRating && Number(previa.imdbRating) > 0 && <span className="vod-selo-nota">★ {previa.imdbRating}</span>}
               {previa?.releaseInfo && <span className="vod-selo">{previa.releaseInfo}</span>}
@@ -337,7 +336,7 @@ export default function Detail({ route }: { route: Route }) {
       type,
       id,
       videoId,
-      name: m.name,
+      name: titulo || m.name, // em português, como na ficha
       episodeLabel: currentVideo ? episodeLabel(currentVideo) : undefined,
       poster: m.poster,
       posterShape: m.posterShape,
@@ -498,9 +497,8 @@ export default function Detail({ route }: { route: Route }) {
             </div>
             <div className="vod-ficha-hero-detalhes">
               <span className="vod-ficha-tag-tipo">{TIPO[type] ?? type.toUpperCase()}</span>
-              {logo
-                ? <h2 className="vod-ficha-titulo vs-ficha-logo"><img src={logo} alt={titulo} referrerPolicy="no-referrer" onError={(e) => { const h = e.currentTarget.parentElement; if (h) { h.classList.remove("vs-ficha-logo"); h.textContent = titulo; } }} /></h2>
-                : <h2 className="vod-ficha-titulo">{titulo}</h2>}
+              <LogoTitulo src={logo} alt={titulo} envolver={(img) => <h2 className="vod-ficha-titulo vs-ficha-logo">{img}</h2>}
+                senao={<h2 className="vod-ficha-titulo">{titulo}</h2>} />
               {d?.originalTitle && d.originalTitle !== titulo && <p className="vs-ficha-original">{d.originalTitle}</p>}
 
               <div className="vod-ficha-selos">
@@ -766,9 +764,7 @@ function AbrindoVideo({ fundo, logo, nome, aoCancelar }: { fundo?: string; logo?
         {fundo && <img className="pv-abertura-fundo" src={fundo} alt="" referrerPolicy="no-referrer" decoding="async" />}
         <div className="pv-abertura-veu" />
         <div className="pv-abertura-miolo">
-          {logo
-            ? <img className="pv-abertura-logo" src={logo} alt={nome ?? ""} referrerPolicy="no-referrer" decoding="async" />
-            : nome ? <strong className="pv-abertura-nome">{nome}</strong> : null}
+          <LogoTitulo className="pv-abertura-logo" src={logo} alt={nome ?? ""} senao={nome ? <strong className="pv-abertura-nome">{nome}</strong> : null} />
           <span className="pv-abertura-linha"><i /></span>
         </div>
       </div>

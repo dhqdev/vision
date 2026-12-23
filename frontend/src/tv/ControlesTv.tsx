@@ -4,6 +4,7 @@
  * pelos botões e, na barra, os lados procuram. Voltar esconde; de novo, sai.
  * A reprodução em si é do player do site (pages/Player).
  */
+import { LogoTitulo } from "../components/LogoTitulo";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Pagina } from "../components/AjustesDoPlayer";
 import { formatarTempo } from "../components/player/BarraDeTempo";
@@ -162,7 +163,7 @@ export function ControlesTv(p: DadosDosControles) {
   return (
     <div className={`tvp${p.visivel && !p.abrindo && !p.ocupado ? " visivel" : ""}${alvo !== null ? " procurando" : ""}`} onClick={(e) => e.stopPropagation()}>
       <div className="tvp-titulo">
-        {p.logo ? <img src={p.logo} alt={p.titulo} referrerPolicy="no-referrer" /> : <strong>{p.titulo}</strong>}
+        <LogoTitulo src={p.logo} alt={p.titulo} senao={<strong>{p.titulo}</strong>} />
         {p.subtitulo && <span>{p.subtitulo}</span>}
       </div>
       {!p.aoVivo && p.total > 0 && <p className="tvp-fim">Termina às {hora(new Date(Date.now() + (falta / (p.velocidade || 1)) * 1000))}</p>}

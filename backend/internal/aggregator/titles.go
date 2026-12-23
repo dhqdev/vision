@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -26,6 +27,9 @@ const maxTitles = 40_000
 // maxAnswers bounds the fingerprints of answers already indexed.
 const maxAnswers = 8_000
 
+// maxAliases bounds the titles with names in other languages.
+const maxAliases = 20_000
+
 type titleKey struct{ typ, id string }
 
 // titleName is a title as one catalog calls it (add-ons differ: "The Matrix", "Matrix").
@@ -44,12 +48,13 @@ type titleEntry struct {
 type titleIndex struct {
 	mu      sync.RWMutex
 	titles  map[titleKey]*titleEntry
-	known   map[string]uint64 // fingerprint of the last answer of each request: the same one is not indexed again
+	aliases map[titleKey][]titleName // the same titles in other languages, see LearnNames
+	known   map[string]uint64        // fingerprint of the last answer of each request: the same one is not indexed again
 	counter uint64
 }
 
 func newTitleIndex() *titleIndex {
-	return &titleIndex{titles: map[titleKey]*titleEntry{}, known: map[string]uint64{}}
+	return &titleIndex{titles: map[titleKey]*titleEntry{}, aliases: map[titleKey][]titleName{}, known: map[string]uint64{}}
 }
 
 func catalogKey(transportURL, typ, id string) string {
@@ -146,7 +151,7 @@ func (g *Aggregator) Suggest(list []addons.Installed, query, typ, section string
 	}
 	var hits []hit
 	g.titles.mu.RLock()
-	for _, e := range g.titles.titles {
+	for k, e := range g.titles.titles {
 		best, place, found := match{}, len(allowed), 0
 		var meta *stremio.MetaPreview
 		for i := range e.names {
@@ -161,6 +166,14 @@ func (g *Aggregator) Suggest(list []addons.Installed, query, typ, section string
 			}
 			if m := q.match(n.words, n.joined, n.meta); m.score > best.score {
 				best = m
+			}
+		}
+		if meta != nil { // by its name in another language too
+			for i := range g.titles.aliases[k] {
+				n := &g.titles.aliases[k][i]
+				if m := q.match(n.words, n.joined, *meta); m.score > best.score {
+					best = m
+				}
 			}
 		}
 		if best.score > 0 && (keep == nil || keep(*meta)) {
@@ -191,37 +204,160 @@ func (g *Aggregator) Suggest(list []addons.Installed, query, typ, section string
 		}
 		items = append(items, h.meta)
 	}
-	return items, corrected
+	return withoutTwins(items), corrected
 }
 
+// LearnNames records the other names of a title (Portuguese, English, the
+// original one), so that it is found by any of them as the person types.
+func (g *Aggregator) LearnNames(typ, id string, names []string) {
+	list := make([]titleName, 0, len(names))
+	for _, n := range names {
+		if w := titleWords(n); len(w) > 0 {
+			list = append(list, titleName{words: w, joined: strings.Join(w, "")})
+		}
+	}
+	if len(list) == 0 {
+		return
+	}
+	x := g.titles
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if len(x.aliases) >= maxAliases {
+		clear(x.aliases)
+	}
+	x.aliases[titleKey{typ, id}] = list
+}
+
+// Reference is a title that TMDB found for the search, with its names in the
+// languages it knows. It tells what the add-ons found by another name from what
+// they answered just to answer something.
+type Reference struct {
+	Meta   stremio.MetaPreview
+	Names  []string
+	TMDBID int
+	Person bool // found by someone in it, not by its name
+}
+
+// Scores of the titles TMDB vouches for whose names do not look like the query:
+// after every match by name, before nothing.
+const (
+	personScore = 30
+	otherScore  = 20
+)
+
 // RankSearch joins the answers of a search (each list in its own order) without
-// repeating titles, best match first. What an add-on found by another path (the
-// cast, the original name) stays, after the titles that match by name.
-func RankSearch(query string, lists ...[]stremio.MetaPreview) []stremio.MetaPreview {
-	q := parseQuery(query)
+// repeating titles, best match first. queries are the words typed and, when
+// they had typos, the right ones. Many add-ons answer a search with whatever is
+// popular: once something matches, what does not match is left out. When
+// nothing does, it stays only if TMDB had no say (sure is false).
+func RankSearch(queries []string, refs []Reference, sure bool, lists ...[]stremio.MetaPreview) []stremio.MetaPreview {
+	qs := make([]parsedQuery, len(queries))
+	for i, s := range queries {
+		qs[i] = parseQuery(s)
+	}
+	score := func(name string, m stremio.MetaPreview) (best float64) {
+		w := titleWords(name)
+		for i := range qs {
+			best = max(best, qs[i].match(w, strings.Join(w, ""), m).score)
+		}
+		return best
+	}
+	type vouched struct {
+		score float64
+		name  string
+	}
+	byKey, imdb := map[titleKey]vouched{}, map[titleKey]string{}
+	for _, r := range refs {
+		k := titleKey{r.Meta.Type, r.Meta.ID}
+		v := vouched{score: otherScore, name: r.Meta.Name}
+		if r.Person {
+			v.score = personScore
+		}
+		for _, n := range r.Names {
+			v.score = max(v.score, score(n, r.Meta))
+		}
+		v.score = max(v.score, byKey[k].score)
+		byKey[k] = v
+		if r.TMDBID > 0 {
+			imdb[titleKey{r.Meta.Type, "tmdb:" + strconv.Itoa(r.TMDBID)}] = r.Meta.ID
+		}
+	}
 	type ranked struct {
 		meta  stremio.MetaPreview
 		score float64
 	}
 	var all []ranked
 	at := map[titleKey]int{}
-	for _, l := range lists {
-		for _, m := range l {
-			w := titleWords(m.Name)
-			sc := q.match(w, strings.Join(w, ""), m).score
-			k := titleKey{m.Type, m.ID}
-			if i, ok := at[k]; ok {
-				all[i].score = max(all[i].score, sc)
-				continue
-			}
+	add := func(m stremio.MetaPreview, fromAddon bool) {
+		k := titleKey{m.Type, m.ID}
+		if id, ok := imdb[k]; ok { // the same title under its TMDB number
+			k.id = id
+		}
+		sc := score(m.Name, m)
+		if v, ok := byKey[k]; ok {
+			sc, m.Name = max(sc, v.score), v.name // the name in Portuguese
+		}
+		i, ok := at[k]
+		if !ok {
 			at[k] = len(all)
 			all = append(all, ranked{m, sc})
+			return
+		}
+		all[i].score = max(all[i].score, sc)
+		if fromAddon && m.ID == k.id && all[i].meta.ID != k.id {
+			all[i].meta = m
 		}
 	}
+	for _, l := range lists {
+		for _, m := range l {
+			add(m, true)
+		}
+	}
+	for _, r := range refs {
+		add(r.Meta, false)
+	}
 	sort.SliceStable(all, func(i, j int) bool { return all[i].score > all[j].score })
-	out := make([]stremio.MetaPreview, len(all))
-	for i, r := range all {
-		out[i] = r.meta
+	matched := len(all) > 0 && all[0].score > 0
+	out := make([]stremio.MetaPreview, 0, len(all))
+	for _, r := range all {
+		switch {
+		case r.score > 0 || (!matched && !sure):
+		case matched || !animeID.MatchString(r.meta.ID) || len(out) >= 10:
+			continue
+		}
+		out = append(out, r.meta)
+	}
+	return withoutTwins(out)
+}
+
+// animeID: anime add-ons use the Japanese names, which TMDB does not know in our letters.
+var animeID = regexp.MustCompile(`^(kitsu|mal|anilist|anidb):`)
+
+// withoutTwins drops the second copy of a title that two add-ons number
+// differently: same type, name and year, and not both with an IMDb id (those
+// are really two titles).
+func withoutTwins(list []stremio.MetaPreview) []stremio.MetaPreview {
+	at := map[string]int{}
+	out := make([]stremio.MetaPreview, 0, len(list))
+	for _, m := range list {
+		year := string(m.ReleaseInfo)
+		if len(year) < 4 {
+			out = append(out, m)
+			continue
+		}
+		k := m.Type + "\x00" + strings.Join(titleWords(m.Name), " ") + "\x00" + year[:4]
+		imdb := strings.HasPrefix(m.ID, "tt")
+		i, seen := at[k]
+		switch {
+		case !seen:
+			at[k] = len(out)
+		case !imdb:
+			continue
+		case !strings.HasPrefix(out[i].ID, "tt"):
+			out[i] = m
+			continue
+		}
+		out = append(out, m)
 	}
 	return out
 }
@@ -236,9 +372,10 @@ var smallWords = map[string]bool{
 
 // typeWords: "filme do batman", "série dark" say what is wanted, not its name.
 var typeWords = map[string]string{
-	"filme": "movie", "filmes": "movie", "movie": "movie", "movies": "movie",
+	"filme": "movie", "filmes": "movie", "movie": "movie", "movies": "movie", "film": "movie", "films": "movie",
 	"serie": "series", "series": "series", "seriado": "series", "seriados": "series", "novela": "series", "novelas": "series",
 	"anime": "", "animes": "", "assistir": "", "ver": "", "dublado": "", "dublada": "", "legendado": "", "legendada": "", "completo": "", "completa": "", "online": "",
+	"watch": "", "dubbed": "", "subtitled": "",
 }
 
 // romans: "rocky ii" and "rocky 2" are the same title. Single letters stay out (V, X are names).

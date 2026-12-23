@@ -4,6 +4,7 @@
  * elenco. Quem sabe tudo do título (e escolhe a fonte) é a ficha do site
  * (pages/Detail); aqui é só o desenho.
  */
+import { LogoTitulo } from "../components/LogoTitulo";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { IconeMais, IconeOk, IconePlay } from "../components/Icones";
@@ -77,7 +78,6 @@ const IconeOlho = () => <svg {...t}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10
 const IconeTrailer = () => <svg {...t}><rect x="2" y="5" width="20" height="14" rx="3" /><path d="m10 9 5 3-5 3z" /></svg>;
 
 export function FichaTv(p: DadosDaFicha) {
-  const [semLogo, setSemLogo] = useState(false);
   const [trailer, setTrailer] = useState(false);
   const idade = p.idade?.toUpperCase().replace(/ANOS?|LIVRE/, (x) => (x === "LIVRE" ? "L" : "")).trim();
   if (p.erro) {
@@ -97,9 +97,7 @@ export function FichaTv(p: DadosDaFicha) {
       </div>
       <Secoes>
         <section className="tvf-alto">
-          {p.logo && !semLogo
-            ? <h1 className="tvf-logo"><img src={p.logo} alt={p.titulo} referrerPolicy="no-referrer" onError={() => setSemLogo(true)} /></h1>
-            : <h1>{p.titulo}</h1>}
+          <LogoTitulo src={p.logo} alt={p.titulo} envolver={(img) => <h1 className="tvf-logo">{img}</h1>} senao={<h1>{p.titulo}</h1>} />
           <p className="tv-vitrine-linha">
             {p.nota && <span className="tv-nota">★ {p.nota}</span>}
             {idade && <span className="tv-idade" style={{ background: COR_IDADE[idade] ?? "#333" }}>{idade}</span>}

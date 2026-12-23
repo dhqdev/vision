@@ -3,6 +3,7 @@
  * linha de informações e a sinopse. Muda junto com o cartão em que o controle
  * está; sem cartão (o destaque), mostra os botões.
  */
+import { LogoTitulo } from "../components/LogoTitulo";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rotuloTipo } from "../components/Cartoes";
 import type { MetaPreview, TmdbDetails } from "../types";
@@ -51,7 +52,6 @@ export function Vitrine({ item, ficha, grande, selo, acoes, dica }: {
   acoes?: ReactNode;
   dica?: ReactNode;
 }) {
-  const [semLogo, setSemLogo] = useState("");
   if (!item) return <section className={`tv-vitrine${grande ? " grande" : ""}`} aria-hidden="true" />;
   const m = item.meta;
   const titulo = ficha?.title || m.name;
@@ -67,9 +67,7 @@ export function Vitrine({ item, ficha, grande, selo, acoes, dica }: {
     <section className={`tv-vitrine${grande ? " grande" : ""}`} aria-live="polite">
       <div key={`${m.type}/${m.id}`} className="tv-vitrine-texto">
         {selo && <span className="tv-vitrine-selo">{selo}</span>}
-        {logo && semLogo !== logo
-          ? <h1 className="tv-vitrine-logo"><img src={logo} alt={titulo} referrerPolicy="no-referrer" onError={() => setSemLogo(logo)} /></h1>
-          : <h1>{titulo}</h1>}
+        <LogoTitulo src={logo} alt={titulo} envolver={(img) => <h1 className="tv-vitrine-logo">{img}</h1>} senao={<h1>{titulo}</h1>} />
         <p className="tv-vitrine-linha">
           {nota && <span className="tv-nota">★ {nota}</span>}
           {idade && <span className="tv-idade" style={{ background: COR_IDADE[idade] ?? "#333" }}>{idade}</span>}

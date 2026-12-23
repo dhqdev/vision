@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -51,8 +52,11 @@ func fakeTMDB(t *testing.T) (*httptest.Server, *atomic.Int32) {
 				                     {"file_path":"/poster-clean.jpg","iso_639_1":null,"vote_average":2}]},
 				"watch/providers":{"results":{"BR":{"link":"https://example.org/w","flatrate":[{"provider_name":"Max","logo_path":"/max.png"}]}}}}`))
 		case "/search/multi":
-			if q := r.URL.Query(); q.Get("query") != "Matrix" || q.Get("language") != "pt-BR" || q.Get("include_adult") != "false" {
+			if q := r.URL.Query(); q.Get("query") != "Matrix" || q.Get("include_adult") != "false" {
 				t.Errorf("search query = %v", q)
+			} else if q.Get("language") == "en-US" {
+				_, _ = w.Write([]byte(`{"results":[{"id":603,"media_type":"movie","title":"The Matrix"}]}`))
+				return
 			}
 			_, _ = w.Write([]byte(`{"results":[
 				{"id":603,"media_type":"movie","title":"Matrix","poster_path":"/p.jpg","release_date":"1999-03-31","vote_average":8.21,"genre_ids":[28]},
@@ -235,7 +239,7 @@ func TestSearch(t *testing.T) {
 	defer func() { Base = old }()
 	c := New(srv.Client(), []string{"good"})
 	names, people, err := c.Search(context.Background(), "Matrix")
-	if err != nil || len(names) != 1 || names[0].ID != "tt0133093" || names[0].Type != "movie" || names[0].ReleaseInfo != "1999" || len(names[0].Genres) != 1 {
+	if err != nil || len(names) != 1 || names[0].ID != "tt0133093" || names[0].Type != "movie" || names[0].ReleaseInfo != "1999" || len(names[0].Genres) != 1 || !slices.Equal(names[0].Names, []string{"Matrix", "The Matrix"}) || names[0].TMDBID != 603 {
 		t.Fatalf("names = %+v, %v", names, err)
 	}
 	if len(people) != 1 || people[0].Name != "Matrix" {

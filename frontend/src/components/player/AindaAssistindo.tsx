@@ -3,6 +3,7 @@
  * mexer, o próximo espera a resposta. Quem dormiu não perde o ponto da série, e
  * o servidor não fica passando vídeo para uma sala vazia.
  */
+import { LogoTitulo } from "../LogoTitulo";
 import { useEffect, useRef } from "react";
 import { ehTv } from "../../tv/tv";
 
@@ -47,9 +48,7 @@ export function AindaAssistindo({ nome, logo, fundo, proximo, aoContinuar, aoPar
     <div className="pv-janela pv-pergunta" role="dialog" aria-modal="true" aria-labelledby="pv-pergunta-titulo" aria-describedby="pv-pergunta-proximo" onClick={(e) => e.stopPropagation()}>
       {fundo && <img className="pv-janela-fundo" src={fundo} alt="" referrerPolicy="no-referrer" decoding="async" />}
       <div className="pv-janela-miolo">
-        {logo
-          ? <img className="pv-pergunta-logo" src={logo} alt={nome} referrerPolicy="no-referrer" decoding="async" />
-          : <span className="pv-pergunta-nome">{nome}</span>}
+        <LogoTitulo className="pv-pergunta-logo" src={logo} alt={nome} senao={<span className="pv-pergunta-nome">{nome}</span>} />
         <strong id="pv-pergunta-titulo">Ainda está assistindo?</strong>
         <p id="pv-pergunta-proximo">A seguir: {proximo}</p>
         <div className="pv-janela-botoes" ref={botoes} data-tv-linha="">

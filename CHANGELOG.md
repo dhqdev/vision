@@ -10,6 +10,10 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Busca: o título é achado pelo nome em português ou em inglês ("fome de poder" ou "the founder"), até com erro de digitação, e aparece com o nome em português. O que não tem a ver com o que foi digitado saiu dos resultados, e o mesmo título não aparece mais repetido.
+- Logos de título estragados (letras brancas num retângulo branco) dão lugar ao nome escrito, e os pretos ficam brancos para se ler no fundo escuro. O player mostra o nome em português.
+- Escolha um perfil: sem a linha fina em volta do botão; avatares do mesmo tamanho, nomes alinhados, o lápis ao lado do nome, e a lista rola quando há muitos perfis.
+
 ## [0.30.0] - 2026-12-23
 
 - Cobrança por Pix pelo Mercado Pago: a pessoa escolhe o plano, paga pelo QR Code ou copia e cola e o acesso libera sozinho em segundos, no celular, no computador e na TV. Fica desligada até o Access Token ser salvo no painel, em **Pagamentos**.

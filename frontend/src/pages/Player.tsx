@@ -8,6 +8,7 @@
  * tocou (ranking dos add-ons), troca automática para a próxima melhor fonte,
  * progresso a cada 10 s na biblioteca, próximo episódio, legendas dos add-ons.
  */
+import { LogoTitulo } from "../components/LogoTitulo";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { absoluteUrl, currentUser, enc, get, mediaUrl, patch, post } from "../api";
 import { relatarErro } from "../lib/erros";
@@ -1770,9 +1771,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               {(state.fundo || state.poster) && <img className="pv-abertura-fundo" src={state.fundo || state.poster} alt="" referrerPolicy="no-referrer" decoding="async" />}
               <div className="pv-abertura-veu" />
               <div className="pv-abertura-miolo">
-                {state.logo
-                  ? <img className="pv-abertura-logo" src={state.logo} alt={state.name} referrerPolicy="no-referrer" decoding="async" />
-                  : <strong className="pv-abertura-nome">{state.name}</strong>}
+                <LogoTitulo className="pv-abertura-logo" src={state.logo} alt={state.name} senao={<strong className="pv-abertura-nome">{state.name}</strong>} />
                 {state.episodeLabel && <span className="pv-abertura-ep">{state.episodeLabel}</span>}
                 {!message && <span className="pv-abertura-linha"><i /></span>}
                 {!message && textoCarregando && <span className="pv-abertura-texto">{textoCarregando}</span>}

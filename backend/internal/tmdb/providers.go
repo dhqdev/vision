@@ -187,22 +187,29 @@ func (c *Client) imdbOf(ctx context.Context, kind string, id int) (string, error
 type SearchItem struct {
 	ProviderTitle
 	Genres []string
+	TMDBID int
+	// Names: in Portuguese, in English and as it was released.
+	Names []string
 }
 
 type foundJSON struct {
-	ID          int     `json:"id"`
-	MediaType   string  `json:"media_type"`
-	Title       string  `json:"title"`
-	Name        string  `json:"name"`
-	Poster      string  `json:"poster_path"`
-	Backdrop    string  `json:"backdrop_path"`
-	ReleaseDate string  `json:"release_date"`
-	FirstAir    string  `json:"first_air_date"`
-	Vote        float64 `json:"vote_average"`
-	Overview    string  `json:"overview"`
-	GenreIDs    []int   `json:"genre_ids"`
-	Adult       bool    `json:"adult"`
-	Popularity  float64 `json:"popularity"`
+	ID        int    `json:"id"`
+	MediaType string `json:"media_type"`
+	Title     string `json:"title"`
+	Name      string `json:"name"`
+	// As it was released, in its own language.
+	OriginalTitle string `json:"original_title"`
+	OriginalName  string `json:"original_name"`
+	english       string
+	Poster        string  `json:"poster_path"`
+	Backdrop      string  `json:"backdrop_path"`
+	ReleaseDate   string  `json:"release_date"`
+	FirstAir      string  `json:"first_air_date"`
+	Vote          float64 `json:"vote_average"`
+	Overview      string  `json:"overview"`
+	GenreIDs      []int   `json:"genre_ids"`
+	Adult         bool    `json:"adult"`
+	Popularity    float64 `json:"popularity"`
 	// People: what they are best known for.
 	KnownFor []foundJSON `json:"known_for"`
 }
@@ -219,9 +226,31 @@ func (c *Client) Search(ctx context.Context, query string) (byName, byPerson []S
 		var raw struct {
 			Results []foundJSON `json:"results"`
 		}
-		q := url.Values{"query": {query}, "language": {"pt-BR"}, "region": {Region}, "include_adult": {"false"}}
-		if err := c.get(ctx, "search/multi", q, &raw); err != nil {
+		// The same search twice: the names in Portuguese and the names in English.
+		var inEnglish struct {
+			Results []foundJSON `json:"results"`
+		}
+		ask := func(lang string, out any) error {
+			return c.get(ctx, "search/multi", url.Values{"query": {query}, "language": {lang}, "region": {Region}, "include_adult": {"false"}}, out)
+		}
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() { defer wg.Done(); _ = ask("en-US", &inEnglish) }() // without it, the original name still helps
+		err := ask("pt-BR", &raw)
+		wg.Wait()
+		if err != nil {
 			return nil, err
+		}
+		type ref struct {
+			kind string
+			id   int
+		}
+		english := map[ref]string{}
+		for _, x := range inEnglish.Results {
+			english[ref{x.MediaType, x.ID}] = firstNonEmpty(x.Title, x.Name)
+		}
+		for i, x := range raw.Results {
+			raw.Results[i].english = english[ref{x.MediaType, x.ID}]
 		}
 		var titles, people []foundJSON
 		for _, x := range raw.Results {
@@ -265,6 +294,12 @@ func (c *Client) searchItems(ctx context.Context, list []foundJSON) []SearchItem
 				Poster: image("w342", x.Poster), Background: image("w1280", x.Backdrop),
 				Rating: round1(x.Vote), Description: x.Overview,
 			}}
+			it.TMDBID = x.ID
+			for _, n := range []string{it.Name, x.english, x.OriginalTitle, x.OriginalName} {
+				if n != "" && !slices.Contains(it.Names, n) {
+					it.Names = append(it.Names, n)
+				}
+			}
 			if x.MediaType == "tv" {
 				it.Type = "series"
 			}

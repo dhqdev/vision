@@ -10,9 +10,20 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.29.1] - 2026-12-23
+
 - Celular deitado: todas as telas foram refeitas para a tela larga e baixa. O menu vai para a lateral, o botão de voltar divide a linha com o título e nada fica por baixo do entalhe do iPhone.
 - TV ao vivo com o celular deitado: o canal ocupa a tela toda e continua tocando ao virar. O botão "Canais" abre a lista por cima do vídeo.
 - Ficha, Início, sorteio, filtros e guia de programação cabem na tela com o celular deitado, com o Assistir sempre à vista.
+
+### Correções
+
+- **celular:** todas as telas funcionam com o celular deitado, com o ao vivo na tela toda (fc0e49a)
+
+### Outras mudanças
+
+- **streaming:** a referência adulterada é sempre adulterada de verdade (b525d02)
+- **changelog:** linhas do celular deitado na versão certa (9833b91)
 
 ## [0.29.0] - 2026-12-23
 
@@ -471,7 +482,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.29.1...HEAD
+[0.29.1]: https://github.com/dhqdev/vision/releases/tag/v0.29.1
 [0.29.0]: https://github.com/dhqdev/vision/releases/tag/v0.29.0
 [0.28.1]: https://github.com/dhqdev/vision/releases/tag/v0.28.1
 [0.28.0]: https://github.com/dhqdev/vision/releases/tag/v0.28.0

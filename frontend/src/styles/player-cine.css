@@ -11,10 +11,10 @@
 .movie-player .pv-barra { --pv-cor: #4ade80; }
 .movie-player .pv-barra-tocado { box-shadow: 0 0 10px rgba(74, 222, 128, 0.35); }
 
-/* Topo: três colunas, o título fica no centro de verdade. */
+/* Topo: três colunas, o título fica no centro de verdade e encurta antes de chegar nos botões. */
 .movie-player .controls-top {
   display: grid;
-  grid-template-columns: minmax(52px, 1fr) minmax(0, auto) minmax(52px, 1fr);
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: 12px;
 }
@@ -43,7 +43,7 @@
   font-weight: 600;
   letter-spacing: -0.01em;
 }
-.movie-player .controls-top .movie-category { font-size: 0.84rem; }
+.movie-player .controls-top .movie-category { max-width: 100%; overflow: hidden; font-size: 0.84rem; text-overflow: ellipsis; white-space: nowrap; }
 .movie-player .top-actions { justify-self: end; }
 
 /* Linha de baixo. */

@@ -14,7 +14,7 @@ import { Toast } from "./components/ui";
 import { Ambiente } from "./epoca/Ambiente";
 import { useClima, useClimaPausado } from "./epoca/efeitos";
 import { carregarBiblioteca, esquecerBiblioteca } from "./lib/biblioteca";
-import { emJanelaFlutuante } from "./lib/janelaFlutuante";
+import { EVENTO_JANELA_FECHOU, janelaAberta } from "./lib/janelaFlutuante";
 import { EscolhaPerfil } from "./perfis/EscolhaPerfil";
 import { Onboarding } from "./onboarding/Onboarding";
 import { carregarPerfis } from "./perfis/perfis";
@@ -23,7 +23,7 @@ import Admin from "./pages/Admin";
 import Ajustes from "./pages/Ajustes";
 import Streaming from "./pages/Streaming";
 import Console from "./pages/Console";
-import Detail from "./pages/Detail";
+import Detail, { noPlayer } from "./pages/Detail";
 import Discover from "./pages/Discover";
 import Home from "./pages/Home";
 import Landing from "./pages/Landing";
@@ -34,7 +34,7 @@ import Search from "./pages/Search";
 import SettingsPage from "./pages/SettingsPage";
 import SuperAdmin from "./pages/SuperAdmin";
 import TvAoVivo from "./pages/TvAoVivo";
-import { replaceRoute, rolagemDaTelaAnterior, sobrepoe, useRoute, type Route } from "./router";
+import { navigate, replaceRoute, rolagemDaTelaAnterior, sobrepoe, useRoute, type Route } from "./router";
 import type { User } from "./types";
 
 const ConectarTv = lazy(() => import("./pages/ConectarTv"));
@@ -196,11 +196,30 @@ export default function App() {
   const [playerNaTela, setPlayerNaTela] = useState(noPlayerAgora);
   const [aberturasDoPlayer, setAberturasDoPlayer] = useState(0);
   const [fechandoPlayer, setFechandoPlayer] = useState<"" | "leve" | "janela">("");
+  // Com a janela aberta, o player segue montado, escondido, até ela fechar.
+  const [naJanela, setNaJanela] = useState(false);
   if (playerNaTela !== noPlayerAgora) {
     setPlayerNaTela(noPlayerAgora);
-    if (noPlayerAgora) { setAberturasDoPlayer((n) => n + 1); setFechandoPlayer(""); }
-    else if (!poucoMovimento()) setFechandoPlayer(emJanelaFlutuante(document.querySelector<HTMLVideoElement>("video.movie-video")) ? "janela" : "leve");
+    if (noPlayerAgora) {
+      // Voltando da janela é o mesmo player, do ponto em que está.
+      if (!naJanela) setAberturasDoPlayer((n) => n + 1);
+      setNaJanela(false);
+      setFechandoPlayer("");
+    } else {
+      const janela = janelaAberta();
+      setNaJanela(janela);
+      if (!poucoMovimento()) setFechandoPlayer(janela ? "janela" : "leve");
+    }
   }
+  useEffect(() => {
+    const f = (e: Event) => {
+      if (noPlayer()) return;
+      if ((e as CustomEvent<{ continuar: boolean }>).detail.continuar) navigate("/player");
+      else setNaJanela(false);
+    };
+    window.addEventListener(EVENTO_JANELA_FECHOU, f);
+    return () => window.removeEventListener(EVENTO_JANELA_FECHOU, f);
+  }, []);
   useEffect(() => {
     if (!fechandoPlayer) return;
     const t = window.setTimeout(() => setFechandoPlayer(""), FECHAR_PLAYER_MS);
@@ -216,12 +235,11 @@ export default function App() {
   if (conectandoTv) return <Suspense fallback={null}><ConectarTv /></Suspense>;
   if (route.parts[0] === "login") return null;
 
-  const noPlayer = route.parts[0] === "player";
   const secao = fundo ? secaoDa(fundo) : null;
 
   return (
     <ContextoCasca.Provider value={{ secao, user }}>
-      <div className={`app-vision vidro${noPlayer ? " no-player" : ""}`}>
+      <div className={`app-vision vidro${noPlayerAgora ? " no-player" : ""}`}>
         <FundoAmbiente vidro={secao === "ajustes" || secao === "addons"} />
         {/* A barra do topo fica parada: só a pílula desliza até a aba nova. */}
         {fundo && <BarraTopo secao={secao} user={user} />}
@@ -239,21 +257,21 @@ export default function App() {
           </div>,
         ] : <div className="tela-raiz tela-raiz-vazia" />}
         {route.parts[0] === "detail" && <Detail key={route.parts.join("/")} route={route} />}
-        {(noPlayer || fechandoPlayer) && (
-          <div key={aberturasDoPlayer} className={`player-casca${noPlayer ? "" : ` player-fechando ${fechandoPlayer}`}`} inert={!noPlayer || undefined}>
+        {(noPlayerAgora || fechandoPlayer || naJanela) && (
+          <div key={aberturasDoPlayer} className={`player-casca${noPlayerAgora ? "" : ` player-fechando ${fechandoPlayer || "na-janela"}`}`} inert={!noPlayerAgora || undefined}>
             <Player />
           </div>
         )}
-        {!noPlayer && <NavegacaoMobile secao={secao} route={fundo ?? route} />}
+        {!noPlayerAgora && <NavegacaoMobile secao={secao} route={fundo ?? route} />}
         <RaizChat />
         <Toast message={notice} onDone={() => setNotice(null)} />
         <RaizDialogos />
         <EscolhaPerfil key={user.id} />
         <Onboarding key={`onb-${user.id}`} user={user} />
         <FaixaEntrouComo user={user} />
-        {!noPlayer && <AvisoConexao />}
-        {!noPlayer && <BotaoTopo />}
-        {clima && !noPlayer && <Ambiente clima={clima} pausado={climaPausado} />}
+        {!noPlayerAgora && <AvisoConexao />}
+        {!noPlayerAgora && <BotaoTopo />}
+        {clima && !noPlayerAgora && <Ambiente clima={clima} pausado={climaPausado} />}
       </div>
     </ContextoCasca.Provider>
   );

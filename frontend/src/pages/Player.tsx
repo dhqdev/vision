@@ -19,7 +19,7 @@ import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type Pagina, type Time
 import { canais, codigoIdioma, ehPortugues, faixaDoIdioma, faixaEhDoIdioma, idiomaDaFaixa, lembrarIdioma, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
-import { alternativesFor, episodioSeguinte, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, noPlayer, startPlayback, EVENTO_PLAY, type PlayState } from "./Detail";
+import { alternativesFor, episodioSeguinte, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, noPlayer, trocarNoPlayer, EVENTO_PLAY, type PlayState } from "./Detail";
 import { BarraDeTempo, formatarTempo } from "../components/player/BarraDeTempo";
 import type { FontePrevia } from "../components/player/PreviaQuadro";
 import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
@@ -27,7 +27,8 @@ import { IconeMaisTitulos, SugestoesDoPlayer, useSugestoes } from "../components
 import { AindaAssistindo } from "../components/player/AindaAssistindo";
 import { lembrarPrevia, rotaFicha } from "../lib/abrir";
 import { aquecer, esquecerAquecidos, urlDaFicha } from "../lib/aquecer";
-import { emJanelaFlutuante, encerrarJanela, entregarParaJanela } from "../lib/janelaFlutuante";
+import { abrirPip, assumirJanela, emJanelaFlutuante, encerrarJanela, fecharPip, janelaAberta, novoVideo, saiuDaJanela, segurarJanela, temPip } from "../lib/janelaFlutuante";
+import { esquecerMidia, ligarMidia, nomearMidia, posicaoDaMidia, type AcoesDeMidia } from "../lib/midiaDoSistema";
 import type { MetaPreview } from "../types";
 import { quebraDemais } from "../lib/aoVivo";
 import { pecasDaTv } from "../tv/pecas";
@@ -107,6 +108,8 @@ export default function Player() {
     window.addEventListener(EVENTO_PLAY, f);
     return () => window.removeEventListener(EVENTO_PLAY, f);
   }, []);
+  // O player foi embora de vez (a janela fechou, saiu da conta): ela não fica para trás.
+  useLayoutEffect(() => encerrarJanela, []);
   const lido = useMemo(loadState, [vez]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sem o aviso, que vale uma vez. É o mesmo objeto enquanto o vídeo for o mesmo:
   // um novo a cada desenho da tela faria o PlayerView recarregar o vídeo do começo.
@@ -234,10 +237,9 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   }, [faltaLingua, state.type, state.id]);
   const linguaOriginal = state.linguaOriginal || linguaBuscada || undefined;
   /**
-   * Saiu do player com a janela flutuante aberta: o <video> foi para ela
-   * (lib/janelaFlutuante) e segue tocando. O que o player encerraria ao sair
-   * (hls.js, sessão do servidor, aviso de fim) fica guardado aqui e só roda
-   * quando a janela fechar.
+   * Trocou de vídeo com a janela flutuante aberta: o <video> de antes a segura
+   * (lib/janelaFlutuante) até o novo entrar. O que o player encerraria agora
+   * (hls.js, sessão do servidor, aviso de fim) fica guardado aqui até lá.
    */
   const entrega = useRef<(() => void)[] | null>(null);
   const aoSair = (f: () => void) => { if (entrega.current) entrega.current.push(f); else f(); };
@@ -341,11 +343,11 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
         const outra = alts.find((x) => x.playback.url !== volta.item.playback.url && fonteTemIdioma(x, idiomaPedido || idiomaDaFonte(state.item)));
         if (outra && !volta.falhas) {
           setMessage(fontes ? `${why} Tentando outra fonte (${outra.addon.name})…` : "Tentando outra versão…");
-          setTimeout(() => startPlayback({ ...state, item: outra, alternatives: alts.filter((x) => x !== outra), voltarPara: { ...volta, falhas: 1 } }), 900);
+          setTimeout(() => trocarNoPlayer({ ...state, item: outra, alternatives: alts.filter((x) => x !== outra), voltarPara: { ...volta, falhas: 1 } }), 900);
           return;
         }
         setMessage(`Trocar para ${volta.rotulo} não deu certo agora. Voltando para o que estava passando…`);
-        setTimeout(() => startPlayback({ ...state, item: volta.item, alternatives: volta.alternatives, voltarPara: undefined, noMeio: true }), 1200);
+        setTimeout(() => trocarNoPlayer({ ...state, item: volta.item, alternatives: volta.alternatives, voltarPara: undefined, noMeio: true }), 1200);
         return;
       }
       if (alts.length === 0) {
@@ -361,7 +363,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
         ? `${why} Trocando automaticamente para a próxima melhor fonte (${alts[0].addon.name})…`
         : "Esta versão não respondeu. Trocando sozinho para outra…");
       setTimeout(() => {
-        startPlayback({ ...state, item: alts[0], alternatives: alts.slice(1), voltarPara: undefined, noMeio: undefined });
+        trocarNoPlayer({ ...state, item: alts[0], alternatives: alts.slice(1), voltarPara: undefined, noMeio: undefined });
       }, 1200);
     },
     [state, reportPlayback, podeViaServidor, viaServidor, mode, pb.kind, fontes, idiomaPedido],
@@ -883,7 +885,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   /** Saiu do player (ou trocou de vídeo) enquanto o próximo era buscado: a resposta não muda mais a tela. */
   const saiu = useRef(false);
   useEffect(() => { saiu.current = false; return () => { saiu.current = true; }; }, []);
-  const aindaAqui = () => !saiu.current && noPlayer();
+  const aindaAqui = () => !saiu.current && (noPlayer() || janelaAberta());
 
   /** A próxima fonte da mesma versão (dublado/legendado) com qualidade menor: carrega mais rápido. */
   const maisLeve = useMemo(() => {
@@ -895,7 +897,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     if (!maisLeve) return;
     const p = position();
     await salvarPosicao();
-    startPlayback({ ...state, resumeAt: p, item: maisLeve, alternatives: [state.item, ...(state.alternatives ?? []).filter((a) => a !== maisLeve)], voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: "a versão mais leve" }, noMeio: true });
+    trocarNoPlayer({ ...state, resumeAt: p, item: maisLeve, alternatives: [state.item, ...(state.alternatives ?? []).filter((a) => a !== maisLeve)], voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: "a versão mais leve" }, noMeio: true });
   };
 
   async function onEnded() {
@@ -926,6 +928,9 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     setPerguntando(true);
   }
 
+  /** O próximo não abriu: a ficha dele, ou só fecha a janela flutuante de quem já está em outra tela. */
+  const semProximo = (ficha: string) => { if (noPlayer()) replaceRoute(ficha); else encerrarJanela(); };
+
   async function playNext() {
     if (!proximo || indoAoProximo.current) return;
     indoAoProximo.current = true;
@@ -948,10 +953,10 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
         || (audio && r.audio && r.audio[audio] >= 0 ? r.streams[r.audio[audio]] : null)
         || r.recommended || playable[0];
       if (!pick) {
-        replaceRoute(naFicha);
+        semProximo(naFicha);
         return;
       }
-      startPlayback({
+      trocarNoPlayer({
         ...state,
         videoId: proximo.videoId,
         episodeLabel: proximo.label,
@@ -964,7 +969,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
         noMeio: undefined,
       });
     } catch {
-      if (aindaAqui()) replaceRoute(naFicha);
+      if (aindaAqui()) semProximo(naFicha);
     }
   }
 
@@ -1090,7 +1095,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     setAjustes(false);
     setToast("Trocando de fonte…");
     await salvarPosicao();
-    startPlayback({ ...state, resumeAt: p, item, alternatives: [state.item, ...(state.alternatives ?? []).filter((x) => x !== item)], voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: "outra fonte" }, noMeio: true });
+    trocarNoPlayer({ ...state, resumeAt: p, item, alternatives: [state.item, ...(state.alternatives ?? []).filter((x) => x !== item)], voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: "outra fonte" }, noMeio: true });
   };
   const alternativas = state.alternatives ?? [];
   const tocavel = (x: StreamItem) => ["http", "hls"].includes(x.playback.kind) || (x.playback.kind === "torrent" && !!x.playback.url);
@@ -1255,13 +1260,13 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     const p = started.current ? position() : resumeAt;
     if (outras.length) {
       void salvarPosicao();
-      startPlayback({ ...state, resumeAt: p, item: outras[0], alternatives: alternativas.filter((x) => x !== outras[0] && x !== state.item), noMeio: true,
+      trocarNoPlayer({ ...state, resumeAt: p, item: outras[0], alternatives: alternativas.filter((x) => x !== outras[0] && x !== state.item), noMeio: true,
         aviso: `A outra versão veio sem áudio em ${nome}: trocamos por esta.` });
       return;
     }
     const volta = state.voltarPara;
     if (volta) {
-      startPlayback({ ...state, resumeAt: p, item: volta.item, alternatives: volta.alternatives, voltarPara: undefined, idioma: undefined, noMeio: true,
+      trocarNoPlayer({ ...state, resumeAt: p, item: volta.item, alternatives: volta.alternatives, voltarPara: undefined, idioma: undefined, noMeio: true,
         aviso: `Não achamos áudio em ${nome} agora: voltamos para o que estava passando.` });
       return;
     }
@@ -1316,7 +1321,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       await salvarPosicao();
       const reservas = (fontesDoTitulo ? alternativesFor(fontesDoTitulo, achado.item, l) : alternativas.filter((x) => x !== achado.item))
         .filter((x) => x !== state.item && x.playback.url !== state.item.playback.url);
-      startPlayback({ ...state, resumeAt: p, item: achado.item, alternatives: reservas, idioma: l, voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: nome }, noMeio: true });
+      trocarNoPlayer({ ...state, resumeAt: p, item: achado.item, alternatives: reservas, idioma: l, voltarPara: { item: state.item, alternatives: state.alternatives, rotulo: nome }, noMeio: true });
     })();
   };
 
@@ -1433,37 +1438,60 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   }, []);
 
   // Janela flutuante (picture-in-picture): o vídeo continua num canto da tela.
-  const pipDisponivel = useMemo(() => {
-    const d = document as Document & { pictureInPictureEnabled?: boolean };
-    return !!d.pictureInPictureEnabled || "webkitSupportsPresentationMode" in HTMLVideoElement.prototype;
-  }, []);
+  const pipDisponivel = useMemo(() => !ControlesTv && temPip(), [ControlesTv]);
   const [pip, setPip] = useState(false);
+  /** Foi o player que abriu a janela, porque a pessoa saiu do app: ao voltar, ela fecha. */
+  const pipSozinho = useRef(false);
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    const entrou = () => setPip(true);
-    const saiu = () => setPip(false);
-    const safari = () => setPip(emJanelaFlutuante(v));
-    v.addEventListener("enterpictureinpicture", entrou);
-    v.addEventListener("leavepictureinpicture", saiu);
-    v.addEventListener("webkitpresentationmodechanged", safari);
+    const mudou = () => {
+      const agora = emJanelaFlutuante(v);
+      setPip(agora);
+      if (!agora) { pipSozinho.current = false; saiuDaJanela(v); }
+    };
+    v.addEventListener("enterpictureinpicture", mudou);
+    v.addEventListener("leavepictureinpicture", mudou);
+    v.addEventListener("webkitpresentationmodechanged", mudou);
     return () => {
-      v.removeEventListener("enterpictureinpicture", entrou);
-      v.removeEventListener("leavepictureinpicture", saiu);
-      v.removeEventListener("webkitpresentationmodechanged", safari);
+      v.removeEventListener("enterpictureinpicture", mudou);
+      v.removeEventListener("leavepictureinpicture", mudou);
+      v.removeEventListener("webkitpresentationmodechanged", mudou);
     };
   }, []);
   const alternarPip = async () => {
-    const v = videoRef.current as (HTMLVideoElement & { webkitSetPresentationMode?: (m: string) => void; webkitPresentationMode?: string }) | null;
+    const v = videoRef.current;
     if (!v) return;
     try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else if (v.requestPictureInPicture) await v.requestPictureInPicture();
-      else v.webkitSetPresentationMode?.(v.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture");
+      if (emJanelaFlutuante(v)) await fecharPip(v);
+      else {
+        await abrirPip(v);
+        if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+      }
     } catch {
-      setToast("Este vídeo não abre na janela flutuante agora.");
+      setToast(v.readyState < 1 ? "Espere o vídeo começar para abrir a janela flutuante." : "Este vídeo não abre na janela flutuante agora.");
     }
   };
+  // Saiu do app no celular ou no tablet com o vídeo tocando: tenta deixá-lo na
+  // janela. Só onde o navegador permite sem um toque novo (na tela cheia, o
+  // Android já faz isso sozinho).
+  useEffect(() => {
+    if (!toque || !pipDisponivel) return;
+    const f = () => {
+      const v = videoRef.current;
+      if (!v) return;
+      if (document.hidden) {
+        if (v.paused || v.ended || !started.current || document.fullscreenElement || janelaAberta() || !noPlayer()) return;
+        pipSozinho.current = true;
+        void abrirPip(v).catch(() => { pipSozinho.current = false; });
+      } else if (pipSozinho.current && noPlayer()) {
+        pipSozinho.current = false;
+        void fecharPip(v).catch(() => undefined);
+      }
+    };
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, [toque, pipDisponivel]);
 
   // Transmitir para a TV (Chromecast pelo Chrome, AirPlay pelo Safari): o botão
   // só aparece quando há um aparelho na rede.
@@ -1490,33 +1518,35 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     v.remote?.prompt().catch(() => setToast("Não deu para transmitir este vídeo."));
   };
 
-  // Janela flutuante: o que ela precisa para seguir sozinha depois que o player sair.
-  const durTotal = duration();
-  const paraJanela = useRef({ inicio: 0, salvar: (_t: number) => {}, voltar: (_t: number) => {} });
-  paraJanela.current = {
-    inicio: mode === "transcode" ? transcodeStart : 0,
-    salvar: (t) => {
-      if (aoVivo || !durTotal || t <= 0) return;
-      void post(`/api/library/${enc(state.type)}/${enc(state.id)}/progress`, {
-        name: state.name, poster: state.poster, posterShape: state.posterShape, videoId: state.videoId,
-        timeOffset: Math.floor(t * 1000), duration: Math.floor(durTotal * 1000), stream: state.item.stream,
-      }).catch(() => undefined);
-    },
-    voltar: (t) => startPlayback(aoVivo ? { ...state } : { ...state, resumeAt: t, noMeio: true }),
-  };
   useLayoutEffect(() => {
-    // Abriu outro vídeo: o que ainda tocava na janela flutuante para.
-    encerrarJanela();
+    novoVideo();
     const montado = videoRef.current;
     return () => {
       // Roda antes de o React tirar a tela: o <video> ainda está na página.
       const v = videoRef.current ?? montado;
-      if (!v || !emJanelaFlutuante(v)) return;
-      const encerrar: (() => void)[] = [];
-      entrega.current = encerrar;
-      entregarParaJanela({ video: v, encerrar, ...paraJanela.current });
+      if (v) entrega.current = segurarJanela(v);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Tela de bloqueio, notificação, fone e os botões da janela flutuante.
+  const midia = useRef<AcoesDeMidia>({ play: () => {}, pause: () => {} });
+  midia.current = {
+    play: () => { mexeu(); void videoRef.current?.play().catch(() => undefined); },
+    pause: () => videoRef.current?.pause(),
+    pular, irPara,
+    proximo: () => { mexeu(); void playNext(); },
+    janela: () => { const v = videoRef.current; if (v) void abrirPip(v).catch(() => undefined); },
+  };
+  const comMidia = !ControlesTv && pb.kind !== "youtube";
+  useEffect(() => {
+    if (comMidia) nomearMidia({ titulo: state.name, detalhe: state.episodeLabel, capa: state.poster });
+    return esquecerMidia;
+  }, [comMidia, state]);
+  const temProximo = !!proximo;
+  useEffect(() => (comMidia ? ligarMidia(() => midia.current, { tempo: !aoVivo, proximo: temProximo, janela: pipDisponivel }) : undefined), [comMidia, aoVivo, temProximo, pipDisponivel]);
+  const durTotal = duration();
+  const marco = Math.floor(atual / 5);
+  useEffect(() => { if (comMidia) posicaoDaMidia(position(), aoVivo ? 0 : durTotal, velocidadeVideo); }, [comMidia, marco, durTotal, velocidadeVideo, aoVivo, tocando, position]);
 
   const sair = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
@@ -1526,6 +1556,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   // Teclado (notebook): espaço/K, setas, M, F, Esc.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      if (!noPlayer()) return; // tocando na janela flutuante: o teclado é da tela onde a pessoa está
       const alvo = e.target as HTMLElement | null;
       if (alvo && /^(INPUT|TEXTAREA|SELECT)$/.test(alvo.tagName)) return;
       if (e.key === " " || e.key === "k" || e.key === "K") { e.preventDefault(); alternarPlay(); }
@@ -1669,7 +1700,12 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
                   const v = e.currentTarget;
                   if (v.buffered.length && isFinite(v.duration) && v.duration > 0) setCarregado((v.buffered.end(v.buffered.length - 1) / v.duration) * 100);
                 }}
-                onPlay={() => { setTocando(true); setPerguntando(false); }}
+                onPlay={() => {
+                  setTocando(true);
+                  // "Ainda está assistindo?" com o vídeo na janela: o play dela é o sim.
+                  if (perguntando && emJanelaFlutuante(videoRef.current)) void playNext();
+                  setPerguntando(false);
+                }}
                 onPause={(e) => {
                   // Pausar pelo fone, pela tela de bloqueio ou pela tela cheia do iPhone
                   // também é mexer (no fim do vídeo quem pausa é o navegador).
@@ -1678,7 +1714,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
                   void report(true);
                 }}
                 onWaiting={() => setCarregando(true)}
-                onPlaying={() => { setCarregando(false); setTocando(true); fecharAbertura(); faixaPendente.current = null; }}
+                onPlaying={() => { setCarregando(false); setTocando(true); fecharAbertura(); faixaPendente.current = null; if (videoRef.current) void assumirJanela(videoRef.current); }}
                 onCanPlay={() => setCarregando(false)}
                 onVolumeChange={(e) => { setVolume(e.currentTarget.volume); setMudo(e.currentTarget.muted); }}
                 onError={onError}
@@ -1701,14 +1737,15 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           )}
           {salto && <SaltoLateral salto={salto} />}
           {pip && (
-            <div className="pv-janela" role="status" aria-live="polite">
+            // O toque aqui não chega ao player atrás, que pausaria o vídeo.
+            <div className="pv-janela" role="status" aria-live="polite" onClick={(e) => e.stopPropagation()}>
               {(state.fundo || state.poster) && <img className="pv-janela-fundo" src={state.fundo || state.poster} alt="" referrerPolicy="no-referrer" decoding="async" />}
               <div className="pv-janela-miolo">
                 <span className="pv-janela-icone" aria-hidden="true">
                   <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="9" width="38" height="28" rx="5" /><rect className="pv-janela-mini" x="24" y="22" width="15" height="11" rx="2.5" fill="currentColor" stroke="none" /></svg>
                 </span>
                 <strong>Tocando na janela flutuante</strong>
-                <p>Pode navegar pelo Vision à vontade: o vídeo continua no cantinho da tela.</p>
+                <p>{toque ? "Pode navegar pelo Vision ou abrir outro aplicativo" : "Pode navegar pelo Vision à vontade"}: o vídeo continua no cantinho da tela.</p>
                 <div className="pv-janela-botoes">
                   <button type="button" className="pv-janela-btn claro" onClick={sair}>Explorar o catálogo</button>
                   <button type="button" className="pv-janela-btn" onClick={() => void alternarPip()}>Trazer de volta</button>
@@ -1829,6 +1866,11 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
                 {comSugestoes && (
                   <button className="control-btn pv-botao-sugestoes" onClick={(e) => { e.stopPropagation(); setSugestoes("botao"); }} title="Mais títulos" aria-label="Mais títulos parecidos">
                     <IconeMaisTitulos /><span>Mais títulos</span>
+                  </button>
+                )}
+                {pipDisponivel && toque && !ePlayerYoutube && (
+                  <button className={`control-btn${pip ? " active" : ""}`} onClick={(e) => { e.stopPropagation(); void alternarPip(); }} title="Janela flutuante" aria-label="Janela flutuante">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="2" /><rect x="12" y="11.5" width="7" height="5.5" rx="1" fill="currentColor" stroke="none" /></svg>
                   </button>
                 )}
                 {transmitir && !ePlayerYoutube && (

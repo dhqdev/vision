@@ -10,6 +10,13 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Janela flutuante (o quadradinho com o filme): continua tocando depois de sair do player, enquanto você navega pelo Vision. Antes o vídeo congelava ao sair.
+- A janela flutuante agora tem botão também no celular e no tablet, no alto do player. Com ela aberta, dá para ir para outro aplicativo e o filme segue.
+- No fim do episódio, o próximo entra na mesma janela flutuante. Se a fonte falhar, outra entra no lugar.
+- "Voltar para a aba" na janela abre o player do mesmo ponto; fechar no X para o vídeo e deixa você na tela em que estava. Abrir outro título, um canal ou sair da conta fecha a janela.
+- Nome, capa e botões do vídeo (pausar, voltar, avançar, próximo) na tela de bloqueio e na notificação do aparelho.
+- No player, título comprido não passa mais por baixo dos botões do alto.
+
 ## [0.28.0] - 2026-12-23
 
 - Vision na TV pelo notebook: em `vision.tekvosoft.com/instalar` você baixa um programa (Windows, Mac ou Linux) que acha as TVs no seu Wi-Fi e coloca o Vision na que você escolher. Se faltar liberar algo na TV, ele mostra cada passo com desenho e segue sozinho quando você liga.

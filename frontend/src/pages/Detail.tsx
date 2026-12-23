@@ -8,6 +8,7 @@
  * (ordem, qualidade e P2P), a escolha automática da melhor fonte com as
  * alternativas para o player trocar sozinho, a biblioteca e os assistidos.
  */
+import { encerrarJanela, janelaAberta } from "../lib/janelaFlutuante";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { absoluteUrl, currentUser, enc, errorMessage, get, patch, post, put, del, veFontes } from "../api";
@@ -70,7 +71,21 @@ export const noPlayer = () => /^#\/player(\/|\?|$)/.test(window.location.hash);
 export function startPlayback(s: PlayState) {
   sessionStorage.setItem("vision.play", JSON.stringify(s));
   if (noPlayer()) window.dispatchEvent(new Event(EVENTO_PLAY));
-  else navigate(`/player`);
+  else {
+    encerrarJanela(); // o que tocava na janela flutuante dá lugar a este
+    navigate(`/player`);
+  }
+}
+
+/**
+ * O próprio player troca de vídeo (outra fonte, próximo episódio). Tocando na
+ * janela flutuante, troca nela, sem tirar a pessoa da tela onde está; e, se ela
+ * já saiu do player, não o traz de volta.
+ */
+export function trocarNoPlayer(s: PlayState) {
+  if (!noPlayer() && !janelaAberta()) return;
+  sessionStorage.setItem("vision.play", JSON.stringify(s));
+  window.dispatchEvent(new Event(EVENTO_PLAY));
 }
 
 /** Segundos onde a pessoa parou neste vídeo (0: do começo; quase no fim também recomeça). */

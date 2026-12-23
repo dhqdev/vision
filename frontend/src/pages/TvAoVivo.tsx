@@ -22,6 +22,7 @@ import { Trilho } from "../components/Trilho";
 import { ErrorBox, useLoad } from "../components/ui";
 import { pausarClima } from "../epoca/efeitos";
 import { aquecerAoParar, aquecerCanal, buscarFontes, carregarHls, naoAquecer, tentativasDe, tocarAoVivo, type Fase, type Tentativa } from "../lib/aoVivo";
+import { encerrarJanela } from "../lib/janelaFlutuante";
 import { idAtivo } from "../perfis/perfis";
 import { replaceRoute, withQuery, type Route } from "../router";
 import type { MetaPreview, TvChannelsResponse, TvProgram } from "../types";
@@ -152,6 +153,7 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
   useEffect(() => {
     const el = video.current;
     if (!el || !canal || longe) return;
+    encerrarJanela(); // o filme da janela flutuante para: um som de cada vez
     let parar: (() => void) | null = null;
     let vivo = true;
     setFase({ tipo: "buscando" });

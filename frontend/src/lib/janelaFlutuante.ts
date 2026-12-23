@@ -1,42 +1,62 @@
 /**
- * A janela flutuante (picture-in-picture) que continua depois de sair do player.
+ * A janela flutuante (picture-in-picture), que continua depois de sair do player.
  *
- * O navegador fecha a janela quando o <video> some da página. Por isso, ao
- * sair do player com ela aberta, o player entrega o próprio <video> (com a
- * conexão, o hls.js e a sessão de conversão do servidor ainda vivos) para cá,
- * antes de o React tirar a tela: ele vai para uma caixinha invisível no fim da
- * página e segue tocando enquanto a pessoa navega pelo catálogo. Daqui o
- * progresso continua sendo salvo na biblioteca.
+ * O <video> não pode mudar de lugar na página (o navegador pausa) nem sumir dela
+ * (a janela fecha). Por isso, ao sair do player com a janela aberta, o App deixa
+ * o player inteiro montado, escondido: o progresso, a troca de fonte e o próximo
+ * episódio seguem funcionando.
  *
- * Fechar a janela (o X, que pausa) encerra tudo; "voltar para a aba" (o vídeo
- * segue tocando) abre o player de novo, do mesmo ponto. Abrir outro vídeo
- * também fecha esta.
+ * Trocar de vídeo (próximo episódio, outra fonte) refaz o <video>. O que sai
+ * espera aqui, parado, segurando a janela, até o novo carregar e entrar no lugar:
+ * com uma janela já aberta, o navegador não pede outro toque.
  */
 
-type VideoComPip = HTMLVideoElement & { webkitPresentationMode?: string; webkitSetPresentationMode?: (m: string) => void };
+type VideoComPip = HTMLVideoElement & {
+  webkitPresentationMode?: string;
+  webkitSetPresentationMode?: (m: string) => void;
+  webkitSupportsPresentationMode?: (m: string) => boolean;
+};
 
-export interface Entrega {
-  video: HTMLVideoElement;
-  /** Onde o <video> começa no filme (a conversão do servidor começa no meio). */
-  inicio: number;
-  /** Grava na biblioteca onde parou (segundos do filme). */
-  salvar: (t: number) => void;
-  /** Abre o player de novo deste ponto ("voltar para a aba"). */
-  voltar: (t: number) => void;
-  /** O que o player faria ao sair (hls.js, sessão do servidor, aviso de fim): roda quando a janela fecha. */
-  encerrar: (() => void)[];
+/** A janela fechou: `continuar` diz se a pessoa quer seguir vendo ("voltar para a aba") ou fechou no X. */
+export const EVENTO_JANELA_FECHOU = "vision-janela-fechou";
+
+/** Quanto a janela espera o próximo vídeo antes de desistir. */
+const ESPERA_DO_PROXIMO_MS = 60_000;
+/** Quanto o vídeo novo toca sem recarregar antes de entrar na janela. */
+const FIRMAR_MS = 700;
+
+interface Espera { video: HTMLVideoElement; encerrar: (() => void)[]; soltar: () => void; /** O novo está firmando para entrar no lugar. */ passando?: boolean; trocando?: boolean }
+let esperando: Espera | null = null;
+/** A janela está sendo fechada de propósito: o vídeo que sair não a segura. */
+let largando = false;
+
+/** O aparelho abre a janela flutuante. */
+export function temPip(): boolean {
+  if (document.pictureInPictureEnabled) return true;
+  const v = document.createElement("video") as VideoComPip;
+  return !!v.webkitSupportsPresentationMode?.("picture-in-picture");
 }
 
-let atual: (Entrega & { parar: () => void }) | null = null;
-
-/** O vídeo está na janela flutuante agora (Chrome/Edge/Firefox ou Safari). */
+/** O vídeo está na janela flutuante agora (Chrome/Edge/Android ou Safari). */
 export function emJanelaFlutuante(v: HTMLVideoElement | null): boolean {
   if (!v) return false;
   return document.pictureInPictureElement === v || (v as VideoComPip).webkitPresentationMode === "picture-in-picture";
 }
 
-/** Alguma janela flutuante tocando fora do player. */
-export const temJanelaFlutuante = () => !!atual;
+const videoDoPlayer = () => document.querySelector<HTMLVideoElement>(".player-casca video.movie-video");
+
+/** Há uma janela flutuante do player (mesmo que esperando o próximo vídeo). */
+export const janelaAberta = () => !!esperando || emJanelaFlutuante(videoDoPlayer());
+
+export async function abrirPip(v: HTMLVideoElement): Promise<void> {
+  if (v.requestPictureInPicture && document.pictureInPictureEnabled) await v.requestPictureInPicture();
+  else (v as VideoComPip).webkitSetPresentationMode?.("picture-in-picture");
+}
+
+export async function fecharPip(v: HTMLVideoElement): Promise<void> {
+  if (document.pictureInPictureElement === v) await document.exitPictureInPicture();
+  else if (emJanelaFlutuante(v)) (v as VideoComPip).webkitSetPresentationMode?.("inline");
+}
 
 function guarda(): HTMLElement {
   let el = document.getElementById("vs-janela-guarda");
@@ -51,52 +71,91 @@ function guarda(): HTMLElement {
   return el;
 }
 
-/** Recebe o <video> do player que está saindo com a janela flutuante aberta. */
-export function entregarParaJanela(e: Entrega) {
-  encerrarJanela();
-  const v = e.video as VideoComPip;
-  // Mudar de lugar na mesma hora (tirar e pôr) não pausa o vídeo.
-  guarda().appendChild(v);
-  const agora = () => e.inicio + (v.currentTime || 0);
-  const salvar = () => { if (v.currentTime > 0) e.salvar(agora()); };
-  const relogio = window.setInterval(salvar, 15_000);
-  const saiu = () => {
-    // Fechar no X pausa o vídeo; "voltar para a aba" mantém tocando.
-    const continuar = !v.paused && !v.ended;
-    const t = agora();
-    salvar();
-    encerrarJanela();
-    if (continuar) e.voltar(t);
-  };
-  const safari = () => { if (v.webkitPresentationMode !== "picture-in-picture") saiu(); };
-  v.addEventListener("leavepictureinpicture", saiu);
-  v.addEventListener("webkitpresentationmodechanged", safari);
-  v.addEventListener("pause", salvar);
-  v.addEventListener("ended", salvar);
-  atual = {
-    ...e,
-    parar: () => {
-      window.clearInterval(relogio);
-      v.removeEventListener("leavepictureinpicture", saiu);
-      v.removeEventListener("webkitpresentationmodechanged", safari);
-      v.removeEventListener("pause", salvar);
-      v.removeEventListener("ended", salvar);
-    },
-  };
+const avisar = (continuar: boolean) => window.dispatchEvent(new CustomEvent(EVENTO_JANELA_FECHOU, { detail: { continuar } }));
+
+/** O vídeo do player saiu da janela. Fechar no X também pausa, às vezes um instante depois. */
+export function saiuDaJanela(v: HTMLVideoElement) {
+  window.setTimeout(() => {
+    if (!janelaAberta()) avisar(v.isConnected && !v.paused && !v.ended);
+  }, 250);
 }
 
-/** Fecha a janela flutuante que tocava fora do player (se houver) e encerra o vídeo dela. */
-export function encerrarJanela() {
-  const e = atual;
+/** O player vai montar um vídeo: volta a valer a passagem da janela de um para o outro. */
+export const novoVideo = () => { largando = false; };
+
+/** O <video> vai sair da página para entrar outro: fica parado na janela. Devolve onde pôr o que ele encerraria. */
+export function segurarJanela(v: HTMLVideoElement): (() => void)[] | null {
+  if (largando || !emJanelaFlutuante(v)) return null;
+  soltarEspera();
+  v.pause();
+  guarda().appendChild(v);
+  const encerrar: (() => void)[] = [];
+  const fechou = () => { if (!emJanelaFlutuante(v) && !esperando?.trocando) { soltarEspera(); avisar(false); } };
+  const desistir = window.setTimeout(() => void encerrarJanela(), ESPERA_DO_PROXIMO_MS);
+  v.addEventListener("leavepictureinpicture", fechou);
+  v.addEventListener("webkitpresentationmodechanged", fechou);
+  esperando = {
+    video: v, encerrar,
+    soltar: () => {
+      window.clearTimeout(desistir);
+      v.removeEventListener("leavepictureinpicture", fechou);
+      v.removeEventListener("webkitpresentationmodechanged", fechou);
+    },
+  };
+  return encerrar;
+}
+
+function soltarEspera() {
+  const e = esperando;
   if (!e) return;
-  atual = null;
-  e.parar();
-  const v = e.video as VideoComPip;
-  if (document.pictureInPictureElement === v) void document.exitPictureInPicture().catch(() => undefined);
-  else if (v.webkitPresentationMode === "picture-in-picture") v.webkitSetPresentationMode?.("inline");
-  try { v.pause(); } catch { /* já parado */ }
+  esperando = null;
+  e.soltar();
   for (const f of e.encerrar) {
-    try { f(); } catch { /* best effort */ }
+    try { f(); } catch { /* o vídeo já ia embora */ }
   }
-  v.remove();
+  e.video.remove();
+}
+
+/** O vídeo novo carregou: entra na janela que o de antes segurava. */
+export async function assumirJanela(novo: HTMLVideoElement) {
+  const e = esperando;
+  if (!e || e.passando) return;
+  e.passando = true;
+  // Logo que toca, o vídeo ainda pode recarregar (acertar a faixa, o ponto). Pedir
+  // a janela nessa hora faz o navegador fechá-la: espera firmar, com o antigo segurando.
+  let recarregou = false;
+  const emptied = () => { recarregou = true; };
+  novo.addEventListener("emptied", emptied);
+  while (esperando === e && novo.isConnected && emJanelaFlutuante(e.video)) {
+    recarregou = false;
+    await new Promise((ok) => window.setTimeout(ok, FIRMAR_MS));
+    if (recarregou || novo.readyState < 2 || esperando !== e) continue;
+    e.trocando = true; // a janela muda de dono: o antigo "sair" dela não é a pessoa fechando
+    await abrirPip(novo).catch(() => undefined);
+    e.trocando = false;
+    if (emJanelaFlutuante(novo)) break;
+  }
+  novo.removeEventListener("emptied", emptied);
+  e.passando = false;
+  if (esperando !== e || !novo.isConnected) return; // já veio outro vídeo no lugar deste
+  soltarEspera();
+  // Este navegador não deixou passar de um para o outro: a janela fechou.
+  if (!emJanelaFlutuante(novo)) saiuDaJanela(novo);
+}
+
+/** Fecha a janela e para o vídeo dela (abriu outro vídeo ou um canal, saiu da conta). */
+export function encerrarJanela() {
+  if (!janelaAberta()) return;
+  largando = true;
+  const v = videoDoPlayer();
+  if (v) {
+    v.pause();
+    void fecharPip(v).catch(() => undefined);
+  }
+  if (esperando) {
+    const parado = esperando.video;
+    void fecharPip(parado).catch(() => undefined);
+    soltarEspera();
+  }
+  avisar(false);
 }

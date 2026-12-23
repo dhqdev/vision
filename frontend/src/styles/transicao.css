@@ -53,4 +53,6 @@
   55% { opacity: 1; }
   to { opacity: 0; transform: scale(0.26); border-radius: 22px; }
 }
+/* E segue por trás, invisível, enquanto a janela tocar (display: none pararia o vídeo). */
+.player-fechando.na-janela > .movie-player-overlay { animation: none; opacity: 0; z-index: -1; will-change: auto; }
 @media (prefers-reduced-motion: reduce) { .player-fechando > .movie-player-overlay { animation: none; opacity: 0; } }

@@ -10,9 +10,15 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-23
+
 - Cobrança por Pix pelo Mercado Pago: a pessoa escolhe o plano, paga pelo QR Code ou copia e cola e o acesso libera sozinho em segundos, no celular, no computador e na TV. Fica desligada até o Access Token ser salvo no painel, em **Pagamentos**.
 - Ajustes › Assinatura: quantos dias faltam, renovar nos últimos 2 dias, trocar de plano e ver os pagamentos.
 - Painel do administrador: **Pagamentos** (calendário do que entrou, do que vai vencer e de quem não pagou, e a configuração do Mercado Pago), **Planos**, e a assinatura de cada pessoa na ficha dela. Dá para escolher os dias de teste grátis.
+
+### Novidades
+
+- **cobranca:** assinatura por Pix pelo Mercado Pago, com planos, teste grátis e painel (a25b9a8)
 
 ## [0.29.3] - 2026-12-23
 
@@ -513,7 +519,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.29.3...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.30.0...HEAD
+[0.30.0]: https://github.com/dhqdev/vision/releases/tag/v0.30.0
 [0.29.3]: https://github.com/dhqdev/vision/releases/tag/v0.29.3
 [0.29.2]: https://github.com/dhqdev/vision/releases/tag/v0.29.2
 [0.29.1]: https://github.com/dhqdev/vision/releases/tag/v0.29.1

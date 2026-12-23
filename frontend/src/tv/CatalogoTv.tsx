@@ -23,6 +23,7 @@ import { Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
 import { useFicha } from "./ficha";
 import { GradeTv } from "./GradeTv";
 import { BotoesDoDestaque, cartaoDe, linhaDoCatalogo, useAquecerParado } from "./InicioTv";
+import { guardarLugar } from "./lugares";
 import { useOpcoes, type Opcoes } from "./OpcoesTv";
 import { Pilulas } from "./Pilulas";
 import { FundoTv, Vitrine } from "./Vitrine";
@@ -104,7 +105,7 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
   return (
     <div className={`tv-tela tv-vitrines${noAlto ? " no-alto" : ""}`} onScroll={(e) => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; }}>
       <FundoTv src={noAlto || !meta ? fundoDoDestaque : ficha?.backdrop || meta.background} apagado={!noAlto && !meta} />
-      <div className="tv-heroi" onFocus={() => setNoAlto(true)}>
+      <div className="tv-heroi" onFocus={() => { setNoAlto(true); guardarLugar(`secao/${secao}`, null); }}>
         {destaque && (
           <Vitrine grande item={{ meta: destaque }} ficha={doDestaque} selo={NOME[secao]}
             acoes={<><BotoesDoDestaque m={destaque} /><button type="button" className="tv-botao" onClick={() => setSorteando(true)}><IconeDado /> Surpreenda-me</button></>} />
@@ -113,7 +114,7 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
       {!noAlto && (meta
         ? <Vitrine item={{ meta }} ficha={ficha} />
         : <section className="tv-vitrine"><div key={emFoco?.chave} className="tv-vitrine-texto"><span className="tv-vitrine-selo">{NOME[secao]}</span><h1>{emFoco?.nome}</h1></div></section>)}
-      <Fileiras linhas={linhas} base={548} baseAlto={destaque ? 760 : 548} noAlto={noAlto && !!destaque} acima={destaque ? ".tv-heroi .tv-vitrine-acoes" : undefined} aoFocar={focou} />
+      <Fileiras lugar={`secao/${secao}`} linhas={linhas} base={548} baseAlto={destaque ? 760 : 548} noAlto={noAlto && !!destaque} acima={destaque ? ".tv-heroi .tv-vitrine-acoes" : undefined} aoFocar={focou} />
       {painel}
       {sorteando && <Sorteio titulos={sortear} descricao={NOME[secao]?.toLowerCase() ?? "títulos"} aoFechar={() => setSorteando(false)} />}
     </div>

@@ -20,6 +20,7 @@
  * que o CSS da TV usa.
  */
 import { goBack, navigate } from "../router";
+import { esquecerLugares } from "./lugares";
 import { apertar, definirVoltar, ehTv, marcaTv, pedirParaSair, pedirTeclado } from "./tv";
 
 export type Direcao = "cima" | "baixo" | "esquerda" | "direita";
@@ -566,6 +567,7 @@ function vigiar() {
 export function irPara(rota: string) {
   if (foco?.closest(".menu-tv")) { foco.classList.remove("dpad-focused"); (document.activeElement as HTMLElement | null)?.blur?.(); foco = null; }
   antesDoMenu = null;
+  esquecerLugares();
   navigate(rota);
 }
 

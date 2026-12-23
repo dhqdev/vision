@@ -10,6 +10,13 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Player: quando a fonte aceita a conexão e não manda nada, o Vision troca para a próxima em cerca de 25 segundos. Antes eram mais de um minuto e meio em "Preparando o vídeo…".
+- Painel do administrador: abrir os gráficos não segura mais as telas nem o ponto salvo de quem está assistindo.
+- Legendas: um complemento lento não segura mais as legendas que os outros já entregaram.
+- Conta: ela não sai mais sozinha quando o servidor reinicia, quando há duas abas abertas ou quando a senha atual é digitada errada na troca de senha. Os avisos de erro que apareciam em inglês estão em português.
+- TV: o Voltar de um gênero, de um streaming ou de um catálogo cai no mesmo cartão de onde a pessoa saiu, e não mais no alto da tela.
+- TV: a busca mostra as cinco colunas inteiras, sem cortar a capa da direita, e abrir um gênero deixa o foco nele.
+
 ## [0.29.1] - 2026-12-23
 
 - Celular deitado: todas as telas foram refeitas para a tela larga e baixa. O menu vai para a lateral, o botão de voltar divide a linha com o título e nada fica por baixo do entalhe do iPhone.

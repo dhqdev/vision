@@ -18,7 +18,7 @@ export function Pilulas({ itens, className = "", rotulo }: { itens: PilulaTv[]; 
       <div ref={trilho} role="group" aria-label={rotulo} data-tv-linha="" data-tv-memoria="" data-tv-parado=""
         onFocus={(e) => mover((e.target as HTMLElement).closest("button"))}>
         {itens.map((p) => (
-          <button key={p.id} type="button" className={`tv-pilula${p.ativa ? " ativa" : ""}`} aria-pressed={!!p.ativa} onClick={p.aoEscolher}>{p.nome}</button>
+          <button key={p.id} type="button" className={`tv-pilula${p.ativa ? " ativa" : ""}`} aria-pressed={!!p.ativa} data-tv-inicio={p.ativa ? "" : undefined} onClick={p.aoEscolher}>{p.nome}</button>
         ))}
       </div>
     </div>

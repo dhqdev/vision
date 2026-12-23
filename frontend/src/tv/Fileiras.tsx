@@ -8,7 +8,9 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent } from "react";
 import { imagemPara } from "../lib/imagens";
 import type { MetaPreview } from "../types";
+import { aoTeclar, focar } from "./controle";
 import { buscarFicha } from "./ficha";
+import { guardarLugar, lugarDe } from "./lugares";
 
 export type FormatoTv = "deitado" | "capa" | "ranking" | "servico" | "genero" | "grade";
 
@@ -145,7 +147,7 @@ const Fileira = memo(function Fileira({ l, n, perto, passou, visivel, aoFocar }:
  * As fileiras, uma embaixo da outra. `base`: a altura em que a fileira do foco
  * para; `noAlto`: o foco está nos botões de cima (a primeira fica em `baseAlto`).
  */
-export function Fileiras({ linhas, base, baseAlto, noAlto, acima, visivel = VISIVEL, aoFocar, aoFim }: {
+export function Fileiras({ linhas, base, baseAlto, noAlto, acima, visivel = VISIVEL, lugar, aoFocar, aoFim }: {
   linhas: LinhaTv[];
   base: number;
   baseAlto?: number;
@@ -154,6 +156,8 @@ export function Fileiras({ linhas, base, baseAlto, noAlto, acima, visivel = VISI
   acima?: string;
   /** A largura da área das fileiras (a busca tem o teclado do lado). */
   visivel?: number;
+  /** O nome desta tela (tv/lugares.ts): voltando a ela, o foco cai no cartão de antes. */
+  lugar?: string;
   aoFocar?: (c: CartaoTv, linha: number) => void;
   /** O foco chegou perto do fim: carregar mais. */
   aoFim?: () => void;
@@ -168,20 +172,40 @@ export function Fileiras({ linhas, base, baseAlto, noAlto, acima, visivel = VISI
     let y = 0;
     return linhas.map((l) => { const t = y; y += altura(l); return t; });
   }, [linhas]);
-  const refs = useRef({ aoFocar, aoFim, linhas });
-  refs.current = { aoFocar, aoFim, linhas };
+  const refs = useRef({ aoFocar, aoFim, linhas, lugar });
+  refs.current = { aoFocar, aoFim, linhas, lugar };
   const focou = useRef((i: number, c: CartaoTv) => {
-    const { linhas: ls, aoFocar: f, aoFim: fim } = refs.current;
+    const { linhas: ls, aoFocar: f, aoFim: fim, lugar: tela } = refs.current;
     chaveAtual.current = ls[i]?.chave ?? "";
+    if (tela && ls[i]) guardarLugar(tela, { linha: ls[i].chave, cartao: c.chave });
     setAtual(i);
     f?.(c, i);
     if (fim && i >= ls.length - 3) fim();
   }).current;
+  // Voltou a esta tela: espera a fileira de antes chegar (só se ninguém mexer no controle).
+  const raiz = useRef<HTMLDivElement>(null);
+  const volta = useRef(lugar ? lugarDe(lugar) : undefined);
+  const aVoltar = volta.current ? chaves.indexOf(volta.current.linha) : -1;
+  useEffect(() => {
+    if (!volta.current) return;
+    const t = window.setTimeout(() => { volta.current = undefined; }, 4000);
+    const parar = aoTeclar(() => { volta.current = undefined; return false; });
+    return () => { window.clearTimeout(t); parar(); };
+  }, []);
+  useEffect(() => {
+    const v = volta.current;
+    const l = linhas[aVoltar];
+    if (!v || !l || !l.itens.length) return;
+    volta.current = undefined;
+    const c = l.itens.findIndex((x) => x.chave === v.cartao);
+    const el = raiz.current?.children[aVoltar]?.querySelector<HTMLElement>(`[data-c="${Math.max(0, c)}"]`);
+    if (el) focar(el, { rolar: false });
+  }, [linhas, aVoltar]);
   const y = (noAlto ? baseAlto ?? base : base) - (topos[n] ?? 0);
   return (
-    <div className="tv-lista" data-tv-pilha="" data-tv-parado="" data-tv-cima={acima} style={{ transform: `translate3d(0,${y}px,0)` }}>
+    <div ref={raiz} className="tv-lista" data-tv-pilha="" data-tv-parado="" data-tv-cima={acima} style={{ transform: `translate3d(0,${y}px,0)` }}>
       {linhas.map((l, i) => (
-        <Fileira key={l.chave} l={l} n={i} perto={Math.abs(i - n) <= 3} passou={!noAlto && i < n} visivel={visivel} aoFocar={focou} />
+        <Fileira key={l.chave} l={l} n={i} perto={Math.abs(i - n) <= 3 || i === aVoltar} passou={!noAlto && i < n} visivel={visivel} aoFocar={focou} />
       ))}
     </div>
   );

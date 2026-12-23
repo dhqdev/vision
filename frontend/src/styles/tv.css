@@ -64,7 +64,7 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 .tv-idade { min-width: 36px; height: 34px; line-height: 34px; padding: 0 7px; border-radius: 7px; text-align: center; font-size: 21px; font-weight: 800; color: #fff; }
 .tv-vitrine-sinopse { margin: 0; font-size: 26px; line-height: 1.42; color: rgba(255, 255, 255, 0.78); min-height: 111px; max-height: 111px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .tv-vitrine-sinopse.sem { display: none; }
-.tv-vitrine-dica { margin: 12px 0 0; font-size: 21px; color: rgba(255, 255, 255, 0.55); }
+.tv-vitrine-dica { margin: 12px 0 20px; font-size: 21px; color: rgba(255, 255, 255, 0.55); }
 .tv-vitrine-dica b { color: #fff; }
 .tv-vitrine-progresso { display: block; width: 420px; height: 6px; margin: 0 0 16px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
 .tv-vitrine-progresso i { display: block; height: 100%; background: var(--tv-roxo); }
@@ -137,20 +137,20 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 .tv-pilula.ativa { background: #4b3a92; color: #fff; }
 .modo-tv .tv-pilula.dpad-focused { background: #fff; color: #12121a; outline: none; }
 
-.tv-busca-lado { position: absolute; top: 60px; left: var(--tv-margem); width: 484px; }
+.tv-busca-lado { position: absolute; top: 60px; left: var(--tv-margem); width: 460px; }
 .tv-busca-campo { display: flex; align-items: center; height: 80px; margin-bottom: 26px; border-radius: 18px; background: rgba(255, 255, 255, 0.1); }
 .tv-busca-campo svg { flex: none; width: 34px; height: 34px; margin: 0 6px 0 22px; color: rgba(255, 255, 255, 0.7); }
 .tv-busca-campo input { flex: 1; min-width: 0; height: 80px; padding: 0 18px 0 10px; border: 0; border-radius: 18px; background: none; color: #fff; font: inherit; font-size: 30px; font-weight: 600; -webkit-appearance: none; appearance: none; }
 .tv-busca-campo input::placeholder { color: rgba(255, 255, 255, 0.5); }
 .tv-busca-campo input::-webkit-search-cancel-button { display: none; }
 .modo-tv .tv-busca-campo input.dpad-focused { outline-offset: -4px; }
-.tv-teclado { display: flex; flex-wrap: wrap; width: 492px; }
-.tv-teclado button { width: 74px; height: 68px; margin: 0 8px 8px 0; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 29px; font-weight: 600; text-transform: uppercase; display: flex; align-items: center; justify-content: center; }
+.tv-teclado { display: flex; flex-wrap: wrap; width: 468px; }
+.tv-teclado button { width: 70px; height: 68px; margin: 0 8px 8px 0; border: 0; border-radius: 12px; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 29px; font-weight: 600; text-transform: uppercase; display: flex; align-items: center; justify-content: center; }
 .tv-teclado button svg { width: 32px; height: 32px; }
-.tv-teclado .larga { width: 156px; text-transform: none; font-size: 24px; }
+.tv-teclado .larga { width: 148px; text-transform: none; font-size: 24px; }
 .modo-tv .tv-teclado button.dpad-focused { background: #fff; color: #12121a; outline: none; transform: scale(1.08); }
 .tv-busca-dica { margin: 14px 0 0; font-size: 21px; line-height: 1.4; color: rgba(255, 255, 255, 0.5); }
-.tv-busca-resultados { position: absolute; top: 0; left: 712px; right: 0; bottom: 0; overflow: hidden; }
+.tv-busca-resultados { position: absolute; top: 0; left: 662px; right: 0; bottom: 0; overflow: hidden; }
 .tv-busca-resultados .tv-lista { left: 14px; }
 .tv-busca-resultados .tv-grade-vazia { left: 14px; top: 200px; }
 

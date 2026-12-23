@@ -21,7 +21,7 @@ import { FundoTv } from "./Vitrine";
 
 const LETRAS = "abcdefghijklmnopqrstuvwxyz1234567890".split("");
 /** A área dos resultados: 5 capas por linha. */
-const LARGURA = 1166;
+const LARGURA = 1190;
 const POR = 5;
 
 export function BuscaTv({ route }: { route: Route }) {

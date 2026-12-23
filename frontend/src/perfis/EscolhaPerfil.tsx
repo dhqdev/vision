@@ -240,7 +240,7 @@ export function EscolhaPerfil() {
       ) : (
         <div className="perfis-caixa">
           <h1 id="perfis-titulo">Gerenciar perfis</h1>
-          <p className="perfis-sub">Toque num perfil para editar</p>
+          <p className="perfis-sub">Escolha um perfil para editar</p>
           <ul className="perfis-grade gerenciando">
             {lista.map((p, i) => (
               <li key={p.id}>

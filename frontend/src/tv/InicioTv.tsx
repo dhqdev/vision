@@ -18,6 +18,7 @@ import { navigate } from "../router";
 import type { CatalogRow, LibraryItem, MetaPreview } from "../types";
 import { Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
 import { useFicha } from "./ficha";
+import { guardarLugar } from "./lugares";
 import { useOpcoes, type Opcoes } from "./OpcoesTv";
 import { FundoTv, Vitrine, type NaVitrine } from "./Vitrine";
 
@@ -119,14 +120,14 @@ export function InicioTv() {
   return (
     <div className={`tv-tela tv-vitrines${noAlto ? " no-alto" : ""}`} onScroll={(e) => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; }}>
       <FundoTv src={noAlto || meta ? fundo : pt?.backdrop || destaque?.background} apagado={!noAlto && !meta} />
-      <div ref={alto} className="tv-heroi" onFocus={() => setNoAlto(true)}>
+      <div ref={alto} className="tv-heroi" onFocus={() => { setNoAlto(true); guardarLugar("inicio", null); }}>
         {destaque && <Vitrine grande item={heroi ?? { meta: { ...destaque, name: "" } }} ficha={heroi ? pt : undefined}
           selo={heroi ? <>{destaque.type === "series" ? "Série" : "Filme"} em destaque</> : undefined} acoes={<BotoesDoDestaque m={destaque} />} />}
       </div>
       {!noAlto && (meta
         ? <Vitrine item={daVitrine} ficha={ficha} dica={emFoco?.progresso !== undefined ? <>Segure <b>OK</b> para mais opções</> : undefined} />
         : <section className="tv-vitrine"><div key={emFoco?.chave} className="tv-vitrine-texto"><h1>{emFoco?.nome}</h1><p className="tv-vitrine-sinopse">Os mais vistos no Brasil agora.</p></div></section>)}
-      <Fileiras linhas={linhas} base={548} baseAlto={destaque ? 760 : 548} noAlto={noAlto && !!destaque} acima={destaque ? ".tv-heroi .tv-vitrine-acoes" : undefined} aoFocar={focouCartao} />
+      <Fileiras lugar="inicio" linhas={linhas} base={548} baseAlto={destaque ? 760 : 548} noAlto={noAlto && !!destaque} acima={destaque ? ".tv-heroi .tv-vitrine-acoes" : undefined} aoFocar={focouCartao} />
       {painel}
     </div>
   );

@@ -434,12 +434,22 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     const troca = !!state.voltarPara;
     const limite = pb.kind === "torrent" ? (troca ? 50_000 : 150_000) : aoVivo ? 20_000 : troca ? 20_000 : 60_000;
     const semPeers = troca ? 18_000 : 35_000;
+    // Fonte muda: aceitou a conexão e não mandou nem o começo do arquivo. Havendo outra
+    // para tentar, não vale esperar o minuto inteiro (nem converter o que não chega).
+    // Só vale com o navegador pedindo o vídeo: o iPhone que economiza bateria nem começa.
+    const temOutra = !!state.alternatives?.length || (podeViaServidor && !viaServidor);
+    const muda = mode === "direct" && pb.kind === "http" && temOutra ? (podeViaServidor && !viaServidor ? 15_000 : 22_000) : Infinity;
     const id = setInterval(() => {
       const v = videoRef.current;
       if (started.current || (v && v.currentTime > 0)) { clearInterval(id); return; }
       // Sem internet o tempo não conta: a culpa não é da fonte.
       if (navigator.onLine === false) { inicio = Date.now(); return; }
       const passou = Date.now() - inicio;
+      if (passou > muda && v && v.readyState === 0 && v.networkState === HTMLMediaElement.NETWORK_LOADING && !v.error) {
+        clearInterval(id);
+        fallbackRef.current("A fonte não respondeu.");
+        return;
+      }
       const t = torrentRef.current;
       if (pb.kind === "torrent" && passou > semPeers && (!t || (t.peers === 0 && t.activePeers === 0))) {
         clearInterval(id);

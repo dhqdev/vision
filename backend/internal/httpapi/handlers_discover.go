@@ -11,10 +11,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dhqdev/vision/backend/internal/addons"
 	"github.com/dhqdev/vision/backend/internal/aggregator"
+	"github.com/dhqdev/vision/backend/internal/auth"
 	"github.com/dhqdev/vision/backend/internal/library"
 	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
@@ -167,16 +169,124 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	limit := queryInt(r, "limit", 50, 1, 100)
-	rows := s.Agg.Search(r.Context(), list, query, r.URL.Query().Get("type"), sectionParam(r), limit)
-	if p := principal(r); p.Kids {
-		rows = aggregator.KidsRows(rows, p.MaxAge)
+	limit, typ, section := queryInt(r, "limit", 50, 1, 100), r.URL.Query().Get("type"), sectionParam(r)
+	p := principal(r)
+	quick := r.URL.Query().Get("quick") == "true"
+	ask := s.Agg.Search
+	if quick {
+		ask = s.Agg.QuickSearch
+	}
+	// What the server already knows: titles seen in the catalogs, typos forgiven.
+	known, corrected := s.Agg.Suggest(list, query, typ, section, suggestMax, kidsFilter(p))
+	var (
+		wg               sync.WaitGroup
+		rows, fixed      []aggregator.CatalogRow
+		byName, byPerson []stremio.MetaPreview
+	)
+	wg.Add(1)
+	go func() { defer wg.Done(); rows = ask(r.Context(), list, query, typ, section, limit) }()
+	if corrected != "" { // the add-ons rarely forgive a typo: ask them for the right name too
+		wg.Add(1)
+		go func() { defer wg.Done(); fixed = ask(r.Context(), list, corrected, typ, section, limit) }()
+	}
+	if s.TMDB.Enabled() && typ != "tv" && typ != "channel" && section != aggregator.SectionTV {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			budget := 2500 * time.Millisecond
+			if quick {
+				budget = 900 * time.Millisecond
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), budget)
+			defer cancel()
+			term := query
+			if corrected != "" {
+				term = corrected
+			}
+			names, people, err := s.TMDB.Search(ctx, term)
+			if err == nil {
+				byName, byPerson = searchPreviews(names, typ, section), searchPreviews(people, typ, section)
+			}
+		}()
+	}
+	wg.Wait()
+	if p.Kids {
+		rows, fixed = aggregator.KidsRows(rows, p.MaxAge), aggregator.KidsRows(fixed, p.MaxAge)
+		byName, byPerson = aggregator.KidsItems(byName, p.MaxAge), aggregator.KidsItems(byPerson, p.MaxAge)
 	}
 	// save=false: busca ao vivo (enquanto se digita) não entra no histórico.
 	if r.URL.Query().Get("save") != "false" {
 		_ = s.Store.AddSearch(r.Context(), owner(r), query)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"query": query, "rows": aggregator.SlimRows(rows), "merged": stremio.Previews(aggregator.MergeSearch(rows))})
+	pending := 0
+	var found, foundFixed []stremio.MetaPreview
+	for _, row := range rows {
+		if row.Pending {
+			pending++
+		}
+		found = append(found, row.Items...)
+	}
+	for _, row := range fixed {
+		if row.Pending {
+			pending++
+		}
+		foundFixed = append(foundFixed, row.Items...)
+	}
+	merged := []stremio.MetaPreview{}
+	// The titles of the person searched ("keanu reeves") before the loose guesses of the add-ons.
+	direct := aggregator.RankSearch(query, byPerson, found, known, byName)
+	if corrected == "" {
+		merged = direct
+	} else { // what matches the right name comes first
+		merged = aggregator.RankSearch(corrected, known, foundFixed, direct)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"query": query, "rows": aggregator.SlimRows(rows), "merged": stremio.Previews(merged), "corrected": corrected, "pending": pending,
+	})
+}
+
+// suggestMax: titles answered from memory while the person types.
+const suggestMax = 40
+
+// handleSearchSuggest answers each letter typed with the titles the server has
+// already seen in the person's catalogs: no add-on is asked, so it is instant.
+func (s *Server) handleSearchSuggest(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if query == "" || len(query) > 200 {
+		badRequest(w, r, "q must have between 1 and 200 characters")
+		return
+	}
+	list, ok := s.enabledAddons(w, r)
+	if !ok {
+		return
+	}
+	items, corrected := s.Agg.Suggest(list, query, r.URL.Query().Get("type"), sectionParam(r), queryInt(r, "limit", suggestMax, 1, 100), kidsFilter(principal(r)))
+	writeJSON(w, http.StatusOK, map[string]any{"query": query, "items": items, "corrected": corrected})
+}
+
+// kidsFilter keeps what the profile may see (nil: everything).
+func kidsFilter(p *auth.Principal) func(stremio.MetaPreview) bool {
+	if !p.Kids {
+		return nil
+	}
+	return func(m stremio.MetaPreview) bool { return aggregator.KidsAllowed(m, p.MaxAge) }
+}
+
+// searchPreviews turns titles found by TMDB into list items.
+func searchPreviews(list []tmdb.SearchItem, typ, section string) []stremio.MetaPreview {
+	out := make([]stremio.MetaPreview, 0, len(list))
+	for _, x := range list {
+		if (typ != "" && x.Type != typ) || ((section == aggregator.SectionMovies || section == aggregator.SectionSeries) && x.Type != section) ||
+			section == aggregator.SectionAnime || section == aggregator.SectionOther {
+			continue
+		}
+		m := stremio.MetaPreview{ID: x.ID, Type: x.Type, Name: x.Name, Poster: x.Poster, Background: x.Background, Description: x.Description, ReleaseInfo: stremio.FlexString(x.ReleaseInfo), Genres: x.Genres}
+		if x.Rating > 0 {
+			m.IMDBRating = stremio.FlexString(strconv.FormatFloat(x.Rating, 'f', 1, 64))
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
 // handleAddSearchHistory records a search term without searching again (the

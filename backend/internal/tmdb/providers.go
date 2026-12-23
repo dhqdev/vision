@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -180,4 +181,104 @@ func (c *Client) imdbOf(ctx context.Context, kind string, id int) (string, error
 		return "", err
 	}
 	return v.(string), nil
+}
+
+// SearchItem is a title found by TMDB: a movie or a series, with its genres.
+type SearchItem struct {
+	ProviderTitle
+	Genres []string
+}
+
+type foundJSON struct {
+	ID          int     `json:"id"`
+	MediaType   string  `json:"media_type"`
+	Title       string  `json:"title"`
+	Name        string  `json:"name"`
+	Poster      string  `json:"poster_path"`
+	Backdrop    string  `json:"backdrop_path"`
+	ReleaseDate string  `json:"release_date"`
+	FirstAir    string  `json:"first_air_date"`
+	Vote        float64 `json:"vote_average"`
+	Overview    string  `json:"overview"`
+	GenreIDs    []int   `json:"genre_ids"`
+	Adult       bool    `json:"adult"`
+	Popularity  float64 `json:"popularity"`
+	// People: what they are best known for.
+	KnownFor []foundJSON `json:"known_for"`
+}
+
+// searchMax: titles looked up per search (each one costs a request for its IMDb id).
+const searchMax = 10
+
+// Search finds movies and series by their name in any language, Portuguese
+// included, or by the name of someone in them. byPerson are the titles of the
+// people found.
+func (c *Client) Search(ctx context.Context, query string) (byName, byPerson []SearchItem, err error) {
+	type found struct{ byName, byPerson []SearchItem }
+	v, err := c.cached(ctx, "search:"+strings.ToLower(query), 12*time.Hour, func(ctx context.Context) (any, error) {
+		var raw struct {
+			Results []foundJSON `json:"results"`
+		}
+		q := url.Values{"query": {query}, "language": {"pt-BR"}, "region": {Region}, "include_adult": {"false"}}
+		if err := c.get(ctx, "search/multi", q, &raw); err != nil {
+			return nil, err
+		}
+		var titles, people []foundJSON
+		for _, x := range raw.Results {
+			if x.MediaType == "person" {
+				if len(people) == 0 && x.Popularity >= 1 { // the first one is who was meant
+					people = append(people, x.KnownFor...)
+				}
+				continue
+			}
+			titles = append(titles, x)
+		}
+		return found{c.searchItems(ctx, titles), c.searchItems(ctx, people)}, nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	f := v.(found)
+	return f.byName, f.byPerson, nil
+}
+
+// searchItems turns what TMDB found into titles the add-ons know (IMDb id).
+func (c *Client) searchItems(ctx context.Context, list []foundJSON) []SearchItem {
+	list = slices.DeleteFunc(slices.Clone(list), func(x foundJSON) bool {
+		return x.Adult || x.Poster == "" || (x.MediaType != "movie" && x.MediaType != "tv")
+	})
+	if len(list) > searchMax {
+		list = list[:searchMax]
+	}
+	items := make([]SearchItem, len(list))
+	var wg sync.WaitGroup
+	for i, x := range list {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			imdb, err := c.imdbOf(ctx, x.MediaType, x.ID)
+			if err != nil || imdb == "" {
+				return
+			}
+			it := SearchItem{ProviderTitle: ProviderTitle{
+				ID: imdb, Type: "movie", Name: firstNonEmpty(x.Title, x.Name),
+				Poster: image("w342", x.Poster), Background: image("w1280", x.Backdrop),
+				Rating: round1(x.Vote), Description: x.Overview,
+			}}
+			if x.MediaType == "tv" {
+				it.Type = "series"
+			}
+			if d := firstNonEmpty(x.ReleaseDate, x.FirstAir); len(d) >= 4 {
+				it.ReleaseInfo = d[:4]
+			}
+			for _, g := range x.GenreIDs {
+				if n, ok := genreNames[g]; ok {
+					it.Genres = append(it.Genres, n)
+				}
+			}
+			items[i] = it
+		}()
+	}
+	wg.Wait()
+	return slices.DeleteFunc(items, func(it SearchItem) bool { return it.ID == "" })
 }

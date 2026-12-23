@@ -3,6 +3,7 @@
  * vivo são os mesmos do site, com o desenho da TV (styles/tv*.css); o Início,
  * os catálogos, a busca e a Minha lista são telas próprias daqui.
  */
+import { useClasseDaPagina } from "../components/tela";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { currentUser, onAuthChange } from "../api";
 import { RaizChat } from "../chat/RaizChat";
@@ -65,9 +66,11 @@ export function AppTv() {
   if (!porCima) fundoRef.current = route;
   const fundo = porCima ? fundoRef.current : route;
 
+  const noPlayer = route.parts[0] === "player";
+  useClasseDaPagina("player-aberto", noPlayer && !!user);
+
   if (!user) return <EntrarTv />;
   if (route.parts[0] === "login") return null;
-  const noPlayer = route.parts[0] === "player";
   const secao = fundo ? secaoDa(fundo) : null;
   return (
     <ContextoCasca.Provider value={{ secao, user }}>

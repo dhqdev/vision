@@ -17,7 +17,7 @@ import { EsqueletoLinhas } from "../components/Carregando";
 import { GradeProgramacao, LogoCanal, corDe, hora, progresso, useAgora } from "../components/GuiaTv";
 import { BotaoAviso, ListaJogos } from "../components/Sino";
 import { Tela } from "../components/shell/Tela";
-import { useEhCelular } from "../components/tela";
+import { useClasseDaPagina, useEhCelular } from "../components/tela";
 import { Trilho } from "../components/Trilho";
 import { ErrorBox, useLoad } from "../components/ui";
 import { pausarClima } from "../epoca/efeitos";
@@ -878,6 +878,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
     return !!c;
   };
 
+  useClasseDaPagina("tv-aberta");
   const canalNaTela = canal ? atualizado(canal) : null;
   const zap = plana.length > 1 || categorias.length > 0;
   const semCanais = tv.data && tv.data.total === 0;

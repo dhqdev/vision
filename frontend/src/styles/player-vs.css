@@ -11,7 +11,8 @@
 .movie-player-overlay .movie-player { width: 100%; height: 100%; }
 .movie-player-overlay .video-container { max-height: none; }
 /* A página de trás não rola; com o player já fechando, ela volta a rolar na hora. */
-:is(html, body):has(.player-casca:not(.player-fechando) > .movie-player-overlay) { overflow: hidden; }
+/* Em classe (App.tsx), e não body:has(...): um :has no body refaz o estilo da página a cada letra digitada. */
+html.player-aberto, html.player-aberto body { overflow: hidden; }
 
 /* Tamanho da legenda dos Ajustes (Reprodução e idiomas). */
 

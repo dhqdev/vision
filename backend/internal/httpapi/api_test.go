@@ -315,6 +315,30 @@ func TestAPIEndToEnd(t *testing.T) {
 	}
 	api.do("GET", "/api/search", tok, nil, 400, nil)
 
+	// Enquanto se digita: do que o servidor já viu, com erro de digitação e tudo.
+	var sug struct {
+		Items     []stremio.MetaPreview `json:"items"`
+		Corrected string                `json:"corrected"`
+	}
+	api.do("GET", "/api/search/suggest?q=matr", tok, nil, 200, &sug)
+	if len(sug.Items) != 1 || sug.Items[0].Name != "Matrix" || sug.Corrected != "" {
+		t.Fatalf("suggest = %+v", sug)
+	}
+	api.do("GET", "/api/search/suggest?q=matirx", tok, nil, 200, &sug)
+	if len(sug.Items) != 1 || sug.Corrected != "matrix" {
+		t.Fatalf("suggest with a typo = %+v", sug)
+	}
+	api.do("GET", "/api/search/suggest", tok, nil, 400, nil)
+	var live struct {
+		Merged    []stremio.MetaPreview `json:"merged"`
+		Corrected string                `json:"corrected"`
+		Pending   int                   `json:"pending"`
+	}
+	api.do("GET", "/api/search?q=matirx&quick=true&save=false", tok, nil, 200, &live)
+	if len(live.Merged) == 0 || live.Merged[0].Name != "Matrix" || live.Corrected != "matrix" || live.Pending != 0 {
+		t.Fatalf("search with a typo = %+v", live)
+	}
+
 	var meta struct {
 		Meta *stremio.Meta `json:"meta"`
 	}

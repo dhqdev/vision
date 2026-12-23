@@ -2,10 +2,12 @@ import "./legado/faltantes";
 import { lazy, StrictMode, Suspense, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { NO_DEDO } from "./components/tela";
 import "./lib/instalar";
 import { confirmarNotificacoes, ouvirToqueNaNotificacao } from "./lib/avisos";
 import { ouvirErrosDoApp } from "./lib/erros";
 import { ligarLuzDoVidro } from "./lib/luzDoVidro";
+import { ligarSemZoom } from "./lib/semZoom";
 import { recarregarSeMudouDeVersao } from "./lib/versaoNova";
 import { carregarTelasDaTv } from "./tv/carregar";
 import { manterAtualizado } from "./tv/atualizar";
@@ -34,9 +36,17 @@ if (/^\/tv\/?$/.test(window.location.pathname)) {
 if (/^\/instalar\/?$/.test(window.location.pathname)) window.history.replaceState(window.history.state, "", naTv ? "/" : "/#/instalar");
 
 ouvirErrosDoApp();
+// Em classe, e não body:has(:fullscreen) no CSS: com ele, cada letra digitada em
+// qualquer campo fazia o navegador reavaliar o estilo da página inteira.
+for (const nome of ["fullscreenchange", "webkitfullscreenchange"]) {
+  document.addEventListener(nome, () => document.body.classList.toggle("em-tela-cheia", !!(document.fullscreenElement ?? (document as { webkitFullscreenElement?: Element }).webkitFullscreenElement)));
+}
 recarregarSeMudouDeVersao();
 if (naTv) ligarTv();
-else ligarLuzDoVidro();
+else {
+  ligarLuzDoVidro();
+  if (NO_DEDO) ligarSemZoom();
+}
 if (!noPainel && !naTv) {
   ouvirToqueNaNotificacao();
   window.setTimeout(() => void confirmarNotificacoes(), 6000);

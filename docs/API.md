@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 170 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 171 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -25,7 +25,7 @@ interface tem exemplos prontos de cada tópico.
 | [Perfis](#perfis) | 5 | Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo. |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
-| [Descoberta](#descoberta) | 21 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Descoberta](#descoberta) | 22 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
 | [Notificações](#notificações) | 7 | Avisos no celular (Web Push), mesmo com o app fechado: o perfil escolhe jogos e programas no guia da TV e recebe a notificação minutos antes; o toque abre o canal. |
 | [Comentários](#comentários) | 3 | Comentários embaixo de cada filme ou série, com o nome e o avatar do perfil. Perfis Kids não veem nem comentam. |
 | [Biblioteca](#biblioteca) | 9 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
@@ -628,6 +628,7 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 | `GET` | `/api/board` | usuário logado | Primeira página de cada catálogo que não exige extras (tela inicial) |
 | `GET` | `/api/catalog/{addon}/{type}/{id}` | usuário logado | Uma página de um catálogo (Descobrir) |
 | `GET` | `/api/search` | usuário logado | Busca em todos os catálogos com suporte a "search" |
+| `GET` | `/api/search/suggest` | usuário logado | Sugestões a cada letra, sem esperar os add-ons |
 | `GET` | `/api/search/history` | usuário logado | Buscas recentes |
 | `POST` | `/api/search/history` | usuário logado | Grava um termo no histórico de buscas (sem buscar de novo) |
 | `DELETE` | `/api/search/history` | usuário logado | Limpa o histórico de buscas |
@@ -790,10 +791,31 @@ Parâmetros:
 - `section` (string, na query): valores: `home`, `movie`, `series`, `anime`, `tv`, `other`; Seção do app: `movie`, `series`, `anime`, `tv`, `other` ou `home` (filmes + séries + anime)
 - `limit` (integer, na query): padrão `50`
 - `save` (boolean, na query): padrão `True`; `false` não grava o termo no histórico (busca ao vivo, enquanto se digita)
+- `quick` (boolean, na query): padrão `False`; `true` responde logo com o que já chegou; `pending` diz quantos catálogos faltam (peça de novo)
 
 Respostas:
 
-- `200`: Linhas por catálogo + lista mesclada
+- `200`: Linhas por catálogo + lista mesclada, a que mais combina primeiro. `corrected` é o termo com os erros de digitação consertados (vazio se não houver)
+
+### `GET /api/search/suggest`
+
+Sugestões a cada letra, sem esperar os add-ons  
+Acesso: **usuário logado**
+
+Procura nos títulos que o servidor já viu nos catálogos dos add-ons da pessoa. Aceita erro de digitação,
+falta de acento e palavras juntas; entende o ano ("matrix 1999") e "filme"/"série" no meio do termo.
+
+Parâmetros:
+
+- `q` (string, na query, obrigatório)
+- `type` (string, na query)
+- `section` (string, na query)
+- `limit` (integer, na query): padrão `40`
+
+Respostas:
+
+- `200`: `{ query, items, corrected }`
+- `400`: erro no formato padrão
 
 ### `GET /api/search/history`
 

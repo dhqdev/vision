@@ -9,7 +9,7 @@ import { Rodape } from "./components/shell/Rodape";
 import { administra, BarraTopo, NavegacaoMobile } from "./components/shell/Navegacao";
 import { secaoDa, secaoDoDescobrir } from "./components/shell/secao";
 import { ContextoCasca, ContextoSaindo, Tela } from "./components/shell/Tela";
-import { direcaoPendente, poucoMovimento, telaTrocou, type Direcao } from "./components/tela";
+import { direcaoPendente, poucoMovimento, telaTrocou, useClasseDaPagina, type Direcao } from "./components/tela";
 import { Toast } from "./components/ui";
 import { Ambiente } from "./epoca/Ambiente";
 import { useClima, useClimaPausado } from "./epoca/efeitos";
@@ -193,6 +193,7 @@ export default function App() {
   // O player fechando: fica mais um instante por cima do catálogo, saindo. Com o
   // vídeo seguindo na janela flutuante, ele encolhe para o canto onde ela fica.
   const noPlayerAgora = route.parts[0] === "player";
+  useClasseDaPagina("player-aberto", noPlayerAgora && !!user);
   const [playerNaTela, setPlayerNaTela] = useState(noPlayerAgora);
   const [aberturasDoPlayer, setAberturasDoPlayer] = useState(0);
   const [fechandoPlayer, setFechandoPlayer] = useState<"" | "leve" | "janela">("");

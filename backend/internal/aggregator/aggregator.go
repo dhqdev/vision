@@ -10,6 +10,7 @@ package aggregator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"sort"
@@ -48,11 +49,13 @@ type Aggregator struct {
 	// WarmTimeout is how long WarmBoard waits for each catalog (nobody is
 	// looking at the screen, so a slow add-on gets the time it needs).
 	WarmTimeout time.Duration
+
+	titles *titleIndex // every title seen, for the search as you type
 }
 
 // New creates an aggregator.
 func New(c *stremio.Client, timeout time.Duration, log *slog.Logger) *Aggregator {
-	return &Aggregator{client: c, timeout: timeout, perAddon: 8, log: log}
+	return &Aggregator{client: c, timeout: timeout, perAddon: 8, log: log, titles: newTitleIndex()}
 }
 
 // AddonRef identifies the add-on a result came from.
@@ -208,12 +211,11 @@ func (g *Aggregator) WarmBoard(ctx context.Context, list []addons.Installed) int
 			}
 		}
 	}
-	g.loadCatalogs(ctx, jobs, 1, 0, 0, max(g.timeout, g.WarmTimeout), warmPerAddon)
+	g.loadCatalogs(ctx, jobs, 1, 0, 0, max(g.timeout, g.WarmTimeout), warmPerAddon, enoughRows)
 	return len(jobs)
 }
 
-// Search queries every catalog supporting the "search" extra.
-func (g *Aggregator) Search(ctx context.Context, list []addons.Installed, query, typ, section string, limit int) []CatalogRow {
+func searchJobs(list []addons.Installed, query, typ, section string) []catalogJob {
 	extra := []stremio.ExtraValue{{Name: "search", Value: query}}
 	var jobs []catalogJob
 	for _, a := range list {
@@ -223,7 +225,18 @@ func (g *Aggregator) Search(ctx context.Context, list []addons.Installed, query,
 			}
 		}
 	}
-	return g.runCatalogs(ctx, jobs, limit, 2*g.BoardTimeout, 0)
+	return jobs
+}
+
+// Search queries every catalog supporting the "search" extra.
+func (g *Aggregator) Search(ctx context.Context, list []addons.Installed, query, typ, section string, limit int) []CatalogRow {
+	return g.runCatalogs(ctx, searchJobs(list, query, typ, section), limit, 2*g.BoardTimeout, 0)
+}
+
+// QuickSearch is the Search of the screens that ask again for the Pending rows:
+// it answers with what is in soon after something is found.
+func (g *Aggregator) QuickSearch(ctx context.Context, list []addons.Installed, query, typ, section string, limit int) []CatalogRow {
+	return g.loadCatalogs(ctx, searchJobs(list, query, typ, section), limit, g.BoardTimeout/2, g.BoardTimeout/6, g.timeout, g.perAddon, 1)
 }
 
 // ErrUnsupported is returned when the add-on does not provide the resource.
@@ -253,7 +266,7 @@ const enoughRows = 4
 // in, at the deadline (0: none), or at the early mark (0: none) if there are
 // already enough rows to fill the screen; what is missing comes as Pending.
 func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit int, deadline, early time.Duration) []CatalogRow {
-	return g.loadCatalogs(ctx, jobs, limit, deadline, early, g.timeout, g.perAddon)
+	return g.loadCatalogs(ctx, jobs, limit, deadline, early, g.timeout, g.perAddon, enoughRows)
 }
 
 // warmPerAddon: the background warm-up asks each add-on for a few catalogs at
@@ -261,8 +274,9 @@ func (g *Aggregator) runCatalogs(ctx context.Context, jobs []catalogJob, limit i
 const warmPerAddon = 3
 
 // loadCatalogs is runCatalogs with the wait for each catalog (each) and how many
-// are asked at once to the same add-on.
-func (g *Aggregator) loadCatalogs(ctx context.Context, jobs []catalogJob, limit int, deadline, early, each time.Duration, perAddon int) []CatalogRow {
+// are asked at once to the same add-on; want is how many rows with something in
+// them are enough at the early mark.
+func (g *Aggregator) loadCatalogs(ctx context.Context, jobs []catalogJob, limit int, deadline, early, each time.Duration, perAddon, want int) []CatalogRow {
 	rows := make([]CatalogRow, len(jobs))
 	done := make([]bool, len(jobs))
 	var mu sync.Mutex
@@ -283,6 +297,9 @@ func (g *Aggregator) loadCatalogs(ctx context.Context, jobs []catalogJob, limit 
 			row.Error = errText(err)
 		} else {
 			items := cleanMetas(resp.Metas, j.catalog.Type)
+			if row.Section != sectionAudio {
+				g.titles.add(catalogKey(j.addon.TransportURL, j.catalog.Type, j.catalog.ID), fmt.Sprint(j.extra), items)
+			}
 			// Pages come in the size the add-on likes (20, 50, 100...): there
 			// may be more after any page that brought something.
 			if len(resp.Metas) > 0 && hasProp(j.catalog, "skip") {
@@ -341,7 +358,7 @@ func (g *Aggregator) loadCatalogs(ctx context.Context, jobs []catalogJob, limit 
 				n++
 			}
 		}
-		return n >= enoughRows
+		return n >= want
 	}
 wait:
 	for {
@@ -395,24 +412,6 @@ func cleanMetas(in []stremio.MetaPreview, fallbackType string) []stremio.MetaPre
 			m.Type = fallbackType
 		}
 		out = append(out, m)
-	}
-	return out
-}
-
-// MergeSearch flattens search rows into a single de-duplicated list, keeping
-// the order of the first catalog that returned each item.
-func MergeSearch(rows []CatalogRow) []stremio.MetaPreview {
-	out := []stremio.MetaPreview{}
-	seen := map[string]bool{}
-	for _, r := range rows {
-		for _, m := range r.Items {
-			k := m.Type + "|" + m.ID
-			if seen[k] {
-				continue
-			}
-			seen[k] = true
-			out = append(out, m)
-		}
 	}
 	return out
 }

@@ -118,7 +118,7 @@ html.busca-aberta .barra-topo.buscando { touch-action: none; }
 .barra-topo.buscando { z-index: 960; }
 /* Com a busca aberta no computador, o resto da tela (destaque, fileiras) some por
    trás da barra: a faixa acima do painel fica com o fundo liso, sem a imagem. */
-html.busca-aberta:has(.barra-topo.buscando) .tela-raiz { visibility: hidden; }
+html.busca-no-topo .tela-raiz { visibility: hidden; }
 .busca-painel {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 950;
   overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
@@ -157,6 +157,7 @@ html.busca-aberta:has(.barra-topo.buscando) .tela-raiz { visibility: hidden; }
   background: #23263c; border: 0; color: #fff;
 }
 .busca-dica { color: rgba(255, 255, 255, 0.5); font-size: 0.92rem; margin: 0.6rem 0 1rem; }
+.busca-dica strong { color: rgba(255, 255, 255, 0.92); font-weight: 600; }
 @media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
   .busca-painel { background: var(--ovion-fundo); }
   .busca-painel .tela-miolo { padding-left: 16px; padding-right: 16px; }
@@ -211,3 +212,5 @@ html.busca-aberta:has(.barra-topo.buscando) .tela-raiz { visibility: hidden; }
   .busca-genero-bloco { height: 64px; }
 }
 @media (prefers-reduced-motion: reduce) { .busca-genero-bloco, .busca-genero-bloco::after { transition: none; } }
+/* Os resultados dentro da tela Descobrir (o campo dela, no alto). */
+.busca-na-tela { padding-top: 10px; min-height: 70vh; }

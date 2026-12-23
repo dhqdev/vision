@@ -102,9 +102,6 @@
 
 /* Quando a BarraTopo oculta por ausência do mouse, encaixa direto no topo da tela */
 body.barra-topo-oculta .vod-sub-barra,
-body:has(.barra-topo.oculta) .vod-sub-barra {
-  top: calc(12px + env(safe-area-inset-top, 0px));
-}
 
 .vod-sub-barra-pills {
   display: flex;

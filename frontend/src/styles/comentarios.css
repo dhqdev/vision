@@ -19,6 +19,7 @@
 .cm-escrever { display: flex; gap: 12px; align-items: flex-start; }
 .cm-escrever-caixa {
   flex: 1; min-width: 0; border-radius: 18px; padding: 10px 12px 8px 16px;
+  contain: layout paint style; /* digitar não refaz o resto da ficha */
   background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1);
   transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
 }
@@ -29,6 +30,7 @@
 .cm-escrever textarea {
   width: 100%; resize: none; border: 0; outline: 0; background: transparent; color: #fff;
   font: inherit; font-size: 0.95rem; line-height: 1.5; padding: 4px 0; min-height: 28px;
+  field-sizing: content; max-height: 220px;
 }
 .cm-escrever textarea::placeholder { color: rgba(255, 255, 255, 0.42); }
 .cm-escrever-acoes {
@@ -68,6 +70,7 @@
 .cm-item {
   display: flex; gap: 12px; padding: 12px; margin: 0 -12px; border-radius: 16px;
   animation: cm-entra 0.28s ease both; transition: background 0.18s ease;
+  contain: layout style; scroll-margin: 80px 0 calc(100px + env(safe-area-inset-bottom, 0px));
 }
 .cm-item:hover { background: rgba(255, 255, 255, 0.035); }
 @keyframes cm-entra { from { opacity: 0; transform: translateY(6px); } }
@@ -87,6 +90,7 @@
 .cm-item:hover .cm-apagar, .cm-apagar:focus-visible { opacity: 1; }
 .cm-apagar:hover { color: #f87171; background: rgba(248, 113, 113, 0.12); }
 @media (hover: none) { .cm-apagar { opacity: 1; } }
+@media (pointer: coarse) { .cm-escrever textarea { font-size: 16px; } } /* abaixo disso o iPhone dá zoom ao tocar */
 .cm-texto {
   margin: 2px 0 0; font-size: 0.94rem; line-height: 1.55; color: rgba(255, 255, 255, 0.88);
   white-space: pre-wrap; overflow-wrap: anywhere;
@@ -95,15 +99,18 @@
   position: relative; display: block; width: fit-content; max-width: 100%; min-width: 220px; min-height: 30px;
   text-align: left; cursor: pointer; border-radius: 10px;
 }
-.cm-spoiler span { filter: blur(7px); user-select: none; display: block; opacity: 0.8; }
+/* O borrado é só sombra do texto: filter e backdrop-filter pesavam na rolagem. */
+.cm-spoiler span { color: transparent; text-shadow: 0 0 9px rgba(255, 255, 255, 0.6); user-select: none; display: block; }
 .cm-spoiler em {
   position: absolute; left: 0; top: 50%; transform: translateY(-50%);
   padding: 5px 12px; border-radius: 999px; font-style: normal; font-size: 0.78rem; font-weight: 700; color: #fff;
-  background: rgba(30, 32, 44, 0.75); border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  background: rgba(30, 32, 44, 0.94); border: 1px solid rgba(255, 255, 255, 0.16);
   transition: background 0.15s ease;
 }
 .cm-spoiler:hover em { background: rgba(60, 62, 78, 0.85); }
+.cm-item.enviando .cm-texto { opacity: 0.6; }
+.cm-falhou { margin: 4px 0 0; font-size: 0.82rem; color: #fca5a5; }
+.cm-falhou button { color: #fff; font-weight: 700; text-decoration: underline; }
 .cm-vazio { margin: 1.4rem 0 0; color: rgba(255, 255, 255, 0.5); font-size: 0.9rem; }
 .cm-ver-mais {
   margin-top: 10px; height: 38px; padding: 0 18px; border-radius: 999px; font-weight: 600; font-size: 0.86rem;

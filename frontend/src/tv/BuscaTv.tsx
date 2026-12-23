@@ -1,18 +1,18 @@
 /**
  * A busca na TV: o teclado de letras na esquerda e os resultados na direita,
- * mudando a cada letra. No alto, um campo que abre o teclado da própria TV
- * (nele dá para falar o nome). A mesma busca do site: /api/search.
+ * mudando a cada letra (lib/buscar.ts). No alto, um campo que abre o teclado da própria TV
+ * (nele dá para falar o nome).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { del, enc, get, post } from "../api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { del, get } from "../api";
 import { useBiblioteca } from "../lib/biblioteca";
 import { generoDaBusca, titulosDoGenero } from "../lib/porGenero";
-import { ordenarPorRelevancia } from "../lib/relevancia";
+import { esquecerBuscaGuardada, guardarBusca, useBusca } from "../lib/buscar";
 import { rotuloTipo } from "../components/Cartoes";
 import { abrirTitulo } from "../lib/abrir";
 import { GENEROS } from "../onboarding/generos";
 import { replaceRoute, withQuery, type Route } from "../router";
-import type { CatalogRow, MetaPreview } from "../types";
+import type { MetaPreview } from "../types";
 import { Fileiras, emLinhas, type CartaoTv, type LinhaTv } from "./Fileiras";
 import { useAquecerParado } from "./InicioTv";
 import { aoTeclar, ehCampo } from "./controle";
@@ -24,14 +24,12 @@ const LETRAS = "abcdefghijklmnopqrstuvwxyz1234567890".split("");
 const LARGURA = 1166;
 const POR = 5;
 
-interface Resposta { rows: CatalogRow[]; merged: MetaPreview[] }
-
 export function BuscaTv({ route }: { route: Route }) {
   useBiblioteca();
   const [termo, setTermo] = useState(route.query.get("q") ?? "");
   const t = termo.trim();
-  const [resposta, setResposta] = useState<{ q: string; itens: MetaPreview[]; genero: MetaPreview[] } | null>(null);
-  const [erro, setErro] = useState("");
+  const { achados, erro } = useBusca(t);
+  const [doGenero, setDoGenero] = useState<{ t: string; itens: MetaPreview[] } | null>(null);
   const [recentes, setRecentes] = useState<string[]>([]);
   const [meta, setMeta] = useState<MetaPreview | null>(null);
   const { abrir, painel } = useOpcoes();
@@ -45,28 +43,23 @@ export function BuscaTv({ route }: { route: Route }) {
   }, [t]);
 
   useEffect(() => {
-    if (t.length < 2) return;
+    const g = generoDaBusca(t);
+    if (!g) { setDoGenero(null); return; }
     let vivo = true;
-    setErro("");
-    const id = window.setTimeout(() => {
-      const g = generoDaBusca(t);
-      void Promise.all([
-        get<Resposta>(`/api/search?q=${enc(t)}&save=false`).then((r) => ordenarPorRelevancia(r.merged ?? [], t)),
-        g ? titulosDoGenero(g.genero, g.tipos).catch(() => [] as MetaPreview[]) : Promise.resolve([] as MetaPreview[]),
-      ]).then(([itens, genero]) => { if (vivo) setResposta({ q: t, itens, genero }); })
-        .catch((e: unknown) => { if (vivo) setErro(e instanceof Error ? e.message : "Tente de novo em instantes."); });
-    }, 420);
-    return () => { vivo = false; window.clearTimeout(id); };
+    void titulosDoGenero(g.genero, g.tipos).then((itens) => { if (vivo) setDoGenero({ t, itens }); }).catch(() => undefined);
+    return () => { vivo = false; };
   }, [t]);
 
-  const guardar = useCallback((q: string) => { if (q.length >= 2) void post("/api/search/history", { q }).catch(() => undefined); }, []);
-  const pronta = resposta && t.length >= 2 ? resposta : null;
+  const genero = doGenero?.t === t ? doGenero.itens : null;
+  const temAlgo = !!achados?.itens.length || !!genero?.length;
+  /** Acabou (ou já há o que mostrar); antes disso, os lugares vazios esperando. */
+  const pronta = t && (temAlgo || (achados?.completo && achados.q === t)) ? { itens: achados?.itens ?? [], genero: genero ?? [], q: achados?.q ?? t } : null;
   const linhas = useMemo<LinhaTv[]>(() => {
-    if (t.length < 2) {
+    if (!t) {
       const out: LinhaTv[] = [];
       if (recentes.length) {
         const itens: CartaoTv[] = recentes.slice(0, 7).map((r, i) => ({ chave: r, nome: r, cores: i % 2 ? ["#2a2147", "#1d1a33"] as const : ["#232a47", "#191d33"] as const, aoAbrir: () => setTermo(r) }));
-        itens.push({ chave: "limpar", nome: "Limpar as buscas", cores: ["#2b2b33", "#1c1c22"], aoAbrir: () => { setRecentes([]); void del("/api/search/history").catch(() => undefined); } });
+        itens.push({ chave: "limpar", nome: "Limpar as buscas", cores: ["#2b2b33", "#1c1c22"], aoAbrir: () => { setRecentes([]); esquecerBuscaGuardada(); void del("/api/search/history").catch(() => undefined); } });
         out.push(...emLinhas("recentes", itens, 4, "genero", "Buscas recentes"));
       }
       out.push(...emLinhas("generos", GENEROS.filter((g) => g.id !== "kids").map((g) => ({ chave: g.id, nome: g.nome, cores: g.cor, aoAbrir: () => setTermo(g.nome) })), 4, "genero", "Explorar por gênero"));
@@ -76,11 +69,11 @@ export function BuscaTv({ route }: { route: Route }) {
     const vistos = new Set<string>();
     const cartao = (m: MetaPreview): CartaoTv => ({
       chave: `${m.type}/${m.id}`, nome: m.name, meta: m, linha: [rotuloTipo(m.type), m.releaseInfo].filter(Boolean).join(" · "),
-      aoAbrir: () => { guardar(t); abrirTitulo(m); }, aoSegurar: () => abrir({ meta: m }),
+      aoAbrir: () => { guardarBusca(t); abrirTitulo(m); }, aoSegurar: () => abrir({ meta: m }),
     });
     const juntos = [...pronta.genero, ...pronta.itens].filter((m) => { const k = `${m.type}/${m.id}`; if (vistos.has(k)) return false; vistos.add(k); return true; });
     return emLinhas("r", juntos.slice(0, 120).map(cartao), POR);
-  }, [t, recentes, pronta, guardar, abrir]);
+  }, [t, recentes, achados, genero, abrir]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const apertar = (l: string) => setTermo((x) => (x + l).slice(0, 60));
   // Controle com teclado (ou um teclado ligado na TV): as letras entram direto na busca.
@@ -108,11 +101,11 @@ export function BuscaTv({ route }: { route: Route }) {
         <p className="tv-busca-dica">Dica: aperte OK no campo do alto para usar o teclado da TV ou falar o nome.</p>
       </section>
       <section className="tv-busca-resultados" aria-label="Resultados">
-        {erro && t.length >= 2 && !pronta
+        {erro && !pronta
           ? <div className="tv-grade-vazia"><h2>Não deu para buscar agora</h2><p>{erro}</p></div>
           : vazia
             ? <div className="tv-grade-vazia"><h2>Nada encontrado para “{t}”</h2><p>Tente só o começo do nome.</p></div>
-            : <Fileiras key={t.length < 2 ? "sugestoes" : pronta?.q ?? "buscando"} linhas={linhas} base={64} visivel={LARGURA} aoFocar={(c) => setMeta(c.meta ?? null)} />}
+            : <Fileiras key={!t ? "sugestoes" : pronta?.q ?? "buscando"} linhas={linhas} base={64} visivel={LARGURA} aoFocar={(c) => setMeta(c.meta ?? null)} />}
       </section>
       {painel}
     </div>

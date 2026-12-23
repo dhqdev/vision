@@ -725,8 +725,27 @@ paths:
           in: query
           description: "`false` não grava o termo no histórico (busca ao vivo, enquanto se digita)"
           schema: { type: boolean, default: true }
+        - name: quick
+          in: query
+          description: "`true` responde logo com o que já chegou; `pending` diz quantos catálogos faltam (peça de novo)"
+          schema: { type: boolean, default: false }
       responses:
-        "200": { description: Linhas por catálogo + lista mesclada }
+        "200": { description: "Linhas por catálogo + lista mesclada, a que mais combina primeiro. `corrected` é o termo com os erros de digitação consertados (vazio se não houver)" }
+  /api/search/suggest:
+    get:
+      tags: [Descoberta]
+      summary: Sugestões a cada letra, sem esperar os add-ons
+      description: |
+        Procura nos títulos que o servidor já viu nos catálogos dos add-ons da pessoa. Aceita erro de digitação,
+        falta de acento e palavras juntas; entende o ano ("matrix 1999") e "filme"/"série" no meio do termo.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string } }
+        - { name: type, in: query, schema: { type: string } }
+        - { name: section, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 40 } }
+      responses:
+        "200": { description: "`{ query, items, corrected }`" }
+        "400": { $ref: "#/components/responses/Error" }
   /api/search/history:
     get:
       tags: [Descoberta]

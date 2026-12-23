@@ -50,6 +50,14 @@ func fakeTMDB(t *testing.T) (*httptest.Server, *atomic.Int32) {
 				          "posters":[{"file_path":"/poster-pt.jpg","iso_639_1":"pt","vote_average":3},
 				                     {"file_path":"/poster-clean.jpg","iso_639_1":null,"vote_average":2}]},
 				"watch/providers":{"results":{"BR":{"link":"https://example.org/w","flatrate":[{"provider_name":"Max","logo_path":"/max.png"}]}}}}`))
+		case "/search/multi":
+			if q := r.URL.Query(); q.Get("query") != "Matrix" || q.Get("language") != "pt-BR" || q.Get("include_adult") != "false" {
+				t.Errorf("search query = %v", q)
+			}
+			_, _ = w.Write([]byte(`{"results":[
+				{"id":603,"media_type":"movie","title":"Matrix","poster_path":"/p.jpg","release_date":"1999-03-31","vote_average":8.21,"genre_ids":[28]},
+				{"id":604,"media_type":"movie","title":"Sem IMDb","poster_path":"/p2.jpg"},
+				{"id":1,"media_type":"person","name":"Matrix da Silva","popularity":5,"known_for":[{"id":603,"media_type":"movie","title":"Matrix","poster_path":"/p.jpg"}]}]}`))
 		case "/trending/all/week":
 			_, _ = w.Write([]byte(`{"results":[
 				{"media_type":"person","name":"Alguém","backdrop_path":"/x.jpg","poster_path":"/x.jpg"},
@@ -216,5 +224,21 @@ func TestStreamingServicesAndTitles(t *testing.T) {
 	m := page.Items[0]
 	if m.ID != "tt0133093" || m.Type != "movie" || m.Name != "Matrix" || m.ReleaseInfo != "1999" || m.Rating != 8.2 || !strings.HasSuffix(m.Poster, "/w342/p.jpg") {
 		t.Fatalf("item = %+v", m)
+	}
+}
+
+func TestSearch(t *testing.T) {
+	srv, _ := fakeTMDB(t)
+	defer srv.Close()
+	old := Base
+	Base = srv.URL + "/"
+	defer func() { Base = old }()
+	c := New(srv.Client(), []string{"good"})
+	names, people, err := c.Search(context.Background(), "Matrix")
+	if err != nil || len(names) != 1 || names[0].ID != "tt0133093" || names[0].Type != "movie" || names[0].ReleaseInfo != "1999" || len(names[0].Genres) != 1 {
+		t.Fatalf("names = %+v, %v", names, err)
+	}
+	if len(people) != 1 || people[0].Name != "Matrix" {
+		t.Fatalf("people = %+v", people)
 	}
 }

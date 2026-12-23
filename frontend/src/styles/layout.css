@@ -542,7 +542,7 @@ body { background: #0a0a0f; }
 @media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
   .botao-topo { right: 14px; bottom: calc(var(--nav-mobile-espaco, 86px) + 4px); width: 44px; height: 44px; min-height: 0; }
 }
-body:has(.player-casca:not(.player-fechando) > .movie-player-overlay) .botao-topo,
+html.player-aberto .botao-topo,
 html.busca-aberta .botao-topo { display: none; }
 
 @media (prefers-reduced-motion: reduce) {

@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Busca: os filmes e séries aparecem a cada letra, já na primeira, no celular, no tablet, no computador e na TV. No celular, antes era preciso apertar Enter.
+- Busca inteligente: entende erro de digitação ("segrdeo da sera"), falta de acento, palavras juntas ou fora de ordem, o ano, o nome do ator e pedidos como "série vento sul". O que mais combina vem primeiro, e a tela diz quando corrigiu o que foi escrito.
+- Comentários: escrever não trava mais. Cada letra custava ao aparelho refazer a página inteira, em qualquer campo do Vision, e os enfeites da época agora esperam enquanto você digita.
+- Comentários: o que você publica aparece na hora. Dá para comentar de novo em seguida, e se a internet falhar o texto fica ali, com "Tentar de novo".
+- No celular e no tablet, a tela não aproxima nem afasta mais com dois dedos, e tocar no campo de comentar não dá zoom no iPhone.
+
 ## [0.28.1] - 2026-12-23
 
 - Janela flutuante (o quadradinho com o filme): continua tocando depois de sair do player, enquanto você navega pelo Vision. Antes o vídeo congelava ao sair.

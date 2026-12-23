@@ -63,14 +63,12 @@
 
   /* Vídeo ocupando a tela: a barra sai da frente. Com o player já fechando
      (.player-fechando), ela volta na hora, atrás dele. */
-  body:has(.player-casca:not(.player-fechando) > .movie-player-overlay) .navegacao-mobile,
-  body:has(.tv-page.theater-mode) .navegacao-mobile,
-  body:has(:fullscreen) .navegacao-mobile {
+  html.player-aberto .navegacao-mobile,
+  body.em-tela-cheia .navegacao-mobile {
     display: none;
   }
 
-  body:has(.player-casca:not(.player-fechando) > .movie-player-overlay),
-  body:has(.tv-page.theater-mode) {
+  html.player-aberto body {
     padding-bottom: 0;
   }
 }
@@ -169,10 +167,8 @@
 
   /* Vídeo na tela inteira: preto até a borda, sem faixa (como o body::before
      em styles/mobile.css). Os painéis do player recuam o próprio topo. */
-  body:has(.player-casca:not(.player-fechando) > .movie-player-overlay) .ilha-ovion,
-  body:has(.tv-page.theater-mode) .ilha-ovion,
-  body:has(.tv-page.deitado.tocando) .ilha-ovion,
-  body:has(:fullscreen) .ilha-ovion {
+  html.player-aberto .ilha-ovion,
+  body.em-tela-cheia .ilha-ovion {
     display: none;
   }
 }

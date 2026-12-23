@@ -2,9 +2,14 @@
  * Os comentários embaixo de um filme ou série: escrever (com aviso de
  * spoiler), ler os mais novos primeiro, ver mais e apagar os próprios.
  * Perfis Kids não veem a seção (o servidor responde disabled).
+ *
+ * Quem escreve só mexe no campo: o texto fica no Escrever, e cada comentário
+ * da lista só é refeito quando ele muda. O que foi publicado aparece na hora e
+ * vai para o servidor por trás.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { currentUser, del, enc, errorMessage, get, post } from "../api";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ApiError, currentUser, del, enc, errorMessage, get, post } from "../api";
+import { NO_DEDO } from "./tela";
 import { confirmar } from "./Dialogo";
 import { withQuery } from "../router";
 import { assinar as assinarPerfis, ativo, avatarUrl, versaoAtual as versaoDosPerfis } from "../perfis/perfis";
@@ -36,31 +41,118 @@ function Rosto({ nome, avatar }: { nome: string; avatar: string }) {
   );
 }
 
+/** O campo cresce sozinho com o texto (CSS); onde o navegador não sabe, medimos. */
+const CRESCE_SOZINHO = typeof CSS !== "undefined" && !!CSS.supports?.("field-sizing", "content");
+
+/** Onde se escreve. Digitar aqui não refaz a lista nem a ficha. */
+const Escrever = memo(function Escrever({ titulo, nome, avatar, aoPublicar }: {
+  titulo?: string; nome: string; avatar: string; aoPublicar: (texto: string, spoiler: boolean) => void;
+}) {
+  const [texto, setTexto] = useState("");
+  const [spoiler, setSpoiler] = useState(false);
+  const campo = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const c = campo.current;
+    if (!c || CRESCE_SOZINHO) return;
+    c.style.height = "auto";
+    c.style.height = `${Math.min(c.scrollHeight, 220)}px`;
+  }, [texto]);
+  const restam = LIMITE - texto.length;
+  const publicar = () => {
+    const t = texto.trim();
+    if (!t) return;
+    aoPublicar(t, spoiler);
+    setTexto("");
+    setSpoiler(false);
+    if (NO_DEDO) campo.current?.blur(); // guarda o teclado, para ver o que foi publicado
+  };
+  return (
+    <form className={`cm-escrever${texto ? " com-texto" : ""}`} onSubmit={(e) => { e.preventDefault(); publicar(); }}>
+      <Rosto nome={nome} avatar={avatar} />
+      <div className="cm-escrever-caixa">
+        <textarea ref={campo} rows={1} maxLength={LIMITE} value={texto} onChange={(e) => setTexto(e.target.value)}
+          placeholder={titulo ? `O que você achou de ${titulo}?` : "Escreva um comentário…"} aria-label="Escreva um comentário"
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); publicar(); } }} />
+        <div className="cm-escrever-acoes">
+          <label className="cm-spoiler-chave">
+            <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} />
+            <span className="cm-chave" aria-hidden="true"><i /></span>
+            Tem spoiler
+          </label>
+          {restam < 150 && <small className={`cm-restam${restam < 0 ? " estourou" : ""}`}>{restam}</small>}
+          <button type="submit" className="cm-publicar" disabled={!texto.trim()}>Publicar</button>
+        </div>
+      </div>
+    </form>
+  );
+});
+
+/** Publicado aqui e ainda a caminho do servidor (id negativo). */
+type NaLista = Comentario & { situacao?: "enviando" | "falhou"; motivo?: string; /** Para a linha não ser refeita quando o servidor dá o id. */ chave?: number };
+
+const Item = memo(function Item({ c, aoApagar, aoTentar }: { c: NaLista; aoApagar: (c: NaLista) => void; aoTentar: (c: NaLista) => void }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <li className={`cm-item${c.mine ? " meu" : ""}${c.situacao ? ` ${c.situacao}` : ""}`}>
+      <Rosto nome={c.author} avatar={c.avatar} />
+      <div className="cm-corpo">
+        <div className="cm-cabeca">
+          <strong>{c.author}</strong>
+          {c.mine && <span className="cm-voce">você</span>}
+          {c.situacao === "enviando" ? <time>enviando…</time>
+            : <time dateTime={new Date(c.createdAt).toISOString()} title={new Date(c.createdAt).toLocaleString("pt-BR")}>{haQuanto(c.createdAt)}</time>}
+          {c.canDelete && c.situacao !== "enviando" && (
+            <button type="button" className="cm-apagar" onClick={() => aoApagar(c)} aria-label="Apagar comentário" title="Apagar">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
+            </button>
+          )}
+        </div>
+        {c.spoiler && !aberto ? (
+          <button type="button" className="cm-texto cm-spoiler" onClick={() => setAberto(true)}>
+            <span aria-hidden="true">{c.text}</span>
+            <em>Contém spoiler · mostrar</em>
+          </button>
+        ) : (
+          <p className="cm-texto">{c.text}</p>
+        )}
+        {c.situacao === "falhou" && (
+          <p className="cm-falhou" role="alert">{c.motivo || "Não foi publicado."} <button type="button" onClick={() => aoTentar(c)}>Tentar de novo</button></p>
+        )}
+      </div>
+    </li>
+  );
+});
+
+let provisorio = 0;
+
 export function Comentarios({ type, id, titulo }: { type: string; id: string; titulo?: string }) {
   useSyncExternalStore(assinarPerfis, versaoDosPerfis);
   const eu = ativo();
-  const [lista, setLista] = useState<Comentario[]>([]);
+  const nome = eu.name || currentUser()?.name || "";
+  const [lista, setLista] = useState<NaLista[]>([]);
   const [total, setTotal] = useState(0);
   const [mais, setMais] = useState(false);
   const [estado, setEstado] = useState<"carregando" | "pronto" | "erro" | "fechado">("carregando");
-  const [texto, setTexto] = useState("");
-  const [spoiler, setSpoiler] = useState(false);
-  const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [abertos, setAbertos] = useState<Set<number>>(() => new Set());
-  const campo = useRef<HTMLTextAreaElement>(null);
+  /** O que acabou de ser publicado: vem para dentro da tela, se ficou embaixo dela. */
+  const [novo, setNovo] = useState(0);
+  const itens = useRef<HTMLUListElement>(null);
+  useEffect(() => { if (novo) itens.current?.firstElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [novo]);
   const base = `/api/comments/${enc(type)}/${enc(id)}`;
+  /** O título que está na tela: a resposta de outro não entra nesta lista. */
+  const atual = useRef(base);
+  atual.current = base;
 
   useEffect(() => {
     let vivo = true;
     setEstado("carregando");
     setLista([]);
-    setAbertos(new Set());
     get<ComentariosResponse>(base)
       .then((r) => {
         if (!vivo) return;
         if (r.disabled) { setEstado("fechado"); return; }
-        setLista(r.comments);
+        // Publicou antes de a lista chegar: o comentário continua no alto.
+        setLista((l) => [...l.filter((x) => !r.comments.some((c) => c.id === x.id)), ...r.comments]);
         setTotal(r.total);
         setMais(r.hasMore);
         setEstado("pronto");
@@ -69,16 +161,8 @@ export function Comentarios({ type, id, titulo }: { type: string; id: string; ti
     return () => { vivo = false; };
   }, [base]);
 
-  // O campo cresce com o texto (até um limite; depois rola).
-  useEffect(() => {
-    const c = campo.current;
-    if (!c) return;
-    c.style.height = "auto";
-    c.style.height = `${Math.min(c.scrollHeight, 220)}px`;
-  }, [texto]);
-
   const verMais = async () => {
-    const ultimo = lista[lista.length - 1];
+    const ultimo = lista.filter((c) => c.id > 0).pop();
     if (!ultimo) return;
     try {
       const r = await get<ComentariosResponse>(withQuery(base, { before: ultimo.id }));
@@ -90,26 +174,45 @@ export function Comentarios({ type, id, titulo }: { type: string; id: string; ti
     }
   };
 
-  const publicar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const t = texto.trim();
-    if (!t || enviando) return;
-    setEnviando(true);
-    setAviso(null);
-    try {
-      const r = await post<{ comment: Comentario }>(base, { text: t, spoiler });
-      setLista((l) => [r.comment, ...l]);
-      setTotal((n) => n + 1);
-      setTexto("");
-      setSpoiler(false);
-    } catch (err) {
-      setAviso(errorMessage(err));
-    } finally {
-      setEnviando(false);
-    }
-  };
+  // Um de cada vez, na ordem em que foram escritos. O servidor pede uns segundos
+  // entre um comentário e outro: quem espera somos nós, não a pessoa.
+  const fila = useRef<Promise<void>>(Promise.resolve());
+  const enviar = useCallback((c: NaLista) => {
+    const trocar = (f: (x: NaLista) => NaLista) => { if (atual.current === base) setLista((l) => l.map((x) => (x.id === c.id ? f(x) : x))); };
+    fila.current = fila.current.then(async () => {
+      for (let vez = 0; ; vez++) {
+        try {
+          const r = await post<{ comment: Comentario }>(base, { text: c.text, spoiler: c.spoiler });
+          trocar(() => ({ ...r.comment, chave: c.id }));
+          if (atual.current === base) setTotal((n) => n + 1);
+          return;
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 429 && vez < 4) {
+            await new Promise((ok) => window.setTimeout(ok, 2000));
+            continue;
+          }
+          trocar((x) => ({ ...x, situacao: "falhou", motivo: errorMessage(e) }));
+          return;
+        }
+      }
+    });
+  }, [base]);
 
-  const apagar = async (c: Comentario) => {
+  const publicar = useCallback((text: string, spoiler: boolean) => {
+    const c: NaLista = { id: --provisorio, author: nome || "Você", avatar: eu.avatar, text, spoiler, createdAt: Date.now(), mine: true, canDelete: true, situacao: "enviando" };
+    setAviso(null);
+    setLista((l) => [c, ...l]);
+    setNovo(c.id);
+    enviar(c);
+  }, [enviar, nome, eu.avatar]);
+
+  const tentar = useCallback((c: NaLista) => {
+    setLista((l) => l.map((x) => (x.id === c.id ? { ...x, situacao: "enviando" } : x)));
+    enviar(c);
+  }, [enviar]);
+
+  const apagar = useCallback(async (c: NaLista) => {
+    if (c.id < 0) { setLista((l) => l.filter((x) => x.id !== c.id)); return; } // nem chegou ao servidor
     if (!(await confirmar({ titulo: "Apagar este comentário?", ok: "Apagar", perigo: true }))) return;
     try {
       await del(`/api/comments/${c.id}`);
@@ -118,10 +221,10 @@ export function Comentarios({ type, id, titulo }: { type: string; id: string; ti
     } catch (err) {
       setAviso(errorMessage(err));
     }
-  };
+  }, []);
+  const apagarItem = useCallback((c: NaLista) => void apagar(c), [apagar]);
 
   if (estado === "fechado" || !currentUser()) return null;
-  const restam = LIMITE - texto.length;
 
   return (
     <section className="cm-secao" aria-label="Comentários">
@@ -130,23 +233,7 @@ export function Comentarios({ type, id, titulo }: { type: string; id: string; ti
         {total > 0 && <span className="cm-total">{total}</span>}
       </header>
 
-      <form className={`cm-escrever${texto ? " com-texto" : ""}`} onSubmit={publicar}>
-        <Rosto nome={eu.name || currentUser()?.name || ""} avatar={eu.avatar} />
-        <div className="cm-escrever-caixa">
-          <textarea ref={campo} rows={1} maxLength={LIMITE} value={texto} onChange={(e) => setTexto(e.target.value)}
-            placeholder={titulo ? `O que você achou de ${titulo}?` : "Escreva um comentário…"} aria-label="Escreva um comentário"
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void publicar(e); }} />
-          <div className="cm-escrever-acoes">
-            <label className="cm-spoiler-chave">
-              <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} />
-              <span className="cm-chave" aria-hidden="true"><i /></span>
-              Tem spoiler
-            </label>
-            {restam < 150 && <small className={`cm-restam${restam < 0 ? " estourou" : ""}`}>{restam}</small>}
-            <button type="submit" className="cm-publicar" disabled={!texto.trim() || enviando}>{enviando ? "Publicando…" : "Publicar"}</button>
-          </div>
-        </div>
-      </form>
+      <Escrever key={base} titulo={titulo} nome={nome} avatar={eu.avatar} aoPublicar={publicar} />
       {aviso && <p className="cm-aviso" role="alert">{aviso}</p>}
 
       {estado === "carregando" && (
@@ -157,35 +244,8 @@ export function Comentarios({ type, id, titulo }: { type: string; id: string; ti
       {estado === "erro" && <p className="cm-vazio">Não deu para carregar os comentários agora.</p>}
       {estado === "pronto" && lista.length === 0 && <p className="cm-vazio">Ninguém comentou ainda. Seja o primeiro!</p>}
       {lista.length > 0 && (
-        <ul className="cm-lista">
-          {lista.map((c) => {
-            const escondido = c.spoiler && !abertos.has(c.id);
-            return (
-              <li key={c.id} className={`cm-item${c.mine ? " meu" : ""}`}>
-                <Rosto nome={c.author} avatar={c.avatar} />
-                <div className="cm-corpo">
-                  <div className="cm-cabeca">
-                    <strong>{c.author}</strong>
-                    {c.mine && <span className="cm-voce">você</span>}
-                    <time dateTime={new Date(c.createdAt).toISOString()} title={new Date(c.createdAt).toLocaleString("pt-BR")}>{haQuanto(c.createdAt)}</time>
-                    {c.canDelete && (
-                      <button type="button" className="cm-apagar" onClick={() => void apagar(c)} aria-label="Apagar comentário" title="Apagar">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" /></svg>
-                      </button>
-                    )}
-                  </div>
-                  {escondido ? (
-                    <button type="button" className="cm-texto cm-spoiler" onClick={() => setAbertos((s) => new Set(s).add(c.id))}>
-                      <span aria-hidden="true">{c.text}</span>
-                      <em>Contém spoiler · mostrar</em>
-                    </button>
-                  ) : (
-                    <p className="cm-texto">{c.text}</p>
-                  )}
-                </div>
-              </li>
-            );
-          })}
+        <ul ref={itens} className="cm-lista">
+          {lista.map((c) => <Item key={c.chave ?? c.id} c={c} aoApagar={apagarItem} aoTentar={tentar} />)}
         </ul>
       )}
       {mais && <button type="button" className="cm-ver-mais" onClick={() => void verMais()}>Ver mais comentários</button>}

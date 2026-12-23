@@ -2,19 +2,19 @@
  * A barra de busca de todas as abas (trazida do Ovion): um campo de verdade,
  * que busca no lugar. Ao tocar, ela cresce e ocupa a linha inteira em que
  * está; os resultados aparecem num painel logo abaixo. Tocar fora, Esc ou o ×
- * fecham. A busca é a mesma do Vision: GET /api/search em todos os add-ons.
+ * fecham. Os títulos aparecem a cada letra (lib/buscar.ts).
  *
  * `topo`: compacta, na barra do topo do notebook e do tablet.
  * `tela`: larga, no alto das abas do celular.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { del, enc, get, post } from "../../api";
+import { del, get, veFontes } from "../../api";
 import { navigate, withQuery } from "../../router";
-import type { CatalogRow, MetaPreview } from "../../types";
+import type { MetaPreview } from "../../types";
 import { abrirTitulo } from "../../lib/abrir";
+import { esquecerBuscaGuardada, guardarBusca, porTipo, useBusca } from "../../lib/buscar";
 import { generoDaBusca, generosQueComecamCom, rotaDoGenero, titulosDoGenero } from "../../lib/porGenero";
-import { ordenarPorRelevancia } from "../../lib/relevancia";
 import { GENEROS, type Genero } from "../../onboarding/generos";
 import { CartaoCapa, Fileira } from "../Cartoes";
 import { EsqueletoFileiras } from "../Carregando";
@@ -59,6 +59,7 @@ export function BuscaUniversal({ variante = "tela", texto = "Buscar filmes, sér
     pai?.classList.remove("busca-fechando");
     pai?.classList.add("buscando");
     document.documentElement.classList.add("busca-aberta");
+    if (pai?.classList.contains("barra-topo")) document.documentElement.classList.add("busca-no-topo");
     if (el && antes) animarCampo(el, antes, 520);
     const caixa = lugar.current?.closest<HTMLElement>(".barra-topo, .inicio-topo") ?? lugar.current;
     const folga = caixa === lugar.current ? 10 : caixa?.classList.contains("barra-topo") ? 8 : 0;
@@ -71,7 +72,7 @@ export function BuscaUniversal({ variante = "tela", texto = "Buscar filmes, sér
     return () => {
       const largo = el?.getBoundingClientRect();
       pai?.classList.remove("buscando");
-      document.documentElement.classList.remove("busca-aberta");
+      document.documentElement.classList.remove("busca-aberta", "busca-no-topo");
       window.removeEventListener("resize", medir);
       const volta = el && largo && pai ? animarCampo(el, largo, 380) : null;
       if (volta && pai) {
@@ -231,8 +232,6 @@ const lerAbertos = (): Aberto[] => {
 const PLURAL: Record<string, string> = { movie: "Filmes", series: "Séries", anime: "Animes", channel: "Canais", tv: "TV" };
 const tituloDoTipo = (t: string) => PLURAL[t] ?? t.charAt(0).toUpperCase() + t.slice(1);
 
-interface Resposta { rows: CatalogRow[]; merged: MetaPreview[] }
-
 /** Os resultados enquanto se digita (sem gravar no histórico); sem termo, o que foi buscado e aberto por último. */
 export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
   termo: string; aoTrocarTermo: (t: string) => void; aoEscolher?: () => void;
@@ -240,31 +239,14 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
   const t = termo.trim();
   const [recentes, setRecentes] = useState<string[]>([]);
   const [abertos, setAbertos] = useState<Aberto[]>(lerAbertos);
-  const [resposta, setResposta] = useState<{ q: string; r: Resposta } | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
-  const salvo = useRef("");
+  const { achados, buscando: procurando, erro } = useBusca(t);
 
   useEffect(() => {
     void get<{ history: string[] }>("/api/search/history").then((r) => setRecentes(r.history ?? [])).catch(() => undefined);
   }, []);
 
-  useEffect(() => {
-    if (t.length < 2) return;
-    let vivo = true;
-    setErro(null);
-    const espera = window.setTimeout(() => {
-      get<Resposta>(`/api/search?q=${enc(t)}&save=false`)
-        .then((r) => { if (vivo) setResposta({ q: t, r }); })
-        .catch((e) => { if (vivo) setErro(e instanceof Error ? e.message : "Não consegui buscar agora"); });
-    }, 380);
-    return () => { vivo = false; window.clearTimeout(espera); };
-  }, [t]);
-
   const guardar = useCallback((q: string) => {
-    if (q.length < 2 || salvo.current === q.toLowerCase()) return;
-    salvo.current = q.toLowerCase();
-    void post("/api/search/history", { q }).catch(() => undefined);
-    setRecentes((l) => [q, ...l.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 20));
+    if (guardarBusca(q)) setRecentes((l) => [q, ...l.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 20));
   }, []);
 
   // Digitou um gênero ("terror", "filmes de comédia"): os títulos dele vêm primeiro.
@@ -282,31 +264,19 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
   const itensDoGenero = generoBuscado && doGenero?.chave === chaveGenero ? doGenero.itens : null;
   const sugeridos = useMemo(() => (generoBuscado ? [] : generosQueComecamCom(t)), [t, generoBuscado]);
 
-  const atual = resposta && resposta.q === t ? resposta.r : null;
-  const buscando = t.length >= 2 && !atual && !erro && !(itensDoGenero && itensDoGenero.length);
-  const grupos = useMemo(() => {
-    if (!atual) return [] as [string, MetaPreview[]][];
-    const porTipo = new Map<string, MetaPreview[]>();
-    for (const m of ordenarPorRelevancia(atual.merged ?? [], t)) {
-      const l = porTipo.get(m.type) ?? [];
-      l.push(m);
-      porTipo.set(m.type, l);
-    }
-    const ordem = ["movie", "series", "anime"];
-    return [...porTipo.entries()].sort((a, b) => {
-      const ia = ordem.indexOf(a[0]), ib = ordem.indexOf(b[0]);
-      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-    });
-  }, [atual, t]);
-  const semBusca = !!atual && atual.rows.length === 0 && !itensDoGenero?.length;
-  const nada = !!atual && !semBusca && grupos.length === 0 && !itensDoGenero?.length;
+  const grupos = useMemo(() => porTipo(achados?.itens ?? []), [achados]);
+  const temAlgo = grupos.length > 0 || !!itensDoGenero?.length;
+  const buscando = procurando && !temAlgo;
+  const pronto = !!achados?.completo && achados.q === t && !temAlgo;
+  const semBusca = pronto && achados.linhas.length === 0;
+  const nada = pronto && !semBusca;
 
   // Parou de digitar e achou alguma coisa: o termo entra nas buscas recentes.
   useEffect(() => {
-    if (!atual || !grupos.length || t.length < 3) return;
-    const espera = window.setTimeout(() => guardar(t), 1800);
+    if (!grupos.length || t.length < 3) return;
+    const espera = window.setTimeout(() => guardar(t), 2500);
     return () => window.clearTimeout(espera);
-  }, [atual, grupos.length, t, guardar]);
+  }, [grupos.length, t, guardar]);
 
   const abrir = (m: MetaPreview | Aberto) => {
     if (t) guardar(t);
@@ -334,6 +304,7 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
               <button type="button" onClick={() => {
                 void del("/api/search/history").catch(() => undefined);
                 localStorage.removeItem(ABERTOS);
+                esquecerBuscaGuardada();
                 setRecentes([]); setAbertos([]);
               }}>Limpar</button>
             </div>
@@ -345,7 +316,8 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
             {sugeridos.map((g) => <ChipGenero key={g.id} g={g} aoEscolher={() => aoTrocarTermo(g.nome)} />)}
           </div>
         )}
-        {t.length === 1 && <p className="busca-dica">Continue digitando…</p>}
+        {temAlgo && achados?.corrigido && <p className="busca-dica">Mostrando resultados para <strong>{achados.corrigido}</strong></p>}
+        {t.length === 1 && !temAlgo && <p className="busca-dica">Continue digitando…</p>}
         {erro && <div className="tela-vazio"><h2>Não deu para buscar</h2><p>{erro}</p></div>}
         {semBusca && <div className="tela-vazio"><h2>Sem busca disponível</h2><p>Nenhum add-on instalado oferece busca. Instale um em Add-ons.</p></div>}
         {nada && <div className="tela-vazio"><h2>Nada encontrado</h2><p>Nada para “{t}”. Tente outro nome.</p></div>}
@@ -367,10 +339,10 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
           {itensDoGenero.slice(0, 30).map(cartao)}
         </Fileira>
       )}
-      {buscando && <EsqueletoFileiras quantas={2} rotulo={`Buscando “${t}” nos add-ons`} />}
+      {buscando && t.length > 1 && <EsqueletoFileiras quantas={2} rotulo={`Buscando “${t}”`} />}
       {grupos.map(([tipo, itens]) => (
         <Fileira key={tipo} titulo={tituloDoTipo(tipo)}
-          aoVerTodos={() => { guardar(t); aoEscolher?.(); navigate(withQuery("/search", { q: t })); }} rotuloVerTodos="Por add-on">
+          aoVerTodos={() => { guardar(t); aoEscolher?.(); navigate(withQuery("/search", { q: t })); }} rotuloVerTodos={veFontes() ? "Por add-on" : "Ver todos"}>
           {itens.map(cartao)}
         </Fileira>
       ))}

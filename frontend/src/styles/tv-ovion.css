@@ -3,7 +3,7 @@
    vidro embaixo. No celular, o vídeo fica no alto e a lista rola embaixo. */
 
 .tela-tvo { min-height: 0; height: 100vh; height: 100dvh; overflow: hidden; animation: none; background: #000; }
-body:has(.tela-tvo) { overflow: hidden; }
+html.tv-aberta body { overflow: hidden; }
 
 .tvo {
   --tvo-acento: var(--ovion-acento, #a78bfa);

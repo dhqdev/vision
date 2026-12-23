@@ -174,7 +174,7 @@
   .landing *, .landing *::before, .landing *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 }
 html { scroll-behavior: smooth; }
-body:has(.landing) nav.navegacao-mobile, body:has(.legal) nav.navegacao-mobile { display: none !important; }/* ── app por app ── *//* ── controle remoto ── */
+/* ── app por app ── *//* ── controle remoto ── */
 
 
 

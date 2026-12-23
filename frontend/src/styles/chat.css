@@ -283,7 +283,7 @@
 
 /* visualizador de foto / PDF */
 .ch-visor { position: fixed; inset: 0; z-index: 40; background: rgba(5, 4, 9, 0.96); display: flex; align-items: center; justify-content: center; animation: ch-aparece 0.15s; }
-.ch-visor > img { max-width: 100%; max-height: 100%; object-fit: contain; touch-action: pinch-zoom; }
+.ch-visor > img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .ch-visor-barra {
   position: absolute; top: 0; left: 0; right: 0; z-index: 1; display: flex; align-items: center; gap: 6px;
   padding: calc(10px + env(safe-area-inset-top)) 12px 10px 18px; background: linear-gradient(rgba(0,0,0,0.6), transparent); color: #fff;

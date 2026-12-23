@@ -256,7 +256,7 @@ export default function Detail({ route }: { route: Route }) {
   const arrasto = useRef<{ y: number; x: number; dy: number; ativo: boolean } | null>(null);
   const aoTocar = (e: React.TouchEvent) => {
     const el = janela.current;
-    if (!el || el.scrollTop > 2 || !celular) { arrasto.current = null; return; }
+    if (!el || el.scrollTop > 2 || !celular || e.touches.length > 1 || (e.target as Element).closest("textarea, input")) { arrasto.current = null; return; }
     const t = e.touches[0];
     arrasto.current = { y: t.clientY, x: t.clientX, dy: 0, ativo: false };
   };

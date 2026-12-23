@@ -1,11 +1,10 @@
 /**
  * A tela de busca (#/search?q=): o Enter da busca da barra chega aqui. Os
- * resultados de todos os add-ons juntos numa grade, e depois cada add-on na
- * sua fileira. As mesmas chamadas de antes: /api/search?q= (que guarda o
- * termo no histórico), /api/search/history e o DELETE do histórico.
+ * títulos mudam a cada letra (lib/buscar.ts), de todos os add-ons juntos numa
+ * grade; quem administra vê também cada add-on na sua fileira.
  */
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { del, enc, get, veFontes } from "../api";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { del, get, veFontes } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
 import { EsqueletoGrade } from "../components/Carregando";
 import { chaveCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
@@ -13,19 +12,19 @@ import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
 import { abrirTitulo } from "../lib/abrir";
-import { navigate, withQuery, type Route } from "../router";
-import type { CatalogRow, MetaPreview } from "../types";
+import { esquecerBuscaGuardada, guardarBusca, useBusca } from "../lib/buscar";
+import { navigate, replaceRoute, withQuery, type Route } from "../router";
+import type { MetaPreview } from "../types";
 import "../styles/vod.css";
 import "../styles/telas-vs.css";
 import { imagemPara } from "../lib/imagens";
 import { generoDaBusca, rotaDoGenero, titulosDoGenero } from "../lib/porGenero";
-import { ordenarPorRelevancia } from "../lib/relevancia";
 import { GradeDeGeneros } from "../components/shell/Busca";
 
-function Resultado({ m }: { m: MetaPreview }) {
+function Resultado({ m, aoAbrir }: { m: MetaPreview; aoAbrir: (m: MetaPreview) => void }) {
   const [quebrou, setQuebrou] = useState(false);
   return (
-    <button type="button" className="vod-card-poster" onClick={() => abrirTitulo(m)} title={m.name}>
+    <button type="button" className="vod-card-poster" onClick={() => aoAbrir(m)} title={m.name}>
       <div className="vod-card-poster-thumb">
         {m.poster && !quebrou
           ? <img src={imagemPara(m.poster, "capa")} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setQuebrou(true)} />
@@ -39,17 +38,41 @@ function Resultado({ m }: { m: MetaPreview }) {
 
 export default function Search({ route }: { route: Route }) {
   const celular = useEhCelular();
-  const q = route.query.get("q") ?? "";
-  const [input, setInput] = useState(q);
-  useEffect(() => setInput(q), [q]);
+  const naRota = route.query.get("q") ?? "";
+  const [input, setInput] = useState(naRota);
+  // Outro termo no endereço (link, voltar): vai para o campo. O que a própria digitação pôs lá, não.
+  const posto = useRef(naRota);
+  useEffect(() => {
+    if (naRota === posto.current) return;
+    posto.current = naRota;
+    setInput(naRota);
+  }, [naRota]);
+  const q = input.trim();
   const [porAddon, setPorAddon] = useState(false);
 
-  const history = useLoad(() => get<{ history: string[] }>("/api/search/history"), [q]);
-  const results = useLoad(async () => (q ? get<{ rows: CatalogRow[]; merged: MetaPreview[] }>(`/api/search?q=${enc(q)}`) : null), [q]);
+  const history = useLoad(() => get<{ history: string[] }>("/api/search/history"), [!q]);
+  const { achados, buscando, erro } = useBusca(q);
+
+  // Parou de digitar: o endereço acompanha (abrir um título e voltar mostra a mesma busca).
+  useEffect(() => {
+    const espera = window.setTimeout(() => {
+      if (posto.current === q || !/^#\/search(\?|$)/.test(window.location.hash)) return;
+      posto.current = q;
+      replaceRoute(withQuery("/search", { q }));
+    }, 600);
+    return () => window.clearTimeout(espera);
+  }, [q]);
+  const achou = !!achados?.itens.length;
+  useEffect(() => {
+    if (!achou || q.length < 3) return;
+    const espera = window.setTimeout(() => guardarBusca(q), 2500);
+    return () => window.clearTimeout(espera);
+  }, [achou, q]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (input.trim()) navigate(withQuery("/search", { q: input.trim() }));
+    guardarBusca(q);
+    (document.activeElement as HTMLElement | null)?.blur();
   }
 
   // "terror", "filmes de comédia": os títulos do gênero numa grade antes dos resultados por nome.
@@ -57,8 +80,10 @@ export default function Search({ route }: { route: Route }) {
   const doGenero = useLoad(async () => (generoBuscado ? titulosDoGenero(generoBuscado.genero, generoBuscado.tipos) : null), [q]);
   const itensDoGenero = doGenero.data ?? [];
 
-  const merged = useMemo(() => ordenarPorRelevancia(results.data?.merged ?? [], q), [results.data, q]);
-  const rows = results.data?.rows ?? [];
+  const merged = achados?.itens ?? [];
+  const rows = achados?.linhas ?? [];
+  const pronto = !!achados?.completo && achados.q === q;
+  const abrir = (m: MetaPreview) => { guardarBusca(q); abrirTitulo(m); };
   const comErro = rows.filter((r) => r.error);
 
   return (
@@ -67,7 +92,7 @@ export default function Search({ route }: { route: Route }) {
         <h1 className="tela-titulo">Buscar</h1>
         <form className="campo-busca vs-campo-busca" onSubmit={submit} role="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-          <input autoFocus={!q} type="search" enterKeyHint="search" value={input} onChange={(e) => setInput(e.target.value)}
+          <input autoFocus={!naRota} autoComplete="off" autoCorrect="off" spellCheck={false} type="search" enterKeyHint="search" value={input} onChange={(e) => setInput(e.target.value)}
             placeholder="Filmes, séries, animes, canais…" aria-label="Buscar" />
           {input && <button type="button" aria-label="Limpar" onClick={() => setInput("")}>×</button>}
         </form>
@@ -77,13 +102,14 @@ export default function Search({ route }: { route: Route }) {
             <h2 className="grade-titulo">Buscas recentes</h2>
             <div className="pilulas">
               {history.data.history.map((h) => (
-                <button key={h} type="button" onClick={() => navigate(withQuery("/search", { q: h }))}>{h}</button>
+                <button key={h} type="button" onClick={() => setInput(h)}>{h}</button>
               ))}
               <button
                 type="button"
                 className="vs-pilula-limpar"
                 onClick={async () => {
                   await del("/api/search/history");
+                  esquecerBuscaGuardada();
                   history.reload();
                 }}
               >
@@ -98,7 +124,7 @@ export default function Search({ route }: { route: Route }) {
         {!q && (
           <section className="vs-busca-generos">
             <h2 className="grade-titulo">Explorar por gênero</h2>
-            <GradeDeGeneros aoEscolher={(g) => navigate(withQuery("/search", { q: g.nome }))} />
+            <GradeDeGeneros aoEscolher={(g) => setInput(g.nome)} />
           </section>
         )}
 
@@ -112,22 +138,22 @@ export default function Search({ route }: { route: Route }) {
               </div>
             </div>
             <div className="vod-grade-cards">
-              {itensDoGenero.slice(0, 24).map((m) => <Resultado key={`g/${m.type}/${m.id}`} m={m} />)}
+              {itensDoGenero.slice(0, 24).map((m) => <Resultado key={`g/${m.type}/${m.id}`} m={m} aoAbrir={abrir} />)}
             </div>
           </section>
         )}
 
-        {q && results.loading && <EsqueletoGrade quantos={12} rotulo={`Buscando “${q}”`} className="vs-busca-esqueleto" />}
-        {results.error && <ErrorBox error={results.error} onRetry={results.reload} />}
-        {results.data && rows.length === 0 && <div className="tela-vazio"><h2>Sem busca</h2><p>{veFontes() ? "Nenhum add-on instalado oferece busca." : "A busca não está disponível agora. Tente de novo em instantes."}</p></div>}
-        {results.data && rows.length > 0 && merged.length === 0 && !itensDoGenero.length && (
+        {q.length > 1 && buscando && !merged.length && <EsqueletoGrade quantos={12} rotulo={`Buscando “${q}”`} className="vs-busca-esqueleto" />}
+        {erro && <ErrorBox error={erro} onRetry={() => { setInput(""); window.setTimeout(() => setInput(q)); }} />}
+        {pronto && rows.length === 0 && !merged.length && !itensDoGenero.length && <div className="tela-vazio"><h2>Sem busca</h2><p>{veFontes() ? "Nenhum add-on instalado oferece busca." : "A busca não está disponível agora. Tente de novo em instantes."}</p></div>}
+        {pronto && rows.length > 0 && merged.length === 0 && !itensDoGenero.length && (
           <div className="tela-vazio"><h2>Nada encontrado para “{q}”</h2><p>Tente outra palavra ou só parte do nome.</p></div>
         )}
 
-        {!results.loading && merged.length > 0 && (
+        {merged.length > 0 && (
           <>
             <div className="vs-busca-cabeca">
-              <h2 className="grade-titulo">{generoBuscado && itensDoGenero.length ? "Com esse nome" : <>Resultados para “{q}”</>} <small>{merged.length}</small></h2>
+              <h2 className="grade-titulo">{generoBuscado && itensDoGenero.length ? "Com esse nome" : <>Resultados para “{achados?.corrigido || q}”</>} <small>{merged.length}</small></h2>
               {veFontes() && <div className="pilulas">
                 <button type="button" className={porAddon ? "" : "on"} onClick={() => setPorAddon(false)}>Todos juntos</button>
                 <button type="button" className={porAddon ? "on" : ""} onClick={() => setPorAddon(true)}>Por add-on</button>
@@ -135,17 +161,17 @@ export default function Search({ route }: { route: Route }) {
             </div>
             {!porAddon && (
               <div className="vod-grade-cards">
-                {merged.map((m) => <Resultado key={`${m.type}/${m.id}`} m={m} />)}
+                {merged.map((m) => <Resultado key={`${m.type}/${m.id}`} m={m} aoAbrir={abrir} />)}
               </div>
             )}
           </>
         )}
-        {!results.loading && comErro.length > 0 && !porAddon && veFontes() && (
+        {pronto && comErro.length > 0 && !porAddon && veFontes() && (
           <p className="vs-busca-erros">Sem resposta de: {comErro.map((r) => `${r.addon.name} (${rotuloTipo(r.type)})`).join(", ")}.</p>
         )}
       </div>
 
-      {!results.loading && porAddon && rows.filter((r) => r.error || r.items.length).map((row) => (
+      {porAddon && rows.filter((r) => r.error || r.items.length).map((row) => (
         <FileiraCatalogo key={chaveCatalogo(row)} row={row} deitado={!celular} verMais={false} />
       ))}
     </Tela>

@@ -33,6 +33,7 @@ import { navigate, withQuery, type Route } from "../router";
 import { temSecao, useSecoes } from "../lib/secoes";
 import { BarraGeneros, nomeDoGenero } from "../components/BarraGeneros";
 import { Sorteio } from "../components/Sorteio";
+import { ResultadosBusca } from "../components/shell/Busca";
 import type { CatalogRow, MetaPreview } from "../types";
 import "../styles/vod.css";
 import "../styles/telas-vs.css";
@@ -150,6 +151,7 @@ export default function Discover({ route }: { route: Route }) {
   // Filmes, Séries e Anime: a barra de baixo com os gêneros (do primeiro catálogo
   // da seção que filtra por gênero), os filtros e o sorteio.
   const comBarra = secao !== "";
+  const procurando = !comBarra && termo.trim() !== "";
   const catGenero = useMemo(() => {
     const cands = browsable.filter((c) => c.supportsGenre && (c.genres?.length ?? 0) >= 3);
     return cands.find((c) => c.boardEligible) ?? cands[0] ?? null;
@@ -212,6 +214,8 @@ export default function Discover({ route }: { route: Route }) {
           </div>
         </nav>}
 
+        {/* Digitou no campo do alto: os títulos aparecem aqui mesmo, a cada letra. */}
+        {procurando ? <div className="busca-na-tela"><ResultadosBusca termo={termo} aoTrocarTermo={setTermo} /></div> : <>
         <header className="vs-catalogo-topo">
           {comBarra && modoGrade && (
             <button type="button" className="vs-voltar-secao" onClick={() => navigate(withQuery("/discover", { section: secao }))}>‹ {nomeSecao}</button>
@@ -282,6 +286,7 @@ export default function Discover({ route }: { route: Route }) {
             )}
           </div>
         )}
+        </>}
       </div>
       {comBarra && !catalogs.error && (!catalogs.data || browsable.length > 0) && (
         <BarraGeneros

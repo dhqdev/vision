@@ -13,7 +13,7 @@ import (
 const (
 	commentMaxRunes = 1000
 	// A profile comments at most once in this interval (against flooding).
-	commentInterval = 15 * time.Second
+	commentInterval = 5 * time.Second
 )
 
 // commentView is a comment as the app shows it.

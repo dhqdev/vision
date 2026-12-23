@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { ehTv } from "../tv/tv";
 
 /** Celular (em pé ou deitado): a barra de baixo no lugar da barra do topo. */
@@ -51,4 +51,23 @@ export const direcaoPendente = (): Direcao | null => pendente;
 /** O App chama depois de montar a tela nova. */
 export function telaTrocou(): void {
   pendente = null;
+}
+
+/**
+ * Uma classe no <html> enquanto a tela está aberta ("player-aberto", "tv-aberta").
+ * É o lugar de um `body:has(...)` no CSS, que obriga o navegador a refazer o
+ * estilo da página inteira a cada letra digitada em qualquer campo.
+ */
+const classesDaPagina = new Map<string, number>();
+export function useClasseDaPagina(classe: string, sim = true): void {
+  useLayoutEffect(() => {
+    if (!sim) return;
+    classesDaPagina.set(classe, (classesDaPagina.get(classe) ?? 0) + 1);
+    document.documentElement.classList.add(classe);
+    return () => {
+      const n = (classesDaPagina.get(classe) ?? 1) - 1;
+      classesDaPagina.set(classe, n);
+      if (n <= 0) document.documentElement.classList.remove(classe);
+    };
+  }, [classe, sim]);
 }

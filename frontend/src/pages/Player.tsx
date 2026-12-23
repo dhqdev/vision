@@ -750,6 +750,9 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
 
   function onError() {
     const v = videoRef.current;
+    // No Android (e em navegadores antigos) a capa que falha dispara este mesmo evento no
+    // <video>: sem `error`, o vídeo está bem. Antes isso descartava todas as fontes, uma a uma.
+    if (v && !v.error) return;
     // Com o hls.js, quem cuida do erro é ele: refaz a ligação e segue tocando, e só avisa
     // (Events.ERROR, fatal) quando não tem jeito. Trocar aqui queimava uma fonte boa atrás da outra.
     const hls = hlsRef.current;

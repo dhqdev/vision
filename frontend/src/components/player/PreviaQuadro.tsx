@@ -151,7 +151,7 @@ export function PreviaQuadro({ fonte, tempo, ativa }: { fonte: FontePrevia; temp
             setBuscando(false);
             puxar();
           }}
-          onError={() => { if (fonte.tipo !== "hls") setFalhou(true); }}
+          onError={(e) => { if (fonte.tipo !== "hls" && e.currentTarget.error) setFalhou(true); }}
         />
       )}
       <canvas ref={canvasRef} className={`pv-previa-canvas${semCanvas ? " escondido" : ""}`} width={320} height={180} />

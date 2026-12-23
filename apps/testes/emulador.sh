@@ -78,6 +78,7 @@ tecla $VOLTAR $VOLTAR $VOLTAR $VOLTAR; sleep 2; foto 16-saiu
 adb logcat -d > "$F/logcat.txt" 2>/dev/null
 adb shell dumpsys activity activities > "$F/atividades.txt" 2>/dev/null
 grep -E "VisionTV|AndroidRuntime|CONSOLE|Fatal signal" "$F/logcat.txt" | tail -40 | cut -c1-260
+grep "\[player\]" "$F/logcat.txt" | head -20 | cut -c1-330
 grep "certificado" "$F/logcat.txt" | sort | uniq -c | head -20      # capas de quem o Android antigo não conhece
 n="$(grep -c "\[player\] o vídeo não abriu" "$F/logcat.txt")"; [ "$n" -gt 0 ] && echo "::warning::o player desistiu de $n fonte(s) neste passeio"
 if grep -A3 "FATAL EXCEPTION" "$F/logcat.txt" | grep -q "$APP"; then erro "o app fechou sozinho"; fi

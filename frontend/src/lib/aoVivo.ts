@@ -133,7 +133,8 @@ export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tent
     aoMudar({ tipo: "tocando", fonte: nomeDaFonte(t.item), n: n + 1, de: tentativas.length });
     if (!comecou) { comecou = true; relatar(t.item, tipo, true); }
   }
-  function aoErro() { if (!parado) proxima(); }
+  // Sem `el.error` não é o vídeo: no Android e em navegadores antigos, é a capa que falhou.
+  function aoErro() { if (!parado && el.error) proxima(); }
 
   const iniciar = (t: Tentativa) => {
     comecou = false;
@@ -183,7 +184,7 @@ export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tent
         // fonte que quebra sem parar passa a vez.
         el.removeEventListener("error", aoErro);
         const demais = quebraDemais();
-        const contar = () => { if (demais()) aoErro(); };
+        const contar = () => { if (el.error && demais()) aoErro(); };
         el.addEventListener("error", contar);
         hlsDestroy = () => { el.removeEventListener("error", contar); hls.destroy(); };
         let ligacoes = 0;

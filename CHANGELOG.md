@@ -17,6 +17,7 @@ em `Unreleased`).
 - TV antiga ou fraca: as telas trocam sem animação, a lista de canais aparece por cima do vídeo e as capas carregam até em Android de antes do 7.1, que não conhece os certificados de hoje.
 - Na TV, o cartão que sai pela esquerda não passa mais por baixo dos ícones do menu.
 - Filmes e séries abrem na primeira fonte no Android e em TVs: a capa padrão do vídeo falhava ao carregar e o Vision entendia que o filme tinha falhado, descartando uma fonte boa atrás da outra (até 12 segundos) e deixando "Falha ao reproduzir" na tela com o filme já tocando.
+- A busca de fontes não termina mais com um link que não toca aqui (página externa, usenet, torrent com o motor desligado): espera o add-on que tem o vídeo de verdade, como o FenixFlix. Aparecem menos títulos com "Nenhuma versão toca".
 - Um erro passageiro do vídeo, que se resolve sozinho, não troca mais de fonte (TV, celular e computador). Uma fonte que quebra sem parar passa a vez.
 - Ao tentar a mesma fonte pelo servidor, o filme continua do ponto salvo (antes podia voltar ao começo), e um vídeo que travava no meio por queda da conexão retoma sozinho.
 

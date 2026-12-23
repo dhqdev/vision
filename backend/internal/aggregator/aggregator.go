@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,6 +41,10 @@ type Aggregator struct {
 	// streams, answer without waiting for the slower ones (they finish in the
 	// background, feeding the ranking and the cache). 0 waits for all.
 	SoftTimeout time.Duration
+	// CanPlay tells whether this server can play a stream (nil: any). Streams it
+	// cannot play (web pages, usenet, torrents with the engine off) do not end the
+	// wait: the add-on with the one that plays may be a second behind.
+	CanPlay func(stremio.Stream) bool
 	// WarmTimeout is how long WarmBoard waits for each catalog (nobody is
 	// looking at the screen, so a slow add-on gets the time it needs).
 	WarmTimeout time.Duration
@@ -590,7 +595,8 @@ func observe(r *routing.Tracker, a addons.Installed, kind, source string, d time
 // skipped while others remain. The answer comes as soon as everyone answered,
 // LeaderGrace passed after the best ranked add-on returned streams (the slower
 // ones would hardly beat it, and they keep answering in the background), StreamGrace passed after the
-// first streams, or SoftTimeout passed with streams already found.
+// first streams, or SoftTimeout passed with streams already found. Only streams
+// this server can play (CanPlay) count as found.
 func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, videoID string) ([]AddonStreams, error) {
 	p := stremio.ResourcePath{Resource: stremio.ResourceStream, Type: typ, ID: videoID}
 	kind := routing.Kind(typ)
@@ -676,6 +682,7 @@ func (g *Aggregator) Streams(ctx context.Context, list []addons.Installed, typ, 
 	}
 	var led <-chan time.Time
 	received, found, softPassed := 0, false, false
+	some, extended := false, false // some: streams arrived, playable or not
 	finished := make([]bool, len(out))
 loop:
 	for received < running {
@@ -688,13 +695,15 @@ loop:
 			finished[d.i] = true
 			o := &out[d.i]
 			o.Streams, o.Error, o.DurationMs = d.as.Streams, d.as.Error, d.as.DurationMs
-			if !found && len(o.Streams) > 0 && timer != nil && !softPassed {
+			some = some || len(o.Streams) > 0
+			plays := g.canPlayAny(o.Streams)
+			if !found && plays && timer != nil && !softPassed {
 				if graceAt := time.Now().Add(StreamGrace); graceAt.Before(softAt) {
 					timer.Reset(time.Until(graceAt))
 				}
 			}
-			found = found || len(o.Streams) > 0
-			if d.i == leader && len(o.Streams) > 0 {
+			found = found || plays
+			if d.i == leader && plays {
 				t := time.NewTimer(LeaderGrace)
 				defer t.Stop()
 				led = t.C
@@ -702,6 +711,14 @@ loop:
 		case <-led:
 			break loop
 		case <-soft:
+			if some && !found {
+				if extended {
+					break loop
+				}
+				extended = true // only streams that do not play here: one more turn for the slower add-ons
+				timer.Reset(g.SoftTimeout)
+				continue
+			}
 			softPassed, soft = true, nil
 		case <-ctx.Done():
 			break loop
@@ -715,6 +732,10 @@ loop:
 		}
 	}
 	return out, nil
+}
+
+func (g *Aggregator) canPlayAny(streams []stremio.Stream) bool {
+	return g.CanPlay == nil && len(streams) > 0 || g.CanPlay != nil && slices.ContainsFunc(streams, g.CanPlay)
 }
 
 // ProbeStreams requests streams from one add-on outside a user request

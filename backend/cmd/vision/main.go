@@ -167,6 +167,7 @@ func run() error {
 	agg := aggregator.New(client, cfg.AddonTimeout, log.With("component", "aggregator"))
 	agg.Router, agg.SoftTimeout, agg.BoardTimeout = router, cfg.StreamSoftTimeout, cfg.BoardTimeout
 	agg.WarmTimeout = cfg.AddonSlowTimeout
+	agg.CanPlay = func(st stremio.Stream) bool { return st.URL != "" || st.InfoHash != "" && cfg.TorrentEnabled }
 	savingCtx, stopSaving := context.WithCancel(ctx)
 	var saving sync.WaitGroup
 	saving.Go(func() { saveRouting(savingCtx, st, router, log) })

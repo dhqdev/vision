@@ -10,12 +10,18 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.28.1] - 2026-12-23
+
 - Janela flutuante (o quadradinho com o filme): continua tocando depois de sair do player, enquanto você navega pelo Vision. Antes o vídeo congelava ao sair.
 - A janela flutuante agora tem botão também no celular e no tablet, no alto do player. Com ela aberta, dá para ir para outro aplicativo e o filme segue.
 - No fim do episódio, o próximo entra na mesma janela flutuante. Se a fonte falhar, outra entra no lugar.
 - "Voltar para a aba" na janela abre o player do mesmo ponto; fechar no X para o vídeo e deixa você na tela em que estava. Abrir outro título, um canal ou sair da conta fecha a janela.
 - Nome, capa e botões do vídeo (pausar, voltar, avançar, próximo) na tela de bloqueio e na notificação do aparelho.
 - No player, título comprido não passa mais por baixo dos botões do alto.
+
+### Correções
+
+- **player:** janela flutuante continua ao sair, também no celular e no tablet (61163b2)
 
 ## [0.28.0] - 2026-12-23
 
@@ -449,7 +455,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.28.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.28.1...HEAD
+[0.28.1]: https://github.com/dhqdev/vision/releases/tag/v0.28.1
 [0.28.0]: https://github.com/dhqdev/vision/releases/tag/v0.28.0
 [0.27.1]: https://github.com/dhqdev/vision/releases/tag/v0.27.1
 [0.27.0]: https://github.com/dhqdev/vision/releases/tag/v0.27.0

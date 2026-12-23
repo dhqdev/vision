@@ -15,6 +15,9 @@ em `Unreleased`).
 - Comentários: escrever não trava mais. Cada letra custava ao aparelho refazer a página inteira, em qualquer campo do Vision, e os enfeites da época agora esperam enquanto você digita.
 - Comentários: o que você publica aparece na hora. Dá para comentar de novo em seguida, e se a internet falhar o texto fica ali, com "Tentar de novo".
 - No celular e no tablet, a tela não aproxima nem afasta mais com dois dedos, e tocar no campo de comentar não dá zoom no iPhone.
+- Celular deitado: todas as telas foram refeitas para a tela larga e baixa. O menu vai para a lateral, o botão de voltar divide a linha com o título e nada fica por baixo do entalhe do iPhone.
+- TV ao vivo com o celular deitado: o canal ocupa a tela toda e continua tocando ao virar. O botão "Canais" abre a lista por cima do vídeo.
+- Ficha, Início, sorteio, filtros e guia de programação cabem na tela com o celular deitado, com o Assistir sempre à vista.
 
 ## [0.28.1] - 2026-12-23
 

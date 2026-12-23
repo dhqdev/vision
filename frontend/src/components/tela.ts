@@ -3,6 +3,11 @@ import { ehTv } from "../tv/tv";
 
 /** Celular (em pé ou deitado): a barra de baixo no lugar da barra do topo. */
 export const CONSULTA_CELULAR = "(max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse)";
+/**
+ * Celular deitado: pouca altura (styles/deitado.css). A largura mínima é por causa
+ * do teclado: em pé, ele encolhe a tela e ela fica "deitada" sem ninguém virar nada.
+ */
+export const CONSULTA_DEITADO = "(orientation: landscape) and (min-width: 480px) and (max-height: 520px) and (pointer: coarse)";
 /** Tela de toque sem mouse (tablet, celular). */
 export const CONSULTA_TOQUE = "(hover: none) and (pointer: coarse)";
 
@@ -24,6 +29,7 @@ export function useConsulta(consulta: string): boolean {
 }
 
 export const useEhCelular = () => useConsulta(CONSULTA_CELULAR);
+export const useDeitado = () => useConsulta(CONSULTA_DEITADO);
 /** A TV também diz "sem mouse": lá quem manda é o controle remoto. */
 export const ehToque = () => !ehTv() && bate(CONSULTA_TOQUE);
 /**

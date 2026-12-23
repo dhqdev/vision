@@ -194,6 +194,8 @@ export default function App() {
   // vídeo seguindo na janela flutuante, ele encolhe para o canto onde ela fica.
   const noPlayerAgora = route.parts[0] === "player";
   useClasseDaPagina("player-aberto", noPlayerAgora && !!user);
+  // As telas com o menu do celular (deitado, ele fica na lateral e o conteúdo começa depois dele).
+  useClasseDaPagina("com-menu", !!user && !["conectar-tv", "instalar", "login"].includes(route.parts[0] ?? ""));
   const [playerNaTela, setPlayerNaTela] = useState(noPlayerAgora);
   const [aberturasDoPlayer, setAberturasDoPlayer] = useState(0);
   const [fechandoPlayer, setFechandoPlayer] = useState<"" | "leve" | "janela">("");

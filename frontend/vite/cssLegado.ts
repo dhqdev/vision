@@ -26,7 +26,7 @@ import { join } from 'node:path';
  * Folhas que a TV não usa (ela tem as telas dela em src/tv): seguem sem reserva, para o site não
  * baixar CSS à toa. Tela nova que apareça na TV: tire daqui.
  */
-const SO_DO_SITE = /\/(landing\/|admin\/|onboarding\/|styles\/(login|chat|adm-chat|ajustes|preferencias|busca|mobile-nav|topbar|shell|avisos|barra-generos|comentarios|mais-do-genero|sorteio|streaming|trilho|inicio|telas|cartao-deitado|vod|ficha-pagina|ficha-vs|epoca|efeitos)\.css)/;
+const SO_DO_SITE = /\/(landing\/|admin\/|onboarding\/|styles\/(deitado|login|chat|adm-chat|ajustes|preferencias|busca|mobile-nav|topbar|shell|avisos|barra-generos|comentarios|mais-do-genero|sorteio|streaming|trilho|inicio|telas|cartao-deitado|vod|ficha-pagina|ficha-vs|epoca|efeitos)\.css)/;
 
 /** Tela das TVs: o app roda em 1920 x 1080 lógicos (modo TV). */
 const VW = 19.2;

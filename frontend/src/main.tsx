@@ -20,6 +20,7 @@ import "./styles/telas-vs.css";
 import "./styles/layout.css";
 import "./styles/efeitos.css";
 import "./styles/vidro.css";
+import "./styles/deitado.css";
 
 /* O painel do super admin é um sistema à parte, em /admin (carregado só lá). */
 const Admin = lazy(() => import("./admin/Admin"));

@@ -17,7 +17,7 @@ import { EsqueletoLinhas } from "../components/Carregando";
 import { GradeProgramacao, LogoCanal, corDe, hora, progresso, useAgora } from "../components/GuiaTv";
 import { BotaoAviso, ListaJogos } from "../components/Sino";
 import { Tela } from "../components/shell/Tela";
-import { useClasseDaPagina, useEhCelular } from "../components/tela";
+import { useClasseDaPagina, useDeitado, useEhCelular } from "../components/tela";
 import { Trilho } from "../components/Trilho";
 import { ErrorBox, useLoad } from "../components/ui";
 import { pausarClima } from "../epoca/efeitos";
@@ -112,6 +112,8 @@ interface PropsPalco {
   canal: Canal | null;
   numero?: number;
   celular: boolean;
+  /** Celular deitado: tocar no vídeo com a lista aberta fecha a lista. */
+  deitado?: boolean;
   painelAberto: boolean;
   aoAlternarPainel: () => void;
   aoAnterior?: () => void;
@@ -123,7 +125,7 @@ interface PropsPalco {
   aoFavoritar: () => void;
 }
 
-function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnterior, aoProximo, aoAbrirGuia, aoNumero, favorito, aoFavoritar }: PropsPalco) {
+function Palco({ canal, numero, celular, deitado, painelAberto, aoAlternarPainel, aoAnterior, aoProximo, aoAbrirGuia, aoNumero, favorito, aoFavoritar }: PropsPalco) {
   const AoVivoTv = pecasDaTv.AoVivo;
   const trocarPara = useRef<((t: Tentativa[]) => void) | null>(null);
   const caixa = useRef<HTMLDivElement>(null);
@@ -314,7 +316,7 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
   return (
     <div ref={caixa} className={`tvo-palco${recuo ? " com-painel" : ""}${mostrar ? " mostrando" : ""}${cheia ? " cheia" : ""}`}
       onPointerMove={(e) => { if (e.pointerType === "mouse") mexeu(); }}
-      onPointerDown={(e) => { if (e.pointerType !== "mouse") { if (mexendo && fase.tipo === "tocando" && e.target === video.current) setMexendo(false); else mexeu(); } }}>
+      onPointerDown={(e) => { if (e.pointerType !== "mouse") { if (deitado && painelAberto && e.target === video.current) { aoAlternarPainel(); setMexendo(false); } else if (mexendo && fase.tipo === "tocando" && e.target === video.current) setMexendo(false); else mexeu(); } }}>
       <video ref={video} className="tvo-video" playsInline autoPlay onDoubleClick={alternarTelaCheia} />
       <div className="tvo-veu-topo" aria-hidden="true" />
       <div className="tvo-veu-fundo" aria-hidden="true" />
@@ -394,7 +396,7 @@ function Palco({ canal, numero, celular, painelAberto, aoAlternarPainel, aoAnter
           {!celular && (
             <button type="button" className={`tvo-ctl tvo-ctl-canais${painelAberto ? " ativo" : ""}`} onClick={() => { mexeu(); aoAlternarPainel(); }}
               title={painelAberto ? "Fechar os canais (C)" : "Abrir os canais (C)"} aria-label="Canais" aria-pressed={painelAberto}>
-              <IconeCanais />{!painelAberto && <span className="tvo-pulso" aria-hidden="true" />}
+              <IconeCanais />{deitado ? "Canais" : !painelAberto && <span className="tvo-pulso" aria-hidden="true" />}
             </button>
           )}
           {aoAnterior && <button type="button" className="tvo-ctl" onClick={() => { mexeu(); aoAnterior(); }} title="Canal anterior (PgUp)" aria-label="Canal anterior"><IconeAnterior /></button>}
@@ -680,13 +682,24 @@ function GuiaPorCima({ pilulas, canaisDe, ativo, aoTocar, aoFechar }: {
 /* ───────────── A tela ───────────── */
 
 export default function TvAoVivo({ route }: { route: Route }) {
-  const celular = useEhCelular();
+  const noCelular = useEhCelular();
+  const viradoDeLado = useDeitado();
   const q = route.query;
   const [filtro, setFiltro] = useState(() => (q.get("jogos") ? "jogos" : q.get("cat") || "todos"));
   const [busca, setBusca] = useState(() => q.get("q") ?? "");
   const [guia, setGuia] = useState(() => q.get("view") === "guia");
   const [painelAberto, setPainelAberto] = useState(true);
   const [canal, setCanal] = useState<Canal | null>(() => canalDoEndereco(q) ?? ler<Canal | null>(CHAVE_ULTIMO, null));
+  // Celular deitado com um canal: o vídeo ocupa a tela toda e os canais abrem por
+  // cima, ao lado. Em pé (ou sem canal), o vídeo no alto e a lista embaixo.
+  const deitado = viradoDeLado && !pecasDaTv.Canais && !!canal;
+  const celular = noCelular && !deitado;
+  const [estavaDeitado, setEstavaDeitado] = useState(deitado);
+  if (estavaDeitado !== deitado) {
+    setEstavaDeitado(deitado);
+    setPainelAberto(!deitado); // virou o celular vendo um canal: o vídeo, sem nada na frente
+  }
+  useClasseDaPagina("tv-cheia", deitado && !painelAberto);
   const [favoritos, setFavoritos] = useState<Canal[]>(() => ler<Canal[]>(chaveFavoritos(), []));
 
   // Os canais de todos os add-ons juntos, por categoria, com o que passa agora.
@@ -859,7 +872,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
   const fecharGuia = useCallback(() => setGuia(false), []);
 
   const CanaisTv = pecasDaTv.Canais;
-  // Na TV, escolher um canal abre ele na tela toda.
+  // Na TV e no celular deitado, escolher um canal abre ele na tela toda.
   const tocarNaTv = useCallback((c: Canal) => { tocar(atualizado(c)); setPainelAberto(false); }, [tocar, atualizado]);
   const cheiaNaTv = !!CanaisTv && !painelAberto && !!canal;
   useEffect(() => {
@@ -891,9 +904,9 @@ export default function TvAoVivo({ route }: { route: Route }) {
 
   return (
     <Tela className="tela-tvo">
-      <div className={`tvo${celular ? " celular" : ""}${painelAberto ? " painel-aberto" : ""}${canalNaTela ? " tocando" : ""}`}>
+      <div className={`tvo${celular ? " celular" : ""}${deitado ? " deitado" : ""}${painelAberto ? " painel-aberto" : ""}${canalNaTela ? " tocando" : ""}`}>
         {(!celular || canalNaTela) && (
-          <Palco key="palco" canal={canalNaTela} numero={canalNaTela ? numeroDe(canalNaTela) : undefined} celular={celular} painelAberto={painelAberto}
+          <Palco key="palco" canal={canalNaTela} numero={canalNaTela ? numeroDe(canalNaTela) : undefined} celular={celular} deitado={deitado} painelAberto={painelAberto}
             aoAlternarPainel={() => setPainelAberto((v) => !v)} aoAbrirGuia={() => setGuia(true)}
             aoNumero={irParaNumero} favorito={!!canalNaTela && favSet.has(chave(canalNaTela))} aoFavoritar={() => canalNaTela && favoritar(canalNaTela)}
             aoAnterior={zap ? () => zapear(-1) : undefined} aoProximo={zap ? () => zapear(1) : undefined} />
@@ -905,7 +918,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
         )}
         {!CanaisTv && (celular || painelAberto) && (
           <PainelCanais grupos={grupos} pilulas={pilulas} filtro={filtro} aoFiltrar={setFiltro} busca={busca} aoBuscar={setBusca}
-            ativo={atual} numeroDe={numeroDe} favoritos={favSet} aoFavoritar={favoritar} aoTocar={tocar}
+            ativo={atual} numeroDe={numeroDe} favoritos={favSet} aoFavoritar={favoritar} aoTocar={deitado ? tocarNaTv : tocar}
             total={tv.data?.total ?? 0} inline={celular} aoFechar={() => setPainelAberto(false)}
             carregando={carregando} buscandoMais={buscandoMais} erro={erro}
             aoTentar={() => (catAtiva ? setRodadaCat((r) => r + 1) : tv.reload())}

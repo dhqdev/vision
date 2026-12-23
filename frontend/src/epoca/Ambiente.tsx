@@ -444,6 +444,8 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
         if (!e.el.isConnected || e.fora) continue;
         const r = e.el.getBoundingClientRect();
         if (r.width < 24 || r.height < 4) continue;
+        // O menu em pé, na lateral (celular deitado), não tem um alto onde a neve assente.
+        if (r.height > r.width * 2) continue;
         const raio = Math.min(e.raio, r.height / 2);
         const monte = monteDe(e.chave, r.width, paleta.length);
         const alt = Math.ceil(ACIMA + raio + 2);

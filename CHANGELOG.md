@@ -16,6 +16,8 @@ em `Unreleased`).
 - Com vídeo tocando, a TV não apaga a tela; parado, o protetor de tela volta ao normal.
 - TV antiga ou fraca: as telas trocam sem animação, a lista de canais aparece por cima do vídeo e as capas carregam até em Android de antes do 7.1, que não conhece os certificados de hoje.
 - Na TV, o cartão que sai pela esquerda não passa mais por baixo dos ícones do menu.
+- Filmes, séries e canais abrem mais rápido e trocam menos de fonte: um erro passageiro do vídeo, que se resolve sozinho, fazia o Vision descartar uma fonte boa atrás da outra e deixar "Falha ao reproduzir" na tela com o filme já tocando. Vale para TV, celular e computador.
+- Ao tentar a mesma fonte pelo servidor, o filme continua do ponto salvo (antes podia voltar ao começo), e um vídeo que travava no meio por queda da conexão retoma sozinho.
 
 ## [0.27.1] - 2026-12-22
 

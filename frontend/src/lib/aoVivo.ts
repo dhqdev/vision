@@ -169,6 +169,9 @@ export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tent
           if (el.currentTime > 0 && d.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
           proxima();
         });
+        // Um erro do <video> aqui o hls.js resolve sozinho, sem perder a fonte (o que não
+        // tem jeito chega em Events.ERROR; e o prazo de `espera` continua valendo).
+        el.removeEventListener("error", aoErro);
         hls.loadSource(t.url);
         hls.attachMedia(el);
         tocar();

@@ -56,7 +56,10 @@ export function PreviaQuadro({ fonte, tempo, ativa }: { fonte: FontePrevia; temp
           else setFalhou(true);
           return;
         }
-        const h = new Hls({ startLevel: 0, maxBufferLength: 2, maxMaxBufferLength: 4, backBufferLength: 0, capLevelToPlayerSize: false }) as unknown as HlsMin;
+        const inteiro = new Hls({ startLevel: 0, maxBufferLength: 2, maxMaxBufferLength: 4, backBufferLength: 0, capLevelToPlayerSize: false });
+        // Os erros do vídeo o hls.js resolve sozinho; só os sem jeito desligam a miniatura.
+        inteiro.on(Hls.Events.ERROR, (_e, d) => { if (d.fatal) setFalhou(true); });
+        const h = inteiro as unknown as HlsMin;
         hls = h;
         h.loadSource(fonte.src);
         h.attachMedia(v);
@@ -148,7 +151,7 @@ export function PreviaQuadro({ fonte, tempo, ativa }: { fonte: FontePrevia; temp
             setBuscando(false);
             puxar();
           }}
-          onError={() => setFalhou(true)}
+          onError={() => { if (fonte.tipo !== "hls") setFalhou(true); }}
         />
       )}
       <canvas ref={canvasRef} className={`pv-previa-canvas${semCanvas ? " escondido" : ""}`} width={320} height={180} />

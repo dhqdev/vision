@@ -141,6 +141,8 @@ export default function Player() {
 
 /** A qualidade como a pessoa lê, pela resolução da fonte. */
 const nomeQualidade = (r?: number) => (!r ? "" : r >= 2000 ? "4K" : r >= 1000 ? "Full HD" : r >= 700 ? "HD" : "SD");
+const PAROU = (fontes: boolean) =>
+  fontes ? "A fonte parou de responder. Tente outro servidor nos ajustes ou volte e tente de novo." : "O vídeo parou de responder. Tente de novo em instantes ou escolha outro servidor nos ajustes.";
 const VERSAO: Record<string, string> = { dublado: "Dublado", legendado: "Legendado" };
 
 /** Idioma de uma legenda ou faixa como a pessoa lê (por, pob, pt-BR → Português). */
@@ -287,7 +289,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   const [velocidadeVideo, setVelocidadeVideo] = useState(1);
   const [atrasoLegenda, setAtrasoLegenda] = useState(0);
   /** Qualidades do HLS (canais ao vivo com várias resoluções), pelo hls.js. */
-  const hlsRef = useRef<{ currentLevel: number; levels: { height: number }[]; audioTrack: number; audioTracks: { name: string; lang?: string }[] } | null>(null);
+  const hlsRef = useRef<{ startLoad: () => void; currentLevel: number; levels: { height: number }[]; audioTrack: number; audioTracks: { name: string; lang?: string }[] } | null>(null);
   const [niveis, setNiveis] = useState<number[]>([]);
   const [nivel, setNivel] = useState(-1);
   const [faixasAudio, setFaixasAudio] = useState<Escolha[]>([]);
@@ -318,6 +320,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       if (podeViaServidor && !viaServidor && mode === "direct") {
         setMessage(fontes ? `${why} Tentando a mesma fonte pelo servidor do Vision…` : "Ajustando a conexão do vídeo…");
         setViaServidor(true);
+        resumeApplied.current = false; // o vídeo recomeça do zero: volta a valer o ponto salvo
         return;
       }
       failed.current = true;
@@ -367,6 +370,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     if (started.current) return;
     if (v && v.currentTime > 2) {
       started.current = true;
+      if (failed.current) setMessage(null); // demorou, mas tocou: o aviso de falha não vale mais
       reportPlayback(true);
     }
   }
@@ -558,7 +562,18 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           setFaixaAudio(String(hls.audioTrack));
         });
         hls.on(Hls.Events.ERROR, (_e, data) => {
-          if (data.fatal) fallback(fontes ? `Erro no canal/stream (${data.details}).` : "O canal parou de responder.");
+          if (!data.fatal) return;
+          if (!started.current) { fallback(fontes ? `Erro no canal/stream (${data.details}).` : "O canal parou de responder."); return; }
+          // Já tocando: continua do mesmo ponto em vez de deixar o vídeo congelado.
+          if (navigator.onLine === false) return; // o aviso "online" retoma
+          if (reinicios.current < 3) {
+            reinicios.current++;
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+            else hls.startLoad();
+            return;
+          }
+          setCarregando(false);
+          setMessage(PAROU(fontes));
         });
         destroy = () => { hlsRef.current = null; hls.destroy(); };
       });
@@ -727,7 +742,10 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
 
   function onError() {
     const v = videoRef.current;
-    console.warn("[player] o vídeo não abriu:", v?.error?.code ?? "sem código", v?.error?.message ?? "", mode, (v?.currentSrc ?? "").split("?")[0], "tempo", v?.currentTime);
+    // Com o hls.js, quem cuida do erro é ele: refaz a ligação e segue tocando, e só avisa
+    // (Events.ERROR, fatal) quando não tem jeito. Trocar aqui queimava uma fonte boa atrás da outra.
+    if (hlsRef.current && mode === "direct") return;
+    console.error("[player] o vídeo não abriu:", v?.error?.code ?? "sem código", v?.error?.message ?? "", mode, (v?.currentSrc ?? "").split("?")[0], "tempo", v?.currentTime);
     // Caiu a internet: espera ela voltar (o aviso "online" retoma do mesmo ponto).
     if (navigator.onLine === false) {
       setOffline(true);
@@ -759,7 +777,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     } else if (started.current) {
       // Já tocou e não voltou nem reconectando: avisa em vez de girar para sempre.
       setCarregando(false);
-      setMessage(fontes ? "A fonte parou de responder. Tente outro servidor nos ajustes ou volte e tente de novo." : "O vídeo parou de responder. Tente de novo em instantes ou escolha outro servidor nos ajustes.");
+      setMessage(PAROU(fontes));
     } else {
       fallback("Falha ao reproduzir esta fonte.");
     }
@@ -769,7 +787,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   function retomar() {
     const v = videoRef.current;
     if (!v) return;
-    if (pb.kind === "hls" && mode === "direct") return; // o hls.js já tenta de novo sozinho
+    if (pb.kind === "hls" && mode === "direct") { hlsRef.current?.startLoad(); return; } // o resto é com o hls.js
     const p = position();
     if (mode === "transcode") {
       setTranscodeStart(p);

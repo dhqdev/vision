@@ -10,9 +10,15 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-23
+
 - Busca: o título é achado pelo nome em português ou em inglês ("fome de poder" ou "the founder"), até com erro de digitação, e aparece com o nome em português. O que não tem a ver com o que foi digitado saiu dos resultados, e o mesmo título não aparece mais repetido.
 - Logos de título estragados (letras brancas num retângulo branco) dão lugar ao nome escrito, e os pretos ficam brancos para se ler no fundo escuro. O player mostra o nome em português.
 - Escolha um perfil: sem a linha fina em volta do botão; avatares do mesmo tamanho, nomes alinhados, o lápis ao lado do nome, e a lista rola quando há muitos perfis.
+
+### Novidades
+
+- **busca:** acha o título em português ou inglês; logos estragados e tela de perfis (c9dd5a7)
 
 ## [0.30.0] - 2026-12-23
 
@@ -523,7 +529,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.30.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.31.0...HEAD
+[0.31.0]: https://github.com/dhqdev/vision/releases/tag/v0.31.0
 [0.30.0]: https://github.com/dhqdev/vision/releases/tag/v0.30.0
 [0.29.3]: https://github.com/dhqdev/vision/releases/tag/v0.29.3
 [0.29.2]: https://github.com/dhqdev/vision/releases/tag/v0.29.2

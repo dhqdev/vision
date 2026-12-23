@@ -10,8 +10,14 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.29.3] - 2026-12-23
+
 - Suspender ou apagar uma conta, desconectar os aparelhos ou trocar a senha tira a pessoa na hora, até no meio do filme. Antes, quem já estava dentro continuava assistindo por até uma hora.
 - Documentação da API: as rotas que confirmam a TV, conferem o PIN e testam a notificação aparecem como "usuário logado", e as da verificação em duas etapas, como "super admin". Elas sempre exigiram isso; a página dizia "público".
+
+### Correções
+
+- **contas:** suspender, apagar ou desconectar tira a pessoa na hora (7ecb34c)
 
 ## [0.29.2] - 2026-12-23
 
@@ -503,7 +509,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.29.2...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.29.3...HEAD
+[0.29.3]: https://github.com/dhqdev/vision/releases/tag/v0.29.3
 [0.29.2]: https://github.com/dhqdev/vision/releases/tag/v0.29.2
 [0.29.1]: https://github.com/dhqdev/vision/releases/tag/v0.29.1
 [0.29.0]: https://github.com/dhqdev/vision/releases/tag/v0.29.0

@@ -10,12 +10,23 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.29.2] - 2026-12-23
+
 - Player: quando a fonte aceita a conexão e não manda nada, o Vision troca para a próxima em cerca de 25 segundos. Antes eram mais de um minuto e meio em "Preparando o vídeo…".
 - Painel do administrador: abrir os gráficos não segura mais as telas nem o ponto salvo de quem está assistindo.
 - Legendas: um complemento lento não segura mais as legendas que os outros já entregaram.
 - Conta: ela não sai mais sozinha quando o servidor reinicia, quando há duas abas abertas ou quando a senha atual é digitada errada na troca de senha. Os avisos de erro que apareciam em inglês estão em português.
 - TV: o Voltar de um gênero, de um streaming ou de um catálogo cai no mesmo cartão de onde a pessoa saiu, e não mais no alto da tela.
 - TV: a busca mostra as cinco colunas inteiras, sem cortar a capa da direita, e abrir um gênero deixa o foco nele.
+
+### Correções
+
+- **tv:** o Voltar cai no mesmo cartão, a busca cabe na tela e fonte muda não prende mais o player (15dd941)
+- **app:** a conta não sai mais sozinha quando o servidor reinicia ou há duas abas (92235f4)
+
+### Outras mudanças
+
+- **backend:** o painel e as gravações não seguram mais as telas de quem assiste (1b32a19)
 
 ## [0.29.1] - 2026-12-23
 
@@ -489,7 +500,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.29.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.29.2...HEAD
+[0.29.2]: https://github.com/dhqdev/vision/releases/tag/v0.29.2
 [0.29.1]: https://github.com/dhqdev/vision/releases/tag/v0.29.1
 [0.29.0]: https://github.com/dhqdev/vision/releases/tag/v0.29.0
 [0.28.1]: https://github.com/dhqdev/vision/releases/tag/v0.28.1

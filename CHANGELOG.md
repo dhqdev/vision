@@ -10,6 +10,8 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-23
+
 - Vision na TV pelo notebook: em `vision.tekvosoft.com/instalar` você baixa um programa (Windows, Mac ou Linux) que acha as TVs no seu Wi-Fi e coloca o Vision na que você escolher. Se faltar liberar algo na TV, ele mostra cada passo com desenho e segue sozinho quando você liga.
 - App do Vision para Android TV, Google TV, Fire TV e TV Box (Android 5 ou mais novo): fica junto dos outros apps da TV, usa as teclas do controle e abre sempre na última versão, sem reinstalar.
 - TV LG: o Vision abre na hora no navegador da TV, ou vira um app dela pelo modo desenvolvedor (o programa guia). TV Samsung: abre no navegador da TV.
@@ -20,6 +22,31 @@ em `Unreleased`).
 - A busca de fontes não termina mais com um link que não toca aqui (página externa, usenet, torrent com o motor desligado): espera o add-on que tem o vídeo de verdade, como o FenixFlix. Aparecem menos títulos com "Nenhuma versão toca".
 - Um erro passageiro do vídeo, que se resolve sozinho, não troca mais de fonte (TV, celular e computador). Uma fonte que quebra sem parar passa a vez.
 - Ao tentar a mesma fonte pelo servidor, o filme continua do ponto salvo (antes podia voltar ao começo), e um vídeo que travava no meio por queda da conexão retoma sozinho.
+
+### Novidades
+
+- **tv:** app para Android TV e instalador do notebook que acha a TV (c5949de)
+
+### Correções
+
+- **streams:** só uma fonte que toca encerra a espera pelos add-ons (a08e235)
+- **player:** capa que falha no Android não é mais tomada por erro do filme (2142b66)
+- **player:** fonte que quebra sem parar passa a vez; retomada não conta como tocada (4f6a12e)
+- **player:** erro passageiro do vídeo não descarta mais uma fonte boa (25a80cf)
+- **tv:** lista de canais aparece por cima do vídeo nas TVs antigas (c9244fa)
+- **tv:** capas e site abrem em Android de antes do 7.1, que não conhece a Let's Encrypt (7f890ea)
+- **tv:** fileira não passa mais por baixo do menu e fontes repetidas ganham número (22a11b9)
+
+### Outras mudanças
+
+- CHANGELOG das fontes (715e68a)
+- **tv:** conta as fontes de que o player desistiu (5f8cf0d)
+- **tv:** registra por que um vídeo não abriu (1ed465f)
+- **tv:** motivo de o app sair da frente (4f0a7f2)
+- CHANGELOG das TVs antigas (ec54880)
+- **tv:** abre a janela do instalador no Windows e no Mac e limita o tempo do emulador (daf8a61)
+- **tv:** ficha e canal ao vivo no emulador (d13897d)
+- **tv:** Vision na TV no README e no CHANGELOG (0a92289)
 
 ## [0.27.1] - 2026-12-22
 
@@ -415,7 +442,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.27.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.28.0...HEAD
+[0.28.0]: https://github.com/dhqdev/vision/releases/tag/v0.28.0
 [0.27.1]: https://github.com/dhqdev/vision/releases/tag/v0.27.1
 [0.27.0]: https://github.com/dhqdev/vision/releases/tag/v0.27.0
 [0.26.0]: https://github.com/dhqdev/vision/releases/tag/v0.26.0

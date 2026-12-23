@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { contaDoAdmin, currentUser, onAuthChange, voltarParaAdmin } from "./api";
+import { useBloqueio } from "./assinatura/estado";
+import { TelaBloqueio } from "./assinatura/TelaBloqueio";
 import { RaizChat } from "./chat/RaizChat";
 import { CuboCarregando } from "./components/Carregando";
 import { RaizDialogos } from "./components/Dialogo";
@@ -21,6 +23,7 @@ import { carregarPerfis } from "./perfis/perfis";
 import Addons from "./pages/Addons";
 import Admin from "./pages/Admin";
 import Ajustes from "./pages/Ajustes";
+import Assinatura from "./pages/Assinatura";
 import Streaming from "./pages/Streaming";
 import Console from "./pages/Console";
 import Detail, { noPlayer } from "./pages/Detail";
@@ -89,6 +92,8 @@ function telaDa(route: Route, user: User): ReactNode {
       return <Streaming route={route} />;
     case "ajustes":
       return <Ajustes user={user} />;
+    case "assinatura":
+      return <Assinatura user={user} />;
     case "addons":
       return administra(user) ? <Miolo><Addons /></Miolo> : <Restrito texto="Os add-ons são cuidados pela administração: todo o conteúdo já está nas abas Filmes, Séries e TV ao vivo." />;
     case "settings":
@@ -137,6 +142,9 @@ export default function App() {
   const clima = useClima();
   const climaPausado = useClimaPausado();
   const [notice, setNotice] = useState<string | null>(null);
+
+  // Sem assinatura em dia (com a cobrança ligada), o app dá lugar à tela de planos.
+  const bloqueio = useBloqueio(user?.id);
 
   useEffect(() => onAuthChange(setUser), []);
   useEffect(() => {
@@ -193,9 +201,9 @@ export default function App() {
   // O player fechando: fica mais um instante por cima do catálogo, saindo. Com o
   // vídeo seguindo na janela flutuante, ele encolhe para o canto onde ela fica.
   const noPlayerAgora = route.parts[0] === "player";
-  useClasseDaPagina("player-aberto", noPlayerAgora && !!user);
+  useClasseDaPagina("player-aberto", noPlayerAgora && !!user && !bloqueio);
   // As telas com o menu do celular (deitado, ele fica na lateral e o conteúdo começa depois dele).
-  useClasseDaPagina("com-menu", !!user && !["conectar-tv", "instalar", "login"].includes(route.parts[0] ?? ""));
+  useClasseDaPagina("com-menu", !!user && !bloqueio && !["conectar-tv", "instalar", "login"].includes(route.parts[0] ?? ""));
   const [playerNaTela, setPlayerNaTela] = useState(noPlayerAgora);
   const [aberturasDoPlayer, setAberturasDoPlayer] = useState(0);
   const [fechandoPlayer, setFechandoPlayer] = useState<"" | "leve" | "janela">("");
@@ -237,6 +245,17 @@ export default function App() {
   }
   if (conectandoTv) return <Suspense fallback={null}><ConectarTv /></Suspense>;
   if (route.parts[0] === "login") return null;
+  if (bloqueio) {
+    return (
+      <div className="app-vision">
+        <TelaBloqueio user={user} assinatura={bloqueio.subscription} />
+        <RaizChat />
+        <RaizDialogos />
+        <FaixaEntrouComo user={user} />
+        <AvisoConexao />
+      </div>
+    );
+  }
 
   const secao = fundo ? secaoDa(fundo) : null;
 

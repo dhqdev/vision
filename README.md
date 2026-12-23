@@ -202,6 +202,21 @@ do painel do Ovion:
 
 Não há assinaturas, planos nem pagamentos.
 
+#### Cobrança (Mercado Pago)
+
+O Vision pode cobrar uma assinatura por Pix, com o dinheiro caindo direto na sua conta do Mercado
+Pago. **Sem o Access Token salvo, a cobrança fica desligada e ninguém é bloqueado.** Para ligar:
+
+1. No Mercado Pago, em *Suas integrações*, crie uma aplicação e copie o **Access Token** de produção
+   (não a Public Key).
+2. Em `/admin` › **Pagamentos** › **Configuração**, cole o token: ele é conferido na hora. Ali também
+   ficam os dias de teste grátis e um Pix de teste de R$ 1,00.
+3. Opcional: cadastre o webhook `https://SEU-ENDERECO/api/pagamentos/mercadopago` (evento
+   *Pagamentos*) e salve a assinatura secreta. Sem ele, o app confere o Pix enquanto mostra o QR Code.
+
+Com a cobrança ligada, quem não é administrador ganha o teste grátis uma vez e, depois, precisa de um
+plano em dia para assistir. Os preços e as durações ficam em **Planos**.
+
 #### Telegram
 
 Tudo é configurado no painel, na aba **Telegram** (nada na stack): token do

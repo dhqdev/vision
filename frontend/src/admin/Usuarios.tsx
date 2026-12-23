@@ -1,4 +1,4 @@
-/** Aba Usuários: a lista, criar conta e a ficha completa de cada um (desenho do Ovion, sem assinaturas). */
+/** Aba Usuários: a lista, criar conta e a ficha completa de cada um (desenho do Ovion). */
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { entrarComoConta, mediaUrl } from "../api";
 import { avatarUrl } from "../perfis/perfis";
@@ -7,6 +7,7 @@ import {
   adminApi, data, dataHora, duracao, haQuanto,
   type Acesso, type DetalheUsuario, type Reproducao, type Sessao, type UsuarioPainel,
 } from "./api";
+import { AssinaturaDoUsuario } from "./Cobranca";
 import { COR } from "./cores";
 import { GraficoBarras } from "./Graficos";
 import {
@@ -270,7 +271,7 @@ export function TabelaReproducoes({ lista, comUsuario, aoAbrir }: { lista: Repro
 
 /* ───────────── um usuário, por inteiro ───────────── */
 
-type AbaUsuario = "resumo" | "assistido" | "perfis" | "aparelhos" | "acessos" | "dados";
+type AbaUsuario = "resumo" | "assinatura" | "assistido" | "perfis" | "aparelhos" | "acessos" | "dados";
 
 export function DetalheDoUsuario({ id, eu, aoVoltar, abrirConversa }: { id: string; eu: User; aoVoltar: () => void; abrirConversa: (id: string) => void }) {
   const [d, setD] = useState<DetalheUsuario | null>(null);
@@ -293,6 +294,7 @@ export function DetalheDoUsuario({ id, eu, aoVoltar, abrirConversa }: { id: stri
   const criados = d.profiles.filter((p) => p.id !== u.id).length;
   const abas: [AbaUsuario, string][] = [
     ["resumo", "Resumo"],
+    ...(u.role === "admin" ? [] : [["assinatura", "Assinatura"] as [AbaUsuario, string]]),
     ["assistido", `Assistido (${d.playback.length})`],
     ["perfis", `Perfis (${Math.max(1, d.profiles.length)})`],
     ["aparelhos", `Aparelhos (${d.sessions.length})`],
@@ -379,6 +381,7 @@ export function DetalheDoUsuario({ id, eu, aoVoltar, abrirConversa }: { id: stri
           </section>
         </div>
       )}
+      {aba === "assinatura" && <AssinaturaDoUsuario u={u} />}
       {aba === "assistido" && <TabelaReproducoes lista={d.playback} />}
       {aba === "perfis" && <ListaPerfis perfis={d.profiles} donoId={u.id} />}
       {aba === "aparelhos" && (

@@ -1,6 +1,23 @@
 /** Chamadas do painel do super admin (/api/superadmin/*) e os tipos das respostas. */
 import { del, enc, get, patch, post, put } from "../api";
+import type { Assinatura, Pagamento, Plano } from "../assinatura/estado";
 import type { TokenPair, User } from "../types";
+
+export type { Assinatura, Pagamento, Plano };
+
+/** A cobrança pelo Mercado Pago (o Access Token nunca volta inteiro para o navegador). */
+export interface Cobranca {
+  enabled: boolean;
+  tokenStart: string;
+  tokenEnd: string;
+  test: boolean;
+  secretSaved: boolean;
+  account: string;
+  checkedAt?: number;
+  error: string;
+  trialDays: number;
+  webhookUrl: string;
+}
 
 /* ───────────── verificação em duas etapas ───────────── */
 
@@ -389,6 +406,20 @@ export const adminApi = {
   atualizacao: (forcar = false) => get<Atualizacao>(`/api/superadmin/update${q({ refresh: forcar })}`),
   aplicarAtualizacao: () => post<{ ok: boolean }>("/api/superadmin/update"),
   atualizarSozinho: (auto: boolean) => patch<Atualizacao>("/api/superadmin/update", { auto }),
+
+  planos: () => get<{ plans: Plano[] }>("/api/superadmin/plans").then((r) => r.plans),
+  salvarPlano: (id: number | null, p: Partial<Plano>) => (id ? patch<Plano>(`/api/superadmin/plans/${id}`, p) : post<Plano>("/api/superadmin/plans", p)),
+  apagarPlano: (id: number) => del<{ deactivated: boolean }>(`/api/superadmin/plans/${id}`),
+  assinaturas: (userId = "") => get<{ subscriptions: Assinatura[] }>(`/api/superadmin/subscriptions${q({ userId })}`).then((r) => r.subscriptions),
+  criarAssinatura: (corpo: Record<string, unknown>) => post<Assinatura>("/api/superadmin/subscriptions", corpo),
+  editarAssinatura: (id: number, corpo: Record<string, unknown>) => patch<Assinatura>(`/api/superadmin/subscriptions/${id}`, corpo),
+  renovarAssinatura: (id: number, days: number) => post<Assinatura>(`/api/superadmin/subscriptions/${id}/renew`, { days }),
+  pagamentos: (userId = "") => get<{ payments: Pagamento[] }>(`/api/superadmin/payments${q({ userId })}`).then((r) => r.payments),
+  cobranca: () => get<Cobranca>("/api/superadmin/billing"),
+  salvarCobranca: (corpo: { token?: string; secret?: string; trialDays?: number }) => patch<Cobranca>("/api/superadmin/billing", corpo),
+  testarCobranca: () => post<Cobranca>("/api/superadmin/billing/check"),
+  pixDeTeste: () => post<{ id: string; code: string; expiresAt: number }>("/api/superadmin/billing/test-pix"),
+  situacaoPixDeTeste: (id: string) => get<{ status: string }>(`/api/superadmin/billing/test-pix/${enc(id)}`),
 
   telegram: () => get<PainelTelegram>("/api/superadmin/telegram"),
   ajustarTelegram: (m: Partial<AjustesTelegram>) => patch<PainelTelegram>("/api/superadmin/telegram", m),

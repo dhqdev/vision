@@ -34,6 +34,7 @@ export function secaoDa(route: Route): Secao {
     case "addons":
       return "addons";
     case "ajustes":
+    case "assinatura":
     case "settings":
     case "admin":
     case "superadmin":

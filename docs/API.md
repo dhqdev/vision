@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 171 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 192 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -23,6 +23,7 @@ interface tem exemplos prontos de cada tópico.
 | [Sistema](#sistema) | 7 | Saúde do servidor, versão, recursos habilitados e esta documentação. |
 | [Autenticação](#autenticação) | 12 | Cadastro, login, renovação de tokens e a conta do usuário. |
 | [Perfis](#perfis) | 5 | Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo. |
+| [Assinatura](#assinatura) | 6 | Assinatura da conta e pagamento por Pix pelo Mercado Pago. A cobrança fica desligada até o super admin salvar o Access Token no painel (`/admin` › Pagamentos): sem ele, todos usam o app como sempre. Ligada, cada cliente ganha o teste grátis e depois precisa de um plano; sem assinatura, as rotas que tocam vídeo respondem 402 `subscription_required`. Administradores não pagam. Valores em centavos e datas em milissegundos (Unix). |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
 | [Descoberta](#descoberta) | 22 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
@@ -34,7 +35,7 @@ interface tem exemplos prontos de cada tópico.
 | [Admin](#admin) | 5 | Administração: estatísticas, usuários e cache. |
 | [Mensagens](#mensagens) | 18 | Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte. |
 | [Super Admin](#super-admin) | 12 | Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD). |
-| [Painel](#painel) | 28 | Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado). |
+| [Painel](#painel) | 43 | Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado). |
 | [Telegram](#telegram) | 7 | Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição. |
 
 ## Sistema
@@ -399,6 +400,98 @@ Respostas:
 - `200`: PIN certo (ou perfil sem PIN): `{profile}`
 - `403`: PIN incorreto (`wrong_pin`)
 
+## Assinatura
+
+Assinatura da conta e pagamento por Pix pelo Mercado Pago. A cobrança fica desligada até o super admin salvar o Access Token no painel (`/admin` › Pagamentos): sem ele, todos usam o app como sempre. Ligada, cada cliente ganha o teste grátis e depois precisa de um plano; sem assinatura, as rotas que tocam vídeo respondem 402 `subscription_required`. Administradores não pagam. Valores em centavos e datas em milissegundos (Unix).
+
+| Método | Rota | Acesso | O que faz |
+|---|---|---|---|
+| `GET` | `/api/billing` | usuário logado | Situação da conta: cobrança ligada, acesso liberado e assinatura |
+| `GET` | `/api/billing/plans` | usuário logado | Planos à venda, do mais barato para o mais caro |
+| `POST` | `/api/billing/pix` | usuário logado | Gera o Pix de um plano (ou devolve o que ainda está aberto) |
+| `GET` | `/api/billing/pix/{id}` | usuário logado | Confere no Mercado Pago se o Pix foi pago e libera os dias |
+| `GET` | `/api/billing/payments` | usuário logado | Os últimos 20 pagamentos da conta |
+| `POST` | `/api/pagamentos/mercadopago` | público | Aviso do Mercado Pago (webhook) |
+
+### `GET /api/billing`
+
+Situação da conta: cobrança ligada, acesso liberado e assinatura  
+Acesso: **usuário logado**
+
+No primeiro uso com a cobrança ligada, o cliente que nunca teve assinatura ganha o teste grátis aqui.
+
+Respostas:
+
+- `200`: enabled, allowed e subscription
+
+### `GET /api/billing/plans`
+
+Planos à venda, do mais barato para o mais caro  
+Acesso: **usuário logado**
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/billing/pix`
+
+Gera o Pix de um plano (ou devolve o que ainda está aberto)  
+Acesso: **usuário logado**
+
+O código vale 30 minutos. O pagamento se confirma sozinho, sem comprovante.
+
+Corpo (JSON):
+
+- `planId` (integer): Sem ele, o plano mais barato
+
+Respostas:
+
+- `200`: paymentId, code (copia e cola), priceCents, days e expiresAt
+- `400`: Plano indisponível
+- `409`: A cobrança não está ligada (billing_off)
+- `424`: O Mercado Pago recusou ou não respondeu
+- `429`: Mais de 20 Pix em 24 horas
+
+### `GET /api/billing/pix/{id}`
+
+Confere no Mercado Pago se o Pix foi pago e libera os dias  
+Acesso: **usuário logado**
+
+O app pergunta a cada poucos segundos enquanto mostra o QR Code.
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `200`: payment e allowed
+- `404`: Não é um pagamento desta conta
+
+### `GET /api/billing/payments`
+
+Os últimos 20 pagamentos da conta  
+Acesso: **usuário logado**
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/pagamentos/mercadopago`
+
+Aviso do Mercado Pago (webhook)  
+Acesso: **público**
+
+O aviso só faz o servidor consultar o pagamento no Mercado Pago: nada é aprovado pelo corpo. Com a assinatura secreta salva no painel, o cabeçalho `x-signature` também é conferido.
+
+Parâmetros:
+
+- `data.id` (string, na query)
+
+Respostas:
+
+- `200`: Sempre, para o Mercado Pago não repetir o aviso
+
 ## Add-ons
 
 Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos.
@@ -636,7 +729,7 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 | `GET` | `/api/trending` | usuário logado | Em alta na semana (TMDB, pt-BR), o fundo da escolha de perfil |
 | `GET` | `/api/details/{type}/{id}` | usuário logado | Ficha do TMDB em pt-BR (capa, fundo, logo, sinopse, elenco, trailer, onde assistir) |
 | `GET` | `/api/details/{type}/{id}/season/{season}` | usuário logado | Episódios de uma temporada pelo TMDB (títulos e sinopses em pt-BR, imagens, duração) |
-| `GET` | `/api/streams/{type}/{id}` | usuário logado | Streams de todos os add-ons, com a melhor fonte já escolhida automaticamente |
+| `GET` | `/api/streams/{type}/{id}` | usuário logado (com assinatura, se a cobrança estiver ligada) | Streams de todos os add-ons, com a melhor fonte já escolhida automaticamente |
 | `POST` | `/api/streams/report` | usuário logado | O player informa se a fonte tocou (alimenta o ranking automático) |
 | `GET` | `/api/subtitles/{type}/{id}` | usuário logado | Legendas de todos os add-ons (com vttUrl assinada), idiomas preferidos primeiro |
 | `GET` | `/api/providers` | usuário logado | Os serviços de streaming para navegar no Início (Netflix, Prime Video, Disney+, Max, Apple TV+, Globoplay, Paramount+, Crunchyroll), com logo |
@@ -919,7 +1012,7 @@ Respostas:
 ### `GET /api/streams/{type}/{id}`
 
 Streams de todos os add-ons, com a melhor fonte já escolhida automaticamente  
-Acesso: **usuário logado**
+Acesso: **usuário logado (com assinatura, se a cobrança estiver ligada)**
 
 Para séries use o id do vídeo, ex. `tt0944947:1:1`.
 
@@ -1433,11 +1526,11 @@ Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodific
 
 | Método | Rota | Acesso | O que faz |
 |---|---|---|---|
-| `POST` | `/api/stream/resolve` | usuário logado | Gera URLs assinadas para qualquer stream (objeto Stremio, URL, magnet ou info hash) |
+| `POST` | `/api/stream/resolve` | usuário logado (com assinatura, se a cobrança estiver ligada) | Gera URLs assinadas para qualquer stream (objeto Stremio, URL, magnet ou info hash) |
 | `GET` | `/api/stream/torrents` | usuário logado | Torrents ativos no motor |
 | `GET` | `/api/stream/torrents/{infoHash}` | usuário logado | Estatísticas de um torrent (peers, velocidade, arquivos) |
 | `DELETE` | `/api/stream/torrents/{infoHash}` | admin | Remove o torrent e seus dados (admin) |
-| `POST` | `/api/stream/torrents/{infoHash}/inspect` | usuário logado | Busca os metadados do torrent e lista os arquivos com URLs assinadas |
+| `POST` | `/api/stream/torrents/{infoHash}/inspect` | usuário logado (com assinatura, se a cobrança estiver ligada) | Busca os metadados do torrent e lista os arquivos com URLs assinadas |
 | `GET` | `/api/stream/torrents/{infoHash}/{fileIdx}/opensubhash` | usuário logado | Hash OpenSubtitles do arquivo (para legendas sincronizadas) |
 | `GET` | `/api/stream/torrent/{infoHash}/{fileIdx}` | URL assinada | Mídia: arquivo do torrent via HTTP com Range (URL assinada) |
 | `HEAD` | `/api/stream/torrent/{infoHash}/{fileIdx}` | URL assinada | Mídia: tamanho e tipo do arquivo do torrent, sem o conteúdo |
@@ -1455,7 +1548,7 @@ Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodific
 ### `POST /api/stream/resolve`
 
 Gera URLs assinadas para qualquer stream (objeto Stremio, URL, magnet ou info hash)  
-Acesso: **usuário logado**
+Acesso: **usuário logado (com assinatura, se a cobrança estiver ligada)**
 
 Corpo (JSON):
 
@@ -1505,7 +1598,7 @@ Respostas:
 ### `POST /api/stream/torrents/{infoHash}/inspect`
 
 Busca os metadados do torrent e lista os arquivos com URLs assinadas  
-Acesso: **usuário logado**
+Acesso: **usuário logado (com assinatura, se a cobrança estiver ligada)**
 
 Parâmetros:
 
@@ -2090,23 +2183,23 @@ Add-ons do sistema (ativos para todos), status de cada um, ranking automático d
 
 | Método | Rota | Acesso | O que faz |
 |---|---|---|---|
-| `GET` | `/api/superadmin/addons` | público | Add-ons do sistema com status (HTTP, latência, teste de streams, disponibilidade) |
-| `POST` | `/api/superadmin/addons` | público | Ativa um add-on para todos |
-| `PUT` | `/api/superadmin/addons/order` | público | Ordem dos add-ons do sistema (o primeiro com meta responde os detalhes) |
-| `POST` | `/api/superadmin/addons/check` | público | Verifica todos os add-ons do sistema agora |
-| `GET` | `/api/superadmin/addons/{key}` | público | Um add-on do sistema |
-| `PATCH` | `/api/superadmin/addons/{key}` | público | Ativa/desativa, anota, troca a URL (add-on reconfigurado) ou fixa a seção do app |
-| `DELETE` | `/api/superadmin/addons/{key}` | público | Remove um add-on do sistema |
-| `POST` | `/api/superadmin/addons/{key}/check` | público | Verifica um add-on agora |
-| `GET` | `/api/superadmin/routing` | público | Melhor add-on agora, por tipo de conteúdo (ranking automático) |
-| `POST` | `/api/superadmin/routing/reset` | público | Zera as medições (o ranking recomeça) |
-| `GET` | `/api/superadmin/catalog/check` | público | Resultado/progresso da verificação do catálogo inteiro |
-| `POST` | `/api/superadmin/catalog/check` | público | Inicia (em segundo plano) a verificação de todos os add-ons do catálogo |
+| `GET` | `/api/superadmin/addons` | super admin | Add-ons do sistema com status (HTTP, latência, teste de streams, disponibilidade) |
+| `POST` | `/api/superadmin/addons` | super admin | Ativa um add-on para todos |
+| `PUT` | `/api/superadmin/addons/order` | super admin | Ordem dos add-ons do sistema (o primeiro com meta responde os detalhes) |
+| `POST` | `/api/superadmin/addons/check` | super admin | Verifica todos os add-ons do sistema agora |
+| `GET` | `/api/superadmin/addons/{key}` | super admin | Um add-on do sistema |
+| `PATCH` | `/api/superadmin/addons/{key}` | super admin | Ativa/desativa, anota, troca a URL (add-on reconfigurado) ou fixa a seção do app |
+| `DELETE` | `/api/superadmin/addons/{key}` | super admin | Remove um add-on do sistema |
+| `POST` | `/api/superadmin/addons/{key}/check` | super admin | Verifica um add-on agora |
+| `GET` | `/api/superadmin/routing` | super admin | Melhor add-on agora, por tipo de conteúdo (ranking automático) |
+| `POST` | `/api/superadmin/routing/reset` | super admin | Zera as medições (o ranking recomeça) |
+| `GET` | `/api/superadmin/catalog/check` | super admin | Resultado/progresso da verificação do catálogo inteiro |
+| `POST` | `/api/superadmin/catalog/check` | super admin | Inicia (em segundo plano) a verificação de todos os add-ons do catálogo |
 
 ### `GET /api/superadmin/addons`
 
 Add-ons do sistema com status (HTTP, latência, teste de streams, disponibilidade)  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2116,7 +2209,7 @@ Respostas:
 ### `POST /api/superadmin/addons`
 
 Ativa um add-on para todos  
-Acesso: **público**
+Acesso: **super admin**
 
 Informe a URL do manifest ou o id do catálogo. O manifest precisa responder; em seguida o add-on é verificado.
 
@@ -2135,7 +2228,7 @@ Respostas:
 ### `PUT /api/superadmin/addons/order`
 
 Ordem dos add-ons do sistema (o primeiro com meta responde os detalhes)  
-Acesso: **público**
+Acesso: **super admin**
 
 Corpo (JSON):
 
@@ -2148,7 +2241,7 @@ Respostas:
 ### `POST /api/superadmin/addons/check`
 
 Verifica todos os add-ons do sistema agora  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2157,7 +2250,7 @@ Respostas:
 ### `GET /api/superadmin/addons/{key}`
 
 Um add-on do sistema  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2170,7 +2263,7 @@ Respostas:
 ### `PATCH /api/superadmin/addons/{key}`
 
 Ativa/desativa, anota, troca a URL (add-on reconfigurado) ou fixa a seção do app  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2191,7 +2284,7 @@ Respostas:
 ### `DELETE /api/superadmin/addons/{key}`
 
 Remove um add-on do sistema  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2205,7 +2298,7 @@ Respostas:
 ### `POST /api/superadmin/addons/{key}/check`
 
 Verifica um add-on agora  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2218,7 +2311,7 @@ Respostas:
 ### `GET /api/superadmin/routing`
 
 Melhor add-on agora, por tipo de conteúdo (ranking automático)  
-Acesso: **público**
+Acesso: **super admin**
 
 Para cada tipo (filme, série, anime, TV ao vivo...): o líder atual,
 o ranking com as medições (nota 0–100, latência, respostas OK, fontes, qualidade,
@@ -2232,7 +2325,7 @@ Respostas:
 ### `POST /api/superadmin/routing/reset`
 
 Zera as medições (o ranking recomeça)  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2241,7 +2334,7 @@ Respostas:
 ### `GET /api/superadmin/catalog/check`
 
 Resultado/progresso da verificação do catálogo inteiro  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2250,7 +2343,7 @@ Respostas:
 ### `POST /api/superadmin/catalog/check`
 
 Inicia (em segundo plano) a verificação de todos os add-ons do catálogo  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2266,30 +2359,45 @@ Painel separado do super admin (`/admin`): números, gráficos, saúde do servid
 | `POST` | `/api/superadmin/2fa/setup` | super admin | Gera o segredo e o link otpauth:// do QR code (ainda não liga) |
 | `POST` | `/api/superadmin/2fa/enable` | super admin | Liga com o primeiro código; devolve o token e os 10 códigos de recuperação |
 | `POST` | `/api/superadmin/2fa/verify` | super admin | Confere um código (ou de recuperação) e devolve o token para X-Vision-2FA |
-| `POST` | `/api/superadmin/2fa/recovery-codes` | público | Gera novos códigos de recuperação (os antigos deixam de valer) |
-| `POST` | `/api/superadmin/2fa/disable` | público | Desliga a verificação (pede um código) |
-| `DELETE` | `/api/superadmin/2fa/devices` | público | Esquece todos os aparelhos lembrados |
-| `DELETE` | `/api/superadmin/2fa/devices/{id}` | público | Esquece um aparelho lembrado |
-| `GET` | `/api/superadmin/overview` | público | Números do painel: contas, assistindo agora, acessos, erros, títulos mais vistos, add-ons, Telegram |
-| `GET` | `/api/superadmin/charts` | público | Séries por dia (cadastros, logins, falhas, horas, espectadores, erros) e o período anterior |
-| `GET` | `/api/superadmin/monitor` | público | Saúde do servidor: banco, memória, disco, carga, torrents, ffmpeg, cache, quem assiste |
-| `GET` | `/api/superadmin/users` | público | Contas com sessões, horas em 30 dias, perfis e quem assiste agora |
-| `POST` | `/api/superadmin/users` | público | Cria uma conta |
-| `GET` | `/api/superadmin/users/{id}` | público | Ficha da conta: perfis, sessões, logins, reprodução, uso por dia, biblioteca, conversa |
-| `PATCH` | `/api/superadmin/users/{id}` | público | Altera nome, e-mail, papel, senha ou bloqueia |
-| `DELETE` | `/api/superadmin/users/{id}` | público | Apaga a conta e todos os dados |
-| `POST` | `/api/superadmin/users/{id}/impersonate` | público | Entrar como o cliente: devolve um par de tokens da conta (a sessão fica marcada) |
-| `POST` | `/api/superadmin/users/{id}/sessions/revoke` | público | Encerra todas as sessões da conta |
-| `GET` | `/api/superadmin/sessions` | público | Sessões ativas (um aparelho por linha) |
-| `DELETE` | `/api/superadmin/sessions/{id}` | público | Encerra uma sessão |
-| `GET` | `/api/superadmin/logins` | público | Tentativas de login (certas e erradas) e falhas por IP |
-| `GET` | `/api/superadmin/playback` | público | Reproduções recentes (ou só as de agora) |
-| `GET` | `/api/superadmin/errors` | público | Erros do servidor, do app e da reprodução |
-| `DELETE` | `/api/superadmin/errors` | público | Apaga todos os erros |
-| `DELETE` | `/api/superadmin/errors/{id}` | público | Apaga um erro |
-| `GET` | `/api/superadmin/update` | público | Versão rodando e a última publicada nos pacotes do GitHub (ghcr.io) |
-| `POST` | `/api/superadmin/update` | público | Atualiza agora (pede ao vision-updater ou chama o webhook) |
-| `PATCH` | `/api/superadmin/update` | público | Liga ou desliga a atualização sozinha |
+| `POST` | `/api/superadmin/2fa/recovery-codes` | super admin | Gera novos códigos de recuperação (os antigos deixam de valer) |
+| `POST` | `/api/superadmin/2fa/disable` | super admin | Desliga a verificação (pede um código) |
+| `DELETE` | `/api/superadmin/2fa/devices` | super admin | Esquece todos os aparelhos lembrados |
+| `DELETE` | `/api/superadmin/2fa/devices/{id}` | super admin | Esquece um aparelho lembrado |
+| `GET` | `/api/superadmin/overview` | super admin | Números do painel: contas, assistindo agora, acessos, erros, títulos mais vistos, add-ons, Telegram |
+| `GET` | `/api/superadmin/charts` | super admin | Séries por dia (cadastros, logins, falhas, horas, espectadores, erros) e o período anterior |
+| `GET` | `/api/superadmin/monitor` | super admin | Saúde do servidor: banco, memória, disco, carga, torrents, ffmpeg, cache, quem assiste |
+| `GET` | `/api/superadmin/users` | super admin | Contas com sessões, horas em 30 dias, perfis e quem assiste agora |
+| `POST` | `/api/superadmin/users` | super admin | Cria uma conta |
+| `GET` | `/api/superadmin/users/{id}` | super admin | Ficha da conta: perfis, sessões, logins, reprodução, uso por dia, biblioteca, conversa |
+| `PATCH` | `/api/superadmin/users/{id}` | super admin | Altera nome, e-mail, papel, senha ou bloqueia |
+| `DELETE` | `/api/superadmin/users/{id}` | super admin | Apaga a conta e todos os dados |
+| `POST` | `/api/superadmin/users/{id}/impersonate` | super admin | Entrar como o cliente: devolve um par de tokens da conta (a sessão fica marcada) |
+| `POST` | `/api/superadmin/users/{id}/sessions/revoke` | super admin | Encerra todas as sessões da conta |
+| `GET` | `/api/superadmin/sessions` | super admin | Sessões ativas (um aparelho por linha) |
+| `DELETE` | `/api/superadmin/sessions/{id}` | super admin | Encerra uma sessão |
+| `GET` | `/api/superadmin/logins` | super admin | Tentativas de login (certas e erradas) e falhas por IP |
+| `GET` | `/api/superadmin/playback` | super admin | Reproduções recentes (ou só as de agora) |
+| `GET` | `/api/superadmin/errors` | super admin | Erros do servidor, do app e da reprodução |
+| `DELETE` | `/api/superadmin/errors` | super admin | Apaga todos os erros |
+| `DELETE` | `/api/superadmin/errors/{id}` | super admin | Apaga um erro |
+| `GET` | `/api/superadmin/update` | super admin | Versão rodando e a última publicada nos pacotes do GitHub (ghcr.io) |
+| `POST` | `/api/superadmin/update` | super admin | Atualiza agora (pede ao vision-updater ou chama o webhook) |
+| `PATCH` | `/api/superadmin/update` | super admin | Liga ou desliga a atualização sozinha |
+| `GET` | `/api/superadmin/plans` | super admin | Todos os planos, com quantos assinantes cada um tem |
+| `POST` | `/api/superadmin/plans` | super admin | Cria um plano |
+| `PATCH` | `/api/superadmin/plans/{id}` | super admin | Muda um plano (quem já paga continua com o valor dele) |
+| `DELETE` | `/api/superadmin/plans/{id}` | super admin | Apaga um plano; com histórico, só tira da venda |
+| `GET` | `/api/superadmin/subscriptions` | super admin | Assinaturas, da mais nova para a mais antiga |
+| `POST` | `/api/superadmin/subscriptions` | super admin | Dá uma assinatura a uma conta |
+| `PATCH` | `/api/superadmin/subscriptions/{id}` | super admin | Muda uma assinatura (suspender, cancelar, reativar, datas, plano, valor) |
+| `DELETE` | `/api/superadmin/subscriptions/{id}` | super admin | Apaga uma assinatura |
+| `POST` | `/api/superadmin/subscriptions/{id}/renew` | super admin | Soma dias à assinatura e a reativa |
+| `GET` | `/api/superadmin/payments` | super admin | Os últimos 300 pagamentos (sem os Pix que não foram pagos) |
+| `GET` | `/api/superadmin/billing` | super admin | Configuração da cobrança (o Access Token nunca volta inteiro) |
+| `PATCH` | `/api/superadmin/billing` | super admin | Salva o Access Token, a assinatura secreta do webhook e os dias de teste |
+| `POST` | `/api/superadmin/billing/check` | super admin | Confere de novo o token salvo |
+| `POST` | `/api/superadmin/billing/test-pix` | super admin | Gera um Pix de verdade de R$ 1,00 para testar (não libera dias) |
+| `GET` | `/api/superadmin/billing/test-pix/{id}` | super admin | Situação do Pix de teste no Mercado Pago |
 
 ### `GET /api/superadmin/2fa`
 
@@ -2342,7 +2450,7 @@ Respostas:
 ### `POST /api/superadmin/2fa/recovery-codes`
 
 Gera novos códigos de recuperação (os antigos deixam de valer)  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2351,7 +2459,7 @@ Respostas:
 ### `POST /api/superadmin/2fa/disable`
 
 Desliga a verificação (pede um código)  
-Acesso: **público**
+Acesso: **super admin**
 
 Corpo (JSON):
 
@@ -2365,7 +2473,7 @@ Respostas:
 ### `DELETE /api/superadmin/2fa/devices`
 
 Esquece todos os aparelhos lembrados  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2374,7 +2482,7 @@ Respostas:
 ### `DELETE /api/superadmin/2fa/devices/{id}`
 
 Esquece um aparelho lembrado  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2387,7 +2495,7 @@ Respostas:
 ### `GET /api/superadmin/overview`
 
 Números do painel: contas, assistindo agora, acessos, erros, títulos mais vistos, add-ons, Telegram  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2396,7 +2504,7 @@ Respostas:
 ### `GET /api/superadmin/charts`
 
 Séries por dia (cadastros, logins, falhas, horas, espectadores, erros) e o período anterior  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2409,7 +2517,7 @@ Respostas:
 ### `GET /api/superadmin/monitor`
 
 Saúde do servidor: banco, memória, disco, carga, torrents, ffmpeg, cache, quem assiste  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2418,7 +2526,7 @@ Respostas:
 ### `GET /api/superadmin/users`
 
 Contas com sessões, horas em 30 dias, perfis e quem assiste agora  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2432,7 +2540,7 @@ Respostas:
 ### `POST /api/superadmin/users`
 
 Cria uma conta  
-Acesso: **público**
+Acesso: **super admin**
 
 Corpo (JSON):
 
@@ -2448,7 +2556,7 @@ Respostas:
 ### `GET /api/superadmin/users/{id}`
 
 Ficha da conta: perfis, sessões, logins, reprodução, uso por dia, biblioteca, conversa  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2461,7 +2569,7 @@ Respostas:
 ### `PATCH /api/superadmin/users/{id}`
 
 Altera nome, e-mail, papel, senha ou bloqueia  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2482,7 +2590,7 @@ Respostas:
 ### `DELETE /api/superadmin/users/{id}`
 
 Apaga a conta e todos os dados  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2495,7 +2603,7 @@ Respostas:
 ### `POST /api/superadmin/users/{id}/impersonate`
 
 Entrar como o cliente: devolve um par de tokens da conta (a sessão fica marcada)  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2508,7 +2616,7 @@ Respostas:
 ### `POST /api/superadmin/users/{id}/sessions/revoke`
 
 Encerra todas as sessões da conta  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2521,7 +2629,7 @@ Respostas:
 ### `GET /api/superadmin/sessions`
 
 Sessões ativas (um aparelho por linha)  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2534,7 +2642,7 @@ Respostas:
 ### `DELETE /api/superadmin/sessions/{id}`
 
 Encerra uma sessão  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2547,7 +2655,7 @@ Respostas:
 ### `GET /api/superadmin/logins`
 
 Tentativas de login (certas e erradas) e falhas por IP  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2563,7 +2671,7 @@ Respostas:
 ### `GET /api/superadmin/playback`
 
 Reproduções recentes (ou só as de agora)  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2577,7 +2685,7 @@ Respostas:
 ### `GET /api/superadmin/errors`
 
 Erros do servidor, do app e da reprodução  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2590,7 +2698,7 @@ Respostas:
 ### `DELETE /api/superadmin/errors`
 
 Apaga todos os erros  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2599,7 +2707,7 @@ Respostas:
 ### `DELETE /api/superadmin/errors/{id}`
 
 Apaga um erro  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2612,7 +2720,7 @@ Respostas:
 ### `GET /api/superadmin/update`
 
 Versão rodando e a última publicada nos pacotes do GitHub (ghcr.io)  
-Acesso: **público**
+Acesso: **super admin**
 
 Lê as tags da imagem `VISION_UPDATE_IMAGE` (padrão `ghcr.io/dhqdev/vision-api`) e pega a maior versão X.Y.Z. O que muda vem das releases do GitHub (`VISION_UPDATE_REPO`): `releases` traz todas as versões mais novas que a rodando (da mais nova para a mais velha), cada uma com as seções das notas (`sections: [{ title, items: [{ text, commit }] }]`), e `installed` a da versão rodando. `mode` diz como aplicar: `atualizador` (o serviço vision-updater da stack está rodando), `webhook` (VISION_UPDATE_WEBHOOK) ou vazio. `auto`: aplica sozinho quando sai versão nova. `updater.version` é a versão do script do vision-updater e `updater.outdated` diz que ele é antigo (atualiza, mas não limpa o Docker); `updaterService` é o serviço atual para colar na stack (o mesmo de `deploy/swarm/vision.yml`).
 
@@ -2627,7 +2735,7 @@ Respostas:
 ### `POST /api/superadmin/update`
 
 Atualiza agora (pede ao vision-updater ou chama o webhook)  
-Acesso: **público**
+Acesso: **super admin**
 
 O vision-updater baixa as imagens novas, reinicia o web e a API e depois limpa o que ficou sem uso no Docker: contêineres parados, imagens sem uso, volumes anônimos sem uso (Docker 23+; volumes com nome, como o vision_data, nunca) e o cache de build. O resultado aparece em `updater.last.message`.
 
@@ -2639,7 +2747,7 @@ Respostas:
 ### `PATCH /api/superadmin/update`
 
 Liga ou desliga a atualização sozinha  
-Acesso: **público**
+Acesso: **super admin**
 
 Corpo (JSON):
 
@@ -2649,24 +2757,249 @@ Respostas:
 
 - `200`: O mesmo de GET
 
+### `GET /api/superadmin/plans`
+
+Todos os planos, com quantos assinantes cada um tem  
+Acesso: **super admin**
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/superadmin/plans`
+
+Cria um plano  
+Acesso: **super admin**
+
+Corpo (JSON):
+
+- `name` (string)
+- `description` (string)
+- `priceCents` (integer)
+- `durationDays` (integer)
+- `active` (boolean)
+
+Respostas:
+
+- `201`: O plano
+- `400`: Dados inválidos
+
+### `PATCH /api/superadmin/plans/{id}`
+
+Muda um plano (quem já paga continua com o valor dele)  
+Acesso: **super admin**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Corpo (JSON):
+
+- `name` (string)
+- `description` (string)
+- `priceCents` (integer)
+- `durationDays` (integer)
+- `active` (boolean)
+
+Respostas:
+
+- `200`: O plano
+- `404`: Não existe
+
+### `DELETE /api/superadmin/plans/{id}`
+
+Apaga um plano; com histórico, só tira da venda  
+Acesso: **super admin**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `200`: deactivated diz se só saiu da venda
+
+### `GET /api/superadmin/subscriptions`
+
+Assinaturas, da mais nova para a mais antiga  
+Acesso: **super admin**
+
+Parâmetros:
+
+- `userId` (string, na query)
+
+Respostas:
+
+- `200`: OK
+
+### `POST /api/superadmin/subscriptions`
+
+Dá uma assinatura a uma conta  
+Acesso: **super admin**
+
+Corpo (JSON):
+
+- `userId` (string)
+- `planId` (integer): 0 = sem plano
+- `status` (string): valores: `active`, `suspended`, `cancelled`
+- `startsAt` (integer)
+- `expiresAt` (integer)
+- `days` (integer): Conta a partir do início
+- `lifetime` (boolean): Não vence
+- `priceCents` (integer)
+- `note` (string)
+
+Respostas:
+
+- `201`: A assinatura
+- `404`: Conta não encontrada
+
+### `PATCH /api/superadmin/subscriptions/{id}`
+
+Muda uma assinatura (suspender, cancelar, reativar, datas, plano, valor)  
+Acesso: **super admin**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Corpo (JSON):
+
+- `planId` (integer): 0 = sem plano
+- `status` (string): valores: `active`, `suspended`, `cancelled`
+- `startsAt` (integer)
+- `expiresAt` (integer)
+- `days` (integer): Conta a partir do início
+- `lifetime` (boolean): Não vence
+- `priceCents` (integer)
+- `note` (string)
+
+Respostas:
+
+- `200`: A assinatura
+- `400`: Dados inválidos
+
+### `DELETE /api/superadmin/subscriptions/{id}`
+
+Apaga uma assinatura  
+Acesso: **super admin**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Respostas:
+
+- `204`: Apagada
+
+### `POST /api/superadmin/subscriptions/{id}/renew`
+
+Soma dias à assinatura e a reativa  
+Acesso: **super admin**
+
+Parâmetros:
+
+- `id` (integer, na rota, obrigatório)
+
+Corpo (JSON):
+
+- `days` (integer): Sem ele, a duração do plano
+
+Respostas:
+
+- `200`: A assinatura
+
+### `GET /api/superadmin/payments`
+
+Os últimos 300 pagamentos (sem os Pix que não foram pagos)  
+Acesso: **super admin**
+
+Parâmetros:
+
+- `userId` (string, na query)
+- `status` (string, na query): valores: `pending`, `approved`, `refused`, `expired`
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/superadmin/billing`
+
+Configuração da cobrança (o Access Token nunca volta inteiro)  
+Acesso: **super admin**
+
+Respostas:
+
+- `200`: OK
+
+### `PATCH /api/superadmin/billing`
+
+Salva o Access Token, a assinatura secreta do webhook e os dias de teste  
+Acesso: **super admin**
+
+O token é conferido no Mercado Pago antes de salvar. Token vazio desliga a cobrança e libera todos.
+
+Corpo (JSON):
+
+- `token` (string): Access Token de produção (APP_USR-…)
+- `secret` (string)
+- `trialDays` (integer): 0 = sem teste grátis (padrão 1)
+
+Respostas:
+
+- `200`: A configuração
+- `400`: Token recusado ou Public Key no lugar dele
+
+### `POST /api/superadmin/billing/check`
+
+Confere de novo o token salvo  
+Acesso: **super admin**
+
+Respostas:
+
+- `200`: A configuração, com account ou error
+
+### `POST /api/superadmin/billing/test-pix`
+
+Gera um Pix de verdade de R$ 1,00 para testar (não libera dias)  
+Acesso: **super admin**
+
+Respostas:
+
+- `200`: id, code e expiresAt
+- `424`: O Mercado Pago recusou ou não respondeu
+
+### `GET /api/superadmin/billing/test-pix/{id}`
+
+Situação do Pix de teste no Mercado Pago  
+Acesso: **super admin**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Respostas:
+
+- `200`: status
+
 ## Telegram
 
 Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição.
 
 | Método | Rota | Acesso | O que faz |
 |---|---|---|---|
-| `GET` | `/api/superadmin/telegram` | público | Arquivo do Telegram: configuração, ajustes, fila com progresso, arquivados e falhas |
-| `PATCH` | `/api/superadmin/telegram` | público | Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot, converter outros formatos |
-| `PUT` | `/api/superadmin/telegram/credentials` | público | Salva o bot, o canal e o api_id/api_hash digitados no painel |
-| `POST` | `/api/superadmin/telegram/check` | público | Testa a conexão com o canal |
-| `POST` | `/api/superadmin/telegram/files` | público | Põe um título na fila de envio (com o stream de onde sai) |
-| `POST` | `/api/superadmin/telegram/files/{id}/retry` | público | Envia de novo |
-| `DELETE` | `/api/superadmin/telegram/files/{id}` | público | Tira do arquivo (e apaga a mensagem do canal) |
+| `GET` | `/api/superadmin/telegram` | super admin | Arquivo do Telegram: configuração, ajustes, fila com progresso, arquivados e falhas |
+| `PATCH` | `/api/superadmin/telegram` | super admin | Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot, converter outros formatos |
+| `PUT` | `/api/superadmin/telegram/credentials` | super admin | Salva o bot, o canal e o api_id/api_hash digitados no painel |
+| `POST` | `/api/superadmin/telegram/check` | super admin | Testa a conexão com o canal |
+| `POST` | `/api/superadmin/telegram/files` | super admin | Põe um título na fila de envio (com o stream de onde sai) |
+| `POST` | `/api/superadmin/telegram/files/{id}/retry` | super admin | Envia de novo |
+| `DELETE` | `/api/superadmin/telegram/files/{id}` | super admin | Tira do arquivo (e apaga a mensagem do canal) |
 
 ### `GET /api/superadmin/telegram`
 
 Arquivo do Telegram: configuração, ajustes, fila com progresso, arquivados e falhas  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2675,7 +3008,7 @@ Respostas:
 ### `PATCH /api/superadmin/telegram`
 
 Ajustes: ligado, limites de velocidade (sempre e com alguém assistindo), automático, menu do bot, converter outros formatos  
-Acesso: **público**
+Acesso: **super admin**
 
 Corpo (JSON):
 
@@ -2693,7 +3026,7 @@ Respostas:
 ### `PUT /api/superadmin/telegram/credentials`
 
 Salva o bot, o canal e o api_id/api_hash digitados no painel  
-Acesso: **público**
+Acesso: **super admin**
 
 Confere com o Telegram antes de salvar (o token é de um bot, o bot vê o canal e é administrador com permissão de publicar e apagar), guarda no banco e reconecta na hora, sem reiniciar o servidor. Campo vazio mantém o valor atual; `clear: true` desconecta. Depois de salvo pelo painel, as variáveis `VISION_TELEGRAM_*` da stack deixam de valer. O token e o api_hash nunca voltam nas respostas (só uma pista em `credentials`).
 
@@ -2714,7 +3047,7 @@ Respostas:
 ### `POST /api/superadmin/telegram/check`
 
 Testa a conexão com o canal  
-Acesso: **público**
+Acesso: **super admin**
 
 Respostas:
 
@@ -2723,7 +3056,7 @@ Respostas:
 ### `POST /api/superadmin/telegram/files`
 
 Põe um título na fila de envio (com o stream de onde sai)  
-Acesso: **público**
+Acesso: **super admin**
 
 Corpo (JSON):
 
@@ -2742,7 +3075,7 @@ Respostas:
 ### `POST /api/superadmin/telegram/files/{id}/retry`
 
 Envia de novo  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 
@@ -2755,7 +3088,7 @@ Respostas:
 ### `DELETE /api/superadmin/telegram/files/{id}`
 
 Tira do arquivo (e apaga a mensagem do canal)  
-Acesso: **público**
+Acesso: **super admin**
 
 Parâmetros:
 

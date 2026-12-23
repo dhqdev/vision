@@ -1,5 +1,6 @@
 // Minimal client for the Vision API: token storage, automatic refresh and
 // helpers for signed media URLs.
+import { avisarAssinatura } from "./assinatura/evento";
 import type { TokenPair, User } from "./types";
 
 export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
@@ -316,6 +317,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   const r = await rawRequest(method, path, body === undefined ? undefined : JSON.stringify(body));
   if (!r.ok) {
     const err = (r.body as { error?: { code?: string; message?: string } } | null)?.error;
+    if (r.status === 402) avisarAssinatura(); // a assinatura acabou com o app aberto
     if (r.status === 401 && err?.code !== "invalid_password" && !path.startsWith("/api/auth/")) save(null);
     throw new ApiError(r.status, err?.code ?? "http_" + r.status, err?.message ?? "HTTP " + r.status, r.body);
   }

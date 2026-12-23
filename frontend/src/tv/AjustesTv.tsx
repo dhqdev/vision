@@ -5,6 +5,9 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage, get, logout, patch } from "../api";
+import { useAssinatura, usePlanos } from "../assinatura/estado";
+import { PagarComPix } from "../assinatura/PagarComPix";
+import { nomeDoPlano, renovacaoDa, resumoDa, seloDa } from "../assinatura/situacao";
 import { Bandeira } from "../components/Bandeira";
 import { confirmar } from "../components/Dialogo";
 import { Avatar } from "../components/shell/Navegacao";
@@ -15,10 +18,12 @@ import { GENEROS } from "../onboarding/generos";
 import { definirGostos, useGostos } from "../perfis/gostos";
 import { abrirPerfis, ativo } from "../perfis/perfis";
 import type { Settings, User } from "../types";
+import "../assinatura/assinatura.css";
 import { avisarNaTv, noAppDaTv, versaoDoApp } from "./tv";
 
 const SECOES = [
   { id: "perfil", nome: "Perfil e conta" },
+  { id: "assinatura", nome: "Assinatura" },
   { id: "reproducao", nome: "Reprodução" },
   { id: "audio", nome: "Idioma do áudio" },
   { id: "legendas", nome: "Legendas" },
@@ -45,12 +50,27 @@ function Escolha<T extends string | number>({ titulo, sobre, valor, opcoes, aoEs
   );
 }
 
+/** A situação da assinatura e, quando dá para pagar, o Pix com o QR Code. */
+function AssinaturaTv() {
+  const a = useAssinatura()?.subscription ?? null;
+  const { planos, carregando } = usePlanos();
+  const [agora] = useState(() => Date.now());
+  const r = renovacaoDa(a, agora);
+  return (
+    <>
+      <p className="tva-nota"><b>{nomeDoPlano(a)}</b> · {seloDa(a).rotulo}<br />{resumoDa(a, r)}</p>
+      {r.tipo === "livre" && !carregando && <div className="tva-pix"><PagarComPix planos={planos} planoId={a && !a.trial ? a.planId ?? undefined : undefined} /></div>}
+    </>
+  );
+}
+
 export function AjustesTv({ user }: { user: User }) {
   const [secao, setSecao] = useState<Secao>("perfil");
   const [form, setForm] = useState<Settings | null>(null);
   const [erro, setErro] = useState(false);
   const [local, setLocal] = useState(lerAjustes);
   const gostos = useGostos();
+  const cobra = !!useAssinatura()?.enabled && user.role !== "admin";
   const perfil = ativo();
 
   const carregar = useCallback(() => { setErro(false); get<Settings>("/api/settings").then(setForm).catch(() => setErro(true)); }, []);
@@ -94,6 +114,7 @@ export function AjustesTv({ user }: { user: User }) {
         </>
       );
     }
+    if (secao === "assinatura") return <AssinaturaTv />;
     if (secao === "generos") {
       return (
         <>
@@ -169,7 +190,7 @@ export function AjustesTv({ user }: { user: User }) {
       <div className="tva-lado">
         <h1>Ajustes</h1>
         <div data-tv-coluna="" data-tv-direita=".tva-miolo" data-tv-memoria="" data-tv-inicio="">
-          {SECOES.map((s) => (
+          {SECOES.filter((s) => cobra || s.id !== "assinatura").map((s) => (
             <button key={s.id} type="button" className="tvv-cat" aria-pressed={s.id === secao} onFocus={() => setSecao(s.id)} onClick={() => setSecao(s.id)}>{s.nome}</button>
           ))}
         </div>

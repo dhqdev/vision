@@ -31,6 +31,9 @@ tags:
   - name: Perfis
     description: |
       Perfis da conta (até 10), cada um com a própria biblioteca, progresso, ajustes e histórico de busca. O app envia o perfil escolhido no aparelho no cabeçalho `X-Vision-Profile` em todas as chamadas; sem ele (ou com um perfil que não é da conta) vale o perfil principal, cujo id é o do usuário. Perfil Kids: catálogos, busca e board filtrados por gênero até a faixa etária (Livre, 10, 12, 14 ou 16), sem TV ao vivo.
+  - name: Assinatura
+    description: |
+      Assinatura da conta e pagamento por Pix pelo Mercado Pago. A cobrança fica desligada até o super admin salvar o Access Token no painel (`/admin` › Pagamentos): sem ele, todos usam o app como sempre. Ligada, cada cliente ganha o teste grátis e depois precisa de um plano; sem assinatura, as rotas que tocam vídeo respondem 402 `subscription_required`. Administradores não pagam. Valores em centavos e datas em milissegundos (Unix).
   - name: Add-ons
     description: "Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos."
   - name: Registro
@@ -376,6 +379,68 @@ paths:
       responses:
         "200": { description: Novo par de tokens }
 
+  /api/billing:
+    get:
+      tags: [Assinatura]
+      summary: "Situação da conta: cobrança ligada, acesso liberado e assinatura"
+      description: |
+        No primeiro uso com a cobrança ligada, o cliente que nunca teve assinatura ganha o teste grátis aqui.
+      responses:
+        "200": { description: "enabled, allowed e subscription" }
+  /api/billing/plans:
+    get:
+      tags: [Assinatura]
+      summary: "Planos à venda, do mais barato para o mais caro"
+      responses:
+        "200": { description: "OK" }
+  /api/billing/pix:
+    post:
+      tags: [Assinatura]
+      summary: "Gera o Pix de um plano (ou devolve o que ainda está aberto)"
+      description: |
+        O código vale 30 minutos. O pagamento se confirma sozinho, sem comprovante.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                planId: { type: integer, description: "Sem ele, o plano mais barato" }
+      responses:
+        "200": { description: "paymentId, code (copia e cola), priceCents, days e expiresAt" }
+        "400": { description: "Plano indisponível" }
+        "409": { description: "A cobrança não está ligada (billing_off)" }
+        "424": { description: "O Mercado Pago recusou ou não respondeu" }
+        "429": { description: "Mais de 20 Pix em 24 horas" }
+  /api/billing/pix/{id}:
+    get:
+      tags: [Assinatura]
+      summary: "Confere no Mercado Pago se o Pix foi pago e libera os dias"
+      description: |
+        O app pergunta a cada poucos segundos enquanto mostra o QR Code.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: "payment e allowed" }
+        "404": { description: "Não é um pagamento desta conta" }
+  /api/billing/payments:
+    get:
+      tags: [Assinatura]
+      summary: "Os últimos 20 pagamentos da conta"
+      responses:
+        "200": { description: "OK" }
+  /api/pagamentos/mercadopago:
+    post:
+      tags: [Assinatura]
+      summary: "Aviso do Mercado Pago (webhook)"
+      security: []
+      description: |
+        O aviso só faz o servidor consultar o pagamento no Mercado Pago: nada é aprovado pelo corpo. Com a assinatura secreta salva no painel, o cabeçalho `x-signature` também é conferido.
+      parameters:
+        - { name: data.id, in: query, schema: { type: string } }
+      responses:
+        "200": { description: "Sempre, para o Mercado Pago não repetir o aviso" }
   /api/addons:
     get:
       tags: [Add-ons]
@@ -1928,6 +1993,189 @@ paths:
                 auto: { type: boolean }
       responses:
         "200": { description: "O mesmo de GET" }
+  /api/superadmin/plans:
+    get:
+      tags: [Painel]
+      summary: "Todos os planos, com quantos assinantes cada um tem"
+      responses:
+        "200": { description: "OK" }
+    post:
+      tags: [Painel]
+      summary: "Cria um plano"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 80 }
+                description: { type: string, maxLength: 300 }
+                priceCents: { type: integer }
+                durationDays: { type: integer }
+                active: { type: boolean }
+      responses:
+        "201": { description: "O plano" }
+        "400": { description: "Dados inválidos" }
+  /api/superadmin/plans/{id}:
+    patch:
+      tags: [Painel]
+      summary: "Muda um plano (quem já paga continua com o valor dele)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 80 }
+                description: { type: string, maxLength: 300 }
+                priceCents: { type: integer }
+                durationDays: { type: integer }
+                active: { type: boolean }
+      responses:
+        "200": { description: "O plano" }
+        "404": { description: "Não existe" }
+    delete:
+      tags: [Painel]
+      summary: "Apaga um plano; com histórico, só tira da venda"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: "deactivated diz se só saiu da venda" }
+  /api/superadmin/subscriptions:
+    get:
+      tags: [Painel]
+      summary: "Assinaturas, da mais nova para a mais antiga"
+      parameters:
+        - { name: userId, in: query, schema: { type: string } }
+      responses:
+        "200": { description: "OK" }
+    post:
+      tags: [Painel]
+      summary: "Dá uma assinatura a uma conta"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                userId: { type: string }
+                planId: { type: integer, description: "0 = sem plano" }
+                status: { type: string, enum: [active, suspended, cancelled] }
+                startsAt: { type: integer }
+                expiresAt: { type: integer }
+                days: { type: integer, description: "Conta a partir do início" }
+                lifetime: { type: boolean, description: "Não vence" }
+                priceCents: { type: integer }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "201": { description: "A assinatura" }
+        "404": { description: "Conta não encontrada" }
+  /api/superadmin/subscriptions/{id}:
+    patch:
+      tags: [Painel]
+      summary: "Muda uma assinatura (suspender, cancelar, reativar, datas, plano, valor)"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                planId: { type: integer, description: "0 = sem plano" }
+                status: { type: string, enum: [active, suspended, cancelled] }
+                startsAt: { type: integer }
+                expiresAt: { type: integer }
+                days: { type: integer, description: "Conta a partir do início" }
+                lifetime: { type: boolean, description: "Não vence" }
+                priceCents: { type: integer }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: "A assinatura" }
+        "400": { description: "Dados inválidos" }
+    delete:
+      tags: [Painel]
+      summary: "Apaga uma assinatura"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "204": { description: "Apagada" }
+  /api/superadmin/subscriptions/{id}/renew:
+    post:
+      tags: [Painel]
+      summary: "Soma dias à assinatura e a reativa"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                days: { type: integer, description: "Sem ele, a duração do plano" }
+      responses:
+        "200": { description: "A assinatura" }
+  /api/superadmin/payments:
+    get:
+      tags: [Painel]
+      summary: "Os últimos 300 pagamentos (sem os Pix que não foram pagos)"
+      parameters:
+        - { name: userId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, refused, expired] } }
+      responses:
+        "200": { description: "OK" }
+  /api/superadmin/billing:
+    get:
+      tags: [Painel]
+      summary: "Configuração da cobrança (o Access Token nunca volta inteiro)"
+      responses:
+        "200": { description: "OK" }
+    patch:
+      tags: [Painel]
+      summary: "Salva o Access Token, a assinatura secreta do webhook e os dias de teste"
+      description: |
+        O token é conferido no Mercado Pago antes de salvar. Token vazio desliga a cobrança e libera todos.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string, description: "Access Token de produção (APP_USR-…)" }
+                secret: { type: string }
+                trialDays: { type: integer, description: "0 = sem teste grátis (padrão 1)" }
+      responses:
+        "200": { description: "A configuração" }
+        "400": { description: "Token recusado ou Public Key no lugar dele" }
+  /api/superadmin/billing/check:
+    post:
+      tags: [Painel]
+      summary: "Confere de novo o token salvo"
+      responses:
+        "200": { description: "A configuração, com account ou error" }
+  /api/superadmin/billing/test-pix:
+    post:
+      tags: [Painel]
+      summary: "Gera um Pix de verdade de R$ 1,00 para testar (não libera dias)"
+      responses:
+        "200": { description: "id, code e expiresAt" }
+        "424": { description: "O Mercado Pago recusou ou não respondeu" }
+  /api/superadmin/billing/test-pix/{id}:
+    get:
+      tags: [Painel]
+      summary: "Situação do Pix de teste no Mercado Pago"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: "status" }
   /api/superadmin/telegram:
     get:
       tags: [Telegram]

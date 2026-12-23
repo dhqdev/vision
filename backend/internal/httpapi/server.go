@@ -124,6 +124,14 @@ func (s *Server) routes() {
 	m.Handle("DELETE /api/profiles/{id}", s.authed(s.handleDeleteProfile))
 	m.Handle("POST /api/profiles/{id}/unlock", s.limited(s.authLimit, s.authed(s.handleUnlockProfile)))
 
+	// Subscription and payment by Pix (Mercado Pago)
+	m.Handle("GET /api/billing", s.authed(s.handleBilling))
+	m.Handle("GET /api/billing/plans", s.authed(s.handleBillingPlans))
+	m.Handle("POST /api/billing/pix", s.limited(s.authLimit, s.authed(s.handleBillingPix)))
+	m.Handle("GET /api/billing/pix/{id}", s.authed(s.handleBillingPixStatus))
+	m.Handle("GET /api/billing/payments", s.authed(s.handleBillingPayments))
+	m.HandleFunc("POST /api/pagamentos/mercadopago", s.handleMercadoPagoNotice)
+
 	// Add-ons
 	m.Handle("GET /api/addons", s.authed(s.handleListAddons))
 	m.Handle("POST /api/addons", s.authed(s.handleInstallAddon))
@@ -183,6 +191,23 @@ func (s *Server) routes() {
 	m.Handle("POST /api/superadmin/update", s.panel(s.handlePanelRunUpdate))
 	m.Handle("PATCH /api/superadmin/update", s.panel(s.handlePanelUpdateSettings))
 
+	// Super admin panel: plans, subscriptions, payments and Mercado Pago
+	m.Handle("GET /api/superadmin/plans", s.panel(s.handlePanelPlans))
+	m.Handle("POST /api/superadmin/plans", s.panel(s.handlePanelSavePlan))
+	m.Handle("PATCH /api/superadmin/plans/{id}", s.panel(s.handlePanelSavePlan))
+	m.Handle("DELETE /api/superadmin/plans/{id}", s.panel(s.handlePanelDeletePlan))
+	m.Handle("GET /api/superadmin/subscriptions", s.panel(s.handlePanelSubscriptions))
+	m.Handle("POST /api/superadmin/subscriptions", s.panel(s.handlePanelCreateSubscription))
+	m.Handle("PATCH /api/superadmin/subscriptions/{id}", s.panel(s.handlePanelPatchSubscription))
+	m.Handle("POST /api/superadmin/subscriptions/{id}/renew", s.panel(s.handlePanelRenewSubscription))
+	m.Handle("DELETE /api/superadmin/subscriptions/{id}", s.panel(s.handlePanelDeleteSubscription))
+	m.Handle("GET /api/superadmin/payments", s.panel(s.handlePanelPayments))
+	m.Handle("GET /api/superadmin/billing", s.panel(s.handlePanelBilling))
+	m.Handle("PATCH /api/superadmin/billing", s.panel(s.handlePanelSaveBilling))
+	m.Handle("POST /api/superadmin/billing/check", s.panel(s.handlePanelCheckBilling))
+	m.Handle("POST /api/superadmin/billing/test-pix", s.panel(s.handlePanelTestPix))
+	m.Handle("GET /api/superadmin/billing/test-pix/{id}", s.panel(s.handlePanelTestPixStatus))
+
 	// Super admin panel: Telegram archive
 	m.Handle("GET /api/superadmin/telegram", s.panel(s.handleTelegramSummary))
 	m.Handle("PATCH /api/superadmin/telegram", s.panel(s.handleTelegramSettings))
@@ -226,7 +251,7 @@ func (s *Server) routes() {
 	m.Handle("GET /api/providers/{id}/titles", s.authed(s.handleProviderTitles))
 	m.Handle("GET /api/details/{type}/{id}", s.authed(s.handleDetails))
 	m.Handle("GET /api/details/{type}/{id}/season/{season}", s.authed(s.handleSeasonDetails))
-	m.Handle("GET /api/streams/{type}/{id}", s.authed(s.handleStreams))
+	m.Handle("GET /api/streams/{type}/{id}", s.paid(s.handleStreams))
 	m.Handle("POST /api/streams/report", s.authed(s.handleStreamReport))
 	m.Handle("GET /api/subtitles/{type}/{id}", s.authed(s.handleSubtitles))
 	m.Handle("GET /api/comments/{type}/{id}", s.authed(s.handleComments))
@@ -253,9 +278,9 @@ func (s *Server) routes() {
 	m.Handle("DELETE /api/settings", s.authed(s.handleResetSettings))
 
 	// Streaming server: JSON endpoints (Bearer token)
-	m.Handle("POST /api/stream/resolve", s.authed(s.handleResolveStream))
+	m.Handle("POST /api/stream/resolve", s.paid(s.handleResolveStream))
 	m.Handle("GET /api/stream/torrents", s.authed(s.handleListTorrents))
-	m.Handle("POST /api/stream/torrents/{infoHash}/inspect", s.authed(s.handleInspectTorrent))
+	m.Handle("POST /api/stream/torrents/{infoHash}/inspect", s.paid(s.handleInspectTorrent))
 	m.Handle("GET /api/stream/torrents/{infoHash}", s.authed(s.handleTorrentStats))
 	m.Handle("DELETE /api/stream/torrents/{infoHash}", s.admin(s.handleRemoveTorrent))
 	m.Handle("GET /api/stream/torrents/{infoHash}/{fileIdx}/opensubhash", s.authed(s.handleOpenSubHash))

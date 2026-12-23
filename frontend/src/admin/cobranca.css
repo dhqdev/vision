@@ -1,0 +1,30 @@
+/* Painel: planos, pagamentos e o Mercado Pago. */
+.adm-planos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.adm-plano { display: flex; flex-direction: column; gap: 8px; padding: 18px; border: 1px solid var(--adm-borda); border-radius: 16px; background: var(--adm-painel); }
+.adm-plano.inativo { opacity: 0.6; }
+.adm-plano header { display: flex; align-items: center; justify-content: space-between; }
+.adm-plano h3 { margin: 0; font-size: 16px; }
+.adm-plano p { margin: 0; color: #c4cbe0; }
+.adm-plano ul { margin: 4px 0 8px; padding-left: 18px; color: var(--adm-fraco); }
+.adm-plano .adm-botoes { justify-content: flex-start; margin-top: auto; }
+.adm-preco { font-size: 24px; font-weight: 700; }
+.adm-preco small { font-size: 13px; color: var(--adm-fraco); font-weight: 400; }
+.adm-aviso-pix {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;
+  padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.08); color: #fde68a;
+}
+.adm-mp-estado { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+.adm-mp-estado .adm-selo { margin-left: 0; font-size: 13px; padding: 5px 12px; }
+.adm-mp-dados { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 14px; }
+.adm-mp-dados dt { color: var(--adm-fraco); }
+.adm-mp-dados dd { margin: 0; overflow-wrap: anywhere; }
+.adm-mp-erro { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: rgba(248, 113, 113, 0.12); color: #fca5a5; font-size: 14px; }
+.adm-mp-teste { margin-top: 18px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.adm-mp-teste h4 { margin: 0 0 8px; font-size: 14px; }
+.adm-mp-teste-pix { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.adm-mp-qr { width: 180px; height: 180px; border-radius: 10px; overflow: hidden; background: #fff; }
+.adm-mp-qr svg { display: block; width: 100%; height: 100%; }
+.adm-mp-teste-pix .adm-selo { margin: 0 0 8px; }
+
+/* respiro entre as subabas e o calendário */
+.adm-filtros + .cal, .adm-filtros + .adm-duas, .adm-filtros + .adm-aviso-pix { margin-top: 14px; }

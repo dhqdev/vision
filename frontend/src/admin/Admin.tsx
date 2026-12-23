@@ -1,6 +1,6 @@
 /**
- * Painel do super admin, separado do app, em /admin (o desenho é o do Ovion, sem nada de assinatura):
- * painel com gráficos, assistindo agora, monitoramento, atualizações, mensagens, usuários, acessos e segurança,
+ * Painel do super admin, separado do app, em /admin (o desenho é o do Ovion):
+ * painel com gráficos, assistindo agora, monitoramento, atualizações, mensagens, usuários, pagamentos e planos, acessos e segurança,
  * erros, Telegram e os add-ons do sistema. Conversa com /api/superadmin/* usando a sessão da conta.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -13,6 +13,7 @@ import type { User } from "../types";
 import { Acessos, Assistindo, Erros, MonitoramentoAdmin, TelegramAdmin } from "./Abas";
 import { AtualizacoesAdmin, BarraAtualizacao, type Atualizando } from "./Atualizacoes";
 import { adminApi, somar, type Atualizacao, type Estado2fa, type Resumo } from "./api";
+import { Pagamentos, Planos } from "./Cobranca";
 import { PortaoDoisFatores, TelaDoPortao } from "./DoisFatores";
 import { Painel } from "./Painel";
 import { Avisos, Carregando, EVENTO_2FA, Icone, Perguntas, tentar } from "./pecas";
@@ -30,6 +31,8 @@ const ABAS: { id: Aba; nome: string; descricao: string; grupo: string; icone: Re
   { id: "atualizacoes", nome: "Atualizações", descricao: "Versão do Vision, o que mudou e o botão de atualizar", grupo: "Geral", icone: Icone.atualizacoes },
   { id: "mensagens", nome: "Mensagens", descricao: "Chat com os usuários", grupo: "Pessoas", icone: Icone.mensagens },
   { id: "usuarios", nome: "Usuários", descricao: "Contas, perfis e aparelhos", grupo: "Pessoas", icone: Icone.usuarios },
+  { id: "pagamentos", nome: "Pagamentos", descricao: "Mercado Pago e recebimentos", grupo: "Pessoas", icone: Icone.pagamentos },
+  { id: "planos", nome: "Planos", descricao: "Preços e duração", grupo: "Pessoas", icone: Icone.planos },
   { id: "acessos", nome: "Acessos", descricao: "Logins, aparelhos e 2FA", grupo: "Segurança", icone: Icone.acessos },
   { id: "erros", nome: "Erros", descricao: "Falhas no app, no player e no servidor", grupo: "Segurança", icone: Icone.erros },
   { id: "telegram", nome: "Telegram", descricao: "Arquivo no canal e o bot", grupo: "Conteúdo", icone: Icone.telegram },
@@ -348,6 +351,8 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
           {rota.aba === "usuarios" && (rota.usuario
             ? <DetalheDoUsuario key={rota.usuario} id={rota.usuario} eu={eu} aoVoltar={() => voltar("usuarios")} abrirConversa={(id) => irPara({ aba: "mensagens", usuario: id })} />
             : <Usuarios eu={eu} filtro={rota.filtro} aoFiltrar={(f) => irPara({ aba: "usuarios", filtro: f })} abrir={abrirUsuario} />)}
+          {rota.aba === "pagamentos" && <Pagamentos aba={rota.filtro === "config" ? "config" : "calendario"} aoTrocar={(f) => irPara({ aba: "pagamentos", filtro: f === "config" ? f : "" })} abrirUsuario={abrirUsuario} />}
+          {rota.aba === "planos" && <Planos />}
           {rota.aba === "acessos" && <Acessos key={rota.filtro} inicial={rota.filtro} abrirUsuario={abrirUsuario} estado2fa={estado2fa} aoMudar2fa={aoMudar2fa} />}
           {rota.aba === "erros" && <Erros abrirUsuario={abrirUsuario} />}
           {rota.aba === "telegram" && <TelegramAdmin />}

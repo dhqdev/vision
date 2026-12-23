@@ -10,6 +10,10 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+- Cobrança por Pix pelo Mercado Pago: a pessoa escolhe o plano, paga pelo QR Code ou copia e cola e o acesso libera sozinho em segundos, no celular, no computador e na TV. Fica desligada até o Access Token ser salvo no painel, em **Pagamentos**.
+- Ajustes › Assinatura: quantos dias faltam, renovar nos últimos 2 dias, trocar de plano e ver os pagamentos.
+- Painel do administrador: **Pagamentos** (calendário do que entrou, do que vai vencer e de quem não pagou, e a configuração do Mercado Pago), **Planos**, e a assinatura de cada pessoa na ficha dela. Dá para escolher os dias de teste grátis.
+
 ## [0.29.3] - 2026-12-23
 
 - Suspender ou apagar uma conta, desconectar os aparelhos ou trocar a senha tira a pessoa na hora, até no meio do filme. Antes, quem já estava dentro continuava assistindo por até uma hora.

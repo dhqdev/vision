@@ -18,8 +18,10 @@ OUT = ROOT / "docs/API.md"
 
 ACCESS = {
     "authed": "usuário logado",
+    "paid": "usuário logado (com assinatura, se a cobrança estiver ligada)",
     "admin": "admin",
     "superadmin": "super admin",
+    "panel": "super admin",
 }
 
 
@@ -29,7 +31,7 @@ def access_map():
     for m in re.finditer(r'm\.Handle(?:Func)?\("([A-Z]+) (/[^"]*)",\s*(.*)\)\s*$', src, re.M):
         method, path, handler = m.group(1), m.group(2), m.group(3)
         # O limite de tentativas pode vir por fora: s.limited(s.authLimit, s.authed(...)).
-        w = re.search(r"s\.(authed|admin|superadmin)\(", handler)
+        w = re.search(r"s\.(authed|paid|admin|superadmin|panel)\(", handler)
         if w:
             out[(method, path)] = ACCESS[w.group(1)]
         elif path.startswith("/api/stream/") and "torrents" not in path and "resolve" not in path:

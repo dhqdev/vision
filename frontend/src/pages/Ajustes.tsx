@@ -1,10 +1,12 @@
 /**
  * Ajustes no layout do Ovion: o cartão da conta no alto e a grade de cartões
  * que levam para as telas do Vision (reprodução e idiomas, add-ons, suporte,
- * administração). Nada de perfis, assinatura ou TV: só o que o Vision tem.
+ * assinatura, administração).
  */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { API_BASE, logout } from "../api";
+import { useAssinatura } from "../assinatura/estado";
+import { nomeDoPlano, seloDa } from "../assinatura/situacao";
 import { BALAO, SeloChat } from "../chat/BotaoChat";
 import { abrirChat, useChat } from "../chat/estado";
 import { AvisosDeJogos } from "../components/AvisosDeJogos";
@@ -23,6 +25,12 @@ import { navigate } from "../router";
 import type { User } from "../types";
 import "../styles/ajustes.css";
 import "../styles/telas-vs.css";
+
+const IconeCartao = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="M2.5 10h19M6.5 15h4" />
+  </svg>
+);
 
 const IconeInstalar = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -79,6 +87,7 @@ function EfeitosDaEpoca() {
 
 export default function Ajustes({ user }: { user: User }) {
   const chat = useChat();
+  const assinatura = useAssinatura();
   const podeInstalar = usePodeInstalar();
   const [aviso, setAviso] = useState<string | null>(null);
   const admin = user.role === "admin";
@@ -130,6 +139,11 @@ export default function Ajustes({ user }: { user: User }) {
               aoAbrir={() => navigate("/library")} />
             <Cartao icone={<IconePerfis />} titulo="Perfis" sobre="Até 10 perfis na conta, cada um com a própria lista; Kids com faixa etária e PIN"
               aoAbrir={() => abrirPerfis("gerenciar")} />
+            {assinatura?.enabled && !admin && (
+              <Cartao icone={<IconeCartao />} titulo="Assinatura"
+                sobre={`${nomeDoPlano(assinatura.subscription)} · ${seloDa(assinatura.subscription).rotulo}. Pagar com Pix, trocar de plano e ver os pagamentos`}
+                aoAbrir={() => navigate("/assinatura")} />
+            )}
             <Cartao icone={<IconeTv />} titulo="Vision na TV" sobre="Baixe no notebook o programa que acha a sua TV e coloca o Vision nela"
               aoAbrir={() => navigate("/instalar")} />
             <Cartao icone={<IconeQr />} titulo="Conectar uma TV" sobre="Entre na TV sem digitar a senha: é só o código que aparece nela"

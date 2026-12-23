@@ -4,6 +4,7 @@
  * mensagens não lidas e o aviso de mensagem nova. A barra do topo, a barra de
  * baixo e Ajustes leem daqui; a tela da conversa só baixa quando abre.
  */
+import { avisarAssinatura } from "../assinatura/evento";
 import { useSyncExternalStore } from "react";
 import { API_BASE, accessToken, api, currentUser, onAuthChange } from "../api";
 import { navigate } from "../router";
@@ -103,6 +104,9 @@ function receber(texto: string): void {
       break;
     case "typing":
       emitir({ t: "chat-digitando" });
+      break;
+    case "billing": // o Pix caiu ou o painel mexeu na assinatura
+      avisarAssinatura();
       break;
     case "admin-message":
       if (m) emitir({ t: "chat-adm", usuarioId: uid, m });

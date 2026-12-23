@@ -6,6 +6,8 @@
 import { useClasseDaPagina } from "../components/tela";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { currentUser, onAuthChange } from "../api";
+import { useBloqueio } from "../assinatura/estado";
+import { TelaBloqueio } from "../assinatura/TelaBloqueio";
 import { RaizChat } from "../chat/RaizChat";
 import { RaizDialogos } from "../components/Dialogo";
 import { AvisoConexao } from "../components/shell/Conexao";
@@ -36,7 +38,7 @@ function telaDa(route: Route, user: User): ReactNode {
     case "search": return <BuscaTv route={route} />;
     case "library": return <ListaTv />;
     case "streaming": return <StreamingTv key={route.parts[1]} route={route} />;
-    case "ajustes": case "settings": return <AjustesTv user={user} />;
+    case "ajustes": case "settings": case "assinatura": return <AjustesTv user={user} />;
     default:
       return (
         <div className="tv-tela tv-vazia">
@@ -51,6 +53,7 @@ function telaDa(route: Route, user: User): ReactNode {
 export function AppTv() {
   const [user, setUser] = useState<User | null>(currentUser);
   const route = useRoute();
+  const bloqueio = useBloqueio(user?.id);
   useEffect(() => onAuthChange(setUser), []);
   useEffect(() => {
     if (user) {
@@ -67,10 +70,20 @@ export function AppTv() {
   const fundo = porCima ? fundoRef.current : route;
 
   const noPlayer = route.parts[0] === "player";
-  useClasseDaPagina("player-aberto", noPlayer && !!user);
+  useClasseDaPagina("player-aberto", noPlayer && !!user && !bloqueio);
 
   if (!user) return <EntrarTv />;
   if (route.parts[0] === "login") return null;
+  if (bloqueio) {
+    return (
+      <div className="app-vision app-tv">
+        <TelaBloqueio user={user} assinatura={bloqueio.subscription} />
+        <RaizChat />
+        <RaizDialogos />
+        <AvisoConexao />
+      </div>
+    );
+  }
   const secao = fundo ? secaoDa(fundo) : null;
   return (
     <ContextoCasca.Provider value={{ secao, user }}>

@@ -1,6 +1,7 @@
 package streaming
 
 import (
+	"encoding/base64"
 	"testing"
 	"time"
 )
@@ -15,8 +16,18 @@ func TestSealOpenAlias(t *testing.T) {
 	if _, err := NewSigner([]byte("outro"), time.Hour).Open(ref); err == nil {
 		t.Fatal("another key opened the ref")
 	}
-	if _, err := s.Open(ref[:len(ref)-2] + "xx"); err == nil {
-		t.Fatal("tampered ref opened")
+	// Mexe em cada byte, e não nas letras: em base64 a última tem bits que não
+	// contam, e trocá-la às vezes dava no mesmo conteúdo (1 vez em 256).
+	raw, err := base64.RawURLEncoding.DecodeString(ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range raw {
+		raw[i] ^= 1
+		if _, err := s.Open(base64.RawURLEncoding.EncodeToString(raw)); err == nil {
+			t.Fatalf("tampered ref opened (byte %d)", i)
+		}
+		raw[i] ^= 1
 	}
 	if a := s.Alias("torrentio"); a != s.Alias("torrentio") || a == s.Alias("comet") || len(a) != 13 {
 		t.Fatalf("alias = %q", a)

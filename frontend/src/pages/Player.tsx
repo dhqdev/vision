@@ -33,6 +33,7 @@ import { abrirPip, assumirJanela, emJanelaFlutuante, encerrarJanela, fecharPip, 
 import { esquecerMidia, ligarMidia, nomearMidia, posicaoDaMidia, type AcoesDeMidia } from "../lib/midiaDoSistema";
 import type { MetaPreview } from "../types";
 import { quebraDemais } from "../lib/aoVivo";
+import { ehSafariApple } from "../lib/safari";
 import { pecasDaTv } from "../tv/pecas";
 import "../styles/player.css";
 import "../styles/player-vs.css";
@@ -58,19 +59,6 @@ function loadState(): PlayState | null {
 }
 
 const tempo = formatarTempo;
-
-/**
- * Safari (iPhone, iPad, Mac; no iPhone todo navegador é Safari por dentro): só
- * toca vídeo progressivo que responde a pedidos por faixa de bytes, e o MP4
- * que o ffmpeg gera ao vivo não responde. Para ele, o que o servidor converte
- * vem em HLS, que o Safari toca nativo (HEVC incluso).
- */
-function ehSafariApple(): boolean {
-  const ua = navigator.userAgent;
-  if (/iPhone|iPad|iPod/.test(ua)) return true;
-  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return true; // iPad "modo computador"
-  return /Safari\//.test(ua) && /Apple/.test(navigator.vendor) && !/Chrome|Chromium|Edg|OPR|Android/.test(ua);
-}
 
 interface HlsInicio {
   id: string;
@@ -1593,6 +1581,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   };
 
   const total = duration();
+  // Com o dedo (ou o mouse) segurando a barra, os controles não somem por tempo.
+  const controlesNaTela = controles || segurando;
   // Sugestões: só filmes e séries; a lista vem perto do fim (para o painel do fim abrir cheio).
   const comSugestoes = !aoVivo && ["movie", "series", "anime"].includes(state.type);
   const itensSugeridos = useSugestoes(state.type, state.id, comSugestoes && (!!sugestoes || (total > 0 && atual / total > 0.8)));
@@ -1646,10 +1636,20 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   };
   useEffect(() => () => window.clearTimeout(toques.current.timer), []);
 
-  /** Pelo menos 8 s de filme já carregados (ou parado): a miniatura pode usar a internet. */
-  const folgaDoFilme = useCallback(() => {
+  /**
+   * O filme tem reserva para a miniatura usar a internet: pelo menos 8 s já
+   * carregados. Só para abrir a fonte dela (`soAbrir`) basta ele estar tocando há
+   * 3 s e o navegador calcular que segue sem parar: no começo o Chrome conta uns
+   * 2 s de reserva, mesmo já tendo baixado bem mais.
+   */
+  const folgaDoFilme = useCallback((soAbrir?: boolean) => {
     const v = videoRef.current;
     if (!v || v.seeking || v.readyState < 3) return false;
+    if (soAbrir && v.readyState === 4 && !v.currentSrc.startsWith("blob:")) {
+      for (let i = 0; i < v.played.length; i++) {
+        if (v.played.end(i) >= v.currentTime - 0.5 && v.played.start(i) <= v.currentTime - 3) return true;
+      }
+    }
     for (let i = 0; i < v.buffered.length; i++) {
       if (v.buffered.start(i) <= v.currentTime && v.buffered.end(i) >= Math.min(v.currentTime + 8, (v.duration || Infinity) - 1)) return true;
     }
@@ -1666,7 +1666,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     // Safari não abre MKV/AVI: sem miniatura (o tempo continua aparecendo).
     if (apple && !pb.webReady) return null;
     const src = mediaUrl(base) + (pb.kind === "torrent" ? "&preview=1" : "");
-    return { src, tipo: "progressivo", cors: isApiUrl(src), indice: pb.probeUrl ? pb.probeUrl + "&keyframes=1" : undefined };
+    return { src, tipo: "progressivo", cors: isApiUrl(src), indice: pb.probeUrl ? pb.probeUrl + "&keyframes=1" : undefined, poupar: pb.kind === "torrent" };
   }, [aoVivo, pb, viaServidor, apple, ControlesTv]);
 
   const textoCarregando = (() => {
@@ -1692,7 +1692,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       <div className="movie-player-container">
         <div
           ref={raiz}
-          className={`movie-player${sugestoes ? " com-sugestoes" : ""}${telaCheia ? " fullscreen" : ""}${controles || carregando ? " com-controles" : " hide-cursor"}${toque ? " toque" : ""}${segurando ? " segurando-barra" : ""}`}
+          className={`movie-player${sugestoes ? " com-sugestoes" : ""}${telaCheia ? " fullscreen" : ""}${controlesNaTela || carregando ? " com-controles" : " hide-cursor"}${toque ? " toque" : ""}${segurando ? " segurando-barra" : ""}`}
           onPointerMove={(e) => { if (e.pointerType === "mouse") mostrarControles(); }}
           onPointerDown={ligarSom}
           onClick={ePlayerYoutube ? undefined : (e) => aoClicarTela(e)}
@@ -1873,7 +1873,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               abrir={abrirAjustes} aoSugestoes={comSugestoes ? () => setSugestoes("botao") : undefined} sair={sair}
             />
           )}
-          {!ControlesTv && <div className={`player-controls${controles || carregando || ajustes || ePlayerYoutube ? " visible" : ""}${ePlayerYoutube ? " so-topo" : ""}`}
+          {!ControlesTv && <div className={`player-controls${controlesNaTela || carregando || ajustes || ePlayerYoutube ? " visible" : ""}${ePlayerYoutube ? " so-topo" : ""}`}
             onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) aoClicarTela(e); }}>
             <div className="controls-top">
               <button className="control-btn back-btn" onClick={sair} title="Voltar (Esc)" aria-label="Voltar">
@@ -1923,7 +1923,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               <div className="controls-bottom" onClick={(e) => e.stopPropagation()}>
                 {aoVivo ? <div className="vs-player-aovivo"><span><i /> AO VIVO</span></div> : (
                   <BarraDeTempo total={total} atual={atual} carregado={mode === "direct" ? carregado : 0}
-                    aoIrPara={irPara} aoSegurar={(sim) => { setSegurando(sim); if (sim) mostrarControles(); }} previa={previa} folga={folgaDoFilme} />
+                    aoIrPara={irPara} aoSegurar={(sim) => { setSegurando(sim); mostrarControles(); }} previa={previa} folga={folgaDoFilme} />
                 )}
 
                 <div className="controls-row">

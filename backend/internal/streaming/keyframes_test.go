@@ -3,6 +3,7 @@ package streaming
 import (
 	"bytes"
 	"errors"
+	"io"
 	"log/slog"
 	"math"
 	"math/rand"
@@ -90,8 +91,80 @@ func TestKeyframesMatchFFprobe(t *testing.T) {
 	}
 }
 
+// counted counts the bytes the source got to send.
+type counted struct {
+	http.ResponseWriter
+	n *atomic.Int64
+}
+
+func (c counted) Write(b []byte) (int, error) {
+	n, err := c.ResponseWriter.Write(b)
+	c.n.Add(int64(n))
+	return n, err
+}
+
+// The index read over HTTP is the same as from the disk, whatever the order of
+// the blocks, and big tables in the middle do not cost a request each.
+func TestKeyframesOverHTTP(t *testing.T) {
+	file := make([]byte, 9*indexBlock+1234)
+	rand.New(rand.NewSource(2)).Read(file)
+	var requests atomic.Int32
+	cut := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if cut { // the source drops the connection halfway
+			w.Header().Set("Content-Range", "bytes 0-99/100")
+			w.Header().Set("Content-Length", "100")
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(file[:40])
+			return
+		}
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(file))
+	}))
+	defer srv.Close()
+	open := func() *httpRanges {
+		requests.Store(0)
+		return &httpRanges{ctx: t.Context(), url: srv.URL, blocks: map[int64][]byte{}}
+	}
+	check := func(h *httpRanges, off, size int, wantRequests int32) {
+		t.Helper()
+		b := make([]byte, size)
+		if n, err := h.ReadAt(b, int64(off)); err != nil || !bytes.Equal(b, file[off:off+size]) {
+			t.Fatalf("%d bytes at %d: %d, %v", size, off, n, err)
+		}
+		if n := requests.Load(); n != wantRequests {
+			t.Fatalf("%d bytes at %d: %d requests, want %d", size, off, n, wantRequests)
+		}
+	}
+	h := open()
+	check(h, 10, 100, 1)
+	check(h, indexBlock-5, 2*indexBlock, 1) // the next blocks: the same answer
+	check(h, 5*indexBlock+7, 9, 1)          // a small jump too
+	check(h, 0, 6*indexBlock, 1)            // all of it is already here
+	check(h, 8*indexBlock, indexBlock+1234, 1)
+	if n, err := h.ReadAt(make([]byte, 10), int64(len(file)-4)); n != 4 || !errors.Is(err, io.EOF) {
+		t.Fatalf("at the end: %d, %v", n, err)
+	}
+	for _, off := range []int64{int64(len(file)), 50 * indexBlock, -indexBlock} {
+		if n, err := h.ReadAt(make([]byte, 10), off); n != 0 || !errors.Is(err, io.EOF) {
+			t.Fatalf("outside the file (%d): %d, %v", off, n, err)
+		}
+	}
+	h.close()
+	h = open()
+	check(h, 0, 10, 1)
+	check(h, 7*indexBlock, 10, 2) // a big jump asks again
+	check(h, 2*indexBlock, 10, 3) // and going back
+	h.close()
+	cut = true // not the end of the file: it may work next time
+	if _, err := open().ReadAt(make([]byte, 60), 0); err == nil || errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, errNoIndex) {
+		t.Fatalf("a cut answer: %v", err)
+	}
+}
+
 func TestKeyframesEndpointReadsOnlyTheIndex(t *testing.T) {
 	var requests atomic.Int32
+	var sent atomic.Int64
 	ranges := true
 	// A hand-made MP4: 100 MB of video, then the index.
 	box := func(typ string, body ...byte) []byte {
@@ -116,7 +189,7 @@ func TestKeyframesEndpointReadsOnlyTheIndex(t *testing.T) {
 		if !ranges {
 			r.Header.Del("Range")
 		}
-		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(file))
+		http.ServeContent(counted{w, &sent}, r, "", time.Time{}, bytes.NewReader(file))
 	}))
 	defer srv.Close()
 	tr := NewTranscoder("ffmpeg", "ffprobe", srv.URL, false, 1, slog.Default())
@@ -132,8 +205,11 @@ func TestKeyframesEndpointReadsOnlyTheIndex(t *testing.T) {
 		t.Fatalf("keyframes = %v", got)
 	}
 	n := requests.Load()
-	if n > 3 {
+	if n > 2 { // the start of the file and the index
 		t.Fatalf("%d requests to read the index", n)
+	}
+	if s := sent.Load(); s > 20<<20 {
+		t.Fatalf("%d MB sent to read a small index", s>>20)
 	}
 	if _, err := tr.Keyframes(t.Context(), "/api/stream/proxy?u=a&exp=2&sig=y"); err != nil || requests.Load() != n {
 		t.Fatalf("not cached: %v, %d requests", err, requests.Load())

@@ -20,7 +20,8 @@ import (
 // primeira vez que um título aparece ele ainda sai como veio.
 
 const (
-	namesWorkers = 4
+	namesWorkers = 3
+	namesPause   = 120 * time.Millisecond // of each worker: TMDB is shared with the pages being opened
 	namesQueue   = 4000
 	namesMax     = 100_000
 	namesKeep    = 180 * 24 * time.Hour
@@ -131,14 +132,18 @@ func (n *titleNames) work() {
 			time.Sleep(time.Second) // TMDB out or refusing: slow down
 			continue
 		}
-		n.set(k.typ, k.id, name)
+		if n.set(k.typ, k.id, name) {
+			n.save(k.typ, k.id)
+		}
+		time.Sleep(namesPause)
 	}
 }
 
-// set records a name found by the queue or by the details of a title.
-func (n *titleNames) set(typ, id, name string) {
+// set records a name found by the queue or by the details of a title; it tells
+// whether there is something new to save.
+func (n *titleNames) set(typ, id, name string) bool {
 	if (typ != "movie" && typ != "series") || !imdbID.MatchString(id) || !n.ready() {
-		return
+		return false
 	}
 	if !latin(name) { // no Portuguese title: TMDB gives the original one
 		name = ""
@@ -150,16 +155,25 @@ func (n *titleNames) set(typ, id, name string) {
 	n.known[k] = name
 	n.mu.Unlock()
 	if had && old == name {
-		return
+		return false
 	}
 	if name != "" && n.learn != nil {
 		n.learn(typ, id, []string{name})
 	}
-	if n.store != nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = n.store.SaveTitleName(ctx, store.TitleName{Type: typ, ID: id, Name: name})
+	return true
+}
+
+// save writes a known name to the database, for the next run.
+func (n *titleNames) save(typ, id string) {
+	if n.store == nil {
+		return
 	}
+	n.mu.RLock()
+	name := n.known[nameKey{typ, id}]
+	n.mu.RUnlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = n.store.SaveTitleName(ctx, store.TitleName{Type: typ, ID: id, Name: name})
 }
 
 // latin tells a name a Brazilian can read from one in another alphabet.

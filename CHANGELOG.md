@@ -11,6 +11,7 @@ em `Unreleased`).
 ## [Unreleased]
 
 - Prévia da barra de tempo bem mais rápida: abre antes de você chegar na barra, vai direto aos quadros que carregam mais depressa (gastando menos internet), mostra na hora o quadro mais próximo e guarda os que já apareceram.
+- A barra de tempo e a prévia não somem mais no meio do arraste quando você segura por mais de 3 segundos.
 - Nomes em português em todas as telas: cartões, busca, Minha lista, Continuar assistindo e player mostram o mesmo nome da ficha, e o player também usa o nome do episódio em português.
 - Busca no celular: a barra fica fixa no alto, sem o botão Voltar e sem o título "Buscar".
 - Player: ao avançar ou voltar 10 segundos, o número dentro do círculo não sai mais do lugar no iPhone.

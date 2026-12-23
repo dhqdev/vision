@@ -23,8 +23,8 @@ interface Props {
   /** Segurando a barra (o player esconde o resto da interface). */
   aoSegurar?: (sim: boolean) => void;
   previa: FontePrevia | null;
-  /** O filme tem reserva carregada: a prévia pode adiantar quadros. */
-  folga: () => boolean;
+  /** O filme tem reserva carregada: a prévia pode adiantar quadros (ou, com `soAbrir`, só abrir a fonte). */
+  folga: (soAbrir?: boolean) => boolean;
 }
 
 const SO_TOQUE = typeof window !== "undefined" && !!window.matchMedia?.("(hover: none)").matches;
@@ -43,10 +43,21 @@ export function BarraDeTempo({ total, atual, carregado, aoIrPara, aoSegurar, pre
   const tocou = atual > 0;
   useEffect(() => {
     if (!previa || !tocou || aquecida) return;
-    const aquecer = () => { if (folga()) setAquecida(true); };
-    window.addEventListener("pointermove", aquecer, { passive: true });
-    window.addEventListener("pointerdown", aquecer, { passive: true });
-    return () => { window.removeEventListener("pointermove", aquecer); window.removeEventListener("pointerdown", aquecer); };
+    let ate = 0, relogio = 0;
+    // Sem folga agora, tenta de novo enquanto os controles estão na tela.
+    const tentar = () => {
+      relogio = 0;
+      if (folga(true)) setAquecida(true);
+      else if (Date.now() < ate) relogio = window.setTimeout(tentar, 400);
+    };
+    const mexeu = () => { ate = Date.now() + 3200; if (!relogio) tentar(); };
+    window.addEventListener("pointermove", mexeu, { passive: true });
+    window.addEventListener("pointerdown", mexeu, { passive: true });
+    return () => {
+      window.clearTimeout(relogio);
+      window.removeEventListener("pointermove", mexeu);
+      window.removeEventListener("pointerdown", mexeu);
+    };
   }, [!!previa, tocou, aquecida, folga]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const fracao = (x: number) => {

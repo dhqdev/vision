@@ -83,6 +83,7 @@ func New(d Deps) http.Handler {
 		names:     newTitleNames(d),
 		charts:    cache.New[map[string]any](8),
 	}
+	go s.names.ready() // the names of earlier runs, before the first page asks
 	s.routes()
 	var h http.Handler = s.mux
 	h = compressJSON(h)

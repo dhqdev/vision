@@ -20,7 +20,8 @@ const (
 	keyframesTTL     = 6 * time.Hour
 	keyframesTimeout = 40 * time.Second
 	keyframesSpacing = 2.0       // seconds: closer ones are left out
-	indexBlock       = 256 << 10 // bytes per range request
+	indexBlock       = 256 << 10 // bytes read at a time
+	indexSkip        = 4         // blocks read for nothing rather than asking again
 	indexMaxRead     = 48 << 20  // of a file, at most
 	indexMaxTable    = 16 << 20  // one table, at most
 )
@@ -41,7 +42,9 @@ func (t *Transcoder) Keyframes(ctx context.Context, src string) ([]float64, erro
 	ch := t.keyframesRun.DoChan(key, func() (any, error) {
 		rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), keyframesTimeout)
 		defer cancel()
-		times, err := readKeyframes(&httpRanges{ctx: rctx, url: u, blocks: map[int64][]byte{}})
+		file := &httpRanges{ctx: rctx, url: u, blocks: map[int64][]byte{}}
+		defer file.close()
+		times, err := readKeyframes(file)
 		if err != nil && !errors.Is(err, errNoIndex) {
 			return nil, err // may work next time
 		}
@@ -71,47 +74,85 @@ func spaced(in []float64, gap float64) []float64 {
 	return out
 }
 
-// httpRanges reads a file by pieces with HTTP ranges.
+// httpRanges reads a file by pieces with HTTP ranges. Pieces in a row come from
+// the same answer: each new request waits for the source all over again.
 type httpRanges struct {
 	ctx    context.Context
 	url    string
 	blocks map[int64][]byte
 	read   int64
+	body   io.ReadCloser // the answer being read (nil: none)
+	next   int64         // the block that comes now in it
+}
+
+func (h *httpRanges) close() {
+	if h.body != nil {
+		_ = h.body.Close()
+		h.body = nil
+	}
+}
+
+// open asks for the file from block n on; who reads it stops when it has enough.
+func (h *httpRanges) open(n int64) error {
+	h.close()
+	req, err := http.NewRequestWithContext(h.ctx, http.MethodGet, h.url, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-", n*indexBlock))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode == http.StatusPartialContent || (resp.StatusCode == http.StatusOK && n == 0) {
+		h.body, h.next = resp.Body, n
+		return nil
+	}
+	_ = resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusRequestedRangeNotSatisfiable:
+		return io.EOF
+	case http.StatusOK: // ignores ranges: the film would come from the start
+		return errNoIndex
+	}
+	return fmt.Errorf("source answered %d", resp.StatusCode)
 }
 
 func (h *httpRanges) block(n int64) ([]byte, error) {
 	if b, ok := h.blocks[n]; ok {
 		return b, nil
 	}
-	if h.read >= indexMaxRead {
-		return nil, errNoIndex
+	if n < 0 {
+		return nil, io.EOF // a damaged index points outside the file
 	}
-	req, err := http.NewRequestWithContext(h.ctx, http.MethodGet, h.url, nil)
-	if err != nil {
-		return nil, err
+	if h.body == nil || n < h.next || n > h.next+indexSkip {
+		if err := h.open(n); err != nil {
+			return nil, err
+		}
 	}
-	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", n*indexBlock, (n+1)*indexBlock-1))
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, err
+	for {
+		if h.read >= indexMaxRead {
+			return nil, errNoIndex
+		}
+		b, err := io.ReadAll(io.LimitReader(h.body, indexBlock))
+		if err != nil {
+			h.close()
+			return nil, err
+		}
+		at := h.next
+		h.next++
+		h.read += int64(len(b))
+		h.blocks[at] = b
+		if len(b) < indexBlock { // the end of the file
+			h.close()
+			if at < n {
+				return nil, io.EOF
+			}
+		}
+		if at == n {
+			return b, nil
+		}
 	}
-	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusPartialContent:
-	case http.StatusRequestedRangeNotSatisfiable:
-		return nil, io.EOF
-	case http.StatusOK: // ignores ranges: the whole film would come
-		return nil, errNoIndex
-	default:
-		return nil, fmt.Errorf("source answered %d", resp.StatusCode)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, indexBlock))
-	if err != nil {
-		return nil, err
-	}
-	h.read += int64(len(b))
-	h.blocks[n] = b
-	return b, nil
 }
 
 // ReadAt implements io.ReaderAt.
@@ -237,18 +278,27 @@ func timescale(b []byte) uint32 {
 // mp4Track lists the keyframes of a video track (nothing: another kind).
 func mp4Track(r io.ReaderAt, trak mp4Box, movieScale uint32) ([]float64, error) {
 	found := map[string]mp4Box{}
+	done := false // the rest of the track (the big tables) does not matter
 	var walk func(b mp4Box) error
 	walk = func(b mp4Box) error {
 		return mp4Boxes(r, b.off, b.off+b.size, func(b mp4Box) (bool, error) {
+			var err error
 			switch b.typ {
 			case "mdia", "minf", "stbl", "edts":
-				return true, walk(b)
+				err = walk(b)
 			case "hdlr", "mdhd", "stts", "stss", "ctts", "elst":
-				if _, dup := found[b.typ]; !dup {
-					found[b.typ] = b
+				if _, dup := found[b.typ]; dup {
+					break
+				}
+				found[b.typ] = b
+				done = len(found) == 6
+				if b.typ == "hdlr" {
+					var h []byte
+					h, err = table(r, b.off, min(b.size, 12))
+					done = done || len(h) < 12 || string(h[8:12]) != "vide"
 				}
 			}
-			return true, nil
+			return !done, err
 		})
 	}
 	if err := walk(trak); err != nil {
@@ -424,7 +474,7 @@ func mkvKeyframes(r io.ReaderAt) ([]float64, error) {
 	parts := map[uint64][]byte{}
 	for at, n := start, 0; n < 64; n++ {
 		id, off, size, err := element(at)
-		if err != nil || id == mkvCluster || size == math.MaxInt64 {
+		if err != nil || id == mkvCluster || size == math.MaxInt64 || off+size < off {
 			break
 		}
 		where[id] = at

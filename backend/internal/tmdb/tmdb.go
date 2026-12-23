@@ -191,37 +191,42 @@ func (f found) pick(series bool) (Ref, string, error) {
 	return Ref{}, "", ErrNotFound
 }
 
+// find asks what is under an IMDb id, keeping the answer in memory.
 func (c *Client) find(ctx context.Context, imdb string) (found, error) {
-	v, err := c.cached(ctx, "find:"+imdb, 7*24*time.Hour, func(ctx context.Context) (any, error) {
-		var r struct {
-			Movie []struct {
-				ID    int    `json:"id"`
-				Title string `json:"title"`
-			} `json:"movie_results"`
-			TV []struct {
-				ID   int    `json:"id"`
-				Name string `json:"name"`
-			} `json:"tv_results"`
-		}
-		if err := c.get(ctx, "find/"+imdb, url.Values{"external_source": {"imdb_id"}, "language": {"pt-BR"}}, &r); err != nil {
-			return nil, err
-		}
-		var f found
-		if len(r.Movie) > 0 {
-			f.movie, f.movieName = r.Movie[0].ID, r.Movie[0].Title
-		}
-		if len(r.TV) > 0 {
-			f.tv, f.tvName = r.TV[0].ID, r.TV[0].Name
-		}
-		return f, nil
-	})
+	v, err := c.cached(ctx, "find:"+imdb, 7*24*time.Hour, func(ctx context.Context) (any, error) { return c.ask(ctx, imdb) })
 	if err != nil {
 		return found{}, err
 	}
 	return v.(found), nil
 }
 
-// Name returns the Portuguese name of a movie or series by its IMDb id.
+func (c *Client) ask(ctx context.Context, imdb string) (found, error) {
+	var r struct {
+		Movie []struct {
+			ID    int    `json:"id"`
+			Title string `json:"title"`
+		} `json:"movie_results"`
+		TV []struct {
+			ID   int    `json:"id"`
+			Name string `json:"name"`
+		} `json:"tv_results"`
+	}
+	if err := c.get(ctx, "find/"+imdb, url.Values{"external_source": {"imdb_id"}, "language": {"pt-BR"}}, &r); err != nil {
+		return found{}, err
+	}
+	var f found
+	if len(r.Movie) > 0 {
+		f.movie, f.movieName = r.Movie[0].ID, r.Movie[0].Title
+	}
+	if len(r.TV) > 0 {
+		f.tv, f.tvName = r.TV[0].ID, r.TV[0].Name
+	}
+	return f, nil
+}
+
+// Name returns the Portuguese name of a movie or series by its IMDb id. The
+// answer is not kept here (the caller does it): thousands of names would push
+// out of memory what the pages use.
 func (c *Client) Name(ctx context.Context, typ, imdb string) (string, error) {
 	if !c.Enabled() {
 		return "", ErrDisabled
@@ -229,9 +234,13 @@ func (c *Client) Name(ctx context.Context, typ, imdb string) (string, error) {
 	if !imdbRe.MatchString(imdb) {
 		return "", ErrNotFound
 	}
-	f, err := c.find(ctx, imdb)
-	if err != nil {
-		return "", err
+	kept, _ := c.cache.Get("find:" + imdb)
+	f, ok := kept.(found)
+	if !ok {
+		var err error
+		if f, err = c.ask(ctx, imdb); err != nil {
+			return "", err
+		}
 	}
 	_, name, err := f.pick(typ == "series")
 	return strings.TrimSpace(name), err

@@ -382,8 +382,8 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 		addon, attempts = nil, nil // clients never see which add-on answered
 	}
 	info := <-details
-	if info != nil && info.Title != "" {
-		s.names.set(typ, id, info.Title)
+	if info != nil && info.Title != "" && s.names.set(typ, id, info.Title) {
+		go s.names.save(typ, id) // the page does not wait for the disk
 	}
 	meta := res.Meta
 	if meta != nil {

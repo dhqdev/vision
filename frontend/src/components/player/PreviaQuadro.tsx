@@ -11,13 +11,15 @@
  *   já visto é instantâneo, e num ponto novo aparece na hora o guardado mais
  *   próximo enquanto o exato chega;
  * - parada num ponto, busca os vizinhos; com o filme folgado, também uma grade
- *   de pontos espalhados pelo filme (menos no celular, para poupar a internet).
+ *   de pontos espalhados pelo filme (menos no celular, e nada disso em torrent
+ *   ou com economia de dados).
  *
  * O canvas nunca é lido, só desenhado: por isso serve para qualquer fonte,
  * mesmo de outro site sem CORS.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { get } from "../../api";
+import { ehSafariApple } from "../../lib/safari";
 
 export interface FontePrevia {
   src: string;
@@ -27,6 +29,8 @@ export interface FontePrevia {
   cors: boolean;
   /** Onde o servidor conta os quadros-chave do arquivo ({keyframes: segundos[]}). */
   indice?: string;
+  /** Cada quadro sai caro (torrent): adianta só os vizinhos mais próximos. */
+  poupar?: boolean;
 }
 
 const MAX_GUARDADOS = 260;
@@ -35,12 +39,23 @@ const PERTO = 90;
 /** Parou o ponteiro por este tempo: larga o quadro a caminho e vai direto para onde ele está. */
 const DESCANSO = 130;
 /** A grade espalhada: quantos pontos antes de usar a barra e depois. */
-const GRADE = { mouse: [24, 64], toque: [0, 12] };
+const GRADE = { mouse: [24, 64], toque: [0, 12], poupar: [0, 0] };
+const VIZINHOS = { mouse: 4, toque: 2, poupar: 1 };
+/** No Safari, quanto esperar (ms) pelo quadro novo depois de o vídeo dizer que chegou. */
+const ESPERA_DO_QUADRO = 150;
+/** Até que distância (s) do ponto pedido um quadro ainda é o dele. */
+const MESMO_QUADRO = 0.6;
+
+/** Dados do celular ou economia de dados ligada (onde o navegador conta). */
+function internetMedida(): boolean {
+  const rede = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } }).connection;
+  return !!rede && (!!rede.saveData || rede.type === "cellular");
+}
 
 interface HlsMin { destroy(): void; loadSource(s: string): void; attachMedia(v: HTMLVideoElement): void; currentLevel: number; on(e: string, f: () => void): void }
 
-/** Segundos por quadro guardado: 4 num episódio curto, 10 num filme. */
-const passoDe = (total: number) => Math.max(4, Math.min(10, total / 400));
+/** Segundos por quadro guardado: 4 num episódio curto, 10 num filme (e nunca mais de 3000 pontos). */
+const passoDe = (total: number) => Math.max(4, Math.min(10, total / 400), total / 3000);
 
 /** O maior i com lista[i] <= t (0 quando nenhum). */
 function ate(lista: number[], t: number): number {
@@ -83,17 +98,23 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
   const e = useRef({
     quer: null as number | null, // o ponto (s) que a pessoa quer ver agora
     voo: null as number | null, // o ponto que está carregando
+    naTela: null as number | null, // sem canvas: o ponto que o próprio vídeo mostra
+    quadro: -1, // o tempo do último quadro pronto (só no Safari)
+    aoQuadro: null as (() => void) | null, // quem espera o próximo quadro
     adiantado: false, // o do voo ninguém pediu ainda
     rumo: 1,
     usada: false,
     vigia: 0,
     descanso: 0,
     espera: 0,
+    esperaQuadro: 0,
   }).current;
+  const apple = useMemo(ehSafariApple, []);
   /** Os pontos do filme que têm miniatura: um quadro-chave por trecho ou, sem a lista deles, o meio de cada trecho. */
   const pontos = useMemo(() => {
-    const passo = passoDe(total);
     const lista: number[] = [];
+    if (!(total > 0) || !isFinite(total)) return lista;
+    const passo = passoDe(total);
     if (chaves.length > 1) {
       for (const t of chaves) if (t < total && (!lista.length || t >= lista[lista.length - 1] + passo * 0.8)) lista.push(t);
     } else for (let t = passo / 2; t < total; t += passo) lista.push(t);
@@ -104,8 +125,9 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
     const i = ate(pontos, t);
     return pontos[i + 1] !== undefined && pontos[i + 1] - t < t - pontos[i] ? pontos[i + 1] : pontos[i];
   };
-  const agora = useRef({ pontos, pontoDe, total, ativa, toque, folga, temChaves: false });
-  agora.current = { pontos, pontoDe, total, ativa, toque, folga, temChaves: chaves.length > 1 };
+  const jeito: keyof typeof GRADE = fonte.poupar || internetMedida() ? "poupar" : toque ? "toque" : "mouse";
+  const agora = useRef({ pontos, pontoDe, total, ativa, jeito, folga, semCanvas, temChaves: false });
+  agora.current = { pontos, pontoDe, total, ativa, jeito, folga, semCanvas, temChaves: chaves.length > 1 };
 
   useEffect(() => { if (ativa || aquecida) setLigada(true); }, [ativa, aquecida]);
   // Outra fonte (troca de qualidade, via servidor): tenta de novo.
@@ -115,6 +137,8 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
     window.clearTimeout(e.vigia);
     window.clearTimeout(e.descanso);
     window.clearTimeout(e.espera);
+    window.clearTimeout(e.esperaQuadro);
+    e.aoQuadro = null;
   };
 
   // Anexa a fonte (hls.js sob demanda para playlists).
@@ -124,7 +148,8 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
     setMostrando("nada");
     setChaves([]);
     guardados.current.clear();
-    e.voo = null;
+    e.voo = e.naTela = null;
+    e.quadro = -1;
     let hls: HlsMin | null = null;
     let vivo = true;
     if (fonte.indice) {
@@ -167,9 +192,32 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
     };
   }, [ligada, fonte.src, fonte.tipo, falhou]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Safari: conta qual quadro está pronto para desenhar (ver aoChegar).
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!apple || !ligada || !v || falhou || !("requestVideoFrameCallback" in v)) return;
+    let id = 0;
+    const veio: VideoFrameRequestCallback = (_agora, q) => {
+      id = v.requestVideoFrameCallback(veio);
+      e.quadro = q.mediaTime;
+      // Pode ser um atrasado, do pulo anterior: esse não serve.
+      if (Math.abs(e.quadro - v.currentTime) < MESMO_QUADRO) e.aoQuadro?.();
+    };
+    id = v.requestVideoFrameCallback(veio);
+    return () => v.cancelVideoFrameCallback(id);
+  }, [apple, ligada, falhou]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Já temos o quadro deste ponto? */
+  const tem = (ponto: number) => (agora.current.semCanvas ? e.naTela === ponto : guardados.current.has(ponto));
+
   /** Põe na tela o quadro do ponto apontado ou o guardado mais próximo. */
   const mostrar = () => {
     if (e.quer === null) return;
+    if (agora.current.semCanvas) {
+      const certo = tem(e.quer);
+      setMostrando((m) => (certo ? "exato" : m === "nada" ? m : "longe"));
+      return;
+    }
     const g = guardados.current;
     let melhor = g.has(e.quer) ? e.quer : null;
     if (melhor === null) for (const t of g.keys()) if (melhor === null || Math.abs(t - e.quer) < Math.abs(melhor - e.quer)) melhor = t;
@@ -201,6 +249,8 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
     e.voo = ponto;
     e.adiantado = adiantado;
     window.clearTimeout(e.vigia);
+    window.clearTimeout(e.esperaQuadro);
+    e.aoQuadro = null;
     // Um quadro que nunca chega não pode travar a prévia.
     e.vigia = window.setTimeout(() => { e.voo = null; if (!adiantado) proximo(); }, 6000);
     // Um tiquinho depois do quadro-chave: antes dele, valeria o grupo anterior inteiro.
@@ -212,7 +262,7 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
 
   /** Ninguém está esperando um quadro: qual vale adiantar? */
   const paraAdiantar = (): number | null => {
-    const { pontos, pontoDe, total, ativa, toque } = agora.current;
+    const { pontos, pontoDe, total, ativa, jeito } = agora.current;
     const g = guardados.current;
     const aqui = ativa && e.quer !== null ? ate(pontos, e.quer) : -1;
     const vizinho = (alcance: number): number | null => {
@@ -229,20 +279,50 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
       }
       return null;
     };
-    const [antes, depois] = GRADE[toque ? "toque" : "mouse"];
-    return vizinho(1) ?? daGrade(antes) ?? vizinho(toque ? 2 : 4) ?? (e.usada ? daGrade(depois) : null);
+    const [antes, depois] = GRADE[jeito];
+    return vizinho(1) ?? daGrade(antes) ?? vizinho(VIZINHOS[jeito]) ?? (e.usada ? daGrade(depois) : null);
   };
 
   const proximo = () => {
     const v = videoRef.current;
     if (!v || v.readyState < 1 || e.voo !== null) return;
     window.clearTimeout(e.espera);
-    if (agora.current.ativa && e.quer !== null && !guardados.current.has(e.quer)) { buscar(e.quer, false); return; }
-    if (semCanvas) return;
+    if (agora.current.ativa && e.quer !== null && !tem(e.quer)) { buscar(e.quer, false); return; }
+    if (agora.current.semCanvas) return;
     const ponto = paraAdiantar();
     if (ponto === null) return;
     if (agora.current.folga()) buscar(ponto, true);
-    else e.espera = window.setTimeout(proximo, 2000);
+    else e.espera = window.setTimeout(proximo, 4000);
+  };
+
+  /** O vídeo está no ponto pedido: guarda o quadro, mostra e vê o que falta. */
+  const receber = () => {
+    const v = videoRef.current;
+    const ponto = e.voo;
+    if (!v || v.seeking || ponto === null) return;
+    window.clearTimeout(e.vigia);
+    window.clearTimeout(e.descanso);
+    e.voo = null;
+    if (agora.current.semCanvas) e.naTela = ponto;
+    // Só o som toca neste navegador (HEVC, por exemplo): não há o que mostrar.
+    else if (!v.videoWidth) { setFalhou(true); return; }
+    else guardar(ponto);
+    if (agora.current.ativa) mostrar();
+    proximo();
+  };
+
+  /**
+   * O fim do pulo. No Safari ele às vezes vem antes de o quadro novo estar
+   * pronto, e o canvas guardaria o de antes: espera o quadro (ou um instante).
+   */
+  const aoChegar = () => {
+    const v = videoRef.current;
+    if (!v || e.voo === null) return;
+    if (!apple || !("requestVideoFrameCallback" in v) || Math.abs(e.quadro - v.currentTime) < MESMO_QUADRO) { receber(); return; }
+    const pronto = () => { window.clearTimeout(e.esperaQuadro); e.aoQuadro = null; receber(); };
+    window.clearTimeout(e.esperaQuadro);
+    e.aoQuadro = pronto;
+    e.esperaQuadro = window.setTimeout(pronto, ESPERA_DO_QUADRO);
   };
 
   // Cada ponto novo: mostra na hora o que houver e pede o exato.
@@ -256,7 +336,7 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
     window.clearTimeout(e.descanso);
     if (e.voo === null) { proximo(); return; }
     if (e.voo === alvo) { e.adiantado = false; return; }
-    if (guardados.current.has(alvo)) return;
+    if (tem(alvo)) return;
     // Um quadro adiantado dá a vez na hora; um pedido, só se a pessoa parou aqui
     // (largar a cada movimento não deixaria nenhum chegar durante o arraste).
     if (e.adiantado) buscar(alvo, false);
@@ -276,16 +356,7 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
           disablePictureInPicture
           crossOrigin={fonte.cors ? "anonymous" : undefined}
           onLoadedMetadata={() => proximo()}
-          onSeeked={() => {
-            window.clearTimeout(e.vigia);
-            window.clearTimeout(e.descanso);
-            const ponto = e.voo;
-            e.voo = null;
-            if (ponto === null) return;
-            if (semCanvas) setMostrando("exato");
-            else { guardar(ponto); if (agora.current.ativa) mostrar(); }
-            proximo();
-          }}
+          onSeeked={aoChegar}
           onError={(ev) => { if (fonte.tipo !== "hls" && ev.currentTarget.error) setFalhou(true); }}
         />
       )}

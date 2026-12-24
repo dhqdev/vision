@@ -71,6 +71,8 @@
 .barra-topo.buscando .barra-chat,
 .barra-topo.buscando .barra-perfil,
 .barra-topo.buscando .barra-relogio { display: none; }
+/* Na mesma margem dos resultados (.tela-miolo): a barra e o que está embaixo começam juntos. */
+.barra-topo.buscando { padding-left: clamp(1rem, 3vw, 3rem); padding-right: clamp(1rem, 3vw, 3rem); }
 .barra-topo.buscando > .barra-direita,
 .barra-topo.buscando .barra-lado,
 .barra-topo.buscando .barra-pilula,
@@ -144,6 +146,8 @@ html.busca-no-topo .tela-raiz { visibility: hidden; }
 }
 /* Os resultados usam a largura toda, alinhados com a barra (no notebook sobrava um vão dos lados). */
 .busca-painel-miolo { max-width: none; margin: 0 auto; padding-top: 6px; }
+/* Digitando, a primeira coisa é uma fileira: o título dela não encosta na barra. */
+.busca-painel .busca-miolo:empty + * { margin-top: 18px; }
 .busca-painel.bp-topo { background-position: 0 calc(-1 * var(--topo, 0px)); }
 @keyframes busca-painel-entra {
   from { opacity: 0; }

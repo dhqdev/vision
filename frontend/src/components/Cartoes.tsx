@@ -30,9 +30,10 @@ export interface Destaque {
 const TIPO: Record<string, string> = { movie: "Filme", series: "Série", anime: "Anime", channel: "Canal", tv: "TV" };
 export const rotuloTipo = (t: string) => TIPO[t] ?? "Título";
 
-function Imagem({ src, className, onLoad }: { src: string; className?: string; onLoad?: () => void }) {
+/** Uma imagem que some se não carregar; `senao` é o que fica no lugar dela. */
+function Imagem({ src, className, onLoad, senao = null }: { src: string; className?: string; onLoad?: () => void; senao?: ReactNode }) {
   const [quebrou, setQuebrou] = useState(false);
-  if (quebrou) return null;
+  if (quebrou) return senao;
   return <img className={className} src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={onLoad} onError={() => setQuebrou(true)} />;
 }
 
@@ -98,12 +99,18 @@ export function HeroiCartaz({ item, logo, linha, acoes, aoAbrir }: {
   );
 }
 
+/** A capa de um cartão; sem ela (ou se ela não carregar), a primeira letra do título. */
+function CapaOuLetra({ capa, titulo }: { capa?: string | null; titulo: string }) {
+  const letra = <span aria-hidden="true">{titulo.charAt(0)}</span>;
+  return capa ? <Imagem key={capa} src={imagemPara(capa, "capa") ?? capa} senao={letra} /> : letra;
+}
+
 export function CartaoRanking({ posicao, titulo, capa, aoAbrir }: { posicao: number; titulo: string; capa?: string | null; aoAbrir: () => void }) {
   return (
     <button className="cartao-ranking" onClick={aoAbrir} title={titulo} aria-label={`${posicao}º: ${titulo}`}>
       <span className="cartao-ranking-num" aria-hidden="true">{posicao}</span>
       <div className="cartao-capa-img">
-        {capa ? <Imagem src={imagemPara(capa, "capa") ?? capa} /> : <span aria-hidden="true">{titulo.charAt(0)}</span>}
+        <CapaOuLetra capa={capa} titulo={titulo} />
       </div>
     </button>
   );
@@ -142,16 +149,18 @@ export function Fileira({ titulo, children, aoVerTodos, rotuloVerTodos = "Ver to
   const corre = !NO_DEDO && (borda.esq || borda.dir);
   // As setas são de quem usa mouse ou controle. E só mede quando a fileira chega perto da tela: medir
   // as vinte ao abrir obrigaria o navegador a montar também as que ninguém vê.
+  const perto = useRef(false);
   useEffect(() => {
     const el = trilho.current;
     if (!el || NO_DEDO) return;
-    let perto = false;
-    const io = new IntersectionObserver((v) => { perto = v[v.length - 1].isIntersecting; if (perto) medir(); }, { rootMargin: "300px 0px" });
-    const aoMudarJanela = () => { if (perto) medir(); };
+    const io = new IntersectionObserver((v) => { perto.current = v[v.length - 1].isIntersecting; if (perto.current) medir(); }, { rootMargin: "300px 0px" });
+    const aoMudarJanela = () => { if (perto.current) medir(); };
     io.observe(el);
     window.addEventListener("resize", aoMudarJanela);
     return () => { io.disconnect(); window.removeEventListener("resize", aoMudarJanela); };
   }, []);
+  // Na busca, a fileira muda de tamanho a cada letra: a seta não pode ficar sem ter para onde ir.
+  useEffect(() => { if (perto.current) medir(); }, [cartoes.length]);
   const rolar = (sentido: number) => trilho.current?.scrollBy({ left: sentido * trilho.current.clientWidth * 0.85, behavior: "smooth" });
 
   return (
@@ -197,7 +206,7 @@ export function CartaoCapa({ titulo, capa, rotulo, progresso, aoAbrir, aoRemover
   const card = (
     <button className={`cartao-capa${formato === "landscape" ? " cartao-capa-larga" : formato === "square" ? " cartao-capa-quadrada" : ""}`} onClick={aoAbrir} title={titulo}>
       <div className="cartao-capa-img">
-        {capa ? <Imagem src={imagemPara(capa, "capa") ?? capa} /> : <span aria-hidden="true">{titulo.charAt(0)}</span>}
+        <CapaOuLetra capa={capa} titulo={titulo} />
         {selo && <em className="cartao-capa-selo">{selo}</em>}
         {progresso != null && <i className="cartao-capa-prog"><b style={{ width: `${Math.round(Math.min(1, progresso) * 100)}%` }} /></i>}
         {extra}

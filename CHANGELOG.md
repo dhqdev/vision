@@ -10,6 +10,16 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-24
+
+### Novidades
+
+- **busca:** topo sem transparência, gêneros com imagem e histórico que apaga um a um (ee42c79)
+
+### Correções
+
+- **tv:** o instalador da LG para de derrubar a instalação no meio (88a56da)
+
 ## [0.32.0] - 2026-12-23
 
 - Prévia da barra de tempo bem mais rápida: abre antes de você chegar na barra, vai direto aos quadros que carregam mais depressa (gastando menos internet), mostra na hora o quadro mais próximo e guarda os que já apareceram.
@@ -547,7 +557,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.32.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.33.0...HEAD
+[0.33.0]: https://github.com/dhqdev/vision/releases/tag/v0.33.0
 [0.32.0]: https://github.com/dhqdev/vision/releases/tag/v0.32.0
 [0.31.0]: https://github.com/dhqdev/vision/releases/tag/v0.31.0
 [0.30.0]: https://github.com/dhqdev/vision/releases/tag/v0.30.0

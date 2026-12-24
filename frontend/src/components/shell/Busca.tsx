@@ -14,7 +14,9 @@ import { navigate, withQuery } from "../../router";
 import type { MetaPreview } from "../../types";
 import { abrirTitulo } from "../../lib/abrir";
 import { esquecerBuscaGuardada, guardarBusca, porTipo, useBusca } from "../../lib/buscar";
+import { imagemPara } from "../../lib/imagens";
 import { generoDaBusca, generosQueComecamCom, rotaDoGenero, titulosDoGenero } from "../../lib/porGenero";
+import { useCapasGeneros } from "../../onboarding/capasGeneros";
 import { GENEROS, type Genero } from "../../onboarding/generos";
 import { CartaoCapa, Fileira } from "../Cartoes";
 import { EsqueletoFileiras } from "../Carregando";
@@ -210,14 +212,76 @@ export function BuscaUniversal({ variante = "tela", texto = "Buscar filmes, sér
       </label>
 
       {aberta && createPortal(
-        <div ref={painel} className={`busca-painel bp-${variante}`} style={{ top: topoPainel }} role="region" aria-label="Resultados da busca">
-          <div className="busca-painel-miolo">
-            <ResultadosBusca termo={termo} aoTrocarTermo={setTermo} aoEscolher={fechar} />
+        <>
+          {/* Atrás da barra: sem ele, o fundo da tela de antes (a imagem do destaque, a neve) aparecia em volta do campo. */}
+          {variante === "topo" && <div className="busca-topo-fundo" style={{ height: topoPainel }} aria-hidden="true" />}
+          <div ref={painel} className={`busca-painel bp-${variante}`} style={{ top: topoPainel, "--topo": `${topoPainel}px` } as CSSProperties} role="region" aria-label="Resultados da busca">
+            <div className="busca-painel-miolo">
+              <ResultadosBusca termo={termo} aoTrocarTermo={setTermo} aoEscolher={fechar} />
+            </div>
           </div>
-        </div>,
+        </>,
         document.body,
       )}
     </div>
+  );
+}
+
+/* ───────────── buscas recentes ───────────── */
+
+/**
+ * O histórico de buscas do perfil: `null` até chegar. `vez`: mudou, pede de novo.
+ * Tirar e limpar valem na tela na hora; o servidor é avisado por trás.
+ */
+export function useBuscasRecentes(vez?: unknown) {
+  const [recentes, setRecentes] = useState<string[] | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void get<{ history: string[] }>("/api/search/history").then((r) => { if (vivo) setRecentes(r.history ?? []); }).catch(() => undefined);
+    return () => { vivo = false; };
+  }, [vez]);
+  const guardar = useCallback((q: string) => {
+    if (guardarBusca(q)) setRecentes((l) => [q, ...(l ?? []).filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 20));
+  }, []);
+  const tirar = useCallback((q: string) => {
+    esquecerBuscaGuardada();
+    setRecentes((l) => l && l.filter((x) => x !== q));
+    void del(withQuery("/api/search/history", { q })).catch(() => undefined);
+  }, []);
+  const limpar = useCallback(() => {
+    esquecerBuscaGuardada();
+    setRecentes([]);
+    void del("/api/search/history").catch(() => undefined);
+  }, []);
+  return { recentes, guardar, tirar, limpar };
+}
+
+/** As últimas buscas: tocar busca de novo, o × tira só aquela. */
+export function BuscasRecentes({ termos, aoEscolher, aoTirar, aoLimpar }: {
+  termos: string[]; aoEscolher: (t: string) => void; aoTirar: (t: string) => void; aoLimpar: () => void;
+}) {
+  return (
+    <section className="busca-recentes">
+      <div className="busca-recentes-topo">
+        <h2 className="grade-titulo">Buscas recentes</h2>
+        <button type="button" className="busca-recentes-limpar" onClick={aoLimpar}>Limpar tudo</button>
+      </div>
+      <ul>
+        {termos.map((t) => (
+          <li key={t}>
+            <button type="button" className="busca-recente" onClick={() => aoEscolher(t)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4" /><path d="M3.5 3.8v4.6h4.6M12 7.5V12l3 1.8" />
+              </svg>
+              <span>{t}</span>
+            </button>
+            <button type="button" className="busca-recente-tirar" aria-label={`Tirar “${t}” das buscas recentes`} title="Tirar" onClick={() => aoTirar(t)}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" /></svg>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -237,17 +301,11 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
   termo: string; aoTrocarTermo: (t: string) => void; aoEscolher?: () => void;
 }) {
   const t = termo.trim();
-  const [recentes, setRecentes] = useState<string[]>([]);
+  const historico = useBuscasRecentes();
+  const { guardar } = historico;
+  const recentes = historico.recentes ?? [];
   const [abertos, setAbertos] = useState<Aberto[]>(lerAbertos);
   const { achados, buscando: procurando, erro } = useBusca(t);
-
-  useEffect(() => {
-    void get<{ history: string[] }>("/api/search/history").then((r) => setRecentes(r.history ?? [])).catch(() => undefined);
-  }, []);
-
-  const guardar = useCallback((q: string) => {
-    if (guardarBusca(q)) setRecentes((l) => [q, ...l.filter((x) => x.toLowerCase() !== q.toLowerCase())].slice(0, 20));
-  }, []);
 
   // Digitou um gênero ("terror", "filmes de comédia"): os títulos dele vêm primeiro.
   const generoBuscado = useMemo(() => generoDaBusca(t), [t]);
@@ -297,18 +355,8 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
     <>
       <div className="tela-miolo busca-miolo">
         {!t && recentes.length > 0 && (
-          <>
-            <h2 className="grade-titulo">Buscas recentes</h2>
-            <div className="pilulas">
-              {recentes.slice(0, 10).map((r) => <button key={r} type="button" onClick={() => aoTrocarTermo(r)}>{r}</button>)}
-              <button type="button" onClick={() => {
-                void del("/api/search/history").catch(() => undefined);
-                localStorage.removeItem(ABERTOS);
-                esquecerBuscaGuardada();
-                setRecentes([]); setAbertos([]);
-              }}>Limpar</button>
-            </div>
-          </>
+          <BuscasRecentes termos={recentes.slice(0, 10)} aoEscolher={aoTrocarTermo} aoTirar={historico.tirar}
+            aoLimpar={() => { historico.limpar(); localStorage.removeItem(ABERTOS); setAbertos([]); }} />
         )}
         {!t && !recentes.length && !abertos.length && <p className="busca-dica">Busque pelo nome ou por um gênero: “terror”, “filmes de comédia”, “séries de crime”…</p>}
         {sugeridos.length > 0 && (
@@ -360,16 +408,27 @@ function ChipGenero({ g, aoEscolher }: { g: Genero; aoEscolher: () => void }) {
   );
 }
 
-/** Os gêneros em blocos coloridos: tocar busca pelo gênero. */
+/**
+ * Os gêneros em faixas, com a imagem de um título de cada um (as mesmas capas do
+ * onboarding) tingida pela cor do gênero: tocar busca pelo gênero. Sem a imagem,
+ * fica o degradê.
+ */
 export function GradeDeGeneros({ aoEscolher }: { aoEscolher: (g: Genero) => void }) {
+  const capas = useCapasGeneros();
   return (
     <div className="busca-generos-grade">
-      {GENEROS.filter((g) => g.id !== "kids").map((g) => (
-        <button key={g.id} type="button" className="busca-genero-bloco" onClick={() => aoEscolher(g)}
-          style={{ "--g1": g.cor[0], "--g2": g.cor[1] } as CSSProperties}>
-          <span>{g.nome}</span>
-        </button>
-      ))}
+      {GENEROS.filter((g) => g.id !== "kids").map((g) => <BlocoGenero key={g.id} g={g} capa={capas[g.id]} aoEscolher={() => aoEscolher(g)} />)}
     </div>
+  );
+}
+
+function BlocoGenero({ g, capa, aoEscolher }: { g: Genero; capa?: string; aoEscolher: () => void }) {
+  const [pronta, setPronta] = useState("");
+  return (
+    <button type="button" className={`busca-genero-bloco${capa && pronta === capa ? " com-capa" : ""}`} onClick={aoEscolher}
+      style={{ "--g1": g.cor[0], "--g2": g.cor[1] } as CSSProperties}>
+      {capa && <img src={imagemPara(capa, "fundo")} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" onLoad={() => setPronta(capa)} />}
+      <span>{g.nome}</span>
+    </button>
   );
 }

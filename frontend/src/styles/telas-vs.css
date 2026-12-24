@@ -48,6 +48,8 @@
 /* Busca */
 .tela-busca-vs .tela-miolo { padding-bottom: 1rem; }
 .vs-campo-busca { max-width: 720px; height: 52px; border-radius: 16px; margin: 0.4rem 0 1.2rem; background: rgba(24, 20, 36, 0.9); }
+.vs-campo-busca svg { color: var(--ovion-acento); }
+.vs-campo-busca:focus-within { border-color: rgba(var(--ovion-acento-rgb), 0.5); box-shadow: 0 0 0 4px rgba(var(--ovion-roxo-rgb), 0.14); }
 .vs-campo-busca input { font-size: 16px; background: none; border: 0; outline: none; }
 .vs-campo-busca input::-webkit-search-cancel-button { display: none; }
 /* Celular: a busca é uma aba. Sem título nem voltar, o campo fica preso no alto e os resultados passam por baixo. */
@@ -65,7 +67,6 @@
 .vs-busca-cabeca { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 16px; }
 .vs-busca-cabeca .grade-titulo small { margin-left: 6px; font-size: 0.8rem; color: rgba(255, 255, 255, 0.45); }
 .vs-busca-cabeca .pilulas { margin: 0.8rem 0; }
-.vs-pilula-limpar { color: #fca5a5 !important; }
 .vs-busca-erros { margin-top: 1.2rem; font-size: 0.82rem; color: rgba(255, 255, 255, 0.45); }
 .vs-busca-esqueleto { margin-top: 0.6rem; }
 .tela-busca-vs .vod-grade-cards { margin-bottom: 2rem; }

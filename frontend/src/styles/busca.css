@@ -25,14 +25,14 @@
   border-color: rgba(255, 255, 255, 0.2);
 }
 
-/* Aberta: o campo só clareia um pouco (sem anel nem borda colorida) e ganha o × para fechar. */
+/* Aberta: campo de cor firme (nada da tela de antes aparece através dele), com a luz violeta, e o × para fechar. */
 .busca-universal.aberta {
   color: #fff;
-  border-color: rgba(255, 255, 255, 0.2);
-  background: rgba(255, 255, 255, 0.12);
-  box-shadow: none;
+  border-color: rgba(var(--ovion-acento-rgb), 0.5);
+  background: #1a1628;
+  box-shadow: 0 0 0 4px rgba(var(--ovion-roxo-rgb), 0.14), 0 14px 34px -14px rgba(var(--ovion-roxo-rgb), 0.55);
 }
-.busca-universal.aberta svg { color: rgba(255, 255, 255, 0.85); }
+.busca-universal.aberta svg { color: var(--ovion-acento); }
 .busca-universal.aberta .busca-universal-fechar { animation: busca-x-entra 0.32s 0.12s cubic-bezier(0.32, 0.72, 0, 1) both; }
 @keyframes busca-x-entra { from { opacity: 0; transform: scale(0.6); } }
 .busca-universal-fechar {
@@ -75,8 +75,13 @@
 .barra-topo.buscando .barra-lado,
 .barra-topo.buscando .barra-pilula,
 .barra-topo.buscando .barra-direita { flex: 1; min-width: 0; }
-.barra-topo.buscando .busca-universal-lugar.bu-topo { width: 100%; height: 40px; }
-.barra-topo.buscando .busca-universal.bu-topo { height: 40px; border-radius: 20px; font-size: 0.95rem; padding-left: 14px; }
+/* A pílula de vidro some: com ela, eram duas molduras, uma dentro da outra. */
+.barra-topo.buscando .barra-pilula {
+  height: 52px; padding: 0; border-color: transparent; background: none; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+.barra-topo.buscando .busca-universal-lugar.bu-topo { width: 100%; height: 52px; }
+.barra-topo.buscando .busca-universal.bu-topo { height: 52px; border-radius: 26px; gap: 14px; font-size: 1.04rem; padding: 0 16px 0 20px; }
 /* Fechou: o que tinha saído volta aparecendo, enquanto o campo encolhe. */
 .barra-topo.busca-fechando > .barra-logo,
 .barra-topo.busca-fechando .barra-abas,
@@ -117,8 +122,19 @@ html.busca-aberta, html.busca-aberta body { overflow: hidden; overscroll-behavio
 html.busca-aberta .barra-topo.buscando { touch-action: none; }
 .barra-topo.buscando { z-index: 960; }
 /* Com a busca aberta no computador, o resto da tela (destaque, fileiras) some por
-   trás da barra: a faixa acima do painel fica com o fundo liso, sem a imagem. */
+   trás da barra: a faixa acima do painel é o .busca-topo-fundo, sem a imagem. */
 html.busca-no-topo .tela-raiz { visibility: hidden; }
+/* A faixa e o painel pintam a mesma luz, cada um o seu pedaço: sem emenda, parecem uma folha só. */
+.busca-topo-fundo, .busca-painel.bp-topo {
+  background-color: var(--ovion-fundo);
+  background-image: radial-gradient(ellipse 62% 100% at 50% 0, rgba(var(--ovion-roxo-rgb), 0.3), rgba(var(--ovion-roxo-rgb), 0.1) 48%, rgba(var(--ovion-roxo-rgb), 0) 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 400px;
+}
+.busca-topo-fundo {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 951; pointer-events: none;
+  animation: busca-painel-entra 0.22s ease-out both;
+}
 .busca-painel {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 950;
   overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
@@ -128,6 +144,7 @@ html.busca-no-topo .tela-raiz { visibility: hidden; }
 }
 /* Os resultados usam a largura toda, alinhados com a barra (no notebook sobrava um vão dos lados). */
 .busca-painel-miolo { max-width: none; margin: 0 auto; padding-top: 6px; }
+.busca-painel.bp-topo { background-position: 0 calc(-1 * var(--topo, 0px)); }
 @keyframes busca-painel-entra {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -135,8 +152,6 @@ html.busca-no-topo .tela-raiz { visibility: hidden; }
 /* O conteúdo dos resultados é que desliza; o fundo já entra no lugar. */
 .busca-painel-miolo { animation: busca-miolo-entra 0.42s 0.06s cubic-bezier(0.32, 0.72, 0, 1) both; }
 @keyframes busca-miolo-entra { from { opacity: 0; transform: translateY(-10px); } }
-/* O campo e as buscas recentes alinham à esquerda, com as fileiras de resultados. */
-.busca-miolo { max-width: 860px; }
 .modo-tv .busca-miolo { padding-left: 7%; max-width: 1500px; }
 /* TV: o campo da busca grande e firme, legível de longe. Fundo liso, sem desfoque. */
 .modo-tv .busca-campo-universal { animation: none; margin: 8px 0 28px; }
@@ -163,7 +178,7 @@ html.busca-no-topo .tela-raiz { visibility: hidden; }
   .busca-painel .tela-miolo { padding-left: 16px; padding-right: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .busca-painel, .busca-painel-miolo, .inicio-topo.buscando .busca-universal-lugar.bu-tela,
+  .busca-topo-fundo, .busca-painel, .busca-painel-miolo, .inicio-topo.buscando .busca-universal-lugar.bu-tela,
   .busca-universal.aberta .busca-universal-fechar, .barra-topo.busca-fechando * { animation: none !important; }
 }
 
@@ -191,26 +206,83 @@ html.busca-no-topo .tela-raiz { visibility: hidden; }
 .busca-genero i { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--g1), var(--g2)); box-shadow: 0 0 10px var(--g1); }
 .busca-genero:hover { background: rgba(255, 255, 255, 0.12); }
 .busca-genero:active { transform: scale(0.96); }
-.busca-generos-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 24px; }
+/* Faixas: 15 gêneros, em 5 × 3 no computador, 3 × 5 no tablet e aos pares no celular. */
+.busca-generos-grade { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 10px 0 28px; }
 .busca-genero-bloco {
-  position: relative; overflow: hidden; height: 74px; padding: 12px 14px; border: 0; border-radius: 14px; cursor: pointer;
+  position: relative; z-index: 0; overflow: hidden; height: 124px; padding: 16px 18px; border: 0; border-radius: 18px; cursor: pointer;
   display: flex; align-items: flex-end; text-align: left; color: #fff; font: inherit;
-  background: linear-gradient(135deg, var(--g1), var(--g2));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
-  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s;
+  background: linear-gradient(120deg, var(--g1), var(--g2));
+  box-shadow: 0 10px 26px -16px rgba(0, 0, 0, 0.9);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s;
 }
+.busca-genero-bloco img {
+  position: absolute; z-index: -3; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%;
+  opacity: 0; transition: opacity 0.4s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.busca-genero-bloco.com-capa img { opacity: 1; }
+/* A cor do gênero cobre a esquerda, onde está o nome, e se abre para a imagem. */
+.busca-genero-bloco::before {
+  content: ""; position: absolute; z-index: -2; top: 0; right: 0; bottom: 0; left: 0;
+  background: linear-gradient(120deg, var(--g1), var(--g2)); opacity: 0.94;
+  -webkit-mask-image: linear-gradient(100deg, #000 18%, rgba(0, 0, 0, 0.62) 46%, rgba(0, 0, 0, 0.12) 88%);
+  mask-image: linear-gradient(100deg, #000 18%, rgba(0, 0, 0, 0.62) 46%, rgba(0, 0, 0, 0.12) 88%);
+}
+/* Escurece o pé (o nome lê bem até no amarelo) e faz a borda clara, por cima da imagem. */
 .busca-genero-bloco::after {
-  content: ""; position: absolute; right: -18px; top: -22px; width: 84px; height: 84px; border-radius: 26px;
-  background: rgba(255, 255, 255, 0.14); transform: rotate(24deg); transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  content: ""; position: absolute; z-index: -1; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit;
+  background: linear-gradient(0deg, rgba(6, 5, 12, 0.62), rgba(6, 5, 12, 0.12) 58%, rgba(6, 5, 12, 0));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  transition: box-shadow 0.25s;
 }
-.busca-genero-bloco span { position: relative; z-index: 1; font-weight: 800; font-size: 1.02rem; letter-spacing: -0.01em; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35); }
-.busca-genero-bloco:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 10px 24px -10px var(--g1); }
-.busca-genero-bloco:hover::after { transform: rotate(34deg) scale(1.1); }
+.busca-genero-bloco span { font-weight: 800; font-size: 1.22rem; line-height: 1.15; letter-spacing: -0.015em; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45); }
 .busca-genero-bloco:active { transform: scale(0.97); }
-@media (max-width: 600px) {
-  .busca-generos-grade { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .busca-genero-bloco { height: 64px; }
+.busca-genero-bloco:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+@media (hover: hover) {
+  .busca-genero-bloco:hover { transform: translateY(-3px); box-shadow: 0 18px 34px -16px var(--g1); }
+  .busca-genero-bloco:hover::after { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.42); }
+  .busca-genero-bloco:hover img { transform: scale(1.06); }
 }
-@media (prefers-reduced-motion: reduce) { .busca-genero-bloco, .busca-genero-bloco::after { transition: none; } }
+@media (max-width: 1100px) {
+  .busca-generos-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .busca-genero-bloco { height: 112px; }
+}
+@media (max-width: 600px) {
+  .busca-generos-grade { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .busca-genero-bloco { height: 88px; padding: 12px 14px; border-radius: 14px; }
+  .busca-genero-bloco span { font-size: 1.02rem; }
+  /* Quantidade ímpar: o último ocupa a linha, sem buraco. */
+  .busca-genero-bloco:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) { .busca-genero-bloco, .busca-genero-bloco img, .busca-genero-bloco::after { transition: none; } }
+
+/* ── Buscas recentes: cada termo com o × que tira só ele ── */
+.busca-recentes { margin-bottom: 1.6rem; }
+.busca-recentes-topo { display: flex; align-items: center; gap: 14px; margin: 1.4rem 0 0.8rem; }
+.busca-recentes-topo .grade-titulo { margin: 0; }
+.busca-recentes-limpar {
+  padding: 5px 10px; border-radius: 999px; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  color: rgba(255, 255, 255, 0.55); background: none; border: 0; transition: color 0.15s, background 0.15s;
+}
+.busca-recentes-limpar:hover { color: #fca5a5; background: rgba(248, 113, 113, 0.12); }
+.busca-recentes ul { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; }
+.busca-recentes li {
+  display: flex; align-items: stretch; min-width: 0; max-width: min(100%, 340px); height: 42px; border-radius: 21px; overflow: hidden;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.09);
+  transition: background 0.18s, border-color 0.18s;
+}
+.busca-recentes li button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.busca-recentes .busca-recente { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 0 4px 0 14px; font-size: 0.92rem; font-weight: 600; color: rgba(255, 255, 255, 0.88); }
+.busca-recente svg { flex: none; width: 16px; height: 16px; color: var(--ovion-acento); opacity: 0.8; }
+.busca-recente span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.busca-recentes .busca-recente-tirar { flex: none; display: grid; place-items: center; width: 36px; color: rgba(255, 255, 255, 0.38); transition: color 0.15s; }
+.busca-recente-tirar svg { width: 14px; height: 14px; }
+.busca-recentes li button:focus-visible { outline: 2px solid var(--ovion-acento); outline-offset: -3px; border-radius: 21px; }
+@media (hover: hover) {
+  .busca-recentes li:hover { background: rgba(var(--ovion-acento-rgb), 0.16); border-color: rgba(var(--ovion-acento-rgb), 0.42); }
+  .busca-recentes .busca-recente-tirar:hover { color: #fff; }
+}
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .busca-recentes ul { gap: 8px; }
+}
 /* Os resultados dentro da tela Descobrir (o campo dela, no alto). */
 .busca-na-tela { padding-top: 10px; min-height: 70vh; }

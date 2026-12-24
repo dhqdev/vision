@@ -227,6 +227,12 @@ func (s *Store) ClearSearches(ctx context.Context, userID string) error {
 	return err
 }
 
+// DeleteSearch removes one query from the search history of a user.
+func (s *Store) DeleteSearch(ctx context.Context, userID, query string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM search_history WHERE user_id = ? AND query = ?`, userID, query)
+	return err
+}
+
 // Community registry -------------------------------------------------------------
 
 // CommunityAddon is an add-on found in a community collection.

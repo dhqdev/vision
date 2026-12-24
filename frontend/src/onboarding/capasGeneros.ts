@@ -12,6 +12,8 @@ import { GENEROS, generoDoNome } from './generos';
 
 const CHAVE = 'vision-capas-generos-v1';
 const VALIDADE = 3 * 86_400_000;
+/** Faltou a capa de algum gênero (internet lenta passa dos 6 s): tenta de novo bem antes. */
+const VALIDADE_INCOMPLETA = 3_600_000;
 
 type Capas = Record<string, string>;
 type Alta = { title: string; backdrop?: string; genres?: string[] };
@@ -55,7 +57,8 @@ async function buscar(): Promise<Capas> {
 /** As capas como promessa (o onboarding espera um pouco por elas antes de abrir). */
 export function carregarCapasGeneros(): Promise<Capas> {
   const c = lerCache();
-  if (c && Date.now() - c.em < VALIDADE && Object.keys(c.capas).length) return Promise.resolve(c.capas);
+  const vale = c && GENEROS.every((g) => c.capas[g.id]) ? VALIDADE : VALIDADE_INCOMPLETA;
+  if (c && Date.now() - c.em < vale && Object.keys(c.capas).length) return Promise.resolve(c.capas);
   pedido ??= buscar().finally(() => { pedido = null; });
   return pedido.catch(() => c?.capas ?? {});
 }

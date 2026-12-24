@@ -938,6 +938,12 @@ Respostas:
 Limpa o histórico de buscas  
 Acesso: **usuário logado**
 
+Com `q`, tira só esse termo do histórico; sem ele, limpa tudo.
+
+Parâmetros:
+
+- `q` (string, na query): ex. `matrix`
+
 Respostas:
 
 - `204`: OK

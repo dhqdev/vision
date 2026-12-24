@@ -341,6 +341,15 @@ func (s *Server) handleSearchHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleClearSearchHistory(w http.ResponseWriter, r *http.Request) {
+	// ?q=: tira só esse termo; sem ele, limpa tudo.
+	if q := strings.TrimSpace(r.URL.Query().Get("q")); q != "" {
+		if err := s.Store.DeleteSearch(r.Context(), owner(r), q); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err := s.Store.ClearSearches(r.Context(), owner(r)); err != nil {
 		s.fail(w, r, err)
 		return

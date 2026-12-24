@@ -4,7 +4,7 @@
  * grade; quem administra vê também cada add-on na sua fileira.
  */
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { del, get, veFontes } from "../api";
+import { veFontes } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
 import { EsqueletoGrade } from "../components/Carregando";
 import { chaveCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
@@ -12,14 +12,14 @@ import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
 import { abrirTitulo } from "../lib/abrir";
-import { esquecerBuscaGuardada, guardarBusca, useBusca } from "../lib/buscar";
+import { guardarBusca, useBusca } from "../lib/buscar";
 import { navigate, replaceRoute, withQuery, type Route } from "../router";
 import type { MetaPreview } from "../types";
 import "../styles/vod.css";
 import "../styles/telas-vs.css";
 import { imagemPara } from "../lib/imagens";
 import { generoDaBusca, rotaDoGenero, titulosDoGenero } from "../lib/porGenero";
-import { GradeDeGeneros } from "../components/shell/Busca";
+import { BuscasRecentes, GradeDeGeneros, useBuscasRecentes } from "../components/shell/Busca";
 
 function Resultado({ m, aoAbrir }: { m: MetaPreview; aoAbrir: (m: MetaPreview) => void }) {
   const [quebrou, setQuebrou] = useState(false);
@@ -50,7 +50,7 @@ export default function Search({ route }: { route: Route }) {
   const q = input.trim();
   const [porAddon, setPorAddon] = useState(false);
 
-  const history = useLoad(() => get<{ history: string[] }>("/api/search/history"), [!q]);
+  const { recentes, tirar, limpar } = useBuscasRecentes(!q);
   const { achados, buscando, erro } = useBusca(q);
 
   // Parou de digitar: o endereço acompanha (abrir um título e voltar mostra a mesma busca).
@@ -99,28 +99,8 @@ export default function Search({ route }: { route: Route }) {
         </form>
         </div>
 
-        {!q && history.data && history.data.history.length > 0 && (
-          <section className="vs-busca-recentes">
-            <h2 className="grade-titulo">Buscas recentes</h2>
-            <div className="pilulas">
-              {history.data.history.map((h) => (
-                <button key={h} type="button" onClick={() => setInput(h)}>{h}</button>
-              ))}
-              <button
-                type="button"
-                className="vs-pilula-limpar"
-                onClick={async () => {
-                  await del("/api/search/history");
-                  esquecerBuscaGuardada();
-                  history.reload();
-                }}
-              >
-                Limpar
-              </button>
-            </div>
-          </section>
-        )}
-        {!q && history.data && history.data.history.length === 0 && (
+        {!q && !!recentes?.length && <BuscasRecentes termos={recentes} aoEscolher={setInput} aoTirar={tirar} aoLimpar={limpar} />}
+        {!q && recentes?.length === 0 && (
           <div className="tela-vazio"><h2>O que vamos assistir?</h2><p>Digite o nome de um filme, série, anime ou canal, ou um gênero como “terror”.</p></div>
         )}
         {!q && (

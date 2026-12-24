@@ -314,6 +314,19 @@ func TestAPIEndToEnd(t *testing.T) {
 	if len(hist.History) != 1 || hist.History[0] != "matrix" {
 		t.Fatalf("history = %v", hist.History)
 	}
+	// Tirar um termo só deixa os outros.
+	api.do("POST", "/api/search/history", tok, map[string]string{"q": "duna"}, 204, nil)
+	api.do("DELETE", "/api/search/history?q=matrix", tok, nil, 204, nil)
+	api.do("GET", "/api/search/history", tok, nil, 200, &hist)
+	if len(hist.History) != 1 || hist.History[0] != "duna" {
+		t.Fatalf("history after deleting one = %v", hist.History)
+	}
+	api.do("DELETE", "/api/search/history", tok, nil, 204, nil)
+	api.do("GET", "/api/search/history", tok, nil, 200, &hist)
+	if len(hist.History) != 0 {
+		t.Fatalf("history after clearing = %v", hist.History)
+	}
+	api.do("POST", "/api/search/history", tok, map[string]string{"q": "matrix"}, 204, nil)
 	api.do("GET", "/api/search", tok, nil, 400, nil)
 
 	// Enquanto se digita: do que o servidor já viu, com erro de digitação e tudo.

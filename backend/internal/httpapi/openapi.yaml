@@ -835,6 +835,9 @@ paths:
     delete:
       tags: [Descoberta]
       summary: Limpa o histórico de buscas
+      description: Com `q`, tira só esse termo do histórico; sem ele, limpa tudo.
+      parameters:
+        - { name: q, in: query, schema: { type: string, example: matrix } }
       responses:
         "204": { description: OK }
   /api/meta/{type}/{id}:

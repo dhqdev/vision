@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -178,6 +179,8 @@ func rodarLG(c *ssh.Client, comando string, entrada []byte, limite time.Duration
 	defer relogio.Stop()
 	if entrada != nil {
 		s.Stdin = bytes.NewReader(entrada)
+	} else if _, err := s.StdinPipe(); err != nil { // aberta até o fim: ver instalarLG
+		return "", err
 	}
 	b, err := s.CombinedOutput(comando)
 	var semCodigo *ssh.ExitMissingError
@@ -188,29 +191,48 @@ func rodarLG(c *ssh.Client, comando string, entrada []byte, limite time.Duration
 }
 
 // instalarLG acompanha o instalador da TV, que escreve uma linha de JSON a cada passo.
+//
+// O "luna-send -i" termina quando a entrada dele fecha, mesmo no meio da instalação. Sem
+// StdinPipe, o pacote ssh fecha a entrada assim que o comando começa, e a TV não chegava a
+// instalar: por isso ela fica aberta até o veredito (o ares-install da LG faz igual).
 func instalarLG(c *ssh.Client) error {
 	s, err := c.NewSession()
 	if err != nil {
 		return err
 	}
 	defer s.Close()
+	entrada, err := s.StdinPipe()
+	if err != nil {
+		return err
+	}
+	defer entrada.Close()
 	saida, err := s.StdoutPipe()
 	if err != nil {
 		return err
 	}
-	relogio := time.AfterFunc(4*time.Minute, func() { s.Close() })
+	var demorou atomic.Bool
+	relogio := time.AfterFunc(4*time.Minute, func() { demorou.Store(true); s.Close() })
 	defer relogio.Stop()
-	if err := s.Start(luna + ` -i luna://com.webos.appInstallService/dev/install '{"id":"com.ares.defaultName","ipkUrl":"` + arquivoLG + `","subscribe":true}'`); err != nil {
+	if err := s.Start(luna + ` -i luna://com.webos.appInstallService/dev/install '{"id":"com.ares.defaultName","ipkUrl":"` + arquivoLG + `","subscribe":true}' 2>&1`); err != nil {
 		return err
 	}
 	l := bufio.NewScanner(saida)
 	l.Buffer(nil, 1<<20)
+	ultima := "" // o que a TV disse antes de parar, para a tela de erro
 	for l.Scan() {
 		if fim, err := vereditoLG(l.Text()); fim {
 			return err
 		}
+		ultima = cmp.Or(strings.TrimSpace(l.Text()), ultima)
 	}
-	return errors.New("a TV parou de responder no meio da instalação")
+	motivo := "a TV parou de responder no meio da instalação"
+	if demorou.Load() {
+		motivo = "a TV demorou demais para instalar"
+	}
+	if ultima != "" {
+		motivo += ": " + ultima
+	}
+	return errors.New(motivo)
 }
 
 func vereditoLG(linha string) (fim bool, err error) {

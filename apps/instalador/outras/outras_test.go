@@ -151,6 +151,8 @@ type tvLG struct {
 	comandos []string
 	recebido []byte
 	falha    bool
+	morre    string // o instalador da TV cai no meio, dizendo isto
+	abriu    bool
 }
 
 func (tv *tvLG) ligar(t *testing.T, publica ssh.PublicKey) string {
@@ -222,11 +224,36 @@ func (tv *tvLG) atender(c net.Conn, conf *ssh.ServerConfig) {
 					tv.recebido = b
 					tv.mu.Unlock()
 				case strings.Contains(p.Cmd, "dev/install"):
+					// Como na TV: o "luna-send -i" termina assim que a entrada fecha, com o app instalado ou não.
+					fechou := make(chan struct{})
+					go func() { _, _ = io.Copy(io.Discard, ch); close(fechou) }()
 					_, _ = ch.Write([]byte("{\"returnValue\":true,\"subscribed\":true}\n{\"details\":{\"state\":\"ipk verified\"}}\n"))
-					if tv.falha {
+					select {
+					case <-fechou:
+						return
+					case <-time.After(150 * time.Millisecond): // a TV instalando
+					}
+					switch {
+					case tv.morre != "":
+						_, _ = ch.Write([]byte(tv.morre + "\n"))
+						return
+					case tv.falha:
 						_, _ = ch.Write([]byte("{\"details\":{\"state\":\"FAILED_IPKG_INSTALL\",\"reason\":\"sem espaço\"}}\n"))
-					} else {
+					default:
 						_, _ = ch.Write([]byte("{\"details\":{\"state\":\"installed\"}}\n"))
+					}
+					<-fechou
+				case strings.Contains(p.Cmd, "luna-send"):
+					fechou := make(chan struct{})
+					go func() { _, _ = io.Copy(io.Discard, ch); close(fechou) }()
+					select {
+					case <-fechou:
+						return
+					case <-time.After(50 * time.Millisecond):
+						tv.mu.Lock()
+						tv.abriu = true
+						tv.mu.Unlock()
+						_, _ = ch.Write([]byte("{\"returnValue\":true}\n"))
 					}
 				case strings.Contains(p.Cmd, "devmode_enabled"):
 					_, _ = ch.Write([]byte("não é um código"))
@@ -276,6 +303,9 @@ func TestLGInstalaPeloModoDesenvolvedor(t *testing.T) {
 	if todos := strings.Join(tv.comandos, "\n"); !strings.Contains(todos, `applicationManager/launch '{"id":"com.tekvosoft.vision"}'`) || !strings.Contains(todos, "/bin/rm -f /media/developer/temp/vision-tv.ipk") {
 		t.Fatal(todos)
 	}
+	if !tv.abriu {
+		t.Fatal("instalou e não abriu")
+	}
 	// Da segunda vez não precisa da Passphrase nem do Key Server ligado.
 	ligada = false
 	if _, err := InstalarLG(t.Context(), onde, ipk, "", g, nada); err != nil {
@@ -286,6 +316,10 @@ func TestLGInstalaPeloModoDesenvolvedor(t *testing.T) {
 	}
 	tv.falha = true
 	if _, err := InstalarLG(t.Context(), onde, ipk, "", g, nada); err == nil || !strings.Contains(err.Error(), "sem espaço") {
+		t.Fatal(err)
+	}
+	tv.falha, tv.morre = false, "Segmentation fault"
+	if _, err := InstalarLG(t.Context(), onde, ipk, "", g, nada); err == nil || !strings.Contains(err.Error(), "Segmentation fault") {
 		t.Fatal(err)
 	}
 	onde.SSH = "127.0.0.1:1"

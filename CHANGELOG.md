@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-24
+
+### Correções
+
+- **release:** o site é publicado antes da API, para a atualização trocar os dois (e9fc252)
+
 ## [0.33.0] - 2026-12-24
 
 ### Novidades
@@ -557,7 +563,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.33.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.33.1...HEAD
+[0.33.1]: https://github.com/dhqdev/vision/releases/tag/v0.33.1
 [0.33.0]: https://github.com/dhqdev/vision/releases/tag/v0.33.0
 [0.32.0]: https://github.com/dhqdev/vision/releases/tag/v0.32.0
 [0.31.0]: https://github.com/dhqdev/vision/releases/tag/v0.31.0

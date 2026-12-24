@@ -1792,7 +1792,7 @@ Respostas:
 Mídia: inicia uma sessão HLS via ffmpeg para Safari/iPhone (URL assinada)  
 Acesso: **URL assinada**
 
-Converte a fonte em HLS (segmentos MP4 fragmentados; HEVC marcado hvc1) e responde quando o primeiro segmento existe (até 2 min num torrent). O Safari exige pedidos por faixa de bytes, que o MP4 progressivo de /api/stream/transcode não atende. Devolve o id da sessão, a playlist (relativa à API), a duração e o ffprobe da fonte.
+Converte a fonte em HLS (segmentos MP4 fragmentados; HEVC marcado hvc1) e responde quando o primeiro segmento existe (até 2 min num torrent). O Safari exige pedidos por faixa de bytes, que o MP4 progressivo de /api/stream/transcode não atende. Devolve o id da sessão, a playlist (relativa à API), a duração e o ffprobe da fonte. A sessão fica na memória do servidor, que guarda só os últimos minutos: a linha `#VISION-FROM:<segundos>` da playlist diz desde onde. Para voltar antes disso, peça outra sessão com `t` e `replace`.
 
 Parâmetros:
 

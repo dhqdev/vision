@@ -1,40 +1,71 @@
 package streaming
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
-	"os/exec"
-	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/dhqdev/vision/backend/internal/mp4join"
+	"github.com/dhqdev/vision/backend/internal/ramfile"
 )
 
-// ArchivePart is one MP4 of the archive. Every part plays on its own (in the
-// Telegram app it is a video like any other) and the parts joined in order
-// are the whole film (see package mp4join).
+// ArchivePart is one MP4 of the archive, sent while it is made. Every part
+// plays on its own (in the Telegram app it is a video like any other) and the
+// parts joined in order are the whole film (see package mp4join).
 type ArchivePart struct {
-	Path     string
-	Size     int64
-	Duration float64
-	Thumb    []byte // JPEG of up to 320 px (Telegram's limit), may be nil
+	File *ramfile.File
+
+	thumb chan []byte
 }
 
-// ArchiveFile is the video made for the Telegram archive: one MP4, or more
-// when it is bigger than one Telegram message can take.
-type ArchiveFile struct {
-	Parts    []ArchivePart
+// Duration of the part, once its file is finished.
+func (p *ArchivePart) Duration() (float64, error) {
+	return mp4join.Duration(mp4join.Part{R: p.File, Size: p.File.Size()})
+}
+
+// Thumb is a JPEG of up to 320 px (Telegram's limit), or nil.
+func (p *ArchivePart) Thumb(ctx context.Context) []byte {
+	select {
+	case b := <-p.thumb:
+		p.thumb <- b
+		return b
+	case <-ctx.Done():
+		return nil
+	}
+}
+
+// Archive is a video being made for the Telegram archive: one MP4, or more
+// when it is bigger than one Telegram message can take. Nothing of it is
+// written to disk: ffmpeg writes to memory and waits whenever archiveAhead bytes
+// have not been sent yet, so a film of any size takes the same few MB.
+type Archive struct {
 	Width    int
 	Height   int
 	Duration float64
-	// Joined is the film as one MP4 over the parts (nil with one part).
-	Joined *mp4join.Layout
+	Size     int64 // about how many bytes in all (0: unknown)
+	Count    int   // planned number of parts
+
+	t       *Transcoder
+	src     string
+	maxPart int64
+	every   float64
+	parts   []*ArchivePart
+	next    int
+	started int // parts ffmpeg has begun (monitor only)
+	cancel  context.CancelFunc
+	ctx     context.Context
+	done    chan struct{} // ffmpeg ended and every file is finished
+	mu      sync.Mutex
+	err     error
 }
 
 // ArchiveOptions say how the archive is made.
@@ -46,31 +77,47 @@ type ArchiveOptions struct {
 	// HEVC) be encoded again to H.264, which takes a lot of CPU for hours.
 	// Off, such a source is refused.
 	Convert bool
+	// Try is how many times it was made already and a part came out too big
+	// (ErrPartTooBig): each time it is cut in more parts.
+	Try int
 }
 
-// ErrNoSpace means the server disk has no room for the MP4 being made.
-var ErrNoSpace = errors.New("falta espaço em disco no servidor para preparar o vídeo")
+// Errors of the archive.
+var (
+	// ErrNeedsConvert means the video would have to be encoded again.
+	ErrNeedsConvert = errors.New("o vídeo precisaria ser convertido para H.264, o que pesa muito no servidor")
+	// ErrCut means the MP4 came out shorter than the source.
+	ErrCut = errors.New("o vídeo saiu mais curto que o original")
+	// ErrPartTooBig means a part passed ArchiveOptions.MaxPart.
+	ErrPartTooBig = ramfile.ErrTooBig
+)
 
-// ErrNeedsConvert means the video would have to be encoded again.
-var ErrNeedsConvert = errors.New("o vídeo precisaria ser convertido para H.264, o que pesa muito no servidor")
+const (
+	// partFill is how full of the limit the parts are planned (the size of a
+	// part cut by time is known only after it is made).
+	partFill = 0.85
+	// archiveSlack is room for a part or two more than planned.
+	archiveSlack = 2
+)
 
-// partFill is how full of the limit the parts are planned (the size of a
-// part cut by time is known only after it is made).
-const partFill = 0.85
+// archiveAhead is how much may wait in memory to be sent.
+var archiveAhead = ramShare(100, 16<<20, 64<<20)
 
-// PrepareArchive writes src (a signed Vision stream path) as MP4 with the
-// index at the start (+faststart: Telegram plays it without downloading it
-// all) inside dir. H.264 and HEVC are copied, never compressed again; other
-// video is encoded to H.264 only when o.Convert allows. The audio is copied
-// when it is AAC or MP3 and becomes stereo AAC otherwise (light).
+// OpenArchive starts making src (a signed Vision stream path) into MP4 with
+// the index at the start (Telegram plays it without downloading it all).
+// H.264 and HEVC are copied, never compressed again; other video is encoded
+// to H.264 only when o.Convert allows. The audio is copied when it is AAC or
+// MP3 and becomes stereo AAC otherwise (light).
 //
-// A video bigger than o.MaxPart goes straight into parts cut by time, each a
-// complete MP4 that plays alone, in the same single pass of ffmpeg (nothing
-// is written twice).
+// A video bigger than o.MaxPart comes in parts cut by time, each a complete
+// MP4 that plays alone, in the same single pass of ffmpeg.
 //
 // It is made to weigh little on the server: ffmpeg runs with the lowest CPU
-// and disk priority, only remuxes in the normal case and reads the source once.
-func (t *Transcoder) PrepareArchive(ctx context.Context, src, dir string, o ArchiveOptions) (*ArchiveFile, error) {
+// priority, only remuxes in the normal case and reads the source once.
+//
+// The parts come from Next, in order; when it ends, Finish says whether the
+// video is whole. Close frees everything, at any time.
+func (t *Transcoder) OpenArchive(ctx context.Context, src string, o ArchiveOptions) (*Archive, error) {
 	u, err := t.sourceURL(src)
 	if err != nil {
 		return nil, err
@@ -93,80 +140,275 @@ func (t *Transcoder) PrepareArchive(ctx context.Context, src, dir string, o Arch
 	if video == nil {
 		return nil, errors.New("a fonte não tem faixa de vídeo")
 	}
-	// The MP4 is about the size of the source: no room, no start (a full
-	// disk would stop the whole server, not just this upload).
-	est := int64(probe.Duration * float64(probe.BitRate) / 8)
-	if est > 0 {
-		if free, ok := freeBytes(dir); ok && free < est+est/20+1<<30 {
-			return nil, fmt.Errorf("%w (precisa de %d MB, há %d MB livres)", ErrNoSpace, (est+est/20+1<<30)>>20, free>>20)
-		}
-	}
-	args := []string{}
+	codec := []string{}
 	switch video.Codec {
 	case "h264":
-		args = append(args, "-c:v", "copy")
+		codec = append(codec, "-c:v", "copy")
 	case "hevc":
-		args = append(args, "-c:v", "copy", "-tag:v", "hvc1")
+		codec = append(codec, "-c:v", "copy", "-tag:v", "hvc1")
 	default:
 		if !o.Convert {
 			return nil, fmt.Errorf("%w (vídeo em %s): escolha outra fonte ou ligue \"Converter outros formatos\" na aba Telegram", ErrNeedsConvert, strings.ToUpper(video.Codec))
 		}
-		args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-threads", "1")
+		codec = append(codec, "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-threads", "1")
 	}
 	if audioCopy {
-		args = append(args, "-c:a", "copy")
+		codec = append(codec, "-c:a", "copy")
 	} else {
-		args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+		codec = append(codec, "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 	}
-	res := &ArchiveFile{Width: video.Width, Height: video.Height, Duration: probe.Duration}
-	var paths []string
-	if n := partsFor(est, o.MaxPart); n > 1 {
-		if paths, err = t.writeParts(ctx, u, dir, "parte", args, probe.Duration/float64(n)); err != nil {
-			return nil, err
+	// The MP4 is about the size of the source.
+	est := int64(probe.Duration * float64(probe.BitRate) / 8)
+	n := partsFor(est, o.MaxPart)
+	for range o.Try {
+		n = max(n+1, n*3/2)
+	}
+	if probe.Duration <= 0 {
+		n = 1 // no telling where to cut
+	}
+	a := &Archive{Width: video.Width, Height: video.Height, Duration: probe.Duration, Size: est, Count: n,
+		t: t, src: u, maxPart: o.MaxPart, every: probe.Duration / float64(n), done: make(chan struct{})}
+	a.ctx, a.cancel = context.WithCancel(ctx)
+	if err := a.start(codec, indexRoom(a.every, probe.frameRate, probe.sampleRate)); err != nil {
+		a.cancel()
+		a.free()
+		return nil, err
+	}
+	return a, nil
+}
+
+// indexRoom is the room left at the start of an MP4 of about seconds for its
+// index: at most some 44 bytes for each video frame and 32 for each audio
+// frame. Generous: what is left over is padding, but too little is an error.
+func indexRoom(seconds, frameRate, sampleRate float64) int64 {
+	if frameRate <= 0 || frameRate > 240 {
+		frameRate = 60
+	}
+	if seconds <= 0 {
+		seconds = 4 * 3600
+	}
+	audio := max(sampleRate, 48000) / 1000 // AAC and MP3 frames have 1024 samples or more
+	return int64((seconds*1.2+30)*(frameRate*44+audio*32)) + 64<<10
+}
+
+// start runs ffmpeg writing the parts to files in memory.
+func (a *Archive) start(codec []string, room int64) error {
+	args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}, reconnect...)
+	args = append(args, "-i", a.src, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
+	args = append(args, codec...)
+
+	files := 1
+	if a.Count > 1 {
+		files = a.Count + archiveSlack
+	}
+	var extra []*os.File
+	for i := range files {
+		// 64 KB more: the boxes around the index.
+		f, err := ramfile.New(fmt.Sprintf("vision-parte-%d", i+1), room+64<<10)
+		if err != nil {
+			return err
 		}
+		a.parts = append(a.parts, &ArchivePart{File: f, thumb: make(chan []byte, 1)})
+		extra = append(extra, f.OS())
+	}
+	// The files are descriptors 3, 4, 5… of ffmpeg.
+	moov := "moov_size=" + strconv.FormatInt(room, 10)
+	var ended *os.File // ffmpeg writes a line here as each part ends
+	if a.Count > 1 {
+		r, w, err := os.Pipe()
+		if err != nil {
+			return err
+		}
+		ended = r
+		extra = append(extra, w)
+		cuts := make([]string, 0, a.Count-1)
+		for i := 1; i < a.Count; i++ {
+			cuts = append(cuts, strconv.FormatFloat(a.every*float64(i), 'f', 3, 64))
+		}
+		// Each part starts on a keyframe, so it plays alone.
+		args = append(args, "-f", "segment", "-segment_times", strings.Join(cuts, ","), "-reset_timestamps", "1",
+			"-segment_format", "mp4", "-segment_format_options", moov, "-segment_start_number", "3",
+			"-segment_list_type", "flat", "-segment_list", fmt.Sprintf("pipe:%d", 3+files), "/proc/self/fd/%d")
 	} else {
-		out := filepath.Join(dir, "video.mp4")
-		if err := t.writeArchive(ctx, u, out, args); err != nil {
-			return nil, err
-		}
-		paths = []string{out}
+		args = append(args, "-moov_size", strconv.FormatInt(room, 10), "-f", "mp4", "/proc/self/fd/3")
 	}
-	// Planned by an estimate: what still came out too big is cut again (rare).
-	if o.MaxPart > 0 {
-		if paths, err = t.fitParts(ctx, dir, paths, o.MaxPart); err != nil {
-			return nil, err
-		}
+
+	var stderr strings.Builder
+	cmd := lowPriority(a.ctx, a.t.ffmpeg, args...)
+	cmd.Stderr = &limitedWriter{w: &stderr, n: 4096}
+	cmd.ExtraFiles = extra
+	err := cmd.Start()
+	if ended != nil {
+		_ = extra[files].Close()
 	}
-	for _, p := range paths {
-		st, err := os.Stat(p)
+	if err != nil {
+		if ended != nil {
+			_ = ended.Close()
+		}
+		return fmt.Errorf("ffmpeg: %w", err)
+	}
+	go func() {
+		var finished sync.WaitGroup
+		if ended != nil {
+			finished.Go(func() {
+				defer ended.Close()
+				for sc, i := bufio.NewScanner(ended), 0; sc.Scan() && i < files; i++ {
+					a.finish(i, nil)
+				}
+			})
+		}
+		stop := make(chan struct{})
+		finished.Go(func() { a.watch(cmd.Process, stop) })
+		finishedList := make(chan struct{})
+		go func() { finished.Wait(); close(finishedList) }()
+		err := cmd.Wait()
+		close(stop)
+		<-finishedList
 		if err != nil {
-			return nil, err
+			err = fmt.Errorf("ffmpeg: %s", lastLine(stderr.String(), err))
+			if a.ctx.Err() != nil {
+				err = a.ctx.Err()
+			}
+			a.fail(err)
 		}
-		d, err := t.fileDuration(ctx, p)
-		if err != nil {
-			return nil, err
+		err = a.failed()
+		for i := range a.parts {
+			a.finish(i, err)
 		}
-		res.Parts = append(res.Parts, ArchivePart{Path: p, Size: st.Size(), Duration: d})
+		close(a.done)
+	}()
+	return nil
+}
+
+// watch pauses ffmpeg while too much waits to be sent, and stops it when a
+// part passes the limit.
+func (a *Archive) watch(p *os.Process, stop <-chan struct{}) {
+	tick := time.NewTicker(25 * time.Millisecond)
+	defer tick.Stop()
+	paused := false
+	for {
+		select {
+		case <-stop:
+			return
+		case <-tick.C:
+		}
+		var waiting int64
+		for i, part := range a.parts {
+			size := part.File.Size()
+			if size == 0 {
+				break
+			}
+			if i >= a.started {
+				a.started = i + 1
+				go a.takeThumb(i)
+			}
+			if a.maxPart > 0 && size > a.maxPart {
+				a.finish(i, nil)
+				return
+			}
+			waiting += part.File.Waiting()
+		}
+		switch {
+		case !paused && waiting > archiveAhead:
+			paused = pauseProcess(p, true)
+		case paused && waiting < archiveAhead/2:
+			pauseProcess(p, false)
+			paused = false
+		}
 	}
-	got := 0.0
-	if len(res.Parts) > 1 {
-		// The app plays the parts as one MP4: make sure they join before
-		// anything goes to the channel.
-		if res.Joined, err = joinFiles(paths); err != nil {
+}
+
+// finish ends the file of a part: it is complete, unless err or its size say
+// otherwise.
+func (a *Archive) finish(i int, err error) {
+	f := a.parts[i].File
+	if err == nil && a.maxPart > 0 && f.Size() > a.maxPart {
+		err = ErrPartTooBig
+		a.fail(err)
+		a.cancel()
+	}
+	f.Finish(err)
+}
+
+// fail keeps the first thing that went wrong.
+func (a *Archive) fail(err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.err == nil {
+		a.err = err
+	}
+}
+
+func (a *Archive) failed() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.err
+}
+
+// Next returns the next part as soon as ffmpeg starts writing it, or io.EOF
+// after the last one.
+func (a *Archive) Next(ctx context.Context) (*ArchivePart, error) {
+	if a.next >= len(a.parts) {
+		return nil, io.EOF
+	}
+	p := a.parts[a.next]
+	have, _, err := p.File.Wait(ctx, 1)
+	if err != nil {
+		return nil, err
+	}
+	if have == 0 {
+		return nil, io.EOF
+	}
+	a.next++
+	return p, nil
+}
+
+// Finish checks the video once every part was read: nothing incomplete stays
+// in the channel. With more than one part it returns them joined as one MP4.
+func (a *Archive) Finish(ctx context.Context) (*mp4join.Layout, error) {
+	select {
+	case <-a.done:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if err := a.failed(); err != nil {
+		return nil, err
+	}
+	var made []mp4join.Part
+	for _, p := range a.parts[:a.next] {
+		made = append(made, mp4join.Part{R: p.File, Size: p.File.Size()})
+	}
+	if len(made) == 0 {
+		return nil, errors.New("ffmpeg não gerou nenhum vídeo")
+	}
+	var joined *mp4join.Layout
+	var got float64
+	var err error
+	if len(made) > 1 {
+		if joined, err = mp4join.Join(made); err != nil {
 			return nil, fmt.Errorf("as partes do vídeo não se juntam: %w", err)
 		}
-		got = res.Joined.Duration
-	} else {
-		got = res.Parts[0].Duration
+		got = joined.Duration
+	} else if got, err = mp4join.Duration(made[0]); err != nil {
+		return nil, err
 	}
-	// Nothing incomplete ever goes to the channel.
-	if want := probe.Duration; want > 0 && got < want-max(2, want*0.01) {
+	if want := a.Duration; want > 0 && got < want-max(2, want*0.01) {
 		return nil, fmt.Errorf("%w (%.0f de %.0f s)", ErrCut, got, want)
 	}
-	for i := range res.Parts {
-		res.Parts[i].Thumb = t.thumbnail(ctx, res.Parts[i].Path, res.Parts[i].Duration, res.Width, res.Height, dir)
+	return joined, nil
+}
+
+// Close stops ffmpeg and frees the memory.
+func (a *Archive) Close() {
+	a.cancel()
+	<-a.done
+	a.free()
+}
+
+func (a *Archive) free() {
+	for _, p := range a.parts {
+		_ = p.File.Close()
 	}
-	return res, nil
 }
 
 // partsFor is how many parts a video of about est bytes needs.
@@ -177,138 +419,26 @@ func partsFor(est, maxPart int64) int {
 	return int(math.Ceil(float64(est) / (float64(maxPart) * partFill)))
 }
 
-// fitParts cuts again, in time, any part bigger than maxPart.
-func (t *Transcoder) fitParts(ctx context.Context, dir string, paths []string, maxPart int64) ([]string, error) {
-	var out []string
-	for i, p := range paths {
-		st, err := os.Stat(p)
-		if err != nil {
-			return nil, err
-		}
-		if st.Size() <= maxPart {
-			out = append(out, p)
-			continue
-		}
-		d, err := t.fileDuration(ctx, p)
-		if err != nil {
-			return nil, err
-		}
-		n := partsFor(st.Size(), maxPart)
-		// -ignore_editlist: every sample of the part goes to one of the new
-		// ones (an edit list would drop the audio before the first frame).
-		pieces, err := t.writeParts(ctx, p, dir, fmt.Sprintf("corte%d", i), []string{"-c", "copy"}, d/float64(n), "-ignore_editlist", "1")
-		if err != nil {
-			return nil, err
-		}
-		for _, q := range pieces {
-			if st, err := os.Stat(q); err != nil || st.Size() > maxPart {
-				return nil, fmt.Errorf("não deu para cortar o vídeo em partes de até %d MB", maxPart>>20)
-			}
-		}
-		_ = os.Remove(p)
-		out = append(out, pieces...)
-	}
-	return out, nil
-}
-
-// writeParts runs ffmpeg (at low priority) from in to MP4 parts of about
-// every seconds each, cut on keyframes (each part starts on one, so it plays
-// alone), in dir as <name>_000.mp4, <name>_001.mp4…
-func (t *Transcoder) writeParts(ctx context.Context, in, dir, name string, codec []string, every float64, inputOpts ...string) ([]string, error) {
-	args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}, inputOpts...)
-	args = append(args, "-i", in, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
-	args = append(args, codec...)
-	args = append(args, "-f", "segment", "-segment_time", strconv.FormatFloat(max(every, 1), 'f', 3, 64), "-reset_timestamps", "1",
-		"-segment_format", "mp4", "-segment_format_options", "movflags=+faststart", filepath.Join(dir, name+"_%03d.mp4"))
-	var stderr bytes.Buffer
-	cmd := lowPriority(ctx, t.ffmpeg, args...)
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, fmt.Errorf("ffmpeg: %s", lastLine(stderr.String(), err))
-	}
-	paths, _ := filepath.Glob(filepath.Join(dir, name+"_[0-9][0-9][0-9].mp4"))
-	if len(paths) == 0 {
-		return nil, errors.New("ffmpeg não gerou nenhuma parte")
-	}
-	sort.Strings(paths)
-	return paths, nil
-}
-
-// joinFiles joins local MP4 parts (the check before the upload).
-func joinFiles(paths []string) (*mp4join.Layout, error) {
-	parts := make([]mp4join.Part, 0, len(paths))
-	for _, p := range paths {
-		f, err := os.Open(p)
-		if err != nil {
-			return nil, err
-		}
-		defer f.Close()
-		st, err := f.Stat()
-		if err != nil {
-			return nil, err
-		}
-		parts = append(parts, mp4join.Part{R: f, Size: st.Size()})
-	}
-	return mp4join.Join(parts)
-}
-
-// ErrCut means the MP4 came out shorter than the source.
-var ErrCut = errors.New("o vídeo saiu mais curto que o original")
-
-// writeArchive runs ffmpeg (at low priority) from u to one MP4 with the
-// codec arguments.
-func (t *Transcoder) writeArchive(ctx context.Context, u, out string, codec []string) error {
-	args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", u,
-		"-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1"}
-	args = append(args, codec...)
-	args = append(args, "-movflags", "+faststart", "-f", "mp4", out)
-	var stderr bytes.Buffer
-	cmd := lowPriority(ctx, t.ffmpeg, args...)
-	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return fmt.Errorf("ffmpeg: %s", lastLine(stderr.String(), err))
-	}
-	_, err := os.Stat(out)
-	return err
-}
-
-// fileDuration reads how long a local media file lasts.
-func (t *Transcoder) fileDuration(ctx context.Context, file string) (float64, error) {
-	out, err := exec.CommandContext(ctx, t.ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file).Output()
-	if err != nil {
-		return 0, fmt.Errorf("ffprobe: %w", err)
-	}
-	return strconv.ParseFloat(strings.TrimSpace(string(out)), 64)
-}
-
-// thumbnail grabs a frame at about 10% of a part.
-func (t *Transcoder) thumbnail(ctx context.Context, file string, duration float64, width, height int, dir string) []byte {
-	jpg := filepath.Join(dir, "thumb.jpg")
-	defer os.Remove(jpg)
-	at := 0.0
-	if duration > 30 {
-		at = duration * 0.1
+// takeThumb grabs a frame at about 10% of a part, from the source (what was
+// made of the part is already on its way).
+func (a *Archive) takeThumb(i int) {
+	at := a.every * float64(i)
+	if a.every > 30 {
+		at += a.every * 0.1
 	}
 	scale := "scale=320:-2"
-	if height > width {
+	if a.Height > a.Width {
 		scale = "scale=-2:320"
 	}
-	cmd := lowPriority(ctx, t.ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-		"-ss", strconv.FormatFloat(at, 'f', 2, 64), "-i", file, "-frames:v", "1", "-vf", scale, "-q:v", "5", jpg)
-	if err := cmd.Run(); err != nil {
-		return nil
+	args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin"}, reconnect...)
+	args = append(args, "-ss", strconv.FormatFloat(at, 'f', 2, 64), "-i", a.src, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1")
+	ctx, cancel := context.WithTimeout(a.ctx, time.Minute)
+	defer cancel()
+	b, err := lowPriority(ctx, a.t.ffmpeg, args...).Output()
+	if err != nil || !bytes.HasPrefix(b, []byte{0xff, 0xd8}) || len(b) >= 200_000 {
+		b = nil
 	}
-	b, err := os.ReadFile(jpg)
-	if err != nil || len(b) == 0 || len(b) >= 200_000 {
-		return nil
-	}
-	return b
+	a.parts[i].thumb <- b
 }
 
 func lastLine(s string, err error) string {

@@ -559,6 +559,40 @@ func Join(parts []Part) (*Layout, error) {
 	return l, nil
 }
 
+// Duration reads how long one MP4 lasts, in seconds, from its header.
+func Duration(p Part) (float64, error) {
+	h, err := readHead(p)
+	if err != nil {
+		return 0, err
+	}
+	kids, err := parseBoxes(h.moov)
+	if err != nil {
+		return 0, err
+	}
+	mvhd := (&box{kids: kids}).child("mvhd")
+	if mvhd == nil {
+		return 0, bad("moov sem mvhd")
+	}
+	scale, err := mvhdTimescale(mvhd)
+	if err != nil {
+		return 0, err
+	}
+	r := &reader{b: mvhd.data}
+	var d uint64
+	if r.fullBox() == 1 {
+		r.u64()
+		r.u64()
+		r.u32()
+		d = r.u64()
+	} else {
+		r.u32()
+		r.u32()
+		r.u32()
+		d = uint64(r.u32())
+	}
+	return float64(d) / float64(scale), r.err
+}
+
 func mvhdTimescale(mvhd *box) (uint32, error) {
 	r := &reader{b: mvhd.data}
 	if r.fullBox() == 1 {

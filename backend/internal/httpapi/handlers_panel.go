@@ -362,7 +362,8 @@ func (s *Server) handlePanelMonitor(w http.ResponseWriter, r *http.Request) {
 			peers += t.Peers
 		}
 		tor["active"], tor["downloadSpeed"], tor["uploaded"], tor["peers"], tor["list"] = len(list), down, uploaded, peers, list
-		tor["cacheDisk"] = diskUsage(s.Config.TorrentDir)
+		used, limit := s.Torrents.Memory()
+		tor["memory"] = map[string]int64{"used": used, "limit": limit}
 	}
 	out["torrents"] = tor
 	tc := map[string]any{"enabled": s.Transcoder != nil}

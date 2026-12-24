@@ -19,7 +19,6 @@ services:
       VISION_PUBLIC_URL: ${VISION_PUBLIC_URL:-}
       VISION_TORRENT_ENABLED: "true"
       VISION_TORRENT_PORT: "42069"
-      VISION_TORRENT_MAX_CACHE: 10GB
       VISION_TRANSCODE_VIDEO: "false" # "true" re-encodes HEVC/MKV to H.264 (needs a strong CPU)
     volumes:
       - vision-data:/data

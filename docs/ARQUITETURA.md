@@ -125,8 +125,11 @@ O hash do OpenSubtitles (`videoHash` + `videoSize`) é calculado lendo o
 início e o fim do arquivo do torrent, igual ao `server.js`, para que add-ons de
 legendas encontrem a legenda certa.
 
-O cache de torrents tem limite de disco (`VISION_TORRENT_MAX_CACHE`) e torrents
-sem leitura são fechados após `VISION_TORRENT_IDLE_TIMEOUT`.
+Os pedaços ficam só na memória, com um limite para todos os torrents juntos
+(`VISION_TORRENT_MEMORY`): os que ninguém está lendo dão lugar aos próximos
+(`internal/streaming/torrentmem.go`). As sessões HLS (`hlsmem.go`) e o envio ao
+Telegram (`internal/ramfile`) também não passam pelo disco. Torrents sem leitura
+são fechados após `VISION_TORRENT_IDLE_TIMEOUT`.
 
 ## 6. Segurança
 

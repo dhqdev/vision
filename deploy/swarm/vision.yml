@@ -6,7 +6,8 @@
 # BANCO DE DADOS: o Vision usa SQLite embutido. O arquivo vision.db é criado
 # sozinho no volume "vision_data" na primeira inicialização, já com as tabelas
 # (migrações automáticas). Não precisa de Postgres nem Redis. O mesmo volume
-# guarda a chave dos tokens (secret.key) e o cache de torrents.
+# guarda a chave dos tokens (secret.key). Nenhum filme é gravado no disco: o
+# que está tocando passa só pela memória.
 #
 # ANTES DO DEPLOY:
 #   1. DNS: registro A  vision.tekvosoft.com  →  IP do servidor (sem proxy laranja
@@ -61,7 +62,6 @@ services:
       # --- Streaming ---
       - VISION_TORRENT_ENABLED=true
       - VISION_TORRENT_PORT=42069
-      - VISION_TORRENT_MAX_CACHE=10GB
       # true converte vídeo HEVC/MKV para H.264 no servidor (pesado para a CPU)
       - VISION_TRANSCODE_VIDEO=false
       # --- Painel /admin ---

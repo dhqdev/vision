@@ -62,10 +62,9 @@ type Config struct {
 
 	TorrentEnabled     bool
 	TorrentPort        int
-	TorrentDir         string
+	TorrentDir         string // where older versions kept films: only cleaned
 	TorrentIdleTimeout time.Duration
-	TorrentMaxCache    int64
-	TorrentKeepFiles   bool
+	TorrentMemory      int64 // memory for the pieces being played (0: by the size of the machine)
 	TorrentNoUpload    bool
 	TorrentMaxConns    int
 	// TorrentUploadLimit caps what is sent to other peers, in bytes per
@@ -189,11 +188,10 @@ func Load() (*Config, error) {
 		CacheMaxEntries:      envInt("VISION_CACHE_MAX_ENTRIES", 5000),
 		TMDBKeys:             tmdbKeys(),
 
-		TorrentEnabled:   envBool("VISION_TORRENT_ENABLED", true),
-		TorrentPort:      envInt("VISION_TORRENT_PORT", 42069),
-		TorrentKeepFiles: envBool("VISION_TORRENT_KEEP_FILES", false),
-		TorrentNoUpload:  envBool("VISION_TORRENT_NO_UPLOAD", false),
-		TorrentMaxConns:  envInt("VISION_TORRENT_MAX_CONNS", 55),
+		TorrentEnabled:  envBool("VISION_TORRENT_ENABLED", true),
+		TorrentPort:     envInt("VISION_TORRENT_PORT", 42069),
+		TorrentNoUpload: envBool("VISION_TORRENT_NO_UPLOAD", false),
+		TorrentMaxConns: envInt("VISION_TORRENT_MAX_CONNS", 55),
 
 		FFmpegPath:     env("VISION_FFMPEG_PATH", "ffmpeg"),
 		FFprobePath:    env("VISION_FFPROBE_PATH", "ffprobe"),
@@ -228,8 +226,12 @@ func Load() (*Config, error) {
 		*d.dst = v
 	}
 
-	if c.TorrentMaxCache, err = ParseSize(env("VISION_TORRENT_MAX_CACHE", "10GB")); err != nil {
-		return nil, fmt.Errorf("invalid VISION_TORRENT_MAX_CACHE: %w", err)
+	// VISION_TORRENT_MAX_CACHE and VISION_TORRENT_KEEP_FILES are of the time
+	// torrents were on disk: a stack that still sets them keeps working.
+	if mem := env("VISION_TORRENT_MEMORY", "auto"); !strings.EqualFold(mem, "auto") {
+		if c.TorrentMemory, err = ParseSize(mem); err != nil || c.TorrentMemory < 32<<20 {
+			return nil, errors.New("invalid VISION_TORRENT_MEMORY: use \"auto\" or a size of at least 32MB")
+		}
 	}
 	if up := env("VISION_TORRENT_UPLOAD_LIMIT", "2MiB"); up != "0" {
 		if c.TorrentUploadLimit, err = ParseSize(up); err != nil {

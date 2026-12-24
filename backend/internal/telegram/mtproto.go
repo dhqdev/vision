@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gotd/td/session"
@@ -241,33 +242,35 @@ func (m *MTProto) Check(ctx context.Context) error {
 }
 
 // Upload sends a video to the channel and returns the message id.
-func (m *MTProto) Upload(ctx context.Context, v Video) (int64, error) {
+func (m *MTProto) Upload(ctx context.Context, v Video) (Uploaded, error) {
+	var out Uploaded
 	api, err := m.conn(ctx)
 	if err != nil {
-		return 0, err
+		return out, err
 	}
 	ch, err := m.inputChannel(ctx, api)
 	if err != nil {
-		return 0, err
+		return out, err
 	}
-	up := uploader.NewUploader(api).WithPartSize(chunk).WithThreads(2)
-	if v.Progress != nil {
-		up = up.WithProgress(progressFunc(v.Progress))
-	}
-	file, err := up.Upload(ctx, uploader.NewUpload(v.Name, v.Body, v.Size))
+	file, size, err := uploadFile(ctx, api, v)
 	if err != nil {
-		return 0, fmt.Errorf("envio: %w", err)
+		return out, fmt.Errorf("envio: %w", err)
 	}
+	duration, thumb, err := v.Ready(ctx)
+	if err != nil {
+		return out, err
+	}
+	out.Size, out.Duration = size, duration
 	media := &tg.InputMediaUploadedDocument{
 		File:     file,
 		MimeType: "video/mp4",
 		Attributes: []tg.DocumentAttributeClass{
-			&tg.DocumentAttributeVideo{SupportsStreaming: true, Duration: v.Duration, W: v.Width, H: v.Height},
+			&tg.DocumentAttributeVideo{SupportsStreaming: true, Duration: duration, W: v.Width, H: v.Height},
 			&tg.DocumentAttributeFilename{FileName: v.Name},
 		},
 	}
-	if len(v.Thumb) > 0 {
-		if th, err := uploader.NewUploader(api).FromBytes(ctx, "thumb.jpg", v.Thumb); err == nil {
+	if len(thumb) > 0 {
+		if th, err := uploader.NewUploader(api).FromBytes(ctx, "thumb.jpg", thumb); err == nil {
 			media.Thumb = th
 		}
 	}
@@ -282,19 +285,77 @@ func (m *MTProto) Upload(ctx context.Context, v Video) (int64, error) {
 		RandomID: randomID(),
 	})
 	if err != nil {
-		return 0, fmt.Errorf("publicar no canal: %w", err)
+		return out, fmt.Errorf("publicar no canal: %w", err)
 	}
-	if id := messageIDFrom(upd); id > 0 {
-		return id, nil
+	if out.MessageID = messageIDFrom(upd); out.MessageID > 0 {
+		return out, nil
 	}
-	return 0, errors.New("o Telegram não devolveu o número da mensagem")
+	return out, errors.New("o Telegram não devolveu o número da mensagem")
 }
 
-type progressFunc func(int64)
+// bigFile: Telegram takes files over 10 MB (and only those) through
+// upload.saveBigFilePart, which accepts a size not known yet.
+const bigFile = 10 << 20
 
-func (p progressFunc) Chunk(_ context.Context, s uploader.ProgressState) error {
-	p(s.Uploaded)
-	return nil
+// uploadAPI is what uploadFile needs of tg.Client.
+type uploadAPI interface {
+	UploadSaveFilePart(ctx context.Context, request *tg.UploadSaveFilePartRequest) (bool, error)
+	UploadSaveBigFilePart(ctx context.Context, request *tg.UploadSaveBigFilePartRequest) (bool, error)
+}
+
+// uploadFile sends a file while it is being made. The pieces go as they come,
+// with the total as -1 while nobody knows it, and the start of the file, which
+// ffmpeg writes at the end, goes last. The Telegram apps send a video they
+// are still converting the same way.
+func uploadFile(ctx context.Context, api uploadAPI, v Video) (tg.InputFileClass, int64, error) {
+	size, done, err := v.File.Wait(ctx, bigFile+1)
+	if err != nil {
+		return nil, 0, err
+	}
+	big := size > bigFile || !done
+	id := randomID()
+	var parts, sent atomic.Int64
+	size, err = v.File.Chunks(ctx, 2, func(ctx context.Context, index int, b []byte, total int) error {
+		if v.Pace != nil {
+			if err := v.Pace(ctx, len(b)); err != nil {
+				return err
+			}
+		}
+		for {
+			var ok bool
+			var err error
+			if big {
+				ok, err = api.UploadSaveBigFilePart(ctx, &tg.UploadSaveBigFilePartRequest{FileID: id, FilePart: index, FileTotalParts: total, Bytes: b})
+			} else {
+				ok, err = api.UploadSaveFilePart(ctx, &tg.UploadSaveFilePartRequest{FileID: id, FilePart: index, Bytes: b})
+			}
+			if flood, ferr := tgerr.FloodWait(ctx, err); ferr != nil {
+				if flood {
+					continue
+				}
+				return fmt.Errorf("pedaço %d: %w", index, ferr)
+			}
+			if ok {
+				break
+			}
+			// Not saved: once more, unless it was given up.
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
+		parts.Add(1)
+		if n := sent.Add(int64(len(b))); v.Progress != nil {
+			v.Progress(n)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	if big {
+		return &tg.InputFileBig{ID: id, Parts: int(parts.Load()), Name: v.Name}, size, nil
+	}
+	return &tg.InputFile{ID: id, Parts: int(parts.Load()), Name: v.Name}, size, nil
 }
 
 func messageIDFrom(u tg.UpdatesClass) int64 {

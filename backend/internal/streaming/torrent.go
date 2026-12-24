@@ -8,16 +8,15 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
-	"github.com/anacrolix/torrent/storage"
 	"golang.org/x/time/rate"
 )
 
@@ -36,16 +35,16 @@ var DefaultTrackers = []string{
 
 // TorrentConfig configures the engine.
 type TorrentConfig struct {
-	DataDir     string
 	ListenPort  int
 	NoUpload    bool
 	UploadLimit int64 // bytes per second sent to peers (0: no cap)
 	MaxConns    int
 	IdleTimeout time.Duration
 	MetaTimeout time.Duration
-	MaxCache    int64
-	KeepFiles   bool
-	Readahead   int64
+	// Memory is the budget shared by the pieces of every torrent. They stay
+	// in memory only: nothing of a film is ever written to disk.
+	Memory    int64
+	Readahead int64
 }
 
 // Errors.
@@ -57,8 +56,7 @@ var (
 
 type torrentEntry struct {
 	t          *torrent.Torrent
-	st         storage.ClientImplCloser
-	dir        string
+	asked      map[int]bool // pieces fetched ahead (start and end of the file)
 	added      time.Time
 	lastActive time.Time
 	readers    int
@@ -71,6 +69,7 @@ type torrentEntry struct {
 type TorrentEngine struct {
 	cfg     TorrentConfig
 	client  *torrent.Client
+	mem     *pieceMemory
 	log     *slog.Logger
 	mu      sync.Mutex
 	entries map[string]*torrentEntry
@@ -134,8 +133,8 @@ func (e *TorrentEngine) Prewarm(ihHex string, fileIdx, season, episode int, trac
 		if err != nil {
 			return
 		}
-		prioritizeEdges(f)
-		f.Torrent().DownloadPieces(f.BeginPieceIndex(), min(f.EndPieceIndex(), f.BeginPieceIndex()+piecesFor(f, PrewarmBytes)))
+		e.fetchEdges(ihHex, f)
+		e.fetch(ihHex, torrent.PiecePriorityNormal, f.BeginPieceIndex(), min(f.EndPieceIndex(), f.BeginPieceIndex()+piecesFor(f, PrewarmBytes)))
 		e.log.Debug("torrent prewarmed", "infoHash", ihHex, "file", f.DisplayPath())
 	}()
 }
@@ -154,11 +153,12 @@ func NewTorrentEngine(cfg TorrentConfig, log *slog.Logger) (*TorrentEngine, erro
 	if cfg.Readahead <= 0 {
 		cfg.Readahead = 16 << 20
 	}
-	if err := os.MkdirAll(cfg.DataDir, 0o755); err != nil {
-		return nil, err
+	if cfg.Memory <= 0 {
+		cfg.Memory = DefaultTorrentMemory()
 	}
+	e := &TorrentEngine{cfg: cfg, log: log, entries: map[string]*torrentEntry{}, stop: make(chan struct{})}
+	e.mem = newPieceMemory(cfg.Memory, e.pieceChanged)
 	tc := torrent.NewDefaultClientConfig()
-	tc.DataDir = cfg.DataDir
 	tc.ListenPort = cfg.ListenPort
 	tc.NoUpload = cfg.NoUpload
 	tc.Seed = false
@@ -170,21 +170,15 @@ func NewTorrentEngine(cfg TorrentConfig, log *slog.Logger) (*TorrentEngine, erro
 	if cfg.MaxConns > 0 {
 		tc.EstablishedConnsPerTorrent = cfg.MaxConns
 	}
-	tc.Slogger = log.With("component", "torrent")
-	// Storage is created per torrent (see Open) so dropped torrents never leave
-	// stale piece-completion records behind.
-	tc.DefaultStorage = storage.NewFileOpts(storage.NewFileClientOpts{
-		ClientBaseDir:   cfg.DataDir,
-		PieceCompletion: storage.NewMapPieceCompletion(),
-		TorrentDirMaker: func(base string, _ *metainfo.Info, ih metainfo.Hash) string {
-			return filepath.Join(base, ih.HexString())
-		},
-	})
+	tc.Slogger = slog.New(quietReads{log.With("component", "torrent").Handler()})
+	// Setting it matters: without it the client opens its own storage on disk.
+	tc.DefaultStorage = e.mem
 	cl, err := torrent.NewClient(tc)
 	if err != nil {
+		_ = e.mem.Close()
 		return nil, err
 	}
-	e := &TorrentEngine{cfg: cfg, client: cl, log: log, entries: map[string]*torrentEntry{}, stop: make(chan struct{})}
+	e.client = cl
 	go e.janitor()
 	return e, nil
 }
@@ -199,6 +193,7 @@ func (e *TorrentEngine) Close() {
 		}
 		e.mu.Unlock()
 		e.client.Close()
+		_ = e.mem.Close()
 	})
 }
 
@@ -217,14 +212,8 @@ func (e *TorrentEngine) add(ctx context.Context, ihHex string, trackers []string
 	e.mu.Lock()
 	en, ok := e.entries[ihHex]
 	if !ok {
-		dir := filepath.Join(e.cfg.DataDir, ihHex)
-		st := storage.NewFileOpts(storage.NewFileClientOpts{
-			ClientBaseDir:   dir,
-			PieceCompletion: storage.NewMapPieceCompletion(),
-			TorrentDirMaker: func(base string, _ *metainfo.Info, _ metainfo.Hash) string { return base },
-		})
-		t, _ := e.client.AddTorrentOpt(torrent.AddTorrentOpts{InfoHash: ih, Storage: st})
-		en = &torrentEntry{t: t, st: st, dir: dir, added: time.Now(), lastActive: time.Now()}
+		t, _ := e.client.AddTorrentOpt(torrent.AddTorrentOpts{InfoHash: ih, Storage: e.mem})
+		en = &torrentEntry{t: t, asked: map[int]bool{}, added: time.Now(), lastActive: time.Now()}
 		e.entries[ihHex] = en
 	}
 	en.lastActive = time.Now()
@@ -316,7 +305,7 @@ func (e *TorrentEngine) ServeFile(w http.ResponseWriter, r *http.Request, ihHex 
 	e.acquire(ihHex)
 	defer e.release(ihHex)
 
-	prioritizeEdges(f)
+	e.fetchEdges(NormalizeInfoHash(ihHex), f)
 	rd := f.NewReader()
 	defer rd.Close()
 	rd.SetContext(r.Context())
@@ -338,17 +327,78 @@ func (e *TorrentEngine) ServeFile(w http.ResponseWriter, r *http.Request, ihHex 
 	http.ServeContent(w, r, name, time.Time{}, &activityReader{ReadSeeker: rd, touch: func() { e.touch(ihHex) }})
 }
 
-// prioritizeEdges downloads the first and last pieces of the file first: MP4
+// fetchEdges downloads the first and last pieces of the file first: MP4
 // moov atoms and Matroska cues often live at the end, and players probe both.
-func prioritizeEdges(f *torrent.File) {
+func (e *TorrentEngine) fetchEdges(ih string, f *torrent.File) {
 	begin, end := f.BeginPieceIndex(), f.EndPieceIndex()
-	t := f.Torrent()
-	for _, i := range []int{begin, begin + 1, end - 2, end - 1} {
-		if i >= begin && i < end {
-			t.Piece(i).SetPriority(torrent.PiecePriorityNow)
+	e.fetch(ih, torrent.PiecePriorityNow, begin, min(begin+2, end))
+	e.fetch(ih, torrent.PiecePriorityNow, max(end-2, begin), end)
+}
+
+// fetch asks for the pieces [begin, end) once, whether or not somebody is
+// reading there. Those already in memory are left alone.
+func (e *TorrentEngine) fetch(ih string, prio torrent.PiecePriority, begin, end int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	en, ok := e.entries[ih]
+	if !ok {
+		return
+	}
+	for i := begin; i < end; i++ {
+		p := en.t.Piece(i)
+		if en.asked[i] && prio != torrent.PiecePriorityNow || p.State().Complete {
+			continue
 		}
+		en.asked[i] = true
+		p.SetPriority(prio)
 	}
 }
+
+// pieceChanged keeps the client in step with the pieces in memory.
+func (e *TorrentEngine) pieceChanged(ev pieceEvent) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	en, ok := e.entries[ev.hash.HexString()]
+	if !ok {
+		return
+	}
+	p := en.t.Piece(ev.piece)
+	if ev.completed {
+		// Fetched once is enough: still wanted, it would take a place in the
+		// budget for good and be downloaded again each time it is let go.
+		if en.asked[ev.piece] {
+			delete(en.asked, ev.piece)
+			p.SetPriority(torrent.PiecePriorityNone)
+		}
+		return
+	}
+	if ev.partial {
+		// The client still counts the blocks that went away as received, and
+		// only forgets them when the piece is completed: say that it was, and
+		// then that it is not any more.
+		e.mem.pretendComplete(ev, true)
+		p.UpdateCompletion()
+		e.mem.pretendComplete(ev, false)
+	}
+	p.UpdateCompletion()
+}
+
+// quietReads lowers the errors the torrent library logs when a piece leaves
+// the memory just as it is read: the reader waits for it to come again.
+type quietReads struct{ slog.Handler }
+
+func (q quietReads) Handle(ctx context.Context, r slog.Record) error {
+	if strings.HasPrefix(r.Message, "initial read failed") || strings.HasPrefix(r.Message, "read failed after") {
+		if !q.Enabled(ctx, slog.LevelDebug) {
+			return nil
+		}
+		r.Level = slog.LevelDebug
+	}
+	return q.Handler.Handle(ctx, r)
+}
+
+func (q quietReads) WithAttrs(a []slog.Attr) slog.Handler { return quietReads{q.Handler.WithAttrs(a)} }
+func (q quietReads) WithGroup(n string) slog.Handler      { return quietReads{q.Handler.WithGroup(n)} }
 
 type activityReader struct {
 	io.ReadSeeker
@@ -412,10 +462,12 @@ func (e *TorrentEngine) touch(ih string) {
 
 // TorrentStats is the public state of a torrent.
 type TorrentStats struct {
-	InfoHash      string     `json:"infoHash"`
-	Name          string     `json:"name"`
-	HasMetadata   bool       `json:"hasMetadata"`
-	Length        int64      `json:"length"`
+	InfoHash    string `json:"infoHash"`
+	Name        string `json:"name"`
+	HasMetadata bool   `json:"hasMetadata"`
+	Length      int64  `json:"length"`
+	// What is in memory now (what was watched already leaves it), in bytes
+	// and as a fraction of Length.
 	Completed     int64      `json:"completed"`
 	Progress      float64    `json:"progress"`
 	DownloadSpeed float64    `json:"downloadSpeed"`
@@ -487,7 +539,10 @@ func (e *TorrentEngine) List() []TorrentStats {
 	return out
 }
 
-// Remove drops a torrent and deletes its data unless KeepFiles is set.
+// Memory returns how much memory the pieces take now and the limit.
+func (e *TorrentEngine) Memory() (used, limit int64) { return e.mem.Usage() }
+
+// Remove drops a torrent and frees its pieces.
 func (e *TorrentEngine) Remove(ih string) bool {
 	ih = NormalizeInfoHash(ih)
 	e.mu.Lock()
@@ -501,25 +556,9 @@ func (e *TorrentEngine) Remove(ih string) bool {
 }
 
 func (e *TorrentEngine) dropLocked(ih string, en *torrentEntry) {
-	en.t.Drop()
-	if en.st != nil {
-		_ = en.st.Close()
-	}
+	en.t.Drop() // closes its storage, which frees the pieces
 	delete(e.entries, ih)
-	if !e.cfg.KeepFiles {
-		e.removeDir(en.dir)
-	}
 	e.log.Info("torrent dropped", "infoHash", ih)
-}
-
-func (e *TorrentEngine) removeDir(dir string) {
-	rel, err := filepath.Rel(e.cfg.DataDir, dir)
-	if err != nil || rel == "." || rel == ".." || filepath.IsAbs(rel) || len(rel) >= 2 && rel[:2] == ".." {
-		return // never delete outside the torrent directory
-	}
-	if err := os.RemoveAll(dir); err != nil {
-		e.log.Warn("could not delete torrent data", "dir", dir, "err", err)
-	}
 }
 
 func (e *TorrentEngine) janitor() {
@@ -545,69 +584,6 @@ func (e *TorrentEngine) janitor() {
 				}
 			}
 			e.mu.Unlock()
-			e.enforceCacheLimit()
 		}
-	}
-}
-
-// enforceCacheLimit deletes data of inactive torrents (oldest first) when the
-// torrent directory grows beyond MaxCache.
-func (e *TorrentEngine) enforceCacheLimit() {
-	if e.cfg.MaxCache <= 0 {
-		return
-	}
-	entries, err := os.ReadDir(e.cfg.DataDir)
-	if err != nil {
-		return
-	}
-	type dirInfo struct {
-		name string
-		size int64
-		mod  time.Time
-	}
-	var dirs []dirInfo
-	var total int64
-	for _, d := range entries {
-		if !d.IsDir() {
-			continue
-		}
-		var size int64
-		var mod time.Time
-		_ = filepath.WalkDir(filepath.Join(e.cfg.DataDir, d.Name()), func(_ string, de os.DirEntry, err error) error {
-			if err == nil && !de.IsDir() {
-				if fi, err := de.Info(); err == nil {
-					size += fi.Size()
-					if fi.ModTime().After(mod) {
-						mod = fi.ModTime()
-					}
-				}
-			}
-			return nil
-		})
-		total += size
-		dirs = append(dirs, dirInfo{d.Name(), size, mod})
-	}
-	if total <= e.cfg.MaxCache {
-		return
-	}
-	sort.Slice(dirs, func(i, j int) bool { return dirs[i].mod.Before(dirs[j].mod) })
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for _, d := range dirs {
-		if total <= e.cfg.MaxCache {
-			break
-		}
-		if en, active := e.entries[d.name]; active {
-			if en.readers > 0 {
-				continue
-			}
-			e.dropLocked(d.name, en)
-			if e.cfg.KeepFiles {
-				e.removeDir(en.dir)
-			}
-		} else {
-			e.removeDir(filepath.Join(e.cfg.DataDir, d.name))
-		}
-		total -= d.size
 	}
 }

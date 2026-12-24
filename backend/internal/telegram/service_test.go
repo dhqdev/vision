@@ -13,13 +13,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gotd/td/tg"
+
 	"github.com/dhqdev/vision/backend/internal/mp4join"
+	"github.com/dhqdev/vision/backend/internal/ramfile"
 	"github.com/dhqdev/vision/backend/internal/store"
 )
 
@@ -30,8 +34,7 @@ type fakeClient struct {
 	next    int64
 	deleted []int64
 	block   chan struct{} // when set, Upload waits on it (or on ctx)
-	last    Video
-	uploads []Video
+	uploads []sentVideo
 	failAt  int // when > 0, that upload (1st, 2nd...) fails
 }
 
@@ -40,35 +43,143 @@ func newFake() *fakeClient { return &fakeClient{msgs: map[int64][]byte{}, next: 
 func (f *fakeClient) Check(context.Context) error { return nil }
 func (f *fakeClient) Close()                      {}
 
-func (f *fakeClient) Upload(ctx context.Context, v Video) (int64, error) {
+func (f *fakeClient) Upload(ctx context.Context, v Video) (Uploaded, error) {
 	if f.block != nil {
 		select {
 		case <-f.block:
 		case <-ctx.Done():
-			return 0, ctx.Err()
+			return Uploaded{}, ctx.Err()
 		}
 	}
-	b, err := io.ReadAll(v.Body)
+	// The same code that talks to Telegram, with a server that keeps the pieces.
+	api := &fakeUpload{pieces: map[int][]byte{}}
+	file, size, err := uploadFile(ctx, api, v)
 	if err != nil {
-		return 0, err
+		return Uploaded{}, err
 	}
-	f.mu.Lock()
-	f.uploads = append(f.uploads, v)
-	fail := f.failAt > 0 && len(f.uploads) == f.failAt
-	f.mu.Unlock()
-	if fail {
-		return 0, errors.New("upload refused")
+	b, err := api.assemble(file)
+	if err != nil {
+		return Uploaded{}, err
 	}
-	if v.Progress != nil {
-		v.Progress(int64(len(b)))
+	if int64(len(b)) != size {
+		return Uploaded{}, fmt.Errorf("size %d, sent %d", size, len(b))
 	}
+	d, thumb, err := v.Ready(ctx)
+	if err != nil {
+		return Uploaded{}, err
+	}
+	v.File = nil
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.uploads = append(f.uploads, sentVideo{v, d, string(thumb)})
+	if f.failAt > 0 && len(f.uploads) == f.failAt {
+		return Uploaded{}, errors.New("upload refused")
+	}
 	f.next++
 	f.msgs[f.next] = b
-	v.Body = nil
-	f.last = v
-	return f.next, nil
+	return Uploaded{MessageID: f.next, Size: size, Duration: d}, nil
+}
+
+type sentVideo struct {
+	Video
+	duration float64
+	thumb    string
+}
+
+// fakeUpload keeps the pieces of one file as Telegram does.
+type fakeUpload struct {
+	mu     sync.Mutex
+	pieces map[int][]byte
+	totals map[int]int // told with each piece (-1: not known yet)
+	total  int         // the last one known
+	big    bool
+	refuse int // when > 0, that many pieces are answered with "not saved"
+}
+
+func (u *fakeUpload) save(i int, b []byte) (bool, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.refuse > 0 {
+		u.refuse--
+		return false, nil
+	}
+	if u.pieces[i] != nil {
+		return false, fmt.Errorf("piece %d sent twice", i)
+	}
+	u.pieces[i] = bytes.Clone(b)
+	return true, nil
+}
+
+func (u *fakeUpload) UploadSaveFilePart(_ context.Context, r *tg.UploadSaveFilePartRequest) (bool, error) {
+	return u.save(r.FilePart, r.Bytes)
+}
+
+func (u *fakeUpload) UploadSaveBigFilePart(_ context.Context, r *tg.UploadSaveBigFilePartRequest) (bool, error) {
+	u.mu.Lock()
+	u.big = true
+	if u.totals == nil {
+		u.totals = map[int]int{}
+	}
+	u.totals[r.FilePart] = r.FileTotalParts
+	if r.FileTotalParts != -1 {
+		u.total = r.FileTotalParts
+	}
+	u.mu.Unlock()
+	return u.save(r.FilePart, r.Bytes)
+}
+
+func (u *fakeUpload) assemble(file tg.InputFileClass) ([]byte, error) {
+	n := 0
+	switch f := file.(type) {
+	case *tg.InputFileBig:
+		if n = f.Parts; !u.big || u.total != n {
+			return nil, fmt.Errorf("big file of %d pieces, the server was told %d", n, u.total)
+		}
+	case *tg.InputFile:
+		if n = f.Parts; u.big {
+			return nil, errors.New("small file sent as a big one")
+		}
+	}
+	var out []byte
+	for i := range n {
+		if b := u.pieces[i]; b == nil || i < n-1 && len(b) != chunk {
+			return nil, fmt.Errorf("piece %d of %d has %d bytes", i, n, len(b))
+		} else {
+			out = append(out, b...)
+		}
+	}
+	return out, nil
+}
+
+// inMemory is a video ready to go (all of it already made).
+func inMemory(t *testing.T, w, h int, d float64, partSeconds float64, parts ...[]byte) *Prepared {
+	t.Helper()
+	i := 0
+	var files []*ramfile.File
+	return &Prepared{Count: len(parts), Width: w, Height: h, Duration: d,
+		Next: func(context.Context) (*PreparedPart, error) {
+			if i == len(parts) {
+				return nil, io.EOF
+			}
+			f, err := ramfile.New("test", 1)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, f)
+			if _, err := f.OS().Write(parts[i]); err != nil {
+				return nil, err
+			}
+			f.Finish(nil)
+			i++
+			return &PreparedPart{File: f, Ready: func(context.Context) (float64, []byte, error) { return partSeconds, []byte("jpg"), nil }}, nil
+		},
+		Finish: func(context.Context) (*mp4join.Layout, error) { return nil, nil }, // the first play reads the headers from the channel
+		Close: func() {
+			for _, f := range files {
+				_ = f.Close()
+			}
+		},
+	}
 }
 
 func (f *fakeClient) Size(_ context.Context, id int64) (int64, error) {
@@ -109,7 +220,7 @@ func newService(t *testing.T, fc *fakeClient) (*Service, *store.Store) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	prepare := func(ctx context.Context, f *store.TelegramFile, dir string, o PrepareOptions) (*Prepared, error) {
+	prepare := func(ctx context.Context, f *store.TelegramFile, o PrepareOptions) (*Prepared, error) {
 		if strings.Contains(f.Source, "broken") {
 			return nil, errors.New("ffmpeg: no video for token SECRET:TOKEN")
 		}
@@ -118,18 +229,14 @@ func newService(t *testing.T, fc *fakeClient) (*Service, *store.Store) {
 		if i := strings.Index(f.Source, "parts:"); i >= 0 {
 			n, _ = strconv.Atoi(f.Source[i+6 : i+7])
 		}
-		out := &Prepared{Width: 1920, Height: 800, Duration: 5400}
+		var parts [][]byte
 		size := len(video) / n
-		for i := 0; i < n; i++ {
-			p := filepath.Join(dir, fmt.Sprintf("parte_%03d.mp4", i))
-			if err := os.WriteFile(p, video[i*size:(i+1)*size], 0o600); err != nil {
-				return nil, err
-			}
-			out.Parts = append(out.Parts, PreparedPart{Path: p, Duration: 5400 / float64(n), Thumb: []byte("jpg")})
+		for i := range n {
+			parts = append(parts, video[i*size:(i+1)*size])
 		}
-		return out, nil
+		return inMemory(t, 1920, 800, 5400, 5400/float64(n), parts...), nil
 	}
-	cfg := Config{BotToken: "SECRET:TOKEN", ChannelID: "-1001234", MaxBytes: 1 << 20, TempDir: t.TempDir(), Configured: true}
+	cfg := Config{BotToken: "SECRET:TOKEN", ChannelID: "-1001234", MaxBytes: 1 << 20, Configured: true}
 	s := New(cfg, st, fc, prepare, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	s.pollEvery = 20 * time.Millisecond
 	s.watchingNow = func(context.Context) bool { return false }
@@ -173,8 +280,8 @@ func TestArchiveAndPlay(t *testing.T) {
 		t.Fatalf("row = %+v", f)
 	}
 	waitFor(t, "upload", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
-	if fc.last.Width != 1920 || fc.last.Height != 800 || fc.last.Name != "Série T2E5.mp4" || string(fc.last.Thumb) != "jpg" {
-		t.Fatalf("uploaded = %+v", fc.last)
+	if u := fc.uploads[len(fc.uploads)-1]; u.Width != 1920 || u.Height != 800 || u.Name != "Série T2E5.mp4" || u.thumb != "jpg" {
+		t.Fatalf("uploaded = %+v", u)
 	}
 	a, ok := s.Archived(ctx, "series", "tt9:2:5")
 	if !ok || a.MessageID != 101 || a.SizeBytes != int64(len(video)) {
@@ -468,17 +575,13 @@ func TestBigVideoGoesInParts(t *testing.T) {
 	paths := mp4Parts(t)
 	fc := newFake()
 	s, st := newService(t, fc)
-	s.prepare = func(ctx context.Context, f *store.TelegramFile, dir string, o PrepareOptions) (*Prepared, error) {
-		out := &Prepared{Width: 320, Height: 240, Duration: 12}
-		for i, p := range paths {
+	s.prepare = func(ctx context.Context, f *store.TelegramFile, o PrepareOptions) (*Prepared, error) {
+		var parts [][]byte
+		for _, p := range paths {
 			b, _ := os.ReadFile(p)
-			q := filepath.Join(dir, fmt.Sprintf("parte_%03d.mp4", i))
-			if err := os.WriteFile(q, b, 0o600); err != nil {
-				return nil, err
-			}
-			out.Parts = append(out.Parts, PreparedPart{Path: q, Duration: 4, Thumb: []byte("jpg")})
+			parts = append(parts, b)
 		}
-		return out, nil // no Joined: the first play reads the headers from the channel
+		return inMemory(t, 320, 240, 12, 4, parts...), nil
 	}
 	s.Start()
 	ctx := context.Background()
@@ -491,7 +594,7 @@ func TestBigVideoGoesInParts(t *testing.T) {
 	}
 	for i, u := range fc.uploads {
 		if u.Name != fmt.Sprintf("Longo (parte %d de %d).mp4", i+1, n) || u.Caption != fmt.Sprintf("Longo · parte %d de %d", i+1, n) ||
-			u.Duration != 4 || u.Width != 320 || string(u.Thumb) != "jpg" {
+			u.duration != 4 || u.Width != 320 || u.thumb != "jpg" {
 			t.Fatalf("upload %d = %+v", i, u)
 		}
 	}
@@ -624,5 +727,87 @@ func TestSlowerWhileSomeoneWatches(t *testing.T) {
 	}
 	if d := defaultSettings(); d.WatchLimitMbps != 20 {
 		t.Fatalf("default watch limit = %d", d.WatchLimitMbps)
+	}
+}
+
+// A film sent while it is being made, bigger than Telegram's small files: the
+// pieces go as they come, without a total, and the start goes last with it.
+func TestUploadWhileMade(t *testing.T) {
+	data := make([]byte, 15<<20+777)
+	for i := range data {
+		data[i] = byte(i / 1000)
+	}
+	f, err := ramfile.New("film", 2*chunk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	started := make(chan struct{})
+	go func() {
+		for off := 2 * chunk; off < len(data); off += 1 << 20 {
+			if off > 12<<20 {
+				<-started // the rest is only made once a piece was sent
+			}
+			_, _ = f.OS().WriteAt(data[off:min(off+1<<20, len(data))], int64(off))
+		}
+		_, _ = f.OS().WriteAt(data[:2*chunk], 0)
+		f.Finish(nil)
+	}()
+	api := &fakeUpload{pieces: map[int][]byte{}, refuse: 2}
+	var sent, paced int64
+	var mu sync.Mutex
+	file, size, err := uploadFile(context.Background(), api, Video{Name: "x.mp4", File: f,
+		Pace: func(_ context.Context, n int) error { mu.Lock(); paced += int64(n); mu.Unlock(); return nil },
+		Progress: func(n int64) {
+			mu.Lock()
+			defer mu.Unlock()
+			if sent == 0 {
+				close(started)
+			}
+			sent = max(sent, n)
+		},
+	})
+	if err != nil || size != int64(len(data)) || sent != size || paced != size {
+		t.Fatalf("size %d, sent %d, paced %d, %v", size, sent, paced, err)
+	}
+	got, err := api.assemble(file)
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("the film changed on the way: %d bytes, %v", len(got), err)
+	}
+	if n := len(api.pieces); api.totals[0] != n || api.totals[1] != n || api.totals[2] != -1 {
+		t.Fatalf("totals told with each piece: %v", api.totals)
+	}
+}
+
+// A part that passed the limit: what was sent leaves the channel and the
+// video is made again in more parts.
+func TestTooBigIsMadeAgain(t *testing.T) {
+	fc := newFake()
+	s, st := newService(t, fc)
+	var tries []int
+	s.prepare = func(ctx context.Context, f *store.TelegramFile, o PrepareOptions) (*Prepared, error) {
+		tries = append(tries, o.Try)
+		n := o.Try + 2
+		p := inMemory(t, 1920, 800, 5400, 5400/float64(n), slices.Repeat([][]byte{video}, n)...)
+		if o.Try < 2 {
+			next, sent := p.Next, 0
+			p.Next = func(ctx context.Context) (*PreparedPart, error) {
+				if sent++; sent == 2 {
+					return nil, ramfile.ErrTooBig
+				}
+				return next(ctx)
+			}
+		}
+		return p, nil
+	}
+	s.Start()
+	ctx := context.Background()
+	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt11", Title: "Grande", Source: json.RawMessage(`{"url":"x"}`)})
+	waitFor(t, "upload", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
+	got, _ := st.GetTelegramFile(ctx, f.ID)
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	if !slices.Equal(tries, []int{0, 1, 2}) || len(got.Parts) != 4 || len(fc.msgs) != 4 || len(fc.deleted) != 2 {
+		t.Fatalf("tries %v, %d parts, %d in the channel, deleted %v", tries, len(got.Parts), len(fc.msgs), fc.deleted)
 	}
 }

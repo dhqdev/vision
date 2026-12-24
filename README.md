@@ -71,8 +71,9 @@ docker compose up -d --build            # compilar a partir do código
 - Use um sistema de 64 bits (Raspberry Pi OS 64-bit, Ubuntu Server arm64).
 - Libere a porta **42069 TCP/UDP** no roteador/firewall para o BitTorrent ter
   boa velocidade.
-- O cache de torrents fica no volume `/data` (limite padrão de 10 GB,
-  `VISION_TORRENT_MAX_CACHE`). Num cartão SD, prefira um SSD USB.
+- Nenhum filme é gravado no disco: o que está tocando passa só pela memória
+  (veja [Nada de filme no disco](#nada-de-filme-no-disco)). O volume `/data`
+  guarda o banco de dados e a chave dos tokens; um cartão SD dá conta.
 - Por padrão a transcodificação converte **só o áudio** (AC3/DTS/EAC3 → AAC) e
   copia o vídeo, o que é leve até num Pi. Para converter vídeo HEVC → H.264
   (`VISION_TRANSCODE_VIDEO=true`) é preciso uma CPU forte.
@@ -243,7 +244,8 @@ responde `/catalogo` no canal.
   são refeitos sozinhos a partir do próprio canal.
 - **Pouco peso no servidor:** H.264 e HEVC são só copiados (o áudio vira AAC
   quando precisa, o que é leve); ffmpeg roda com a menor prioridade de CPU e
-  disco; cada parte sai do disco assim que chega ao canal. Vídeo em outro
+  disco; o vídeo é enviado enquanto é preparado, direto da memória, sem passar
+  pelo disco. Vídeo em outro
   formato (MPEG-4, VC-1, AV1…) precisaria ser convertido, o que ocupa a CPU
   por horas: por padrão essa fonte não é guardada, a não ser que você ligue
   **Converter outros formatos** na aba Telegram.
@@ -405,6 +407,27 @@ endereço. Para o APK sair sempre com a mesma assinatura, crie os segredos
 `VISION_APK_SENHA` no repositório; sem eles, cada versão tem uma chave própria e o
 instalador troca o app antigo pelo novo quando precisa.
 
+## Nada de filme no disco
+
+O Vision não grava filme, série ou pedaço de vídeo no disco do servidor em
+nenhum momento:
+
+- **Torrent**: os pedaços ficam na memória só enquanto servem para o que está
+  tocando (até `VISION_TORRENT_MEMORY` no total) e são trocados pelos próximos.
+  Voltar para bem antes baixa aquele trecho de novo.
+- **iPhone, iPad e Safari**: a conversão (HLS) fica na memória, de 48 a 160 MB
+  por pessoa assistindo, e o ffmpeg espera quando está adiantado.
+- **Telegram**: o vídeo vai para o canal enquanto é preparado, em pedaços de
+  512 KB; o que já foi enviado sai da memória na hora.
+- **Sobras**: ao iniciar e a cada 10 minutos o servidor apaga os filmes que
+  versões antigas (até a 0.33) deixaram no volume. O banco, a chave e qualquer
+  outro arquivo da pasta ficam como estão. `VISION_TORRENT_MAX_CACHE` e
+  `VISION_TORRENT_KEEP_FILES`, daquela época, não têm mais efeito.
+
+O disco guarda o banco de dados (contas, biblioteca, ajustes), a chave dos
+tokens e as respostas dos catálogos. Se o servidor usa swap, o sistema pode
+levar para ela páginas de memória de qualquer programa, inclusive deste.
+
 ## Configuração
 
 Tudo por variável de ambiente; nada é obrigatório.
@@ -413,7 +436,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 |---|---|---|
 | `VISION_ADDR` | `:8080` | endereço HTTP |
 | `VISION_PUBLIC_URL` | — | URL pública (usada em links absolutos) |
-| `VISION_DATA_DIR` | `./data` (`/data` no Docker) | banco SQLite, segredo, cache de torrent |
+| `VISION_DATA_DIR` | `./data` (`/data` no Docker) | banco SQLite, segredo, catálogos (nunca vídeo) |
 | `VISION_WEB_DIR` | — | serve a interface web (pasta `dist`/`web`) no mesmo binário |
 | `VISION_JWT_SECRET` | gerado em `data/secret.key` | segredo dos tokens (≥ 32 caracteres) |
 | `VISION_SUPERADMIN_EMAIL` / `VISION_SUPERADMIN_PASSWORD` | — | login do super admin (a senha segue a variável a cada boot) |
@@ -442,11 +465,11 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_ALLOW_LOOPBACK` | `false` | permite `127.0.0.1` (só para desenvolvimento) |
 | `VISION_TORRENT_ENABLED` | `true` | motor BitTorrent |
 | `VISION_TORRENT_PORT` | `42069` | porta TCP/UDP dos peers |
-| `VISION_TORRENT_MAX_CACHE` | `10GB` | limite de disco do cache |
+| `VISION_TORRENT_MEMORY` | `auto` | memória para os pedaços do que está tocando (somando todos); `auto` usa 1/10 da memória, entre 128 MB e 1 GB |
 | `VISION_TORRENT_IDLE_TIMEOUT` | `5m` | fecha torrents parados |
 | `VISION_TORRENT_META_TIMEOUT` | `60s` | espera pelos metadados de um magnet |
 | `VISION_TORRENT_MAX_CONNS` | `55` | conexões por torrent |
-| `VISION_TORRENT_KEEP_FILES` / `VISION_TORRENT_NO_UPLOAD` | `false` | manter arquivos / não semear |
+| `VISION_TORRENT_NO_UPLOAD` | `false` | não semear |
 | `VISION_TORRENT_UPLOAD_LIMIT` | `2MiB` | quanto o servidor envia por segundo aos outros peers (um pouco mantém o download rápido; mais só pesa na CPU e na banda); `0` tira o limite |
 | `VISION_TRANSCODE_ENABLED` | `auto` | `auto` liga se achar o ffmpeg |
 | `VISION_TRANSCODE_VIDEO` | `false` | também converte vídeo para H.264 |

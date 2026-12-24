@@ -21,8 +21,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -31,6 +29,7 @@ import (
 	"time"
 
 	"github.com/dhqdev/vision/backend/internal/mp4join"
+	"github.com/dhqdev/vision/backend/internal/ramfile"
 	"github.com/dhqdev/vision/backend/internal/store"
 )
 
@@ -40,57 +39,75 @@ var ErrGone = errors.New("o vídeo não está mais no canal do Telegram")
 // ErrDisabled is returned while the archive is off or not configured.
 var ErrDisabled = errors.New("arquivo do Telegram desligado")
 
-// Video is an upload.
+// Video is an upload. The file may still be being made: it is read as it
+// comes, and Ready is asked about the rest once all of it was sent.
 type Video struct {
-	Name     string
-	Caption  string
-	Body     io.Reader
-	Size     int64
-	Width    int
-	Height   int
-	Duration float64
-	Thumb    []byte
+	Name    string
+	Caption string
+	File    *ramfile.File
+	Width   int
+	Height  int
+	// Ready says the duration and gives the thumbnail; an error keeps the
+	// video from being published.
+	Ready func(ctx context.Context) (duration float64, thumb []byte, err error)
+	// Pace waits before n more bytes are sent (the speed limit).
+	Pace     func(ctx context.Context, n int) error
 	Progress func(sent int64)
+}
+
+// Uploaded is a video published in the channel.
+type Uploaded struct {
+	MessageID int64
+	Size      int64
+	Duration  float64
 }
 
 // Client talks to Telegram (MTProto in production, a fake in tests).
 type Client interface {
 	Check(ctx context.Context) error
-	Upload(ctx context.Context, v Video) (int64, error)
+	Upload(ctx context.Context, v Video) (Uploaded, error)
 	Size(ctx context.Context, msgID int64) (int64, error)
 	Read(ctx context.Context, msgID, offset, length int64, w io.Writer) error
 	Delete(ctx context.Context, msgID int64) error
 	Close()
 }
 
-// PreparedPart is one MP4 ready to go (a temporary file).
+// PreparedPart is one MP4 on its way, in memory, sent while it is made.
 type PreparedPart struct {
-	Path     string
-	Size     int64
-	Duration float64
-	Thumb    []byte
+	File  *ramfile.File
+	Ready func(ctx context.Context) (duration float64, thumb []byte, err error)
 }
 
-// Prepared is the video ready to go: one MP4, or more when it is bigger than
-// one message (each part a video that plays alone, cut by time).
+// Prepared is the video being made: one MP4, or more when it is bigger than
+// one message (each part a video that plays alone, cut by time). It never
+// touches the disk.
 type Prepared struct {
-	Parts    []PreparedPart
+	Count    int   // parts, as planned
+	Size     int64 // about how many bytes in all (0: unknown)
 	Width    int
 	Height   int
 	Duration float64
-	// Joined is the film as one MP4 over the parts (nil with one part): kept
-	// so the first play does not read the parts' headers from Telegram.
-	Joined *mp4join.Layout
+	// Next returns the parts in order, then io.EOF.
+	Next func(ctx context.Context) (*PreparedPart, error)
+	// Finish says whether the video is whole after the last part was sent. It
+	// returns the film as one MP4 over the parts (nil with one part): kept so
+	// the first play does not read the parts' headers from Telegram.
+	Finish func(ctx context.Context) (*mp4join.Layout, error)
+	Close  func()
 }
 
 // PrepareOptions say how the video is prepared.
 type PrepareOptions struct {
 	MaxPart int64 // biggest MP4 one message takes
 	Convert bool  // may encode video that is not H.264/HEVC (heavy)
+	Try     int   // times it was made and a part passed MaxPart (ramfile.ErrTooBig)
+	// Original goes to the source of the row even when the video could be
+	// taken from the channel (old parts being redone).
+	Original bool
 }
 
-// Preparer turns the stream saved with the row into local MP4s inside dir.
-type Preparer func(ctx context.Context, f *store.TelegramFile, dir string, o PrepareOptions) (*Prepared, error)
+// Preparer starts making the stream saved with the row into MP4.
+type Preparer func(ctx context.Context, f *store.TelegramFile, o PrepareOptions) (*Prepared, error)
 
 // Settings are changed in the panel.
 type Settings struct {
@@ -128,7 +145,6 @@ type Config struct {
 	APIID      int
 	APIHash    string
 	MaxBytes   int64
-	TempDir    string
 	Configured bool
 	Missing    []string
 }
@@ -280,7 +296,6 @@ func (s *Service) startLocked() {
 	if n, err := s.store.RequeueLegacyTelegramParts(ctx); err == nil && n > 0 {
 		s.log.Info("telegram: refazendo vídeos em partes antigas", "videos", n)
 	}
-	_ = os.RemoveAll(s.conf().TempDir)
 	go func() {
 		defer close(s.done)
 		var wg sync.WaitGroup
@@ -477,94 +492,97 @@ func (s *Service) process(parent context.Context, f *store.TelegramFile) {
 	}
 }
 
+// maxTries is how many times a video is made again in more parts.
+const maxTries = 4
+
 func (s *Service) send(ctx context.Context, f *store.TelegramFile) error {
-	dir := filepath.Join(s.conf().TempDir, strconv.FormatInt(f.ID, 10))
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+	o := PrepareOptions{MaxPart: s.conf().MaxBytes, Convert: s.Settings().Convert}
+	for {
+		err := s.sendOnce(ctx, f, o)
+		switch {
+		case err == nil || ctx.Err() != nil:
+			return err
+		case errors.Is(err, ramfile.ErrTooBig) && o.Try < maxTries:
+			o.Try++
+			s.log.Info("telegram: a parte passou do limite; refazendo em mais partes", "id", f.ID, "title", f.Title)
+		case f.LegacyParts() && !o.Original:
+			o.Original, o.Try = true, 0
+			s.log.Warn("telegram: não deu para refazer a partir do canal; usando a fonte original", "id", f.ID, "err", s.redact(err))
+		default:
+			return err
+		}
 	}
-	defer os.RemoveAll(dir)
-	maxPart := s.conf().MaxBytes
-	p, err := s.prepare(ctx, f, dir, PrepareOptions{MaxPart: maxPart, Convert: s.Settings().Convert})
+}
+
+// sendOnce makes the video and sends it at the same time, part by part.
+// What was sent leaves the channel again when something goes wrong.
+func (s *Service) sendOnce(ctx context.Context, f *store.TelegramFile, o PrepareOptions) (err error) {
+	s.setProgress(f.ID, "preparando", 0, 0)
+	p, err := s.prepare(ctx, f, o)
 	if err != nil {
 		return err
 	}
-	if len(p.Parts) == 0 {
-		return errors.New("o preparo não gerou nenhum vídeo")
-	}
+	defer p.Close()
 	if p.Width <= 0 || p.Height <= 0 {
 		return errors.New("não deu para ler a largura e a altura do vídeo")
 	}
-	var total int64
-	for i := range p.Parts {
-		part := &p.Parts[i]
-		if part.Size <= 0 {
-			st, err := os.Stat(part.Path)
-			if err != nil {
-				return err
-			}
-			part.Size = st.Size()
-		}
-		if maxPart > 0 && part.Size > maxPart {
-			return fmt.Errorf("a parte %d tem %d MB, mais que o limite de %d MB do Telegram", i+1, part.Size>>20, maxPart>>20)
-		}
-		total += part.Size
-	}
-	_ = s.store.SetTelegramFileSize(ctx, f.ID, total)
-	// Bigger than one message: each part is a video of its own in the
-	// channel ("parte 1 de 2"…), and the app plays them joined.
-	n := len(p.Parts)
-	s.setProgress(f.ID, "enviando", 0, total)
 	var parts []store.TelegramPart
-	var done int64
-	for i, part := range p.Parts {
-		name, caption := fileName(f.Title), f.Title
-		if n > 1 {
-			name = fileName(fmt.Sprintf("%s (parte %d de %d)", f.Title, i+1, n))
-			caption += fmt.Sprintf(" · parte %d de %d", i+1, n)
-		}
-		base := done
-		msgID, err := s.uploadPart(ctx, part.Path, Video{
-			Name: name, Caption: caption, Size: part.Size,
-			Width: p.Width, Height: p.Height, Duration: part.Duration, Thumb: part.Thumb,
-			Progress: func(sent int64) { s.setProgress(f.ID, "enviando", base+sent, total) },
-		})
-		if err != nil {
-			// Half a video is no use: the parts already sent go away.
+	var total int64
+	defer func() {
+		if err != nil { // half a video is no use
 			s.deleteParts(context.WithoutCancel(ctx), parts)
+		}
+	}()
+	for {
+		part, err := p.Next(ctx)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
 			return err
 		}
-		tp := store.TelegramPart{MessageID: msgID, Size: part.Size}
-		if n > 1 {
-			tp.Duration = part.Duration
+		// Bigger than one message: each part is a video of its own in the
+		// channel ("parte 1 de 2"…), and the app plays them joined.
+		name, caption := fileName(f.Title), f.Title
+		if p.Count > 1 {
+			name = fileName(fmt.Sprintf("%s (parte %d de %d)", f.Title, len(parts)+1, p.Count))
+			caption += fmt.Sprintf(" · parte %d de %d", len(parts)+1, p.Count)
 		}
-		parts = append(parts, tp)
-		done += part.Size
-		_ = os.Remove(part.Path) // sent: frees the disk at once
+		base := total
+		up, err := s.cl().Upload(ctx, Video{
+			Name: name, Caption: caption, File: part.File, Width: p.Width, Height: p.Height, Ready: part.Ready, Pace: s.throttle().wait,
+			Progress: func(sent int64) { s.setProgress(f.ID, "enviando", base+sent, max(p.Size, base+sent)) },
+		})
+		if err != nil {
+			return err
+		}
+		parts = append(parts, store.TelegramPart{MessageID: up.MessageID, Size: up.Size, Duration: up.Duration})
+		total += up.Size
 	}
+	if len(parts) == 0 {
+		return errors.New("o preparo não gerou nenhum vídeo")
+	}
+	joined, err := p.Finish(ctx)
+	if err != nil {
+		return err
+	}
+	if len(parts) == 1 {
+		parts[0].Duration = 0 // one MP4: nothing to join
+	}
+	_ = s.store.SetTelegramFileSize(ctx, f.ID, total)
 	old := f.Pieces()
 	if err := s.store.FinishTelegramFile(context.WithoutCancel(ctx), f.ID, parts, p.Width, p.Height, int(p.Duration)); err != nil {
 		return err
 	}
-	if n > 1 && p.Joined != nil {
-		s.joined.put(joinedKey(f.ID, parts), p.Joined)
+	if len(parts) > 1 && joined != nil {
+		s.joined.put(joinedKey(f.ID, parts), joined)
 	}
 	// Re-sent: the old video stays until the new one is there, then goes.
 	if len(old) > 0 && old[0].MessageID != parts[0].MessageID {
 		s.deleteParts(context.WithoutCancel(ctx), old)
 	}
-	s.log.Info("telegram: vídeo arquivado", "id", f.ID, "title", f.Title, "bytes", total, "parts", n)
+	s.log.Info("telegram: vídeo arquivado", "id", f.ID, "title", f.Title, "bytes", total, "parts", len(parts))
 	return nil
-}
-
-// uploadPart sends one local MP4 to the channel.
-func (s *Service) uploadPart(ctx context.Context, path string, v Video) (int64, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return 0, err
-	}
-	defer file.Close()
-	v.Body = s.throttle(file)
-	return s.cl().Upload(ctx, v)
 }
 
 // deleteParts removes the messages of a video from the channel.
@@ -579,8 +597,8 @@ func (s *Service) deleteParts(ctx context.Context, parts []store.TelegramPart) {
 // throttle caps the upload speed: the panel's limit always, and the "while
 // someone watches" one when there is someone watching (so the upload does
 // not take the bandwidth of who is watching).
-func (s *Service) throttle(r io.Reader) io.Reader {
-	return &throttled{r: r, limit: s.uploadLimit, start: time.Now()}
+func (s *Service) throttle() *throttled {
+	return &throttled{limit: s.uploadLimit, start: time.Now()}
 }
 
 // uploadLimit is the current cap in bytes per second (0: none).
@@ -618,33 +636,42 @@ func (s *Service) setProgress(id int64, phase string, sent, total int64) {
 	}
 }
 
-// throttled caps the read speed at limit() bytes per second (read on every
-// call, so a change in the panel takes effect at once).
+// throttled caps the speed at limit() bytes per second (read on every call,
+// so a change in the panel takes effect at once).
 type throttled struct {
-	r     io.Reader
 	limit func() int64
+
+	mu    sync.Mutex
 	start time.Time
-	read  int64
+	sent  int64
 	last  int64
 }
 
-func (t *throttled) Read(p []byte) (int, error) {
-	n, err := t.r.Read(p)
-	t.read += int64(n)
+// wait blocks until n more bytes may go.
+func (t *throttled) wait(ctx context.Context, n int) error {
 	l := t.limit()
+	t.mu.Lock()
 	if l != t.last {
 		// The cap changed (someone started or stopped watching): count anew.
-		t.start, t.read, t.last = time.Now(), int64(n), l
+		t.start, t.sent, t.last = time.Now(), 0, l
 	}
+	t.sent += int64(n)
+	var d time.Duration
 	if l > 0 {
-		want := time.Duration(float64(t.read) / float64(l) * float64(time.Second))
-		if d := want - time.Since(t.start); d > 0 {
-			time.Sleep(min(d, 5*time.Second))
-		}
+		d = time.Duration(float64(t.sent)/float64(l)*float64(time.Second)) - time.Since(t.start)
 	} else {
-		t.start, t.read = time.Now(), 0
+		t.start, t.sent = time.Now(), 0
 	}
-	return n, err
+	t.mu.Unlock()
+	if d <= 0 {
+		return ctx.Err()
+	}
+	select {
+	case <-time.After(min(d, 5*time.Second)):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 var reUnsafeName = regexp.MustCompile(`[^\p{L}\p{N} ._()\-]+`)

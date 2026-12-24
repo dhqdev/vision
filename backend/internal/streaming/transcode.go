@@ -75,7 +75,6 @@ func NewTranscoder(ffmpeg, ffprobe, internalURL string, allowVideo bool, maxConc
 		keyframes: cache.New[[]float64](500)}
 	t.readRate = supportsReadRate(t.Version())
 	t.hls.init(maxConcurrent + 1)
-	cleanOldHLSDirs()
 	return t
 }
 
@@ -129,6 +128,9 @@ type ProbeResult struct {
 	// Picked is the audio track (index among the audio tracks) the server
 	// converts when only a language was asked for (?lang=, ?orig=).
 	Picked int `json:"picked"`
+
+	frameRate  float64 // of the video (0: unknown)
+	sampleRate float64 // highest of the audio tracks (0: unknown)
 }
 
 // errors.
@@ -230,6 +232,8 @@ func (t *Transcoder) probe(ctx context.Context, src string) (*ProbeResult, error
 			Width       int               `json:"width"`
 			Height      int               `json:"height"`
 			Channels    int               `json:"channels"`
+			FrameRate   string            `json:"avg_frame_rate"`
+			SampleRate  string            `json:"sample_rate"`
 			Tags        map[string]string `json:"tags"`
 			Disposition map[string]int    `json:"disposition"`
 		} `json:"streams"`
@@ -249,11 +253,18 @@ func (t *Transcoder) probe(ctx context.Context, src string) (*ProbeResult, error
 		case "video":
 			if res.VideoCodec == "" {
 				res.VideoCodec = s.CodecName
+				num, den, _ := strings.Cut(s.FrameRate, "/")
+				a, _ := strconv.ParseFloat(num, 64)
+				if b, _ := strconv.ParseFloat(den, 64); b > 0 {
+					res.frameRate = a / b
+				}
 			}
 			if s.CodecName == "h264" || s.CodecName == "vp9" || s.CodecName == "av1" || s.CodecName == "vp8" {
 				videoOK = true
 			}
 		case "audio":
+			hz, _ := strconv.ParseFloat(s.SampleRate, 64)
+			res.sampleRate = max(res.sampleRate, hz)
 			if !(s.CodecName == "aac" || s.CodecName == "mp3" || s.CodecName == "opus" || s.CodecName == "vorbis" || s.CodecName == "flac") {
 				audioOK = false
 			}
@@ -293,6 +304,9 @@ func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *Probe
 		copyVideo = probe.VideoCopy
 	}
 	args = []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
+	if throttle {
+		args = append(args, reconnect...)
+	}
 	if throttle && t.readRate {
 		// Read at twice the playback speed after the first minute: a viewer who
 		// stops after ten minutes does not make the server pull the whole film.
@@ -317,6 +331,10 @@ func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *Probe
 	args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2")
 	return args, copyVideo
 }
+
+// reconnect makes ffmpeg go on from where it was when the source closes the
+// connection in the middle: it does so while ffmpeg waits for the viewer.
+var reconnect = []string{"-reconnect", "1", "-reconnect_delay_max", "5"}
 
 // ServeHTTP streams fragmented MP4. Query: src (Vision stream path), t (start
 // seconds), audio (audio stream index among audio tracks) or lang and orig (the

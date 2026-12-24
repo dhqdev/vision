@@ -67,6 +67,20 @@ interface HlsInicio {
   mode: string;
 }
 
+/** Desde que segundo da sessão o servidor ainda tem o vídeo na memória. */
+function inicioGuardado(playlist: string): number {
+  const m = /^#VISION-FROM:([\d.]+)/m.exec(playlist);
+  return m ? Number(m[1]) : 0;
+}
+
+/** O navegador já tem este ponto (e um pouco depois dele) baixado? */
+function temNoBuffer(v: HTMLVideoElement, t: number): boolean {
+  for (let i = 0; i < v.buffered.length; i++) {
+    if (t >= v.buffered.start(i) && t + 0.5 < v.buffered.end(i)) return true;
+  }
+  return false;
+}
+
 interface TorrentAgora {
   hasMetadata: boolean;
   peers: number;
@@ -634,9 +648,12 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       .catch(() => undefined);
   }, [mode, usaHls, pb.probeUrl, probeDuration]);
 
+  /** Um recuo que espera o servidor dizer se ainda tem o trecho (HLS no Safari). */
+  const recuo = useRef<{ t: number; ctrl: AbortController } | null>(null);
   const position = useCallback(() => {
     const v = videoRef.current;
     if (!v) return 0;
+    if (recuo.current) return recuo.current.t;
     return mode === "transcode" ? transcodeStart + v.currentTime : v.currentTime;
   }, [mode, transcodeStart]);
 
@@ -1394,13 +1411,29 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     if (!v) return;
     const d = duration();
     const t = Math.max(0, d ? Math.min(alvo, d - 1) : alvo);
+    recuo.current?.ctrl.abort();
+    recuo.current = null;
     if (mode === "transcode") {
       // HLS no Safari: o que o servidor já converteu dá para pular direto.
       if (usaHls && sessao && v.seekable.length) {
         const rel = t - transcodeStart;
         if (rel >= 0 && rel < v.seekable.end(v.seekable.length - 1) - 1) {
-          v.currentTime = rel;
           setAtual(t);
+          if (rel >= v.currentTime || temNoBuffer(v, rel)) { v.currentTime = rel; return; }
+          // Para trás: o servidor guarda só os últimos minutos (na memória). Se
+          // o trecho já saiu de lá, a conversão recomeça do ponto pedido.
+          const ctrl = new AbortController();
+          recuo.current = { t, ctrl };
+          const limite = setTimeout(() => ctrl.abort("demorou"), 4000);
+          const ir = (daqui: boolean) => {
+            clearTimeout(limite);
+            if (recuo.current?.ctrl !== ctrl) return; // outro salto passou na frente
+            recuo.current = null;
+            if (daqui) v.currentTime = rel; else setTranscodeStart(t);
+          };
+          fetch(mediaUrl(sessao.playlist), { signal: ctrl.signal, cache: "no-store" })
+            .then(async (r) => ir(r.ok && rel >= inicioGuardado(await r.text())))
+            .catch(() => ir(false));
           return;
         }
       }
@@ -1411,6 +1444,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     }
     setAtual(t);
   }, [duration, mode, usaHls, sessao, transcodeStart]);
+  // A sessão mudou (ou a página fechou): o recuo que esperava não vale mais.
+  useEffect(() => () => { const r = recuo.current; recuo.current = null; r?.ctrl.abort(); }, [sessao]);
 
   const pular = useCallback((s: number, origem?: { botao?: Ponto }) => {
     irPara(position() + s);

@@ -112,13 +112,13 @@ export function MonitoramentoAdmin() {
           {!d.torrents.enabled ? <Vazio texto="Motor de torrent desligado (VISION_TORRENT_ENABLED)." /> : (
             <>
               <p className="adm-fraco">{d.torrents.active ?? 0} ativos · {tamanho(d.torrents.downloadSpeed ?? 0)}/s baixando · {d.torrents.peers ?? 0} pares · {tamanho(d.torrents.uploaded ?? 0)} enviados</p>
-              {d.torrents.cacheDisk && <p className="adm-fraco">Disco do cache: {tamanho(d.torrents.cacheDisk.free)} livres de {tamanho(d.torrents.cacheDisk.total)}</p>}
+              {d.torrents.memory && <p className="adm-fraco">Na memória agora: {tamanho(d.torrents.memory.used)} de até {tamanho(d.torrents.memory.limit)}. Nenhum filme é gravado no disco do servidor.</p>}
               {(d.torrents.list ?? []).length > 0 && (
                 <ul className="adm-lista">
                   {(d.torrents.list ?? []).slice(0, 8).map((t) => (
                     <li key={t.infoHash}><div className="adm-lista-linha">
                       <span className="adm-lista-texto"><strong>{t.name || t.infoHash.slice(0, 12)}</strong><small>{tamanho(t.length)} · {t.peers} pares · {tamanho(t.downloadSpeed)}/s</small></span>
-                      <span className="adm-lista-fim">{Math.round(t.progress * 100)}%</span>
+                      <span className="adm-lista-fim" title="Quanto deste vídeo está na memória agora">{tamanho(t.length * t.progress)}</span>
                     </div></li>
                   ))}
                 </ul>

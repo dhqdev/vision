@@ -159,7 +159,8 @@ export interface Monitoramento {
     uploaded?: number;
     peers?: number;
     list?: { infoHash: string; name: string; progress: number; downloadSpeed: number; peers: number; length: number }[];
-    cacheDisk?: { total: number; free: number; used: number } | null;
+    /** O pedaço dos filmes que está na memória agora (nada vai para o disco). */
+    memory?: { used: number; limit: number };
   };
   transcoder: { enabled: boolean; version?: string; hlsSessions?: number };
   watching: Reproducao[];

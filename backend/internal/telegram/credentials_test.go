@@ -75,7 +75,7 @@ func newUnconfigured(t *testing.T, api string) (*Service, *store.Store, *factory
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	s := New(Config{MaxBytes: 1 << 20, TempDir: t.TempDir()}, st, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s := New(Config{MaxBytes: 1 << 20}, st, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	s.botAPI = api
 	s.watchingNow = func(context.Context) bool { return false }
 	fl := &factoryLog{}
@@ -147,7 +147,7 @@ func TestCredentialsFromPanel(t *testing.T) {
 	}
 
 	// Saved in the panel wins over the stack on the next start.
-	s2 := New(Config{TempDir: t.TempDir()}, st, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s2 := New(Config{}, st, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	s2.botAPI = api.URL
 	fl2 := &factoryLog{}
 	s2.SetFactory(fl2.make)

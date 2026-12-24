@@ -10,6 +10,16 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-24
+
+### Novidades
+
+- **streaming:** nenhum filme passa pelo disco do servidor (30dcb1d)
+
+### Correções
+
+- **busca:** barra alinhada com os resultados e fileiras sem seta sobrando (4dce8d4)
+
 ## [0.33.1] - 2026-12-24
 
 ### Correções
@@ -563,7 +573,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.33.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.34.0...HEAD
+[0.34.0]: https://github.com/dhqdev/vision/releases/tag/v0.34.0
 [0.33.1]: https://github.com/dhqdev/vision/releases/tag/v0.33.1
 [0.33.0]: https://github.com/dhqdev/vision/releases/tag/v0.33.0
 [0.32.0]: https://github.com/dhqdev/vision/releases/tag/v0.32.0

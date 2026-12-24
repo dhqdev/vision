@@ -180,6 +180,21 @@ jobs:
             type=semver,pattern={{version}},value=${{ needs.version.outputs.tag }}
             type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.tag }},enable=${{ needs.version.outputs.prerelease == 'false' }}
             type=raw,value=latest,enable=${{ needs.version.outputs.prerelease == 'false' }}
+      # O site vai antes: os servidores olham as tags do vision-api para saber que
+      # saiu versão e trocam as duas imagens na hora. Com a API publicada primeiro,
+      # quem conferia nesse intervalo ficava com a API nova e o site antigo.
+      - name: Publicar vision-web
+        uses: docker/build-push-action@v7
+        with:
+          context: frontend
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-web.outputs.tags }}
+          labels: ${{ steps.meta-web.outputs.labels }}
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
       - name: Publicar vision-api
         uses: docker/build-push-action@v7
         with:
@@ -194,18 +209,6 @@ jobs:
             BUILD_DATE=${{ steps.names.outputs.date }}
           cache-from: type=gha,scope=api
           cache-to: type=gha,scope=api,mode=max
-      - name: Publicar vision-web
-        uses: docker/build-push-action@v7
-        with:
-          context: frontend
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta-web.outputs.tags }}
-          labels: ${{ steps.meta-web.outputs.labels }}
-          build-args: |
-            VERSION=${{ needs.version.outputs.version }}
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,scope=web,mode=max
       - name: Resumo
         env:
           API_TAGS: ${{ steps.meta-api.outputs.tags }}

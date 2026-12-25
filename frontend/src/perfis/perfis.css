@@ -544,7 +544,7 @@ html:not(.modo-tv) .perfis-vitrine .perfil-avatar-letra { font-size: calc(var(--
  */
 .modo-tv .perfis-lado { width: 760px; padding: 0 0 0 110px; }
 .modo-tv .perfis-lado-marca { gap: 0; margin: 0; font-size: 28px; line-height: 44px; }
-.modo-tv .perfis-lado-marca svg { flex: none; width: 56px; height: 56px; margin-right: 14px; }
+.modo-tv .perfis-lado-marca .marca-vision { flex: none; width: 56px; height: 56px; margin-right: 14px; }
 .modo-tv .perfis-lado-marca > span { margin: 0 !important; }
 .modo-tv .perfis-lado-titulo { margin: 20px 0 42px; font-size: 48px; line-height: 1.15; font-weight: 800; letter-spacing: -0.02em; color: #fff; text-align: left; }
 /* Até 4 linhas à vista; com mais perfis a lista rola. A folga de 10 px é do contorno do foco. */

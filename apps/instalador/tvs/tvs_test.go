@@ -55,6 +55,9 @@ func TestReconheceCadaTv(t *testing.T) {
 			p.com(ip, func(x *pista) { x.nome, x.marca, x.modelo, x.temEureka = nome, marca, modelo, true })
 		}
 	}
+	versao := func(v string) func(*Procurador) {
+		return func(p *Procurador) { p.com(ip, func(x *pista) { x.versao = v }) }
+	}
 	for _, c := range []struct {
 		quem  string
 		dicas []func(*Procurador)
@@ -71,7 +74,10 @@ func TestReconheceCadaTv(t *testing.T) {
 		{"Fire TV", []func(*Procurador){mdns(resposta(t, sAmazon, "amzn.dmgr:1", 38000, "n=Fire TV do João"))}, Tv{Tipo: Fire, Nome: "Fire TV do João"}, false},
 		{"Fire TV pelo modelo", []func(*Procurador){portas(5555), conta("Stick", "Amazon", "AFTSSS")}, Tv{Tipo: Fire, Nome: "Stick", Marca: "Amazon", Modelo: "AFTSSS", Aberta: true}, false},
 		{"LG", []func(*Procurador){ssdp("WebOS/4.1.0 UPnP/1.0", "urn:lge-com:service:webos-second-screen:1"), conta("[LG] webOS TV UK6510", "LG Electronics.", "UK6510")},
-			Tv{Tipo: LG, Nome: "webOS TV UK6510", Marca: "LG", Modelo: "UK6510"}, false},
+			Tv{Tipo: LG, Nome: "webOS TV UK6510", Marca: "LG", Modelo: "UK6510", Ano: 2018, Antiga: true}, false},
+		{"LG nova, pelo que ela contou", []func(*Procurador){portas(3001, 9922), conta("LG da sala", "LG Electronics", "OLED55C1PSA"), versao("6.3.2")},
+			Tv{Tipo: LG, Nome: "LG da sala", Marca: "LG", Modelo: "OLED55C1PSA", Versao: "6.3.2", Ano: 2021, Aberta: true}, false},
+		{"LG antiga sem modelo", []func(*Procurador){portas(3000, 3001, 9922), versao("3.9.0")}, Tv{Tipo: LG, Nome: "TV LG", Marca: "LG", Versao: "3.9.0", Antiga: true, Aberta: true}, false},
 		{"LG em modo desenvolvedor", []func(*Procurador){portas(3000, 3001, 9922)}, Tv{Tipo: LG, Nome: "TV LG", Marca: "LG", Aberta: true}, false},
 		{"Samsung", []func(*Procurador){ssdp("Samsung-Linux/4.0 UPnP/1.0", "urn:dial-multiscreen-org:service:dial:1")}, Tv{Tipo: Samsung, Nome: "TV Samsung", Marca: "Samsung"}, false},
 		{"Roku", []func(*Procurador){ssdp("Roku/12.0 UPnP/1.0 Roku/12.0", "roku:ecp")}, Tv{Tipo: Roku, Nome: "TV Roku"}, false},
@@ -108,5 +114,19 @@ func TestDescricaoDaTv(t *testing.T) {
 	}
 	if etiqueta(xml, "manufacturer") != "" {
 		t.Error("inventou o fabricante")
+	}
+}
+
+func TestAnoDaLG(t *testing.T) {
+	for nome, quer := range map[string]int{
+		"32LB650V": 2014, "49UB8500": 2014, "43LF5900": 2015, "55UF8507": 2015, "55EG9109": 2015, "55EC930V": 2014,
+		"43LH5700": 2016, "49UH6100": 2016, "OLED55B6P": 2016, "[LG] webOS TV OLED65C7P": 2017, "43UJ6525": 2017, "55SJ8000": 2017,
+		"43UK6510PSF": 2018, "32LK615BPSB": 2018, "OLED55C8PSA": 2018, "webOS TV UM7300PSA": 2019, "50UM7510PSB": 2019, "OLED55E9PSA": 2019,
+		"55UN7310PSC": 2020, "OLED48CXPSB": 2020, "50UP7750PSB": 2021, "OLED55C1PSA": 2021, "50UQ8050PSB": 2022, "OLED42C2PSA": 2022, "55UR8750PSA": 2023, "OLED55C3PSA": 2023,
+		"webOS TV": 0, "LG da sala": 0, "": 0, "Smart TV Pro": 0,
+	} {
+		if n := anoLG(nome); n != quer {
+			t.Errorf("%q: %d, queria %d", nome, n, quer)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -57,7 +58,7 @@ var apk = pacotes.App{Dados: bytes.Repeat([]byte("app"), 100_000), Codigo: 3, No
 func ligar(t *testing.T, c *casa, mais func(*Config)) *Motor {
 	t.Helper()
 	conf := Config{
-		Site: "https://vision.tekvosoft.com", Pasta: t.TempDir(), Computador: "teste", Busca: c,
+		Versao: "1.2.3", Site: "https://vision.tekvosoft.com", Pasta: t.TempDir(), Computador: "teste", Busca: c,
 		PegarApp: func(context.Context, string) (pacotes.App, error) { return apk, nil },
 		PortaDe:  func(_ tvs.Tv, p int) string { return net.JoinHostPort("127.0.0.1", strconv.Itoa(p)) },
 	}
@@ -279,13 +280,21 @@ func TestLGeSamsung(t *testing.T) {
 			}
 			return true, chave, nil
 		}
-		k.InstalarLG = func(_ context.Context, _ outras.EnderecosLG, ipk []byte, frase string, g *outras.ChaveLG, avisar func(string)) (*outras.ChaveLG, error) {
-			frases = append(frases, frase)
-			avisar("enviando")
-			if frase != "A1b2C3" {
-				return nil, outras.ErrFrase
+		k.InstalarLG = func(_ context.Context, p outras.PedidoLG) (outras.ResultadoLG, error) {
+			frases = append(frases, p.Frase)
+			p.Passo("enviando")
+			p.Contar("falei com a TV em " + ip)
+			switch p.Frase {
+			case "A1b2C3", "semweb":
+				r := outras.ResultadoLG{Chave: &outras.ChaveLG{Chave: "c", Frase: p.Frase}, Site: "ok"}
+				if p.Frase == "semweb" {
+					r.Site = "data"
+				}
+				return r, nil
+			case "cheia1":
+				return outras.ResultadoLG{}, fmt.Errorf("%w: x", outras.ErrSemEspaco)
 			}
-			return &outras.ChaveLG{Chave: "c", Frase: frase}, nil
+			return outras.ResultadoLG{}, outras.ErrFrase
 		}
 		k.AbrirSam = func(context.Context, string, string, string, func()) (string, error) {
 			return "", errors.Join(outras.ErrSemResposta)
@@ -304,11 +313,21 @@ func TestLGeSamsung(t *testing.T) {
 	m.MostrarPassosLG()
 	ate(t, m, PassosLG)
 	m.InstalarNaLG("errada")
-	if e := ate(t, m, Falhou); e.Erro != erroFrase {
+	if e := ate(t, m, Falhou); e.Erro != erroFrase || !strings.Contains(e.Detalhes, "Vision na TV 1.2.3") || !strings.Contains(e.Detalhes, "falei com a TV em (TV)") || strings.Contains(e.Detalhes, "errada") {
+		t.Fatalf("%+v", e)
+	}
+	m.InstalarNaLG("cheia1")
+	if e := ate(t, m, Falhou); e.Erro != erroEspaco {
+		t.Fatalf("%+v", e)
+	}
+	m.InstalarNaLG("semweb")
+	if e := ate(t, m, Pronto); e.Modo != "app" || e.Acesso != "data" {
 		t.Fatalf("%+v", e)
 	}
 	m.InstalarNaLG("A1b2C3")
-	ate(t, m, Pronto)
+	if e := ate(t, m, Pronto); e.Modo != "app" || e.Acesso != "" || strings.Contains(e.Detalhes, "A1b2C3") {
+		t.Fatalf("%+v", e)
+	}
 	// O que aprendeu fica para a próxima vez que o programa abrir.
 	outro, err := Novo(t.Context(), m.Config)
 	if err != nil || outro.g.Chaves[ip] != "k1" || outro.g.ChaveLG[ip].Frase != "A1b2C3" {

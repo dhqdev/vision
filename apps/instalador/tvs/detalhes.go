@@ -9,8 +9,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dhqdev/vision/apps/instalador/outras"
 )
 
 // As perguntas feitas direto à TV, na rede de casa: sem proxy, e sem conferir o
@@ -65,8 +69,8 @@ func (p *Procurador) olhar(ctx context.Context, ip string) bool {
 			}
 		}
 		if samsung {
-			if nome, modelo, ok := infoSamsung(ctx, ip); ok {
-				p.com(ip, func(x *pista) { x.nome, x.marca, x.modelo = nome, "Samsung", modelo })
+			if nome, modelo, ano, ok := infoSamsung(ctx, ip); ok {
+				p.com(ip, func(x *pista) { x.nome, x.marca, x.modelo, x.ano = nome, "Samsung", modelo, ano })
 			}
 		}
 		for _, l := range locais {
@@ -109,14 +113,62 @@ func eureka(ctx context.Context, ip string) (nome, marca, modelo string, ok bool
 	return "", "", "", false
 }
 
-func infoSamsung(ctx context.Context, ip string) (nome, modelo string, ok bool) {
+func infoSamsung(ctx context.Context, ip string) (nome, modelo string, ano int, ok bool) {
 	var r struct {
-		Device struct{ Name, ModelName string } `json:"device"`
+		// Model é a plataforma, que começa pelo ano: "17_KANTM_UHD".
+		Device struct{ Name, ModelName, Model string } `json:"device"`
 	}
 	if json.Unmarshal(pegar(ctx, "http://"+ip+":"+itoa(portaSam)+"/api/v2/"), &r) != nil || r.Device.Name == "" {
-		return "", "", false
+		return "", "", 0, false
 	}
-	return html.UnescapeString(r.Device.Name), r.Device.ModelName, true
+	if a, _, ok := strings.Cut(r.Device.Model, "_"); ok && len(a) == 2 {
+		if n, err := strconv.Atoi(a); err == nil && n >= 13 && n < 60 {
+			ano = 2000 + n
+		}
+	}
+	return html.UnescapeString(r.Device.Name), r.Device.ModelName, ano, true
+}
+
+// perguntarVersao pede à LG a versão do webOS dela, uma vez. Diz se descobriu.
+func (p *Procurador) perguntarVersao(ctx context.Context, ip string) bool {
+	if tv, ok := p.Uma(ip); !ok || tv.Tipo != LG || tv.Versao != "" {
+		return false
+	}
+	ja := false
+	p.com(ip, func(x *pista) { ja, x.perguntou = x.perguntou, true })
+	if ja {
+		return false
+	}
+	v := outras.VersaoLG(ctx, ip)
+	p.com(ip, func(x *pista) { x.versao, x.perguntou = v, v != "" }) // sem resposta, pergunta na próxima volta
+	return v != ""
+}
+
+// maior é o primeiro número da versão: 4 em "4.1.0" (0: não sei).
+func maior(versao string) int {
+	a, _, _ := strings.Cut(versao, ".")
+	n, _ := strconv.Atoi(a)
+	return n
+}
+
+// O ano está no nome do modelo: "43UK6510PSF" é de 2018, "OLED55B7" de 2017.
+var (
+	modeloLcd  = regexp.MustCompile(`(?i)(?:^|[^a-z])[ULS]([BCFGHJKMNPQRTA])\d{3,4}`)
+	modeloOled = regexp.MustCompile(`(?i)OLED\d{2}[A-Z]([6-9X1-5])`)
+	modeloEC   = regexp.MustCompile(`(?i)\d{2}E([CFG])\d{3,4}`)
+	anosLG     = map[string]int{
+		"B": 2014, "C": 2014, "F": 2015, "G": 2015, "H": 2016, "J": 2017, "K": 2018, "M": 2019, "N": 2020, "P": 2021, "Q": 2022, "R": 2023, "T": 2024, "A": 2025,
+		"6": 2016, "7": 2017, "8": 2018, "9": 2019, "X": 2020, "1": 2021, "2": 2022, "3": 2023, "4": 2024, "5": 2025,
+	}
+)
+
+func anoLG(nome string) int {
+	for _, r := range []*regexp.Regexp{modeloOled, modeloEC, modeloLcd} {
+		if m := r.FindStringSubmatch(nome); m != nil {
+			return anosLG[strings.ToUpper(m[1])]
+		}
+	}
+	return 0
 }
 
 func etiqueta(xml, nome string) string {

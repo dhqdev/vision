@@ -39,13 +39,13 @@ const GUIAS = {
   fire: [
     { t: "Abra as Configurações da Fire TV", d: "No controle, aperte <b>Início</b> e vá até a <b>engrenagem</b>, no fim do menu de cima.", tv: inicioTv },
     { t: "Entre em Minha Fire TV e depois em Sobre", d: "Pode aparecer como <b>Dispositivo e software</b> em aparelhos mais antigos.", tv: menu("Minha Fire TV", [["Sobre", { aqui: true }], "Opções do desenvolvedor", "Suspender", "Reiniciar"]) },
-    { t: "Aperte OK 7 vezes no nome do aparelho", d: "É a primeira linha, com o nome da sua Fire TV. Vá apertando até aparecer <b>“Você já é um desenvolvedor”</b>.", dica: "Se <b>Opções do desenvolvedor</b> já aparecia no menu, pode pular este passo.", tv: menu("Sobre", [["Fire TV Stick", { aqui: true }], "Armazenamento", "Verificar atualizações", "Rede"], seteVezes) },
+    { t: "Aperte OK 7 vezes no nome do aparelho", d: "É a primeira linha, com o nome da sua Fire TV. Vá apertando até aparecer <b>“Você já é um desenvolvedor”</b>.", dica: "Se <b>Opções do desenvolvedor</b> já aparecia no menu, pode pular este passo. Não aconteceu nada? As Fire TV com <b>Vega OS</b> (como a Stick 4K Select, de 2025) só aceitam apps da loja da Amazon.", tv: menu("Sobre", [["Fire TV Stick", { aqui: true }], "Armazenamento", "Verificar atualizações", "Rede"], seteVezes) },
     { t: "Ligue a “Depuração ADB”", d: "Aperte Voltar uma vez, abra <b>Opções do desenvolvedor</b> e ligue a <b>Depuração ADB</b>.", tv: menu("Opções do desenvolvedor", [["Depuração ADB", { aqui: true, liga: true }], ["Instalar apps desconhecidos", {}]]) },
   ],
   lg: [
     { t: "Crie uma conta grátis de desenvolvedor da LG", d: "No computador ou no celular, abra <b>webostv.developer.lge.com</b> e crie a conta em <b>Sign in › Create account</b>.", dica: "Se você já tem uma conta LG, use a mesma.", tv: visor('<div class="meio"><p>webostv.developer.lge.com</p><span class="num" style="letter-spacing:0;font-size:1.8em">Create account</span></div>') },
-    { t: "Instale o app “Developer Mode” na TV", d: "Na TV, abra a <b>LG Content Store</b>, procure por <b>Developer Mode</b>, instale, abra e entre com a conta que você criou.", tv: visor('<div class="meio"><p>LG Content Store</p><span class="num" style="letter-spacing:0;font-size:1.8em">Developer Mode</span><div class="opcoes"><span class="aqui">Instalar</span></div></div>') },
-    { t: "Ligue o “Dev Mode Status”", d: "Dentro do Developer Mode, ligue <b>Dev Mode Status</b>. A TV reinicia sozinha.", tv: menu("Developer Mode", [["Dev Mode Status", { aqui: true, liga: true }], ["Key Server", { liga: false }]]) },
+    { t: "Instale o app “Developer Mode” na TV", d: "Na TV, abra a <b>LG Content Store</b>, procure por <b>Developer Mode</b>, instale, abra e entre com a conta que você criou.", dica: (tv) => `Não achou? Procure pelo nome em inglês, na busca da loja. Se a loja da sua TV não tiver mais esse app, ${tv.antiga ? "um TV Box, uma Fire TV ou um Google TV ligado no HDMI resolve" : "volte e use <b>Abrir agora na TV</b>"}.`, tv: visor('<div class="meio"><p>LG Content Store</p><span class="num" style="letter-spacing:0;font-size:1.8em">Developer Mode</span><div class="opcoes"><span class="aqui">Instalar</span></div></div>') },
+    { t: "Ligue o “Dev Mode Status”", d: "Dentro do Developer Mode, ligue <b>Dev Mode Status</b>. A TV reinicia sozinha.", dica: "O tempo que aparece em <b>Remain Session</b> é o prazo da LG. O Vision renova ele sozinho.", tv: menu("Developer Mode", [["Dev Mode Status", { aqui: true, liga: true }], ["Key Server", { liga: false }]]) },
     { t: "Ligue o “Key Server” e digite a Passphrase", d: "Abra o Developer Mode de novo, ligue <b>Key Server</b> e copie aqui as 6 letras e números da <b>Passphrase</b>, iguais às da TV.", frase: true, tv: menu("Developer Mode", [["Dev Mode Status", { liga: true }], ["Key Server", { aqui: true, liga: true }], ["Passphrase", { sub: "A1b2C3" }]]) },
   ],
 };
@@ -61,18 +61,26 @@ const ERROS = {
   bloqueada: ["A TV bloqueou a instalação", "Em <b>Opções do desenvolvedor</b>, ligue <b>Instalar via USB</b> (se houver) e desligue <b>Verificar apps por USB</b>. Se a TV perguntar algo durante a instalação, escolha <b>Instalar</b>."],
   instalar: ["A TV não instalou o app", "Tente de novo. Se repetir, reinicie a TV e tente outra vez."],
   sem_resposta: ["A TV não respondeu", "Confira se ela está ligada e no mesmo Wi-Fi. Vale desligar a TV da tomada por 10 segundos e tentar de novo."],
-  sem_modo_dev: ["O modo desenvolvedor não respondeu", "No app Developer Mode da TV, confira se <b>Dev Mode Status</b> está ligado. Ao ligar, a TV reinicia."],
-  sem_chave: ["O Key Server está desligado", "No app Developer Mode da TV, ligue <b>Key Server</b> e deixe essa tela aberta."],
-  frase: ["A Passphrase não confere", "Digite as 6 letras e números como estão na TV. Maiúsculas e minúsculas contam."],
+  sem_modo_dev: ["O modo desenvolvedor não respondeu", "No app Developer Mode da TV, confira se <b>Dev Mode Status</b> está ligado. Ao ligar, a TV reinicia. Se já estava, desligue a TV da tomada por 10 segundos e tente de novo."],
+  sem_chave: ["O Key Server está desligado", "No app Developer Mode da TV, ligue <b>Key Server</b> e deixe essa tela aberta. Se já estava ligado, desligue e ligue de novo."],
+  frase: ["A Passphrase não confere", "São as 6 letras e números que aparecem em <b>Passphrase</b>, no app Developer Mode da TV. Já tentei com maiúsculas, minúsculas e letras parecidas, como O e 0: confira uma por uma."],
+};
+const INSTALAR_LG = ["A TV não instalou o app", "Tentei duas vezes. Desligue a TV da tomada por 10 segundos, ligue e tente de novo. Se repetir, copie os detalhes e mande para quem cuida do Vision."];
+/* O app está na TV, mas ela não chega no Vision. */
+const ACESSO = {
+  internet: ["O app está na TV, mas ela está sem internet", "Confira o Wi-Fi nas configurações da TV. O Vision abre sozinho quando a internet voltar."],
+  data: ["O app está na TV, mas a data dela está errada", "Acerte o dia, o mês e o ano nas configurações da TV (Geral › Hora). Com a data errada, ela recusa qualquer site."],
+  certificado: ["O app está na TV, mas ela não reconheceu o site", "Confira se a data da TV está certa, nas configurações dela. Se estiver, copie os detalhes e mande para quem cuida do Vision."],
+  fora: ["O app está na TV, mas o Vision não respondeu", "O site pode estar atualizando. O app tenta de novo sozinho: é só deixar a TV ligada."],
 };
 
 const NOMES = { android: "Android TV", fire: "Fire TV", lg: "LG", samsung: "Samsung", roku: "Roku", cast: "Chromecast", outra: "TV" };
 const LOGOS = { android: "Android", fire: "Fire", lg: "LG", samsung: "Samsung", roku: "Roku", cast: "Cast", outra: "TV" };
-const descricao = (tv) => [tv.marca && tv.marca.toLowerCase() !== (NOMES[tv.tipo] || "").toLowerCase() ? tv.marca : "", NOMES[tv.tipo], tv.modelo].filter(Boolean).filter((x, i, l) => l.indexOf(x) === i).join(" · ");
+const descricao = (tv) => [tv.marca && tv.marca.toLowerCase() !== (NOMES[tv.tipo] || "").toLowerCase() ? tv.marca : "", NOMES[tv.tipo], tv.modelo, tv.ano].filter(Boolean).filter((x, i, l) => l.indexOf(x) === i).join(" · ");
 const semAcao = { roku: 1, cast: 1, outra: 1 };
 function situacao(tv) {
   if (semAcao[tv.tipo]) return ["nao", "Veja o que dá para fazer"];
-  if (tv.tipo === "lg" || tv.tipo === "samsung") return ["", "Pronta para abrir o Vision"];
+  if (tv.tipo === "lg" || tv.tipo === "samsung") return ["", tv.tipo === "lg" && tv.antiga ? "Recebe o app do Vision" : "Pronta para abrir o Vision"];
   return tv.aberta || tv.portaSemFio ? ["", "Pronta para receber o app"] : ["falta", "Falta liberar na TV"];
 }
 
@@ -108,10 +116,15 @@ const TELAS = {
       ${visor('<div class="meio"><p>Código de pareamento do Wi-Fi</p><span class="num">482 913</span><p>Endereço IP e porta: 192.168.0.20:41235</p></div>')}</section>`;
   },
   escolha(e) {
-    const lg = e.tv.tipo === "lg";
-    return `<section><h1>${esc(e.tv.nome)}</h1><p class="sub">${lg ? "Na LG há dois jeitos de ter o Vision." : "A Samsung só aceita apps da loja dela, então o Vision abre no navegador da TV, com o controle remoto funcionando igual."}</p>
-      <div class="escolhas"><button class="escolha" data-vai="navegador">${lg ? '<span class="selo">Mais rápido</span>' : ""}<strong>Abrir agora na TV</strong><p>A TV pergunta uma vez se permite e abre o Vision no navegador dela. ${lg ? "" : "Depois é só salvar nos favoritos da TV."}</p><small>Uns 10 segundos</small></button>
-      ${lg ? `<button class="escolha" data-vai="passos-lg"><strong>Instalar o app</strong><p>O Vision fica junto dos outros apps da TV, com ícone. Precisa ligar o modo desenvolvedor da LG, e eu mostro cada passo.</p><small>Uns 10 minutos, uma vez só</small></button>` : ""}</div>
+    const tv = e.tv, lg = tv.tipo === "lg", velha = lg && tv.antiga;
+    const quando = tv.ano ? `é de ${tv.ano}` : "é de antes de 2020";
+    const sub = velha ? `Esta LG ${quando}: o navegador dela não conhece mais os certificados de segurança da internet. O app do Vision leva os certificados novos com ele.`
+      : lg ? "Na LG há dois jeitos de ter o Vision." : "A Samsung só aceita apps da loja dela, então o Vision abre no navegador da TV, com o controle remoto funcionando igual.";
+    const abrir = `<button class="escolha" data-vai="navegador">${lg && !velha ? '<span class="selo">Mais rápido</span>' : ""}<strong>${velha ? "Tentar abrir agora" : "Abrir agora na TV"}</strong><p>${velha ? "Se o app já estiver na TV, ele abre. Se não, tento o navegador dela, que pode recusar a página." : `A TV pergunta uma vez se permite e abre o Vision no navegador dela. ${lg ? "" : "Depois é só salvar nos favoritos da TV."}`}</p><small>Uns 10 segundos</small></button>`;
+    const app = `<button class="escolha" data-vai="passos-lg">${velha ? '<span class="selo">O certo para esta TV</span>' : ""}<strong>Instalar o app</strong><p>O Vision fica junto dos outros apps da TV, com ícone. Precisa ligar o modo desenvolvedor da LG, e eu mostro cada passo.${lg && !velha && !tv.versao && !tv.ano ? " Em LG de 2019 ou antes, é o jeito que funciona." : ""}</p><small>Uns 10 minutos, uma vez só</small></button>`;
+    return `<section><h1>${esc(tv.nome)}</h1><p class="sub">${sub}</p>
+      <div class="escolhas">${!lg ? abrir : velha ? app + abrir : abrir + app}</div>
+      ${tv.tipo === "samsung" && tv.antiga ? `<p class="dica">Esta Samsung ${quando}: se o navegador dela avisar que não conhece o certificado do site, escolha <b>Continuar</b>. Se a página não abrir, um TV Box, uma Fire TV ou um Google TV ligado no HDMI resolve.</p>` : ""}
       <div class="botoes"><button class="simples" data-vai="procurar">Escolher outra TV</button></div></section>`;
   },
   trabalhando(e) {
@@ -135,12 +148,18 @@ const TELAS = {
       ${visor(`<div class="pergunta"><div><h2>${p[0]}</h2><p>${p[1]}</p></div>${p[2] ? `<span class="caixa">${p[2]}</span>` : ""}<div class="opcoes"><span>${p[3][0]}</span><span class="aqui">${p[3][1]}</span></div></div>`)}</section>`;
   },
   pronto(e) {
-    const app = e.modo === "app", curto = esc(e.site.replace(/^https?:\/\//, "")) + "/tv";
-    return `<section class="centro"><span class="icone-grande">${I.ok}</span><h1>Pronto! O Vision está na sua TV</h1>
-      <p class="sub">A TV está mostrando um código. Aponte a câmera do celular para o QR code, ou abra <b>${curto}</b>, e toque em <b>Conectar</b>. ${app ? "O Vision fica na lista de apps da TV e se atualiza sozinho." : "Salve a página nos favoritos do navegador da TV para abrir de novo com um toque."}</p>
-      <div class="botoes"><button class="forte" data-vai="procurar">Colocar em outra TV</button><button data-vai="sair">Fechar</button></div>
-      ${e.podeFechar ? `<div class="seguro vidro"><span><b>Desligar a depuração da TV</b>O Vision continua funcionando. É mais seguro deixar desligada quando não estiver usando.</span><button data-vai="desligar">Desligar</button></div>` : ""}
-      ${e.fechada ? `<div class="seguro vidro"><span><b>Depuração desligada</b>A TV voltou a ficar como antes, com o Vision instalado.</span></div>` : ""}</section>`;
+    const app = e.modo === "app", lg = e.tv.tipo === "lg", curto = esc(e.site.replace(/^https?:\/\//, "")) + "/tv";
+    const falta = ACESSO[e.acesso];
+    const recado = (t, d, b = "") => `<div class="seguro vidro"><span><b>${t}</b>${d}</span>${b}</div>`;
+    return `<section class="centro"><span class="icone-grande${falta ? " ruim" : ""}">${falta ? I.aviso : I.ok}</span><h1>${falta ? falta[0] : "Pronto! O Vision está na sua TV"}</h1>
+      <p class="sub">${falta ? falta[1] : `A TV está mostrando um código. Aponte a câmera do celular para o QR code, ou abra <b>${curto}</b>, e toque em <b>Conectar</b>. ${app ? "O Vision fica na lista de apps da TV e se atualiza sozinho." : "Salve a página nos favoritos do navegador da TV para abrir de novo com um toque."}`}</p>
+      <div class="botoes">${falta ? `<button class="forte" data-vai="instalar-lg">Tentar de novo</button>${copiar(e)}<button class="simples" data-vai="procurar">Escolher outra TV</button>`
+        : '<button class="forte" data-vai="procurar">Colocar em outra TV</button><button data-vai="sair">Fechar</button>'}</div>
+      ${lg && app ? recado("Deixe o modo desenvolvedor da TV ligado", "Se ele for desligado, a LG apaga o app. O prazo dele o Vision renova sozinho.") : ""}
+      ${lg && !app ? recado("A TV mostrou um aviso de certificado ou uma tela em branco?", "O navegador dela é antigo. O app do Vision resolve isso.", '<button data-vai="passos-lg">Instalar o app</button>') : ""}
+      ${e.tv.tipo === "samsung" ? recado("A TV mostrou um aviso de certificado?", "Escolha <b>Continuar</b>. Se a página não abrir, um TV Box, uma Fire TV ou um Google TV no HDMI resolve.") : ""}
+      ${e.podeFechar ? recado("Desligar a depuração da TV", "O Vision continua funcionando. É mais seguro deixar desligada quando não estiver usando.", '<button data-vai="desligar">Desligar</button>') : ""}
+      ${e.fechada ? recado("Depuração desligada", "A TV voltou a ficar como antes, com o Vision instalado.") : ""}</section>`;
   },
   naoda(e) {
     const site = esc(e.site.replace(/^https?:\/\//, ""));
@@ -151,10 +170,11 @@ const TELAS = {
     return `<section class="centro"><span class="icone-grande ruim">${I.aviso}</span><h1>${t[0]}</h1><p class="sub">${t[1]}</p><div class="botoes"><button class="forte" data-vai="procurar">Escolher outra TV</button></div></section>`;
   },
   erro(e) {
-    const [t, d] = ERROS[e.erro] || ERROS.instalar;
-    const lg = /^(sem_modo_dev|sem_chave|frase)$/.test(e.erro);
+    const naLg = e.tv?.tipo === "lg";
+    const [t, d] = naLg && e.erro === "instalar" ? INSTALAR_LG : ERROS[e.erro] || ERROS.instalar;
+    const passos = naLg && /^(sem_modo_dev|sem_chave|frase|instalar|espaco)$/.test(e.erro);
     return `<section class="centro"><span class="icone-grande ruim">${I.aviso}</span><h1>${t}</h1><p class="sub">${d}</p>
-      <div class="botoes"><button class="forte" data-vai="${lg ? "passos-lg" : "tentar"}">Tentar de novo</button><button class="simples" data-vai="procurar">Escolher outra TV</button></div>
+      <div class="botoes"><button class="forte" data-vai="${passos ? "passos-lg" : "tentar"}">Tentar de novo</button>${copiar(e)}<button class="simples" data-vai="procurar">Escolher outra TV</button></div>
       ${e.detalhe && /^(instalar|bloqueada|espaco)$/.test(e.erro) ? `<p class="detalhe">${esc(e.detalhe)}</p>` : ""}</section>`;
   },
 };
@@ -162,11 +182,12 @@ const TELAS = {
 function guia(g, e, rodape) {
   passo = Math.min(passo, g.length - 1);
   const p = g[passo], ultimo = passo === g.length - 1;
-  return `<section class="guia"><div><span class="passo-n">Passo ${passo + 1} de ${g.length}</span><h1>${p.t}</h1><p class="sub">${p.d}</p>${p.dica ? `<p class="dica">${p.dica}</p>` : ""}
+  return `<section class="guia"><div><span class="passo-n">Passo ${passo + 1} de ${g.length}</span><h1>${p.t}</h1><p class="sub">${p.d}</p>${p.dica ? `<p class="dica">${typeof p.dica === "function" ? p.dica(e.tv) : p.dica}</p>` : ""}
     ${p.frase ? '<form data-form="frase" class="frase"><input name="frase" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="A1b2C3" aria-label="Passphrase"><div class="botoes"><button class="forte">Instalar na TV</button><button type="button" class="simples" data-passo="' + (passo - 1) + '">Voltar</button></div></form>'
       : `<div class="botoes">${ultimo ? "" : `<button class="forte" data-passo="${passo + 1}">Fiz isso</button>`}${passo ? `<button class="${ultimo ? "" : "simples"}" data-passo="${passo - 1}">Voltar</button>` : `<button class="simples" data-vai="procurar">Escolher outra TV</button>`}<span class="pontos">${g.map((_, i) => `<i class="${i === passo ? "agora" : ""}"></i>`).join("")}</span></div>`}
     ${rodape}</div>${p.tv}</section>`;
 }
+const copiar = (e) => (e.detalhes ? '<button data-copiar="">Copiar detalhes</button>' : "");
 const ajuda = () => `<details class="vidro" ${ajudaAberta ? "open" : ""} style="text-align:left;width:100%;max-width:640px"><summary>Minha TV não apareceu</summary><ul>
   <li>A TV e o computador precisam estar no <b>mesmo Wi-Fi</b>. Rede de visitantes não serve.</li><li>Se usa <b>VPN</b> no computador, desligue durante a instalação.</li><li>Se o Windows perguntar se permite o acesso à rede, toque em <b>Permitir</b>.</li></ul>
   <form data-form="endereco"><input name="ip" placeholder="IP da TV: 192.168.0.20" inputmode="decimal" autocomplete="off" aria-label="IP da TV" value="${esc(ipDigitado)}"><button>Usar este IP</button><span class="erro-campo" role="alert"></span></form></details>`;
@@ -212,11 +233,24 @@ document.addEventListener("click", (ev) => {
   if (!b) return;
   if (b.dataset.tv) { void pedir("/escolher", { ip: b.dataset.tv }); return; }
   if (b.dataset.passo) { passo = +b.dataset.passo; desenhar(estado, true); return; }
+  if ("copiar" in b.dataset) { void copiarDetalhes(b); return; }
   if (!b.dataset.vai) return;
   if (b.dataset.vai === "sair") { void pedir("/sair").then(fechar); return; }
   b.disabled = true;
   void pedir("/" + b.dataset.vai).then(() => { b.disabled = false; });
 });
+/** O que aconteceu com a TV, para mandar a quem cuida do Vision (motor/registro.go: sem nenhuma senha). */
+async function copiarDetalhes(b) {
+  const texto = estado?.detalhes || "";
+  try { await navigator.clipboard.writeText(texto); b.textContent = "Copiado"; } catch {
+    const c = document.createElement("textarea");
+    c.className = "detalhe";
+    c.readOnly = true;
+    c.value = texto;
+    b.closest("section").append(c);
+    c.select();
+  }
+}
 function fechar() {
   window.close();
   fonte.close();

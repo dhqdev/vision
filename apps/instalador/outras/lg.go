@@ -1,6 +1,7 @@
 package outras
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -17,13 +18,50 @@ type mensagemLG struct {
 	Payload struct {
 		ClientKey   string `json:"client-key"`
 		ReturnValue *bool  `json:"returnValue"`
+		// Na resposta ao "hello": a versão do webOS da TV e a do sistema por baixo dela.
+		VersaoTV      string `json:"deviceOSReleaseVersion"`
+		VersaoSistema string `json:"deviceOSVersion"`
 	} `json:"payload"`
+}
+
+func enderecosLG(ip string) []string {
+	return []string{"wss://" + ip + ":3001/", "ws://" + ip + ":3000/"}
+}
+
+// VersaoLG pergunta à TV a versão do webOS dela ("4.1.0"). É o cumprimento que os apps da LG
+// fazem antes de se apresentar: não aparece nada na tela da TV.
+func VersaoLG(ctx context.Context, ip string) string { return versaoLG(ctx, enderecosLG(ip)) }
+
+func versaoLG(ctx context.Context, enderecos []string) string {
+	ctx, fim := context.WithTimeout(ctx, 6*time.Second)
+	defer fim()
+	for _, e := range enderecos {
+		k, err := conectar(ctx, e)
+		if err != nil {
+			continue
+		}
+		defer k.fechar()
+		if k.mandar(ctx, map[string]any{"type": "hello", "id": "ola"}) != nil {
+			return ""
+		}
+		for range 3 {
+			var m mensagemLG
+			if k.ler(ctx, &m) != nil {
+				return ""
+			}
+			if m.Type == "hello" {
+				return cmp.Or(m.Payload.VersaoTV, m.Payload.VersaoSistema)
+			}
+		}
+		return ""
+	}
+	return ""
 }
 
 // AbrirLG abre o Vision na TV: o app, se estiver instalado, ou o navegador dela. Na
 // primeira vez a TV pergunta se aceita (aoPedir). Devolve a chave para não perguntar mais.
 func AbrirLG(ctx context.Context, ip, site, chave string, aoPedir func()) (noApp bool, nova string, err error) {
-	return abrirLG(ctx, []string{"wss://" + ip + ":3001/", "ws://" + ip + ":3000/"}, site, chave, aoPedir)
+	return abrirLG(ctx, enderecosLG(ip), site, chave, aoPedir)
 }
 
 func abrirLG(ctx context.Context, enderecos []string, site, chave string, aoPedir func()) (noApp bool, nova string, err error) {

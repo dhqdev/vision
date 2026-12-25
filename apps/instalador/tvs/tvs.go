@@ -38,6 +38,10 @@ type Tv struct {
 	Nome   string `json:"nome"`
 	Marca  string `json:"marca"` // quem fez: "TCL", "Sony"…
 	Modelo string `json:"modelo"`
+	Versao string `json:"versao,omitempty"` // do sistema, quando a TV conta: "4.1.0" (webOS)
+	Ano    int    `json:"ano,omitempty"`    // LG e Samsung: o ano do modelo
+	// Antiga: o navegador dela não conhece os certificados de hoje (LG até 2019, Samsung até 2016).
+	Antiga bool `json:"antiga,omitempty"`
 	// Aberta: a depuração (ou o modo desenvolvedor da LG) já está ligada.
 	Aberta bool `json:"aberta"`
 	// PortaSemFio e PortaParear: a "Depuração sem fio" do Android 11+, quando a TV anuncia.
@@ -56,6 +60,9 @@ type pista struct {
 	nome      string
 	modelo    string
 	marca     string
+	versao    string // do sistema
+	ano       int
+	perguntou bool // a versão já foi pedida
 	temEureka bool // responde como um aparelho com o Google Cast
 }
 
@@ -141,6 +148,9 @@ func (p *Procurador) Procurar(ctx context.Context, aoAchar func()) {
 		if p.olhar(ctx, ip) {
 			aoAchar()
 		}
+		if p.perguntarVersao(ctx, ip) {
+			aoAchar()
+		}
 	}
 	faz(func() { p.ssdp(ctx, redes, 4*time.Second, olhar) })
 	faz(func() { p.dns(ctx, redes, 4*time.Second, olhar) })
@@ -197,6 +207,7 @@ func (p *Procurador) NoEndereco(ctx context.Context, ip string) (Tv, bool) {
 	}
 	wg.Wait()
 	p.olhar(ctx, ip)
+	p.perguntarVersao(ctx, ip)
 	return p.Uma(ip)
 }
 
@@ -268,8 +279,16 @@ func (x *pista) tv(ip string) (Tv, bool) {
 	case LG:
 		t.Aberta = x.portas[PortaLgSsh]
 		t.Marca = "LG"
+		t.Versao, t.Ano = x.versao, anoLG(x.nome+" "+x.modelo)
+		if n := maior(x.versao); n > 0 {
+			t.Antiga = n <= 4
+		} else {
+			t.Antiga = t.Ano > 0 && t.Ano <= 2019
+		}
 	case Samsung:
 		t.Marca = "Samsung"
+		t.Ano = x.ano
+		t.Antiga = t.Ano > 0 && t.Ano <= 2016
 	}
 	t.Nome = limparNome(t.Nome)
 	if t.Nome == "" {

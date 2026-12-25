@@ -43,7 +43,7 @@ func rodar(endereco string, porta int, semJanela bool) error {
 	ctx, fim := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer fim()
 	pasta := pastaDoPrograma()
-	m, err := motor.Novo(ctx, motor.Config{Site: endereco, Pasta: pasta, Computador: nomeDoComputador()})
+	m, err := motor.Novo(ctx, motor.Config{Versao: versao, Site: endereco, Pasta: pasta, Computador: nomeDoComputador()})
 	if err != nil {
 		return err
 	}

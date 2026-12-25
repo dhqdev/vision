@@ -45,7 +45,9 @@ type Estado struct {
 	Progresso  float64  `json:"progresso,omitempty"`
 	Erro       string   `json:"erro,omitempty"` // um código que a tela explica (nomes em erros.go)
 	Detalhe    string   `json:"detalhe,omitempty"`
-	Modo       string   `json:"modo,omitempty"` // pronto: "app" ou "navegador"
+	Detalhes   string   `json:"detalhes,omitempty"` // o que aconteceu, para copiar (registro.go)
+	Modo       string   `json:"modo,omitempty"`     // pronto: "app" ou "navegador"
+	Acesso     string   `json:"acesso,omitempty"`   // pronto, na LG: por que a TV não chega no Vision
 	PodeFechar bool     `json:"podeFechar,omitempty"`
 	Fechada    bool     `json:"fechada,omitempty"` // a depuração da TV foi desligada
 	Site       string   `json:"site"`
@@ -63,6 +65,7 @@ type Buscador interface {
 
 // Config do Motor.
 type Config struct {
+	Versao     string // a do instalador, para os detalhes
 	Site       string // o Vision que a TV vai abrir
 	Pasta      string // onde guardar a chave e as TVs já usadas
 	Computador string
@@ -73,7 +76,7 @@ type Config struct {
 	PortaDe     func(tv tvs.Tv, porta int) string // endereço de uma porta da TV
 	AbrirLG     func(ctx context.Context, ip, site, chave string, aoPedir func()) (bool, string, error)
 	AbrirSam    func(ctx context.Context, ip, site, chave string, aoPedir func()) (string, error)
-	InstalarLG  func(ctx context.Context, onde outras.EnderecosLG, ipk []byte, frase string, g *outras.ChaveLG, avisar func(string)) (*outras.ChaveLG, error)
+	InstalarLG  func(ctx context.Context, p outras.PedidoLG) (outras.ResultadoLG, error)
 	Permitir    func(ip string) bool
 	PortasAltas func(ctx context.Context, ip string) []int
 }
@@ -87,8 +90,9 @@ type guardado struct {
 // Motor da instalação.
 type Motor struct {
 	Config
-	raiz  context.Context
-	chave *adb.Chave
+	raiz   context.Context
+	chave  *adb.Chave
+	diario registro
 
 	mu       sync.Mutex
 	e        Estado
@@ -230,7 +234,7 @@ func (m *Motor) comecar(tela func(*Estado), f func(tarefa)) {
 		m.conexao.Fechar()
 		m.conexao = nil
 	}
-	m.e.Etapa, m.e.Progresso, m.e.Erro, m.e.Detalhe, m.e.Modo, m.e.PodeFechar, m.e.Fechada = "", 0, "", "", "", false, false
+	m.e.Etapa, m.e.Progresso, m.e.Erro, m.e.Detalhe, m.e.Detalhes, m.e.Modo, m.e.Acesso, m.e.PodeFechar, m.e.Fechada = "", 0, "", "", "", "", "", false, false
 	tela(&m.e)
 	m.avisar()
 	m.mu.Unlock()
@@ -283,6 +287,8 @@ func (m *Motor) NoEndereco(ip string) error {
 }
 
 func (m *Motor) seguir(tv tvs.Tv) {
+	m.diario.limpar()
+	m.diario.contar("escolhida: %s", descrever(tv))
 	switch tv.Tipo {
 	case tvs.Android, tvs.Fire:
 		if tv.Aberta || tv.PortaSemFio != 0 {

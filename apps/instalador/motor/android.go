@@ -42,8 +42,11 @@ const (
 func endereco(tv tvs.Tv, porta int) string { return net.JoinHostPort(tv.IP, strconv.Itoa(porta)) }
 
 func (t tarefa) falhar(codigo string, err error) {
+	if t.ctx.Err() == nil {
+		t.m.diario.contar("não deu (%s): %v", codigo, err)
+	}
 	t.mudar(func(e *Estado) {
-		e.Fase, e.Erro = Falhou, codigo
+		e.Fase, e.Erro, e.Detalhes = Falhou, codigo, t.m.diario.texto(t.m.Versao, e.Tv)
 		if err != nil {
 			e.Detalhe = err.Error()
 		}
@@ -51,13 +54,26 @@ func (t tarefa) falhar(codigo string, err error) {
 }
 
 func (t tarefa) etapa(nome string) {
+	t.m.diario.contar("%s", nome)
 	t.mudar(func(e *Estado) { e.Fase, e.Etapa, e.Progresso = Trabalhando, nome, 0 })
+}
+
+// pronto é a tela do fim. acesso: por que a TV não chega no Vision ("": chega, ou não contou).
+func (t tarefa) pronto(modo, acesso string, podeFechar bool) {
+	t.m.diario.contar("pronto: %s %s", modo, acesso)
+	t.mudar(func(e *Estado) {
+		e.Fase, e.Modo, e.Acesso, e.PodeFechar = Pronto, modo, acesso, podeFechar
+		e.Detalhes = t.m.diario.texto(t.m.Versao, e.Tv)
+	})
 }
 
 // instalar conecta na TV Android, manda o app e abre.
 func (m *Motor) instalar(tv tvs.Tv) {
 	m.comecar(func(e *Estado) { e.Fase, e.Tv, e.Etapa = Trabalhando, ref(tv), "conectando" }, func(t tarefa) {
 		k, err := m.conectar(t, tv)
+		if err != nil {
+			m.diario.contar("adb: %v", err)
+		}
 		switch {
 		case t.ctx.Err() != nil:
 			return
@@ -115,6 +131,7 @@ func (m *Motor) mandar(t tarefa, k *adb.Conexao) {
 		t.falhar(erroCaiu, err)
 		return
 	}
+	m.diario.contar("Android API %s, app %s (%d)", strings.TrimSpace(sdk), app.Nome, app.Codigo)
 	if n, err := strconv.Atoi(strings.TrimSpace(sdk)); err == nil && n < androidMin {
 		t.falhar(erroAntiga, nil)
 		return
@@ -136,7 +153,7 @@ func (m *Motor) mandar(t tarefa, k *adb.Conexao) {
 		return
 	}
 	pronto = true
-	t.mudar(func(e *Estado) { e.Fase, e.Modo, e.PodeFechar = Pronto, "app", true })
+	t.pronto("app", "", true)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if t.vez != m.vez {
@@ -158,6 +175,7 @@ func (m *Motor) por(t tarefa, k *adb.Conexao, app pacotes.App) (string, error) {
 	t.etapa("instalando")
 	instala := func() (string, error) { return k.Rodar(t.ctx, "pm install -r "+apkNaTv, 4*time.Minute) }
 	s, err := instala()
+	m.diario.contar("pm install: %s %v", s, err)
 	if err == nil && (strings.Contains(s, "INSTALL_FAILED_UPDATE_INCOMPATIBLE") || strings.Contains(s, "INSTALL_FAILED_VERSION_DOWNGRADE")) {
 		// Uma versão com outra assinatura: tira a antiga e põe a nova.
 		if _, err = k.Rodar(t.ctx, "pm uninstall "+appAndroid, time.Minute); err == nil {
@@ -291,7 +309,11 @@ func (m *Motor) AbrirNoNavegador() {
 	}
 	tv := *e.Tv
 	m.comecar(func(e *Estado) { e.Fase, e.Etapa = Trabalhando, "abrindo" }, func(t tarefa) {
-		pedir := func() { t.mudar(func(e *Estado) { e.Fase = Aceitar }) }
+		m.diario.contar("abrir na TV")
+		pedir := func() {
+			m.diario.contar("a TV está perguntando se permite")
+			t.mudar(func(e *Estado) { e.Fase = Aceitar })
+		}
 		m.mu.Lock()
 		chave := m.g.Chaves[tv.IP]
 		m.mu.Unlock()
@@ -318,7 +340,7 @@ func (m *Motor) AbrirNoNavegador() {
 		case err != nil:
 			t.falhar(erroLigada, err)
 		default:
-			t.mudar(func(e *Estado) { e.Fase, e.Modo = Pronto, modo })
+			t.pronto(modo, "", false)
 		}
 	})
 }
@@ -331,6 +353,7 @@ func (m *Motor) InstalarNaLG(frase string) {
 	}
 	tv := *e.Tv
 	m.comecar(func(e *Estado) { e.Fase, e.Etapa = Trabalhando, "conectando" }, func(t tarefa) {
+		t.m.diario.contar("instalar o app na LG")
 		app, err := m.PegarApp(t.ctx, pacotes.NomeIPK)
 		if err != nil {
 			t.falhar(erroSemApp, err)
@@ -339,12 +362,15 @@ func (m *Motor) InstalarNaLG(frase string) {
 		m.mu.Lock()
 		antiga := m.g.ChaveLG[tv.IP]
 		m.mu.Unlock()
-		nova, err := m.InstalarLG(t.ctx, outras.PadraoLG(tv.IP), app.Dados, frase, antiga, t.etapa)
+		r, err := m.InstalarLG(t.ctx, outras.PedidoLG{
+			Onde: outras.PadraoLG(tv.IP), Ipk: app.Dados, Versao: app.Nome, Frase: frase, Guardada: antiga,
+			Passo: t.etapa, Contar: func(s string) { m.diario.contar("%s", s) },
+		})
 		if t.ctx.Err() != nil {
 			return
 		}
-		if nova != nil {
-			m.guardar(func(g *guardado) { g.ChaveLG[tv.IP] = nova })
+		if r.Chave != nil {
+			m.guardar(func(g *guardado) { g.ChaveLG[tv.IP] = r.Chave })
 		}
 		switch {
 		case errors.Is(err, outras.ErrFrase):
@@ -353,10 +379,14 @@ func (m *Motor) InstalarNaLG(frase string) {
 			t.falhar(erroSemChaveLG, nil)
 		case errors.Is(err, outras.ErrSemModoDev):
 			t.falhar(erroSemModoDev, nil)
+		case errors.Is(err, outras.ErrSemEspaco):
+			t.falhar(erroEspaco, err)
 		case err != nil:
 			t.falhar(erroInstalar, err)
+		case r.Site == "ok":
+			t.pronto("app", "", false)
 		default:
-			t.mudar(func(e *Estado) { e.Fase, e.Modo = Pronto, "app" })
+			t.pronto("app", r.Site, false)
 		}
 	})
 }

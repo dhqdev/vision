@@ -86,7 +86,8 @@ export interface AjustesDoPlayerProps {
 
 const VELOCIDADES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const PULOS = [5, 10, 15, 30, 60] as const;
-const MODOS: ModoTela[] = ["ajustar", "zoom", "esticar", "16:9", "4:3"];
+/** Sem object-fit (LG de 2014 e 2015) o vídeo aparece sempre inteiro: escolher outro modo não mudaria nada. */
+const MODOS: ModoTela[] = "objectFit" in document.documentElement.style ? ["ajustar", "zoom", "esticar", "16:9", "4:3"] : [];
 const NITIDEZ: [Nitidez, string][] = [["off", "Desligada"], ["hd", "Realçar"], ["forte", "Forte"]];
 const CORES: [Cores, string][] = [["natural", "Natural"], ["vivas", "Vivas"], ["cinema", "Cinema"]];
 const TIMERS = [15, 30, 45, 60, 90] as const;
@@ -424,12 +425,16 @@ export function AjustesDoPlayer(p: AjustesDoPlayerProps) {
               </div>
             )}
             <hr className="pa-divisor" />
-            <div className="pa-secao">
-              <h4>Zoom</h4>
-              <Segmentos rotulo="Zoom" valor={a.modoTela} opcoes={MODOS.map((m) => [m, NOME_MODO[m]] as const)} aoEscolher={(m) => p.aoMudarAjustes({ modoTela: m })} />
-              <p className="pa-aviso">{SOBRE_MODO[a.modoTela]}.</p>
-            </div>
-            <hr className="pa-divisor" />
+            {MODOS.length > 0 && (
+              <>
+                <div className="pa-secao">
+                  <h4>Zoom</h4>
+                  <Segmentos rotulo="Zoom" valor={a.modoTela} opcoes={MODOS.map((m) => [m, NOME_MODO[m]] as const)} aoEscolher={(m) => p.aoMudarAjustes({ modoTela: m })} />
+                  <p className="pa-aviso">{SOBRE_MODO[a.modoTela]}.</p>
+                </div>
+                <hr className="pa-divisor" />
+              </>
+            )}
             <Deslizante titulo="Reforço de volume" valor={a.reforco} min={100} max={REFORCO_MAX} passo={10} padrao={100}
               aoMudar={(v) => p.aoMudarAjustes({ reforco: v })} desligado={!p.somDisponivel}
               rodape={!p.somDisponivel ? <p className="pa-aviso">Neste vídeo o aparelho não deixa aumentar além do máximo.</p> : undefined} />

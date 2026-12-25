@@ -292,6 +292,7 @@ async function verFilme(tela) {
   for (const [botao, dentro, nome] of [['Áudio', '', 'audio'], ['Ajustes', '', 'ajustes'], ['Ajustes', 'Qualidade', 'qualidade'], ['Ajustes', 'Servidor', 'servidor'], ['Ajustes', 'Timer', 'timer'], ['Ajustes', 'Reprodução', 'reproducao'], ['Ajustes', 'Aparência', 'aparencia'], ['Mais títulos', '', 'sugestoes']]) {
     await abrirPainel(botao, dentro);
     await examinar(tela, `player-${nome}`);
+    if (nome === 'reproducao') await asProporcoes(tela);
     await fecharPainel();
   }
   await abrirPainel('Legendas', 'Desligadas'); await fecharPainel();
@@ -320,6 +321,17 @@ async function verFilme(tela) {
   if (await video()) { await tela.tecla(T.VOLTAR); await espera(1500); }
   confere('Voltar sai do filme', !(await video()));
   await tela.foto('lg-08-saiu-do-filme');
+}
+
+/** Cada proporção muda mesmo o vídeo. Quem não sabe fazer (LG de 2014 e 2015) nem oferece. */
+async function asProporcoes(tela) {
+  // Em dezenas: o Chromium 38 arredonda 1440 para 1439.
+  const caixa = () => tela.vision(`var v = document.querySelector('.movie-video'), g = getComputedStyle(v), r = v.getBoundingClientRect(); return [r.left, r.width, r.height].map(function (n) { return Math.round(n / 10) * 10; }).join(' ') + ' ' + g.objectFit`), escolher = (nome) => tocar(tela, '.pa-segmentos button', nome);
+  if (!(await tela.vision(`return 'objectFit' in document.documentElement.style`))) { confere('a proporção do vídeo não é oferecida', !(await escolher('Esticar'))); return; }
+  for (const [nome, certa] of [['Zoom', '0 1920 1080 cover'], ['Esticar', '0 1920 1080 fill'], ['16:9', '0 1920 1080 fill'], ['4:3', '240 1440 1080 fill'], ['Ajustar', '0 1920 1080 contain']]) {
+    const ha = await escolher(nome); await espera(300);
+    confere(`a proporção ${nome}`, ha && (await caixa()) === certa, await caixa());
+  }
 }
 
 /* ───── Todas as telas ───── */

@@ -11,7 +11,7 @@
  * Em Filmes e Séries, depois da primeira fileira, entram as "Porque você curte
  * ..." dos gêneros favoritos do perfil (como no Ovion).
  */
-import { nomeCatalogo, nomesUnicos } from "../lib/nomes";
+import { nomeCatalogo, nomeDoGenero, nomesUnicos } from "../lib/nomes";
 import { memo, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { enc, get, veFontes } from "../api";
 import { useAosPoucos } from "../components/aosPoucos";
@@ -31,7 +31,7 @@ import { useCatalogos } from "../lib/catalogos";
 import { naLista, useBiblioteca } from "../lib/biblioteca";
 import { navigate, withQuery, type Route } from "../router";
 import { temSecao, useSecoes } from "../lib/secoes";
-import { BarraGeneros, nomeDoGenero } from "../components/BarraGeneros";
+import { BarraGeneros } from "../components/BarraGeneros";
 import { Sorteio } from "../components/Sorteio";
 import { ResultadosBusca } from "../components/shell/Busca";
 import type { CatalogRow, MetaPreview } from "../types";

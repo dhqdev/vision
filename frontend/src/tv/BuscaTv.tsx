@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { del } from "../api";
 import { useBiblioteca } from "../lib/biblioteca";
+import { capaDoGenero } from "../lib/capaDoGenero";
 import { mudarLembrado, useLembrado } from "../lib/lembrado";
 import { generoDaBusca, titulosDoGenero } from "../lib/porGenero";
 import { esquecerBuscaGuardada, guardarBusca, useBusca } from "../lib/buscar";
@@ -23,9 +24,9 @@ import { FundoTv } from "./Vitrine";
 const HISTORICO = "/api/search/history";
 const NENHUMA: string[] = [];
 const LETRAS = "abcdefghijklmnopqrstuvwxyz1234567890".split("");
-/** A área dos resultados: 5 capas por linha. */
+/** A área dos resultados: 4 capas ou 3 gêneros por linha. */
 const LARGURA = 1190;
-const POR = 5;
+const POR = 4, POR_GENERO = 3;
 
 export function BuscaTv({ route }: { route: Route }) {
   useBiblioteca();
@@ -37,6 +38,7 @@ export function BuscaTv({ route }: { route: Route }) {
   const [limpas, setLimpas] = useState(false);
   const recentes = limpas ? NENHUMA : historico.data?.history ?? NENHUMA;
   const [meta, setMeta] = useState<MetaPreview | null>(null);
+  const [fundo, setFundo] = useState<string | undefined>();
   const { abrir, painel } = useOpcoes();
   useAquecerParado(meta);
 
@@ -62,11 +64,11 @@ export function BuscaTv({ route }: { route: Route }) {
     if (!t) {
       const out: LinhaTv[] = [];
       if (recentes.length) {
-        const itens: CartaoTv[] = recentes.slice(0, 7).map((r, i) => ({ chave: r, nome: r, cores: i % 2 ? ["#2a2147", "#1d1a33"] as const : ["#232a47", "#191d33"] as const, aoAbrir: () => setTermo(r) }));
+        const itens: CartaoTv[] = recentes.slice(0, 5).map((r, i) => ({ chave: r, nome: r, cores: i % 2 ? ["#2a2147", "#1d1a33"] as const : ["#232a47", "#191d33"] as const, aoAbrir: () => setTermo(r) }));
         itens.push({ chave: "limpar", nome: "Limpar as buscas", cores: ["#2b2b33", "#1c1c22"], aoAbrir: () => { setLimpas(true); mudarLembrado(HISTORICO, () => ({ history: [] })); esquecerBuscaGuardada(); void del(HISTORICO).catch(() => undefined); } });
-        out.push(...emLinhas("recentes", itens, 4, "genero", "Buscas recentes"));
+        out.push(...emLinhas("recentes", itens, POR_GENERO, "genero", "Buscas recentes"));
       }
-      out.push(...emLinhas("generos", GENEROS.filter((g) => g.id !== "kids").map((g) => ({ chave: g.id, nome: g.nome, cores: g.cor, aoAbrir: () => setTermo(g.nome) })), 4, "genero", "Explorar por gênero"));
+      out.push(...emLinhas("generos", GENEROS.filter((g) => g.id !== "kids").map((g) => ({ chave: g.id, nome: g.nome, cores: g.cor, imagem: capaDoGenero(g.nome), aoAbrir: () => setTermo(g.nome) })), POR_GENERO, "genero", "Explorar por gênero"));
       return out;
     }
     if (!pronta) return emLinhas("esperando", [], POR).concat([{ chave: "e1", formato: "grade", itens: [], pendente: true }, { chave: "e2", formato: "grade", itens: [], pendente: true }]);
@@ -90,7 +92,7 @@ export function BuscaTv({ route }: { route: Route }) {
   const vazia = !!pronta && linhas.length === 0;
   return (
     <div className="tv-tela tv-busca" onScroll={(e) => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; }}>
-      <FundoTv src={meta?.background} apagado />
+      <FundoTv src={fundo} apagado />
       <section className="tv-busca-lado" aria-label="Digitar">
         <label className="tv-busca-campo">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
@@ -109,7 +111,7 @@ export function BuscaTv({ route }: { route: Route }) {
           ? <div className="tv-grade-vazia"><h2>Não deu para buscar agora</h2><p>{erro}</p></div>
           : vazia
             ? <div className="tv-grade-vazia"><h2>Nada encontrado para “{t}”</h2><p>Tente só o começo do nome.</p></div>
-            : <Fileiras key={!t ? "sugestoes" : pronta?.q ?? "buscando"} linhas={linhas} base={64} visivel={LARGURA} aoFocar={(c) => setMeta(c.meta ?? null)} />}
+            : <Fileiras key={!t ? "sugestoes" : pronta?.q ?? "buscando"} linhas={linhas} base={64} visivel={LARGURA} aoFocar={(c) => { setMeta(c.meta ?? null); setFundo(c.meta ? c.meta.background : c.imagem); }} />}
       </section>
       {painel}
     </div>

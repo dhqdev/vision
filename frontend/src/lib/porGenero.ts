@@ -2,8 +2,7 @@
  * Títulos de um gênero, pelos catálogos dos add-ons que filtram por gênero:
  * a lista vem do /api/catalogs (filmes e séries) e os títulos do
  * /api/catalog/{addon}/{tipo}/{id}?genre= — as mesmas rotas do Descobrir.
- * Usado pelas fileiras "Porque você curte ..." do Início e pelas capas dos
- * gêneros do onboarding.
+ * Usado pelas fileiras "Porque você curte ..." do Início e pela busca por gênero.
  */
 import { enc, get } from "../api";
 import { GENEROS, generoDoNome, nomeNoCatalogo, type Genero } from "../onboarding/generos";

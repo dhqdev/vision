@@ -71,3 +71,19 @@ export function nomeCurto(addon: string): string {
   if (/movie database|tmdb/i.test(addon)) return "TMDB";
   return addon.replace(/\b(addon|add-on|catalogs?|official)\b/gi, "").replace(/\s+/g, " ").trim() || addon;
 }
+
+/** O gênero dos add-ons (em inglês, como o Cinemeta lista) em português. */
+const TRADUCAO: Record<string, string> = {
+  Action: "Ação", Adventure: "Aventura", Animation: "Animação", Biography: "Biografia", Comedy: "Comédia", Crime: "Crime",
+  Documentary: "Documentário", Drama: "Drama", Family: "Família", Fantasy: "Fantasia", "Game-Show": "Game show", History: "História",
+  Horror: "Terror", Mystery: "Mistério", Music: "Música", Musical: "Musical", News: "Notícias", "Reality-TV": "Reality", Reality: "Reality",
+  Romance: "Romance", "Sci-Fi": "Ficção científica", "Science Fiction": "Ficção científica", Sport: "Esporte", Sports: "Esporte",
+  "Talk-Show": "Talk show", Thriller: "Suspense", War: "Guerra", Western: "Faroeste", Short: "Curta", "Film-Noir": "Noir", Kids: "Infantil",
+  Children: "Infantil", Soap: "Novela", Politics: "Política", "War & Politics": "Guerra e política", "Action & Adventure": "Ação e aventura",
+  "Sci-Fi & Fantasy": "Ficção e fantasia", Adult: "Adulto", Ecchi: "Ecchi", Mecha: "Mecha", Slice: "Cotidiano", "Slice of Life": "Cotidiano",
+  Supernatural: "Sobrenatural", Psychological: "Psicológico", School: "Escolar", Shounen: "Shounen", Shoujo: "Shoujo", Seinen: "Seinen",
+  Isekai: "Isekai", Magic: "Magia", Martial: "Artes marciais", "Martial Arts": "Artes marciais", Space: "Espaço", Vampire: "Vampiro",
+  Harem: "Harém", Historical: "Histórico", Military: "Militar", Parody: "Paródia", Samurai: "Samurai", Super: "Superpoder",
+  "Super Power": "Superpoder", Demons: "Demônios", Game: "Jogos", Cars: "Carros", Police: "Policial", Dementia: "Demência", Racing: "Corrida",
+};
+export const nomeDoGenero = (g: string) => TRADUCAO[g] ?? g;

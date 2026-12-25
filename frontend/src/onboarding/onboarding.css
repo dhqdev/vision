@@ -310,7 +310,7 @@
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background:
     linear-gradient(180deg, transparent 30%, rgba(5, 6, 14, 0.88) 100%),
-    linear-gradient(135deg, color-mix(in srgb, var(--a) 55%, transparent), color-mix(in srgb, var(--b) 35%, transparent));
+    linear-gradient(135deg, color-mix(in srgb, var(--a) 34%, transparent), transparent 62%);
   mix-blend-mode: normal;
 }
 .onb-gostos .onb-genero:not(.com-capa)::after { background: linear-gradient(180deg, transparent 40%, rgba(5, 6, 14, 0.55) 100%); }

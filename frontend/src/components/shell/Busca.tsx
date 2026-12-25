@@ -14,9 +14,8 @@ import { navigate, withQuery } from "../../router";
 import type { MetaPreview } from "../../types";
 import { abrirTitulo } from "../../lib/abrir";
 import { esquecerBuscaGuardada, guardarBusca, porTipo, useBusca } from "../../lib/buscar";
-import { imagemPara } from "../../lib/imagens";
+import { capaDoGenero } from "../../lib/capaDoGenero";
 import { generoDaBusca, generosQueComecamCom, rotaDoGenero, titulosDoGenero } from "../../lib/porGenero";
-import { useCapasGeneros } from "../../onboarding/capasGeneros";
 import { GENEROS, type Genero } from "../../onboarding/generos";
 import { CartaoCapa, Fileira } from "../Cartoes";
 import { EsqueletoFileiras } from "../Carregando";
@@ -409,15 +408,14 @@ function ChipGenero({ g, aoEscolher }: { g: Genero; aoEscolher: () => void }) {
 }
 
 /**
- * Os gêneros em faixas, com a imagem de um título de cada um (as mesmas capas do
- * onboarding) tingida pela cor do gênero: tocar busca pelo gênero. Sem a imagem,
- * fica o degradê.
+ * Os gêneros em faixas, com a imagem do filme que representa cada um (a mesma do
+ * onboarding e da TV) tingida pela cor do gênero: tocar busca pelo gênero. Sem a
+ * imagem, fica o degradê.
  */
 export function GradeDeGeneros({ aoEscolher }: { aoEscolher: (g: Genero) => void }) {
-  const capas = useCapasGeneros();
   return (
     <div className="busca-generos-grade">
-      {GENEROS.filter((g) => g.id !== "kids").map((g) => <BlocoGenero key={g.id} g={g} capa={capas[g.id]} aoEscolher={() => aoEscolher(g)} />)}
+      {GENEROS.filter((g) => g.id !== "kids").map((g) => <BlocoGenero key={g.id} g={g} capa={capaDoGenero(g.nome)} aoEscolher={() => aoEscolher(g)} />)}
     </div>
   );
 }
@@ -427,7 +425,7 @@ function BlocoGenero({ g, capa, aoEscolher }: { g: Genero; capa?: string; aoEsco
   return (
     <button type="button" className={`busca-genero-bloco${capa && pronta === capa ? " com-capa" : ""}`} onClick={aoEscolher}
       style={{ "--g1": g.cor[0], "--g2": g.cor[1] } as CSSProperties}>
-      {capa && <img src={imagemPara(capa, "fundo")} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" onLoad={() => setPronta(capa)} />}
+      {capa && <img src={capa} alt="" draggable={false} decoding="async" referrerPolicy="no-referrer" onLoad={() => setPronta(capa)} />}
       <span>{g.nome}</span>
     </button>
   );

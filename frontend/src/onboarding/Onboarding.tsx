@@ -23,7 +23,8 @@ import {
 import { useVitrine, type ItemVitrine } from '../perfis/vitrine';
 import type { User } from '../types';
 import { GradeGeneros } from './GradeGeneros';
-import { carregarCapasGeneros } from './capasGeneros';
+import { capaDoGenero } from '../lib/capaDoGenero';
+import { GENEROS } from './generos';
 import { EVENTO_ONBOARDING, concluirOnboarding, onboardingDe } from './estado';
 import './onboarding.css';
 
@@ -42,7 +43,8 @@ export function Onboarding({ user }: { user: User }) {
   useEffect(() => {
     if (!pendente) return;
     void carregarPerfis().catch(() => undefined);
-    void carregarCapasGeneros().catch(() => undefined);
+    // As capas dos gêneros já vêm vindo: quando o passo dos gostos abrir, estão prontas.
+    for (const g of GENEROS) { const img = new Image(); img.referrerPolicy = 'no-referrer'; img.src = capaDoGenero(g.nome) ?? ''; }
   }, [pendente]);
   if (!pendente) return null;
   // No <body>: fora de qualquer camada da página que desloque o position: fixed.

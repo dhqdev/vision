@@ -9,24 +9,9 @@
  */
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { nomeDoGenero } from "../lib/nomes";
 import { ContextoSaindo } from "./shell/Tela";
 import "../styles/barra-generos.css";
-
-/** O gênero dos add-ons (em inglês, como o Cinemeta lista) em português. */
-const TRADUCAO: Record<string, string> = {
-  Action: "Ação", Adventure: "Aventura", Animation: "Animação", Biography: "Biografia", Comedy: "Comédia", Crime: "Crime",
-  Documentary: "Documentário", Drama: "Drama", Family: "Família", Fantasy: "Fantasia", "Game-Show": "Game show", History: "História",
-  Horror: "Terror", Mystery: "Mistério", Music: "Música", Musical: "Musical", News: "Notícias", "Reality-TV": "Reality", Reality: "Reality",
-  Romance: "Romance", "Sci-Fi": "Ficção científica", "Science Fiction": "Ficção científica", Sport: "Esporte", Sports: "Esporte",
-  "Talk-Show": "Talk show", Thriller: "Suspense", War: "Guerra", Western: "Faroeste", Short: "Curta", "Film-Noir": "Noir", Kids: "Infantil",
-  Children: "Infantil", Soap: "Novela", Politics: "Política", "War & Politics": "Guerra e política", "Action & Adventure": "Ação e aventura",
-  "Sci-Fi & Fantasy": "Ficção e fantasia", Adult: "Adulto", Ecchi: "Ecchi", Mecha: "Mecha", Slice: "Cotidiano", "Slice of Life": "Cotidiano",
-  Supernatural: "Sobrenatural", Psychological: "Psicológico", School: "Escolar", Shounen: "Shounen", Shoujo: "Shoujo", Seinen: "Seinen",
-  Isekai: "Isekai", Magic: "Magia", Martial: "Artes marciais", "Martial Arts": "Artes marciais", Space: "Espaço", Vampire: "Vampiro",
-  Harem: "Harém", Historical: "Histórico", Military: "Militar", Parody: "Paródia", Samurai: "Samurai", Super: "Superpoder",
-  "Super Power": "Superpoder", Demons: "Demônios", Game: "Jogos", Cars: "Carros", Police: "Policial", Dementia: "Demência",
-};
-export const nomeDoGenero = (g: string) => TRADUCAO[g] ?? g;
 
 export interface OpcaoFiltro { chave: string; nome: string; ativa: boolean }
 

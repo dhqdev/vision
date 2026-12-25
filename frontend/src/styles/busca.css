@@ -224,17 +224,17 @@ html.busca-no-topo .tela-raiz { visibility: hidden; }
   opacity: 0; transition: opacity 0.4s ease, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .busca-genero-bloco.com-capa img { opacity: 1; }
-/* A cor do gênero cobre a esquerda, onde está o nome, e se abre para a imagem. */
+/* A cor do gênero só tinge o canto do nome: quem aparece é o filme. Enquanto ele não chega, ela cobre tudo. */
 .busca-genero-bloco::before {
   content: ""; position: absolute; z-index: -2; top: 0; right: 0; bottom: 0; left: 0;
-  background: linear-gradient(120deg, var(--g1), var(--g2)); opacity: 0.94;
-  -webkit-mask-image: linear-gradient(100deg, #000 18%, rgba(0, 0, 0, 0.62) 46%, rgba(0, 0, 0, 0.12) 88%);
-  mask-image: linear-gradient(100deg, #000 18%, rgba(0, 0, 0, 0.62) 46%, rgba(0, 0, 0, 0.12) 88%);
+  background: linear-gradient(120deg, var(--g1), var(--g2)); opacity: 0.8;
+  -webkit-mask-image: linear-gradient(60deg, #000, rgba(0, 0, 0, 0.38) 30%, rgba(0, 0, 0, 0) 62%);
+  mask-image: linear-gradient(60deg, #000, rgba(0, 0, 0, 0.38) 30%, rgba(0, 0, 0, 0) 62%);
 }
 /* Escurece o pé (o nome lê bem até no amarelo) e faz a borda clara, por cima da imagem. */
 .busca-genero-bloco::after {
   content: ""; position: absolute; z-index: -1; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit;
-  background: linear-gradient(0deg, rgba(6, 5, 12, 0.62), rgba(6, 5, 12, 0.12) 58%, rgba(6, 5, 12, 0));
+  background: linear-gradient(0deg, rgba(6, 5, 12, 0.78), rgba(6, 5, 12, 0.18) 58%, rgba(6, 5, 12, 0));
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
   transition: box-shadow 0.25s;
 }

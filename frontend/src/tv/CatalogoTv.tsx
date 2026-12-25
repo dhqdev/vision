@@ -1,20 +1,21 @@
 /**
  * Filmes, Séries e Anime na TV: o destaque da seção, as fileiras dos catálogos
- * e os gêneros em cartões coloridos. Um gênero (ou um catálogo) abre em grade.
+ * e os gêneros, cada um com o filme que o representa. Um gênero (ou um catálogo) abre em grade.
  * As rotas são as do Descobrir: /api/catalogs, /api/board e /api/catalog.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "../api";
 import { CuboCarregando } from "../components/Carregando";
-import { nomeDoGenero } from "../components/BarraGeneros";
 import { chaveCatalogo } from "../components/FileiraCatalogo";
 import { secaoDoDescobrir } from "../components/shell/secao";
 import { Sorteio } from "../components/Sorteio";
 import { useBoard, visiveis } from "../lib/board";
 import { useBiblioteca } from "../lib/biblioteca";
+import { capaDoGenero, tituloDoGenero } from "../lib/capaDoGenero";
 import { useCatalogos } from "../lib/catalogos";
+import { imagemPara } from "../lib/imagens";
 import { adiantar, lembrado, pedirLembrado } from "../lib/lembrado";
-import { nomeCatalogo, nomesUnicos } from "../lib/nomes";
+import { nomeCatalogo, nomeDoGenero, nomesUnicos } from "../lib/nomes";
 import { titulosDoGenero } from "../lib/porGenero";
 import { generoDoNome, generoPorId, type Genero } from "../onboarding/generos";
 import { useGostos } from "../perfis/gostos";
@@ -60,7 +61,7 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
 
   const destaque = useMemo(() => destaqueDa(secao, rows), [secao, rows]);
   const doDestaque = useFicha(destaque, 0);
-  const ficha = useFicha(noAlto ? null : emFoco?.meta ?? null);
+  const ficha = useFicha(noAlto ? null : emFoco?.meta ?? emFoco?.representa ?? null);
   useAquecerParado(noAlto ? null : emFoco?.meta, undefined, noAlto ? undefined : emFoco?.aoParar);
 
   const filas = useFilasDoGosto(secao);
@@ -73,6 +74,7 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
         chave: "generos", titulo: "Gêneros", formato: "genero",
         itens: (g.genres ?? []).map((nome, i) => ({
           chave: nome, nome: nomeDoGenero(nome), cores: generoDoNome(nome)?.cor ?? CORES[i % CORES.length],
+          imagem: capaDoGenero(nome, secao), representa: tituloDoGenero(nome, secao) ?? undefined,
           aoAbrir: () => navigate(withQuery("/discover", { section: secao, catalog: chaveCatalogo(g), genre: nome })),
           aoParar: () => void adiantar(paginaDoCatalogo(g, nome)),
         })),
@@ -82,9 +84,19 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
     out.push(...cat.slice(1));
     const nomes = nomesUnicos(lista);
     if (lista.length > 1) {
+      // Cada lista com a imagem do primeiro título dela que ainda não deu a sua a outra.
+      const usados = new Set<string>();
       out.push({
         chave: "listas", titulo: "Todas as listas", formato: "genero",
-        itens: lista.map((c, i) => ({ chave: chaveCatalogo(c), nome: nomes.get(c) ?? nomeCatalogo(c.name), cores: CORES[(i + 2) % CORES.length], aoAbrir: () => navigate(withQuery("/discover", { section: secao, catalog: chaveCatalogo(c) })), aoParar: () => void adiantar(paginaDoCatalogo(c)) })),
+        itens: lista.map((c, i) => {
+          const chave = chaveCatalogo(c);
+          const capa = rows.find((r) => chaveCatalogo(r) === chave)?.items.find((m) => m.background && !usados.has(m.id));
+          if (capa) usados.add(capa.id);
+          return {
+            chave, nome: nomes.get(c) ?? nomeCatalogo(c.name), cores: CORES[(i + 2) % CORES.length], imagem: imagemPara(capa?.background, "cartao"), representa: capa,
+            aoAbrir: () => navigate(withQuery("/discover", { section: secao, catalog: chave })), aoParar: () => void adiantar(paginaDoCatalogo(c)),
+          };
+        }),
       });
     }
     return out;
@@ -99,11 +111,11 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
   const chegando = !rows.some((r) => r.items.length) && (board.loading || rows.some((r) => r.pending));
   if (chegando || !linhas.some((l) => !l.pendente)) return <div className="tv-tela tv-vazia"><CuboCarregando texto={`Abrindo ${NOME[secao]?.toLowerCase() ?? "a seção"}`} /></div>;
 
-  const meta = emFoco?.meta;
+  const meta = emFoco?.meta, naTela = meta ?? emFoco?.representa;
   const fundoDoDestaque = doDestaque?.backdrop || destaque?.background;
   return (
     <div className={`tv-tela tv-vitrines${noAlto ? " no-alto" : ""}`} onScroll={(e) => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; }}>
-      <FundoTv src={noAlto || !meta ? fundoDoDestaque : ficha?.backdrop || meta.background} esperando={(noAlto || !meta ? doDestaque : ficha) === undefined} apagado={!noAlto && !meta} />
+      <FundoTv src={noAlto || !naTela ? fundoDoDestaque : ficha?.backdrop || naTela.background} esperando={(noAlto || !naTela ? doDestaque : ficha) === undefined} apagado={!noAlto && !naTela} />
       <div className="tv-heroi" onFocus={() => { setNoAlto(true); guardarLugar(`secao/${secao}`, null); }}>
         {destaque && (
           <Vitrine grande item={{ meta: destaque }} ficha={doDestaque} selo={NOME[secao]}

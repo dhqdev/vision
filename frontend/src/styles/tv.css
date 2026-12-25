@@ -97,6 +97,9 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 
 .tvc-capa .tvc-img em, .tvc-grade .tvc-img em, .tvc-ranking .tvc-img em { background: none; top: 0; bottom: 0; padding: 20px; white-space: normal; display: flex; align-items: center; justify-content: center; text-align: center; }
 .tvc-genero .tvc-img em { background: none; top: 0; padding: 0 24px 20px; display: flex; align-items: flex-end; font-size: 33px; line-height: 1.15; white-space: normal; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+/* Com o filme que representa o gênero: a imagem inteira (16:9, maior que o cartão) e o pé escuro para o nome. */
+.tvc-genero .tvc-img img { top: -15px; height: 194px; }
+.tvc-genero .tvc-img img + em { background: linear-gradient(0deg, rgba(6, 7, 12, 0.92), rgba(6, 7, 12, 0.5) 38%, rgba(6, 7, 12, 0) 78%); }
 .tvc-servico .tvc-img { background: #161925; }
 .tvc-servico .tvc-img img { top: 22px; left: 50%; width: 104px; height: 104px; margin-left: -52px; border-radius: 23px; }
 .tvc-servico .tvc-img em { background: none; padding: 0 10px 16px; text-align: center; font-size: 26px; }

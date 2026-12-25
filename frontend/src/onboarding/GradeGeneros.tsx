@@ -4,16 +4,15 @@
  */
 import type { CSSProperties } from 'react';
 import { GENEROS } from './generos';
-import { useCapasGeneros } from './capasGeneros';
+import { capaDoGenero } from '../lib/capaDoGenero';
 import './onboarding.css';
 
 export function GradeGeneros({ escolhidos, aoAlternar }: { escolhidos: string[]; aoAlternar: (id: string) => void }) {
-  const capas = useCapasGeneros();
   return (
     <div className="onb-generos">
       {GENEROS.map((g, k) => {
         const on = escolhidos.includes(g.id);
-        const capa = capas[g.id];
+        const capa = capaDoGenero(g.nome);
         return (
           <button key={g.id} type="button" aria-pressed={on} data-focusable="true"
             className={`onb-genero ${on ? 'on' : ''} ${capa ? 'com-capa' : ''}`}

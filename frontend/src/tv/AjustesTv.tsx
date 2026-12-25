@@ -17,6 +17,7 @@ import { TEMAS } from "../epoca/temas";
 import { OPCOES_LEGENDA, gravarAjustes, lerAjustes, tamanhoDaLegenda, visualDaLegenda } from "../lib/ajustesPlayer";
 import { esquecerAquecidos } from "../lib/aquecer";
 import { IDIOMAS_DE_AUDIO, codigoIdioma, idiomaPreferido, nomeIdioma } from "../lib/idiomas";
+import { capaDoGenero } from "../lib/capaDoGenero";
 import { GENEROS } from "../onboarding/generos";
 import { definirGostos, useGostos } from "../perfis/gostos";
 import { abrirPerfis, ativo } from "../perfis/perfis";
@@ -151,7 +152,10 @@ export function AjustesTv({ user }: { user: User }) {
               const on = gostos.indexOf(g.id) >= 0;
               return (
                 <button key={g.id} type="button" className="tva-genero" aria-pressed={on} style={{ background: `linear-gradient(135deg, ${g.cor[0]}, ${g.cor[1]})` }}
-                  onClick={() => definirGostos(on ? gostos.filter((x) => x !== g.id) : [...gostos, g.id])}>{g.nome}{on && <i>✓</i>}</button>
+                  onClick={() => definirGostos(on ? gostos.filter((x) => x !== g.id) : [...gostos, g.id])}>
+                  <img src={capaDoGenero(g.nome)} alt="" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                  <span>{g.nome}</span>{on && <i>✓</i>}
+                </button>
               );
             })}
           </div>)}

@@ -398,9 +398,10 @@ abre e escolhe a TV.
 - `apps/webos`: o da LG, em duas partes. O app (`app/`) tenta abrir o site direto;
   se a TV recusa o certificado, ele liga a ponte (`servico/`), um serviço que roda
   dentro da própria TV (Node 0.10 em diante), fala com o site usando os certificados
-  de hoje e entrega tudo ao app em `127.0.0.1`: telas, capas e vídeo. O trailer abre
-  no app do YouTube da própria TV. A ponte só atende o app, renova o prazo do modo
-  desenvolvedor e se encerra quando ele fecha.
+  de hoje e entrega tudo ao app em `127.0.0.1`: telas, capas e vídeo. A ponte só
+  atende o app, renova o prazo do modo desenvolvedor e se encerra quando ele fecha.
+  O player do YouTube não abre em navegador de antes de 2019: nas LG até 2020 o app
+  pede o trailer ao YouTube da própria TV (`frontend/src/tv/youtube.ts`).
   As LG de 2014 e 2015 recebem ainda o que falta no navegador delas
   (`frontend/src/legado/tv2014`, `frontend/vite/tv2014.ts`). `teste/testar.sh` abre
   o pacote, roda o serviço e usa o app pelo controle nos navegadores de cada época.

@@ -109,8 +109,9 @@ function ligarLuna(pasta) {
 }
 const chamar = (metodo, dados = {}) => new Promise((ok) => http.get(`http://127.0.0.1:${P.luna}/?u=${encodeURIComponent(`luna://${ID}.service/${metodo}`)}&d=${encodeURIComponent(JSON.stringify(dados))}`, (r) => { let s = ''; r.on('data', (b) => { s += b; }); r.on('end', () => ok(JSON.parse(s))); }));
 
-/** O que a TV põe na página do app (e só nela, não no quadro de dentro). */
-const DA_TV = `if (location.protocol === 'file:' || (${DIRETO} && window.top === window)) {
+/** O que a TV põe na página do app (e só nela, não no quadro de dentro). DE_2020: o navegador dela ainda não tem queueMicrotask. */
+const DA_TV = `try { if (window.parent !== window && window.parent.DE_2020) delete window.queueMicrotask; } catch (e) { /* quadro de outro site */ }
+if (location.protocol === 'file:' || (${DIRETO} && window.top === window)) {
   var vezDaTv = 0; // dois pedidos iguais são dois pedidos: sem isto, o navegador repete a resposta do primeiro
   window.PalmServiceBridge = function () {};
   PalmServiceBridge.prototype.call = function (u, d) {
@@ -486,15 +487,17 @@ async function todasAsTelas(tela) {
 
   await ir('/detail/movie/tt9990012'); await olhar('ficha');
   confere('o elenco tem foto', await parar('.tvf-pessoa') && await ate(() => tela.vision(`var f = document.querySelector('.tvf-foto img'); return !!f && f.naturalWidth > 0`), 8000)); await olhar('ficha-elenco');
-  const trailer = () => tela.vision(`return !!document.querySelector('.tv-trailer iframe')`), pedirTrailer = () => existe('Trailer', '.tv-botao', 'Trailer');
-  if (!DIRETO) {
-    await pedirTrailer();
-    confere('o trailer abre no YouTube da TV', await ate(() => luna.registro.includes(`abre youtube.leanback.v4 v=${DETALHES.trailer}`), 5000) && !(await trailer()), luna.registro.slice(-3));
-    luna.semYoutube = true;
+  // O player do YouTube só abre do Chrome 71 em diante. Antes dele, o app do YouTube da TV; sem o app, o celular.
+  const trailer = () => tela.vision(`var q = document.querySelector('.tv-trailer'); return !q ? '' : q.querySelector('iframe') ? 'aqui' : q.querySelector('.tv-entrar-qr svg') ? 'celular' : 'vazio'`);
+  const pedirTrailer = () => existe('Trailer', '.tv-botao', 'Trailer'), fechou = async () => { await tela.tecla(T.VOLTAR); confere('Voltar fecha o trailer', await ate(async () => !(await trailer()), 3000)); };
+  if (DIRETO) {
+    await pedirTrailer(); confere('o trailer abre no Vision', await ate(async () => (await trailer()) === 'aqui', 8000)); await fechou();
+    await tela.vision('window.DE_2020 = 1; return 1');
   }
   await pedirTrailer();
-  confere(DIRETO ? 'o trailer abre' : 'TV sem o app do YouTube: o trailer abre no Vision', await ate(trailer, 8000));
-  await tela.tecla(T.VOLTAR); confere('Voltar fecha o trailer', await ate(async () => !(await trailer()), 3000));
+  confere('navegador antigo: o trailer abre no app do YouTube da TV', await ate(() => luna.registro.includes(`abre youtube.leanback.v4 v=${DETALHES.trailer}`), 5000) && !(await trailer()), luna.registro.slice(-3));
+  luna.semYoutube = true;
+  await pedirTrailer(); confere('TV sem esse app: o QR Code do trailer', await ate(async () => (await trailer()) === 'celular', 8000)); await olhar('trailer-celular'); await fechou();
   confere('a ficha oferece áudio e qualidade', await parar('.tvf-fontes button')); await olhar('ficha-fontes');
   await ir('/detail/series/tt9990110'); await olhar('serie');
   confere('a série tem os episódios', await parar('.tvf-ep')); await olhar('serie-episodios');

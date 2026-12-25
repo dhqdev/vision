@@ -4,6 +4,7 @@
  * elenco. Quem sabe tudo do título (e escolhe a fonte) é a ficha do site
  * (pages/Detail); aqui é só o desenho.
  */
+import { buildQrSvg } from "../admin/qrCode";
 import { LogoTitulo } from "../components/LogoTitulo";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -15,8 +16,8 @@ import { navigate, withQuery } from "../router";
 import type { MetaPreview } from "../types";
 import { aoTeclar, aoVoltar } from "./controle";
 import { Fila, Secoes } from "./Secoes";
-import { abrirNoYoutube } from "./ponte";
 import { avisarNaTv } from "./tv";
+import { abrirNoYoutube, tocaYoutube } from "./youtube";
 
 export interface EpisodioTv {
   id: string;
@@ -79,7 +80,8 @@ const IconeOlho = () => <svg {...t}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10
 const IconeTrailer = () => <svg {...t}><rect x="2" y="5" width="20" height="14" rx="3" /><path d="m10 9 5 3-5 3z" /></svg>;
 
 export function FichaTv(p: DadosDaFicha) {
-  const [trailer, setTrailer] = useState(false);
+  const [trailer, setTrailer] = useState<"" | "aqui" | "celular">("");
+  const abrirTrailer = async () => { if (tocaYoutube()) setTrailer("aqui"); else if (!(await abrirNoYoutube(p.trailer!))) setTrailer("celular"); };
   const idade = p.idade?.toUpperCase().replace(/ANOS?|LIVRE/, (x) => (x === "LIVRE" ? "L" : "")).trim();
   if (p.erro) {
     return (
@@ -116,7 +118,7 @@ export function FichaTv(p: DadosDaFicha) {
             </button>
             {!p.carregando && <button type="button" className="tv-botao" aria-pressed={p.naLista} onClick={p.alternarLista}>{p.naLista ? <IconeOk tamanho={30} /> : <IconeMais tamanho={30} />} Minha lista</button>}
             {!p.carregando && p.alternarVisto && <button type="button" className="tv-botao" onClick={p.alternarVisto}>{p.visto ? <IconeOk tamanho={30} /> : <IconeOlho />} {p.visto ? "Visto" : "Já vi"}</button>}
-            {p.trailer && <button type="button" className="tv-botao" onClick={() => { void abrirNoYoutube(p.trailer!).then((abriu) => { if (!abriu) setTrailer(true); }); }}><IconeTrailer /> Trailer</button>}
+            {p.trailer && <button type="button" className="tv-botao" onClick={() => void abrirTrailer()}><IconeTrailer /> Trailer</button>}
           </div>
         </section>
         {p.serie && p.episodios.length > 0 && <Episodios {...p} />}
@@ -137,7 +139,8 @@ export function FichaTv(p: DadosDaFicha) {
           </section>
         )}
       </Secoes>
-      {trailer && p.trailer && <TrailerTv id={p.trailer} titulo={p.titulo} aoFechar={() => setTrailer(false)} />}
+      {trailer === "aqui" && p.trailer && <TrailerTv id={p.trailer} titulo={p.titulo} aoFechar={() => setTrailer("")} />}
+      {trailer === "celular" && p.trailer && <TrailerNoCelular id={p.trailer} titulo={p.titulo} aoFechar={() => setTrailer("")} />}
     </div>
   );
 }
@@ -229,6 +232,24 @@ function TrailerTv({ id, titulo, aoFechar }: { id: string; titulo: string; aoFec
   return createPortal(
     <div className="tv-trailer" role="dialog" aria-modal="true" aria-label={`Trailer de ${titulo}`} tabIndex={0} data-tv-inicio="">
       <iframe ref={quadro} src={src} title={`Trailer de ${titulo}`} allow="autoplay; encrypted-media; fullscreen" referrerPolicy="strict-origin-when-cross-origin" tabIndex={-1} />
+    </div>,
+    document.body,
+  );
+}
+
+/** O navegador desta TV não abre o YouTube: o trailer fica para o celular. */
+function TrailerNoCelular({ id, titulo, aoFechar }: { id: string; titulo: string; aoFechar: () => void }) {
+  useEffect(() => aoVoltar(() => { aoFechar(); return true; }), [aoFechar]);
+  return createPortal(
+    <div className="tv-tela tv-entrar tv-trailer" role="dialog" aria-modal="true" aria-label={`Trailer de ${titulo}`}>
+      <div className="tv-entrar-codigo">
+        <div className="tv-entrar-qr" aria-hidden="true" dangerouslySetInnerHTML={{ __html: buildQrSvg(`https://youtu.be/${encodeURIComponent(id)}`, 420) }} />
+        <div className="tv-entrar-passos">
+          <h1>Veja o trailer no celular</h1>
+          <p>Aponte a câmera do celular para o código ao lado. O navegador desta TV não abre mais o YouTube.</p>
+          <button type="button" className="tv-botao principal" data-tv-inicio="" onClick={aoFechar}>Voltar</button>
+        </div>
+      </div>
     </div>,
     document.body,
   );

@@ -37,25 +37,6 @@ export function avisarPorta(recado: "abriu" | "sair"): boolean {
   return true;
 }
 
-/**
- * Um vídeo do YouTube no app do YouTube da TV: o player que vai dentro de uma página é feito para
- * navegadores de hoje, e o da LG antiga pode não abrir. Devolve false fora da ponte, ou se a TV não
- * abriu (não tem o app).
- */
-export function abrirNoYoutube(video: string): Promise<boolean> {
-  if (!pelaPonte() || window.parent === window) return Promise.resolve(false);
-  return new Promise((pronto) => {
-    const fim = (abriu: boolean) => { window.clearTimeout(prazo); window.removeEventListener("message", ouvir); pronto(abriu); };
-    const ouvir = (e: MessageEvent) => {
-      const r = (e.data as { vision?: string } | null)?.vision;
-      if (e.source === window.parent && (r === "youtube-abriu" || r === "youtube-nao")) fim(r === "youtube-abriu");
-    };
-    const prazo = window.setTimeout(() => fim(false), 5000);
-    window.addEventListener("message", ouvir);
-    window.parent.postMessage({ vision: "youtube", video }, "*");
-  });
-}
-
 let vigiando = false;
 /** A LG de 2014 não deixa trocar o .src: o endereço muda logo depois de escrito, antes de o pedido sair. */
 function vigiarEnderecos() {

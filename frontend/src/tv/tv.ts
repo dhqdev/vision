@@ -1,12 +1,13 @@
 /**
  * Vision dentro de uma TV: Android TV, Google TV, Fire TV e TV Box (pelo app
- * Vision TV), LG (webOS) e Samsung (Tizen), ou o navegador da própria TV.
+ * Vision TV), LG (webOS) e Samsung (Tizen), ou o navegador da TV de qualquer marca.
  *
  * Todas mostram o mesmo app da web. Aqui fica só o que muda: saber em que TV
  * estamos, a área lógica de 1920 x 1080 (o mesmo tamanho de letra e de capa em
  * qualquer resolução), traduzir as teclas do controle e sair do app. Andar com
  * as setas é do controle.ts.
  */
+import { avisarPorta, ligarPonte, tentarPelaPonte, versaoDaPonte } from "./ponte";
 import { ajustarVhNaTv } from "./vh";
 
 export type MarcaTv = "android" | "webos" | "tizen";
@@ -28,6 +29,7 @@ type JanelaTv = Window & {
 
 const MARCAS: readonly string[] = ["android", "webos", "tizen"];
 const GUARDA = "vision.modo-tv";
+const GUARDA_APP = "vision.app-tv";
 
 /**
  * TV Android pelo nome que ela dá: o app Vision TV se anuncia com "VisionTV"; o
@@ -36,12 +38,17 @@ const GUARDA = "vision.modo-tv";
  */
 const UA_ANDROID = /VisionTV|Android ?TV|Google ?TV|\bAFT[A-Z]{1,4}\b|BRAVIA|MiBOX|Mi Box|SHIELD|CrKey|Chromecast|\bAndroid\b.*\b(SMART-?TV|TV ?Box)\b/i;
 
+/** As outras TVs, pelo navegador delas: Hisense e Toshiba (VIDAA), Philips, Panasonic, Sharp, Sony e Samsung de antes do Tizen, Vizio. */
+export const UA_OUTRAS = /SMART-?TV|HbbTV|VIDAA|VIERA|NETTV|Opera TV|\bOMI\/|Vewd|TitanOS|AQUOS|Maple|SonyDTV|VIZIO|SmartCast|CE-HTML/i;
+
 const janela = () => window as JanelaTv;
 
-/** `?tv=android` (ou webos, tizen, 1): o app da TV abre o site assim. `?tv=0` desliga. Vale até fechar. */
+/** `?tv=android` (ou webos, tizen, 1): o app da TV abre o site assim, o da LG com a versão dele (`&app=1.1.0`). `?tv=0` desliga. Vale até fechar. */
 function marcaPedida(): MarcaTv | "nao" | null {
   try {
-    const pedido = new URLSearchParams(window.location.search).get("tv");
+    const endereco = new URLSearchParams(window.location.search);
+    const pedido = endereco.get("tv"), app = endereco.get("app") ?? "";
+    if (/^[\d.]{1,12}$/.test(app)) sessionStorage.setItem(GUARDA_APP, app);
     if (pedido === "0") sessionStorage.setItem(GUARDA, "nao");
     else if (pedido) {
       const m = MARCAS.indexOf(pedido) >= 0 ? pedido : pedido === "1" ? "android" : "";
@@ -64,6 +71,7 @@ function descobrir(): MarcaTv | null {
   if (/Tizen/i.test(ua) || w.tizen) return "tizen";
   if (/Web0S|webOS|NetCast/i.test(ua) || w.webOS || w.PalmSystem) return "webos";
   if (UA_ANDROID.test(ua) || w.VisionApp) return "android";
+  if (UA_OUTRAS.test(ua) && !/Mobile/i.test(ua)) return "android"; // andam igual: setas, OK e Voltar. AQUOS também é celular
   return null;
 }
 
@@ -76,7 +84,7 @@ export function marcaTv(): MarcaTv | null {
 export const ehTv = () => marcaTv() !== null;
 /** A versão do app Vision TV instalado ("" fora dele). */
 export function versaoDoApp(): string {
-  try { return janela().VisionApp?.versao?.() ?? ""; } catch { return ""; }
+  try { return janela().VisionApp?.versao?.() ?? (versaoDaPonte() || sessionStorage.getItem(GUARDA_APP) || ""); } catch { return ""; }
 }
 /** Dentro do app Vision TV (e não no navegador da TV). */
 export const noAppDaTv = () => typeof window !== "undefined" && (!!janela().VisionApp || /VisionTV/i.test(navigator.userAgent));
@@ -101,8 +109,10 @@ function ajustarEscala() {
 
 /* ───────────── Teclas ───────────── */
 
-/** Voltar: Samsung 10009, LG 461, teclado e Fire TV 27. */
+/** Voltar: Samsung 10009, LG 461, teclado e Fire TV 27. Em outras marcas é o apagar do teclado (8), fora de um campo. */
 const VOLTAR = [10009, 461, 27];
+const APAGAR = 8;
+const escrevendo = (e: Event) => /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as Element | null)?.tagName ?? "");
 const PLAY = 415;
 const PAUSA = 19;
 const PLAY_PAUSA = [10252, 179];
@@ -110,8 +120,12 @@ const PARAR = 413;
 const AVANCAR = [417, 228];
 const RETROCEDER = [412, 227];
 
-/** Setas e OK pelo número: em TV antiga o nome da tecla vem vazio ou "Unidentified". */
-const POR_CODIGO: Record<number, string> = { 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown", 13: "Enter" };
+/** As teclas do controle pelo número: em TV antiga o nome delas vem vazio ou "Unidentified". */
+const POR_CODIGO: Record<number, string> = {
+  37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown", 13: "Enter",
+  33: "PageUp", 34: "PageDown", 427: "ChannelUp", 428: "ChannelDown", // canal + e -: LG; Samsung e as outras
+  48: "0", 49: "1", 50: "2", 51: "3", 52: "4", 53: "5", 54: "6", 55: "7", 56: "8", 57: "9",
+};
 
 /** Só o que a Samsung entrega se o app pedir. */
 const TECLAS_SAMSUNG = [
@@ -119,10 +133,15 @@ const TECLAS_SAMSUNG = [
   "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
 ];
 
+/** `daTv`: apertada por programa. O `isTrusted` diria isso, mas só existe do Chrome 46 em diante (LG de 2018). */
+type Tecla = KeyboardEvent & { daTv?: boolean };
+
 /** Aperta uma tecla por programa. Devolve true quando alguém tratou (preventDefault). */
 export function apertar(key: string, keyCode: number, alvo: EventTarget | null = document.activeElement): boolean {
-  const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  const e: Tecla = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
   Object.defineProperty(e, "keyCode", { get: () => keyCode });
+  if (e.key !== key) Object.defineProperty(e, "key", { get: () => key }); // antes do Chrome 51 o nome se perdia
+  e.daTv = true;
   return !(alvo ?? document).dispatchEvent(e);
 }
 
@@ -147,17 +166,18 @@ let aoVoltarNaTv: (() => void) | null = null;
 /** O controle.ts diz o que fazer com o Voltar. */
 export function definirVoltar(f: () => void) { aoVoltarNaTv = f; }
 
-function traduzir(e: KeyboardEvent) {
-  if (!e.isTrusted) return; // já é uma tecla traduzida por nós
+function traduzir(e: Tecla) {
+  if (e.daTv || e.isTrusted === false) return; // já é uma tecla traduzida por nós
   const n = e.keyCode;
   const certa = POR_CODIGO[n];
-  if (certa && e.key !== certa) {
+  // Num campo de texto o número é uma letra a mais: quem escreve é o navegador.
+  if (certa && e.key !== certa && !(certa.length === 1 && escrevendo(e))) {
     e.preventDefault();
     e.stopImmediatePropagation();
     apertar(certa, n, e.target);
     return;
   }
-  if (VOLTAR.indexOf(n) >= 0 || e.key === "GoBack" || e.key === "BrowserBack") {
+  if (VOLTAR.indexOf(n) >= 0 || e.key === "GoBack" || e.key === "BrowserBack" || (n === APAGAR && !escrevendo(e))) {
     e.preventDefault();
     e.stopImmediatePropagation();
     aoVoltarNaTv?.();
@@ -207,6 +227,7 @@ export function sairDoApp() {
   const w = janela();
   try { if (w.VisionApp?.sair) { w.VisionApp.sair(); return; } } catch { /* tenta o próximo */ }
   try { if (w.tizen?.application?.getCurrentApplication) { w.tizen.application.getCurrentApplication().exit(); return; } } catch { /* tenta o próximo */ }
+  if (avisarPorta("sair")) return; // LG antiga: quem fala com a TV é a porta de entrada do app
   // LG: platformBack volta ao menu; window.close() fazia a TV fechar e reabrir o app.
   try {
     if (w.webOS?.platformBack) { w.webOS.platformBack(); return; }
@@ -250,6 +271,7 @@ export function ligarTv() {
   const m = marcaTv();
   if (ligado || !m) return;
   ligado = true;
+  ligarPonte();
   document.documentElement.classList.add("modo-tv", `tv-${m}`);
   if (tvLenta()) document.documentElement.classList.add("tv-lenta");
   // Sem isto a TV Box abre com 960 px (tela 1080p com densidade 2) e entravam as regras de tablet.
@@ -266,7 +288,13 @@ export function ligarTv() {
   }
   window.addEventListener("keydown", traduzir, true);
   // Capa que não carregou some (a TV antiga desenha um ícone quebrado no lugar).
-  const capa = (e: Event) => { const el = e.target as HTMLElement; if (el instanceof HTMLImageElement) el.style.visibility = e.type === "error" ? "hidden" : ""; };
+  const capa = (e: Event) => {
+    const el = e.target;
+    if (!(el instanceof HTMLImageElement)) return;
+    // Pela ponte há uma segunda chance: quem desenhou a imagem só fica sabendo se ela falhar de novo.
+    if (e.type === "error" && tentarPelaPonte(el)) { e.stopPropagation(); return; }
+    el.style.visibility = e.type === "error" ? "hidden" : "";
+  };
   document.addEventListener("error", capa, true);
   document.addEventListener("load", capa, true);
   janela().__visionVoltar = () => aoVoltarNaTv?.();

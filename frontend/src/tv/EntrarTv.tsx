@@ -8,6 +8,7 @@ import { buildQrSvg } from "../admin/qrCode";
 import { ApiError, errorMessage, post, setSession } from "../api";
 import { MarcaVision } from "../components/Marca";
 import type { TokenPair } from "../types";
+import { siteDeVerdade } from "./ponte";
 
 interface Pedido { code: string; secret: string; expiresIn: number; interval: number }
 
@@ -63,17 +64,17 @@ function useCodigo(ligado: boolean) {
 export function EntrarTv() {
   const [comSenha, setComSenha] = useState(false);
   const { pedido, aviso } = useCodigo(!comSenha);
-  const site = window.location.host;
+  const site = siteDeVerdade();
   return (
     <div className="tv-tela tv-entrar">
       <div className="tv-entrar-marca"><MarcaVision tamanho={64} /><span>Vision</span></div>
       {comSenha ? <ComSenha aoVoltar={() => setComSenha(false)} /> : (
         <div className="tv-entrar-codigo">
           <div className="tv-entrar-qr" aria-hidden="true"
-            dangerouslySetInnerHTML={{ __html: pedido ? buildQrSvg(`${window.location.origin}/tv?codigo=${pedido.code}`, 420) : "" }} />
+            dangerouslySetInnerHTML={{ __html: pedido ? buildQrSvg(`${site}/tv?codigo=${pedido.code}`, 420) : "" }} />
           <div className="tv-entrar-passos">
             <h1>Entre pelo celular</h1>
-            <p><b>1</b><span>Aponte a câmera do celular para o código ao lado, ou abra <strong>{site}/tv</strong></span></p>
+            <p><b>1</b><span>Aponte a câmera do celular para o código ao lado, ou abra <strong>{site.replace(/^https?:\/\//, "")}/tv</strong></span></p>
             <p><b>2</b><span>Confira se este código aparece no celular:</span></p>
             <div className="tv-entrar-letras" role="status">{pedido ? emPedacos(pedido.code) : "··· ···"}</div>
             <p><b>3</b><span>Toque em <strong>Conectar</strong>. A TV entra sozinha.</span></p>

@@ -3,9 +3,10 @@ name: Apps de TV
 # Monta e testa os apps da TV (apps/): o APK (Android TV, Google TV, Fire TV, TV Box),
 # o .ipk da LG e o instalador do notebook (Windows, Mac e Linux).
 #
-# A CI chama com os testes: os do instalador nos três sistemas e, num emulador de Android
-# TV de verdade, o caminho inteiro (o instalador manda o APK, o Vision abre, entra com o
-# código e toca nas telas pelo controle). A Release chama só para montar, já com a versão.
+# A CI chama com os testes: os do instalador nos três sistemas; num emulador de Android TV
+# de verdade, o caminho inteiro (o instalador manda o APK, o Vision abre, entra com o código
+# e toca nas telas pelo controle); e o app da LG nos navegadores das TVs de 2014 para cá.
+# A Release chama só para montar, já com a versão.
 #
 # Assinatura do APK: com os segredos VISION_APK_CHAVE_B64 e VISION_APK_SENHA, sempre a
 # mesma; sem eles, uma por montagem (o instalador troca a versão antiga quando precisa).
@@ -218,7 +219,8 @@ jobs:
           [ -e /tmp/fotos/comecou ] && { echo "::error::o teste no Android TV ${{ matrix.api }} falhou"; exit 1; }
           echo "::warning::o emulador do Android TV ${{ matrix.api }} não ligou: nada foi testado nele"
       # Numa branch de trabalho, as fotos (pequenas) vão também no registro da execução.
-      - name: Fotos
+      - &fotos
+        name: Fotos
         if: always() && github.event_name == 'push' && github.ref != 'refs/heads/main'
         run: |
           ls /tmp/fotos/*.png > /dev/null 2>&1 || exit 0
@@ -235,5 +237,54 @@ jobs:
         if: always()
         with:
           name: fotos-android-${{ matrix.api }}
+          path: /tmp/fotos/
+          retention-days: 7
+
+  # As LG antigas não reconhecem o certificado do site: só a ponte do app chega nele.
+  lg:
+    name: LG de ${{ matrix.anos }}
+    if: ${{ !inputs.so_montar }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {tv: 2014, anos: 2014 e 2015}   # webOS 1 e 2
+          - {tv: 2018, anos: 2016 a 2019}   # webOS 3 e 4
+          - {tv: 2020, anos: 2020 em diante}   # webOS 5 para cá
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Montar o Vision deste commit
+        run: |
+          (cd frontend && npm ci --no-audit --no-fund && npm run build) & site=$!
+          (cd backend && go build -o /tmp/vision ./cmd/vision)
+          wait $site
+      - name: Tela e vídeo do teste
+        if: matrix.tv != 2014
+        run: (sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb ffmpeg) > /dev/null || true
+      # Só o app barra a versão; o navegador que não baixou vira aviso.
+      - name: Usar o app pelo controle
+        run: |
+          for vez in 1 2; do
+            r=0; bash apps/webos/teste/testar.sh ${{ matrix.tv }} /tmp/vision frontend/dist /tmp/fotos || r=$?
+            [ $r = 0 ] && exit 0
+            [ $r = 77 ] && { echo "::warning::faltou o navegador da LG de ${{ matrix.anos }}: nada foi testado nele"; exit 0; }
+          done
+          echo "::error::o app falhou na LG de ${{ matrix.anos }}"; exit 1
+      - *fotos
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fotos-lg-${{ matrix.tv }}
           path: /tmp/fotos/
           retention-days: 7

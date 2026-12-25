@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Vision</title>
+<!--
+  O app do Vision na LG é a porta de entrada: acha um caminho até o site e abre o Vision em
+  modo TV. Como tudo vem do servidor, a TV recebe cada versão nova sem reinstalar.
+
+  Há dois caminhos:
+   - direto, nas TVs que reconhecem o certificado do site (webOS 5, de 2020, em diante);
+   - pela ponte, nas mais antigas: o serviço do app (servico/ponte.js) busca o site e entrega
+     em http://127.0.0.1. Aí esta página continua aberta por trás, com o Vision dentro dela:
+     é ela que mantém o serviço de pé e o liga de novo se ele cair.
+
+  CSS e JavaScript antigos de propósito: as TVs de 2014 a 2019 têm navegador de 2013 a 2016.
+-->
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#0b0a12;color:#fff;font-family:Arial,sans-serif;text-align:center}
+#tela{position:absolute;top:50%;left:0;right:0;margin-top:-200px;visibility:hidden}
+#tela.aparece{visibility:visible}
+img{width:130px;height:130px}
+h1{margin:22px 40px 0;font-size:34px;font-weight:bold;min-height:40px}
+p{margin:12px auto 0;max-width:900px;font-size:24px;line-height:34px;color:#c4b5fd;min-height:34px}
+button{margin-top:30px;font:bold 24px Arial,sans-serif;color:#17122b;background:#fff;border:0;border-radius:16px;padding:16px 46px;outline:none;visibility:hidden}
+#pe{position:absolute;left:0;right:0;bottom:22px;margin:0 auto;font-size:16px;color:#6f6a85}
+iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;visibility:hidden;background:#0b0a12}
+.dentro iframe{visibility:visible}
+.dentro #tela,.dentro #pe{display:none}
+</style>
+</head>
+<body>
+<div id="tela"><img src="largeIcon.png" alt=""><h1 id="titulo"></h1><p id="aviso">Abrindo o Vision…</p><button id="tentar">Tentar de novo</button></div>
+<p id="pe"></p>
+<script>
+(function () {
+  'use strict';
+  var SITE = '%SITE%', VERSAO = '%VERSAO%', SERVICO = 'luna://com.tekvosoft.vision.service/', PORTAS = [17917, 27917, 37917];
+  var LG = 'https://developer.lge.com/secure/ResetDevModeSession.dev?sessionToken=';
+  function el(id) { return document.getElementById(id); }
+  var tela = el('tela'), titulo = el('titulo'), aviso = el('aviso'), botao = el('tentar'), pe = el('pe');
+  var vez = 0, tropecos = 0, relogio = null, demora = null, quadro = null, porta = 0, presas = [], faltas = 0, mudas = 0, vivo = 0, esperam = null, renovando = false;
+
+  function ler(k) { try { return localStorage.getItem('vision.' + k) || ''; } catch (e) { return ''; } }
+  function guardar(k, v) { try { localStorage.setItem('vision.' + k, v); } catch (e) { /* sem memória, segue */ } }
+
+  /* O que cada causa quer dizer, e o que fazer. */
+  var CAUSAS = {
+    internet: ['A TV está sem internet', 'Confira o Wi-Fi nas configurações da TV. O Vision abre sozinho quando ela voltar.'],
+    data: ['A data da TV está errada', 'Acerte o dia, o mês e o ano nas configurações da TV (Geral › Hora). Com a data errada, ela recusa qualquer site.'],
+    certificado: ['A TV não reconheceu o site', 'Confira a data da TV nas configurações. Se ela estiver certa, atualize o app pelo programa Vision na TV, no computador.'],
+    fora: ['O Vision não respondeu', 'O servidor pode estar atualizando. Eu tento de novo sozinho.']
+  };
+
+  /* ───── Falar com o serviço do app ───── */
+  function chamar(metodo, dados, pronto, ficar) {
+    var Ponte = window.PalmServiceBridge || window.WebOSServiceBridge, b, feito = false, t;
+    function fim(r) { if (feito && !ficar) return; if (!feito) { feito = true; clearTimeout(t); } pronto(r); }
+    if (!Ponte) { pronto(null); return; }
+    t = setTimeout(function () { if (!feito) { feito = true; pronto(null); } }, metodo === 'conferir' ? 20000 : 12000);
+    try {
+      b = new Ponte();
+      presas.push(b); // solta, a TV recolhe o objeto e a resposta não chega
+      if (presas.length > 8) presas.shift();
+      b.onservicecallback = function (texto) {
+        var r = null;
+        try { r = JSON.parse(texto); } catch (e) { /* resposta quebrada */ }
+        fim(r && r.returnValue !== false ? r : null);
+      };
+      b.call(SERVICO + metodo, JSON.stringify(dados || {}));
+    } catch (e) { fim(null); }
+  }
+
+  /* Uma imagem não esbarra na origem file:// do app: serve para saber se um endereço responde. */
+  function responde(endereco, espera, pronto) {
+    var feito = false, img = new Image(), t;
+    function fim(ok) { if (feito) return; feito = true; clearTimeout(t); img.onload = img.onerror = null; pronto(ok); }
+    img.onload = function () { fim(true); };
+    img.onerror = function () { fim(false); };
+    t = setTimeout(function () { fim(false); }, espera);
+    img.src = endereco + (endereco.indexOf('?') < 0 ? '?t=' : '&t=') + new Date().getTime();
+  }
+
+  /* ───── A tela ───── */
+  function mostrar(t, a, comBotao) {
+    clearTimeout(demora);
+    tela.className = 'aparece';
+    titulo.innerHTML = t;
+    aviso.innerHTML = a;
+    botao.style.visibility = comBotao ? 'visible' : 'hidden';
+    if (comBotao) botao.focus();
+  }
+  function sem(minha) {
+    if (minha !== vez) return;
+    chamar('conferir', {}, function (r) {
+      if (minha !== vez) return;
+      // O serviço chegou no site: foi só um tropeço, abre já.
+      if (r && r.ok && ++tropecos < 3) { abrir(); return; }
+      var c = CAUSAS[r && !r.ok ? r.causa : new Date().getFullYear() < 2026 ? 'data' : 'fora'] || CAUSAS.fora;
+      mostrar(c[0], c[1], true);
+      pe.innerHTML = 'Vision para LG ' + VERSAO + (r && r.detalhe ? ' · ' + String(r.detalhe).replace(/[<&]/g, '') : r ? '' : ' · sem ponte');
+      clearTimeout(relogio);
+      relogio = setTimeout(abrir, 10000);
+    });
+  }
+
+  /* ───── Os dois caminhos ───── */
+  function direto(minha, pronto) {
+    responde(SITE + '/icons/icon-192.png', 9000, function (ok) {
+      if (minha !== vez) return;
+      if (!ok) { pronto(); return; }
+      guardar('caminho', 'direto');
+      ficha(function () { if (minha === vez) window.location.replace(SITE + '/?tv=webos&app=' + VERSAO); });
+    });
+  }
+  function pelaPonte(minha, pronto) {
+    acharPonte(function (p) {
+      if (minha !== vez) return;
+      if (!p) { pronto(); return; }
+      // Passa pelo site: se o arquivo chega, o caminho inteiro está bom.
+      responde('http://127.0.0.1:' + p + '/icons/icon-192.png', 22000, function (ok) {
+        if (minha !== vez) return;
+        if (!ok) { pronto(); return; }
+        // Quem já abriu direto continua tentando direto primeiro: o login está guardado lá.
+        if (ler('caminho') !== 'direto') guardar('caminho', 'ponte');
+        entrar(p);
+      });
+    });
+  }
+  /* Pede ao serviço e, ao mesmo tempo, bate nas portas: em algumas TVs o primeiro pedido demora ou se perde. */
+  function acharPonte(pronto) {
+    var feito = false, voltas = 0;
+    function achou(p) { if (feito) return; feito = true; porta = p || porta; pronto(p); }
+    chamar('ligar', { subscribe: true }, function (r) { if (r && r.porta) achou(r.porta); }, true);
+    (function bater() {
+      if (feito) return;
+      if (++voltas > 14) { achou(0); return; }
+      var i = 0;
+      (function proxima() {
+        if (feito) return;
+        if (i >= PORTAS.length) { setTimeout(bater, 900); return; }
+        var p = PORTAS[i++];
+        responde('http://127.0.0.1:' + p + '/_ponte/ok.gif', 1500, function (ok) { if (ok) achou(p); else proxima(); });
+      })();
+    })();
+  }
+  function abrir() {
+    var minha = ++vez;
+    clearTimeout(relogio);
+    clearTimeout(demora);
+    if (tela.className) mostrar('', 'Abrindo o Vision…', false);
+    else demora = setTimeout(function () { mostrar('', 'Abrindo o Vision…', false); }, 2500);
+    // O caminho que deu certo antes vem primeiro: o login fica guardado no endereço dele.
+    if (ler('caminho') === 'ponte') pelaPonte(minha, function () { direto(minha, function () { sem(minha); }); });
+    else direto(minha, function () { pelaPonte(minha, function () { sem(minha); }); });
+  }
+
+  /* ───── O Vision dentro desta página ───── */
+  function entrar(p) {
+    var este = document.createElement('iframe'), espera = 0, respondeu = 0;
+    porta = p;
+    faltas = 0;
+    vivo = 0;
+    if (quadro) quadro.parentNode.removeChild(quadro);
+    document.body.className = '';
+    quadro = este;
+    este.setAttribute('allowfullscreen', '');
+    este.setAttribute('allow', 'autoplay; fullscreen; encrypted-media');
+    este.src = 'http://127.0.0.1:' + p + '/?tv=webos';
+    document.body.appendChild(este);
+    // A página responde assim que começa a abrir; o Vision avisa quando terminou de desenhar.
+    (function olhar() {
+      if (este !== quadro || document.body.className === 'dentro') return;
+      if (vivo && ++respondeu > 50) { mostrarVision(); return; }
+      if (!vivo && ++espera > 45) { quadro = null; este.parentNode.removeChild(este); sem(vez); return; }
+      perguntar();
+      setTimeout(olhar, 1000);
+    })();
+  }
+  function recado(r) { try { quadro.contentWindow.postMessage({ vision: r }, '*'); } catch (e) { /* a tela ainda não abriu */ } }
+  function perguntar() { recado('oi'); }
+  function mostrarVision() {
+    if (!quadro) return;
+    clearTimeout(demora);
+    document.body.className = 'dentro';
+    tropecos = 0;
+    focar();
+  }
+  function focar() { try { if (quadro && document.body.className === 'dentro') quadro.contentWindow.focus(); } catch (e) { /* tenta na próxima tecla */ } }
+
+  /*
+   * De tempos em tempos confere se a ponte está de pé e se a tela responde. A ponte caiu: liga de
+   * novo e avisa o Vision, que retoma o que estava passando. A tela sumiu: abre outra vez.
+   */
+  function vigiar() {
+    if (!quadro || document.body.className !== 'dentro' || document.hidden || document.webkitHidden) return;
+    var antes = porta, perguntei = new Date().getTime();
+    perguntar();
+    responde('http://127.0.0.1:' + porta + '/_ponte/ok.gif', 6000, function (ok) {
+      if (!quadro) return;
+      if (ok) {
+        faltas = 0;
+        setTimeout(function () {
+          if (vivo >= perguntei) { mudas = 0; return; }
+          if (quadro && ++mudas >= 8) { mudas = 0; entrar(porta); } // mais de um minuto sem responder
+        }, 8000);
+        return;
+      }
+      if (++faltas < 2) { setTimeout(vigiar, 1500); return; }
+      faltas = 0;
+      acharPonte(function (p) {
+        if (!p || !quadro) return;
+        if (p === antes) recado('ponte-voltou'); else entrar(p);
+      });
+    });
+  }
+  setInterval(vigiar, 10000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { mudas = 0; vigiar(); focar(); } });
+  window.addEventListener('focus', focar);
+  window.addEventListener('message', function (e) {
+    var d = e.data || {};
+    if (!quadro || e.source !== quadro.contentWindow) return;
+    if (d.vision === 'estou' || d.vision === 'abriu') vivo = new Date().getTime();
+    if (d.vision === 'abriu') mostrarVision();
+    if (d.vision === 'sair') sair();
+  });
+
+  /* ───── O controle remoto ───── */
+  function sair() { try { window.PalmSystem.platformBack(); } catch (x) { window.close(); } }
+  document.addEventListener('keydown', function (e) {
+    // A tecla caiu aqui, e não no Vision: devolve o foco para ele.
+    if (document.body.className === 'dentro') { focar(); return; }
+    if (e.keyCode === 461) sair();
+  });
+  botao.onclick = function () { tropecos = 0; abrir(); };
+  // A TV volta ao app sem recarregar (Quick Start).
+  document.addEventListener('webOSRelaunch', function () { ficha(); if (quadro) { vigiar(); focar(); } else abrir(); });
+
+  /*
+   * O modo desenvolvedor da LG vale 1000 horas; vencido, a TV apaga o app. O instalador passa a
+   * ficha dele ao abrir o app, e a cada dia de uso o prazo volta ao começo (o botão "Extend" da LG).
+   * Sair desta página cancela o que ela pediu: quem vai abrir o site direto espera aqui, em `pronto`,
+   * o serviço responder (até 2,5 s, e só quando é dia de renovar).
+   */
+  function ficha(pronto) {
+    var p = {}, f, em = Number(ler('renovado')) || 0, agora = new Date().getTime();
+    function seguir() { var s = esperam; esperam = null; if (s) s(); }
+    if (pronto) { esperam = pronto; setTimeout(seguir, 2500); }
+    try { p = JSON.parse(window.PalmSystem.launchParams || '{}') || {}; } catch (e) { /* aberto pelo menu */ }
+    if (/^[\w.\-]{8,256}$/.test(String(p.ficha || ''))) guardar('ficha', p.ficha);
+    f = ler('ficha');
+    if (agora - em < 12 * 3600000 && agora >= em) { if (!renovando) seguir(); return; }
+    guardar('renovado', String(agora));
+    renovando = true;
+    if (f) new Image().src = LG + encodeURIComponent(f);
+    chamar('renovar', f ? { ficha: f } : {}, function () { renovando = false; seguir(); });
+  }
+  document.addEventListener('webOSLaunch', function () { ficha(); });
+
+  abrir();
+  setTimeout(function () { ficha(); }, 300);
+})();
+</script>
+</body>
+</html>

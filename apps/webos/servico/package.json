@@ -1,0 +1,7 @@
+{
+  "name": "com.tekvosoft.vision.service",
+  "version": "1.0.0",
+  "description": "Vision",
+  "main": "servico.js",
+  "private": true
+}

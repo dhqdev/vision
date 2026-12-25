@@ -62,6 +62,8 @@
           var b = d.getElementsByTagName('button')[0];
           b.onclick = function () { location.reload(); };
           b.focus();
+          // Dentro do app da LG antiga (src/tv/ponte.ts): a porta de entrada sai da frente para o aviso aparecer.
+          if (window.VISION_PONTE && window.parent !== window) window.parent.postMessage({ vision: 'abriu' }, '*');
         }
         window.addEventListener('error', function (e) {
           var el = e.target;

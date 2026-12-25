@@ -12,6 +12,7 @@ import { recarregarSeMudouDeVersao } from "./lib/versaoNova";
 import { carregarTelasDaTv } from "./tv/carregar";
 import { manterAtualizado } from "./tv/atualizar";
 import { ligarControle } from "./tv/controle";
+import { avisarPorta } from "./tv/ponte";
 import { ehTv, ligarTv } from "./tv/tv";
 import "./styles/base.css";
 import "./styles.css";
@@ -58,7 +59,7 @@ if (noPainel) {
   montar(<Suspense fallback={<div className="adm-portao" aria-busy="true" />}><Admin /></Suspense>);
 } else if (naTv) {
   // A TV tem as telas próprias dela (tv/AppTv.tsx) e o controle remoto.
-  void carregarTelasDaTv().then(({ AppTv }) => { montar(<AppTv />); ligarControle(); manterAtualizado(); });
+  void carregarTelasDaTv().then(({ AppTv }) => { montar(<AppTv />); ligarControle(); manterAtualizado(); avisarPorta("abriu"); });
 } else if (document.getElementById("foto-da-barra") && !document.hidden) {
   // Com a foto da barra na tela (index.html), o app deixa ela ser pintada primeiro:
   // montar tudo ocupa o aparelho por um tempo e seguraria esse quadro.

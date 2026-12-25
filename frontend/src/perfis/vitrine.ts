@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from 'react';
 import { get } from '../api';
+import { enderecoDaImagem } from '../tv/ponte';
 import type { CatalogRow } from '../types';
 
 export interface ItemVitrine {
@@ -129,7 +130,7 @@ export function prepararProximaVitrine(atual: ItemVitrine, itens: ItemVitrine[])
   try { localStorage.setItem(CHAVE_PROXIMO, proximo.fundo); } catch { /* cheio */ }
   const baixar = () => {
     const img = new Image();
-    img.src = window.matchMedia(MIDIA_CARTAZ).matches ? cartazGrande(proximo) : proximo.fundo;
+    img.src = enderecoDaImagem(window.matchMedia(MIDIA_CARTAZ).matches ? cartazGrande(proximo) : proximo.fundo);
   };
   const ocioso = (window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
   window.setTimeout(() => { if (ocioso) ocioso(baixar, { timeout: 8000 }); else baixar(); }, 3000);

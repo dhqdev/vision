@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { currentUser, errorMessage } from '../api';
 import { MarcaVision } from '../components/Marca';
 import { ehTv } from '../epoca/aparelho';
+import { enderecoDaImagem } from '../tv/ponte';
 import { pedirParaSair } from '../tv/tv';
 import { veioDoAviso } from '../lib/avisos';
 import { onboardingDe } from '../onboarding/estado';
@@ -309,7 +310,7 @@ export function FundoVitrine({ apagado = false, comInfo = false, girar = false }
       const prox = top[(i + 1) % top.length];
       const img = new Image();
       img.onload = () => { if (!vivo) return; setAnterior(d); trocarDestaque(prox); };
-      img.src = window.matchMedia(MIDIA_CARTAZ).matches ? cartazGrande(prox) : prox.fundo;
+      img.src = enderecoDaImagem(window.matchMedia(MIDIA_CARTAZ).matches ? cartazGrande(prox) : prox.fundo);
     }, ehTv() ? 14000 : 10000);
     return () => { vivo = false; window.clearTimeout(t); };
   }, [girar, d, itens]);

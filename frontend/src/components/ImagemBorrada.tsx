@@ -9,6 +9,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { imagemPara } from "../lib/imagens";
+import { enderecoDaImagem } from "../tv/ponte";
 
 export interface Borrao {
   /** O raio, como no blur() do CSS, em px da tela. */
@@ -121,7 +122,7 @@ export function carregarMiuda(url: string): Promise<HTMLImageElement> {
     img.decoding = "async";
     img.onload = () => ok(img);
     img.onerror = () => falhou(new Error("a imagem não abriu"));
-    img.src = src;
+    img.src = enderecoDaImagem(src);
   });
   const miuda = imagemPara(url, "borrada") ?? url;
   return miuda === url ? pedir(url) : pedir(miuda).catch(() => pedir(url));

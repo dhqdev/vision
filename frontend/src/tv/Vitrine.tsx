@@ -7,6 +7,7 @@ import { LogoTitulo } from "../components/LogoTitulo";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rotuloTipo } from "../components/Cartoes";
 import type { MetaPreview, TmdbDetails } from "../types";
+import { enderecoDaImagem } from "./ponte";
 
 export interface NaVitrine {
   meta: MetaPreview;
@@ -30,7 +31,7 @@ export function FundoTv({ src, apagado }: { src?: string | null; apagado?: boole
       const img = new Image();
       img.referrerPolicy = "no-referrer";
       img.onload = () => { if (pedida.current === url) setCamadas((c) => (c.atual === url ? c : { atual: url, antes: c.atual })); };
-      img.src = url;
+      img.src = enderecoDaImagem(url);
     }, 140);
     return () => window.clearTimeout(t);
   }, [src]);

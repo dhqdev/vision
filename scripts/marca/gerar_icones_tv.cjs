@@ -12,7 +12,7 @@ const v = (t) => favicon.replace(/<rect[^>]*\/>/, "").replace(/<g transform="[^"
 const FUNDO = "radial-gradient(90% 120% at 12% 0%,#3b2378 0%,transparent 62%),radial-gradient(80% 110% at 100% 100%,#16306b 0%,transparent 60%),#0b0a12";
 const quadrado = (t, frac, fundo, raio) => `<div style="width:${t}px;height:${t}px;border-radius:${raio}px;background:${fundo};display:flex;align-items:center;justify-content:center">${v(t * frac)}</div>`;
 const banner = (w, h) => `<div style="width:${w}px;height:${h}px;background:${FUNDO};display:flex;align-items:center;justify-content:center;gap:${w * 0.045}px;font:800 ${w * 0.15}px Inter,sans-serif;letter-spacing:-.03em;color:#fff">${v(w * 0.24)}Vision</div>`;
-const A = "apps/android/res/", L = "apps/webos/";
+const A = "apps/android/res/", L = "apps/webos/app/";
 const SAIDAS = [
   [A + "mipmap-mdpi/icone.png", 48, 48, quadrado(48, 0.72, FUNDO, 11)],
   [A + "mipmap-xhdpi/icone.png", 96, 96, quadrado(96, 0.72, FUNDO, 22)],

@@ -384,20 +384,31 @@ abre e escolhe a TV.
 | TV | Como o Vision chega nela |
 | --- | --- |
 | Android TV, Google TV, Fire TV, TV Box (Android 5+) | `VisionTV.apk`, mandado pela rede (ADB). Só precisa ligar a depuração na TV |
-| LG (webOS 3+) | no navegador da TV, só aceitando o pedido; ou `VisionTV-LG.ipk` pelo modo desenvolvedor |
+| LG de 2020 em diante (webOS 5+) | no navegador da TV, só aceitando o pedido; ou `VisionTV-LG.ipk` pelo modo desenvolvedor |
+| LG de 2014 a 2019 (webOS 1 a 4) | `VisionTV-LG.ipk`, pelo modo desenvolvedor: o navegador dela não conhece mais o certificado do site |
 | Samsung (Tizen, 2016+) | no navegador da TV, só aceitando o pedido |
-| Roku | não aceita apps de fora nem tem navegador |
+| Philips, Hisense, Panasonic e outras com navegador | digitando o endereço no navegador da TV |
+| Roku, Chromecast de antes do Google TV, Fire TV com Vega OS | não aceitam apps de fora |
 
 - `apps/android`: o APK, em Java puro e sem Gradle. Ele abre o site, então cada
   versão nova chega sozinha; o que ele acrescenta é a tela de sem internet, as
   teclas que o Android não entrega à página, a tela acesa durante o vídeo e as
   autoridades de certificado de hoje para Androids de antes do 7.1, que não
   conhecem a Let's Encrypt (`teste/testar.sh` confere o que passa e o que não).
-- `apps/webos`: a mesma ideia para a LG.
+- `apps/webos`: o da LG, em duas partes. O app (`app/`) tenta abrir o site direto;
+  se a TV recusa o certificado, ele liga a ponte (`servico/`), um serviço que roda
+  dentro da própria TV (Node 0.10 em diante), fala com o site usando os certificados
+  de hoje e entrega tudo ao app em `127.0.0.1`: telas, capas e vídeo. A ponte só
+  atende o app, renova o prazo do modo desenvolvedor e se encerra quando ele fecha.
+  As LG de 2014 e 2015 recebem ainda o que falta no navegador delas
+  (`frontend/src/legado/tv2014`, `frontend/vite/tv2014.ts`). `teste/testar.sh` abre
+  o pacote, roda o serviço e usa o app pelo controle nos navegadores de cada época.
 - `apps/instalador`: o programa do notebook, em Go. Acha as TVs (SSDP, mDNS e
   batendo nas portas), fala ADB por conta própria (inclusive o pareamento por
-  código do Android 11+) e mostra o que ligar em cada TV. `go run ./demo` abre as
-  telas com uma casa de mentira.
+  código do Android 11+), instala na LG pelo modo desenvolvedor e mostra o que ligar
+  em cada TV. Se algo falha, diz o que foi, e **Copiar detalhes** junta o que
+  aconteceu, sem senhas nem endereços da casa. `go run ./demo` abre as telas com uma
+  casa de mentira.
 - `apps/montar.sh`: monta tudo em `apps/saida`. Na release, os arquivos vão para o
   site (`/apps/`) e para a página da versão no GitHub.
 

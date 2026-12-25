@@ -26,7 +26,7 @@ import { join } from 'node:path';
  * Folhas que a TV não usa (ela tem as telas dela em src/tv): seguem sem reserva, para o site não
  * baixar CSS à toa. Tela nova que apareça na TV: tire daqui.
  */
-const SO_DO_SITE = /\/(landing\/|admin\/|onboarding\/|styles\/(deitado|login|chat|adm-chat|ajustes|preferencias|busca|mobile-nav|topbar|shell|avisos|barra-generos|comentarios|mais-do-genero|sorteio|streaming|trilho|inicio|telas|cartao-deitado|vod|ficha-pagina|ficha-vs|epoca|efeitos)\.css)/;
+const SO_DO_SITE = /\/(landing\/|admin\/|onboarding\/|styles\/(deitado|login|chat|adm-chat|ajustes|preferencias|busca|mobile-nav|topbar|shell|avisos|barra-generos|comentarios|mais-do-genero|trilho|inicio|telas|cartao-deitado|vod|ficha-pagina|ficha-vs|epoca|efeitos)\.css)/;
 
 /** Tela das TVs: o app roda em 1920 x 1080 lógicos (modo TV). */
 const VW = 19.2;
@@ -37,7 +37,7 @@ const REM = 16;
 // Texto: separar por vírgula ou espaço fora de parênteses
 // ---------------------------------------------------------------------------------------
 
-function separar(texto: string, sep: ',' | ' '): string[] {
+export function separar(texto: string, sep: ',' | ' '): string[] {
   const partes: string[] = [];
   let nivel = 0;
   let aspas = '';
@@ -87,12 +87,22 @@ function acharFuncao(texto: string, nomes: string[], de = 0): { ini: number; fim
 export interface MapaDeVariaveis {
   raiz: Map<string, string>;
   qualquer: Map<string, string>;
+  /** As classes de cada elemento com display: grid nas folhas da TV (o fim do seletor). */
+  grades: string[][];
+  /** O que a folha da TV (`.modo-tv .x`) redefine em cada caixa do site (`.x`). */
+  naTv: Map<string, Refeita>;
 }
+interface Refeita { display?: string; direcao?: string; gap?: boolean }
+
+/** As classes do último pedaço do seletor: `.a > .b.c:not(.d)` → `.b`, `.c`. */
+export const classesDoFim = (seletor: string): string[] => /[^\s>+~]*$/.exec(seletor.replace(/\([^()]*\)/g, ''))![0].match(/\.[\w-]+/g) ?? [];
 
 /** Lê todas as variáveis definidas nos .css de `pasta`: as do :root/html e as de qualquer regra. */
 export function lerVariaveis(pasta: string): MapaDeVariaveis {
   const raiz = new Map<string, string>();
   const qualquer = new Map<string, string>();
+  const grades: string[][] = [];
+  const naTv = new Map<string, Refeita>();
   const andar = (dir: string) => {
     for (const f of readdirSync(dir, { withFileTypes: true })) {
       const p = join(dir, f.name);
@@ -108,11 +118,28 @@ export function lerVariaveis(pasta: string): MapaDeVariaveis {
           if (ehRaiz && !dentroDeMedia) raiz.set(d.prop, d.value.trim());
           if (!qualquer.has(d.prop)) qualquer.set(d.prop, d.value.trim());
         });
+        css.walkRules((r) => {
+          for (const s of separar(r.selector, ',')) {
+            const x = /^(?:html)?\.modo-tv\s+(.+)$/.exec(s)?.[1];
+            if (!x) continue;
+            const refeita = naTv.get(x) ?? {};
+            r.each((d) => {
+              if (d.type !== 'decl') return;
+              if (d.prop === 'display') refeita.display = d.value;
+              else if (d.prop === 'flex-direction') refeita.direcao = d.value;
+              else if (/^(row-|column-)?gap$/.test(d.prop)) refeita.gap = true;
+            });
+            naTv.set(x, refeita);
+          }
+        });
+        if (!SO_DO_SITE.test(p.replace(/\\/g, '/'))) css.walkDecls('display', (d) => {
+          if (/grid/.test(d.value)) for (const s of separar((d.parent as Rule).selector, ',')) if (!PSEUDO_ELEMENTO.test(s) && classesDoFim(s).length) grades.push(classesDoFim(s));
+        });
       }
     }
   };
   andar(pasta);
-  return { raiz, qualquer };
+  return { raiz, qualquer, grades, naTv };
 }
 
 /** Variáveis da própria regra e do arquivo, para as que mudam de componente para componente. */
@@ -257,6 +284,7 @@ function baixarFuncoes(valor: string): string {
 }
 
 const PRECISA_BAIXAR = /\b(var|clamp|min|max|env)\(|\d(dvh|svh|lvh|dvw|svw|lvw)\b/i;
+const JUNTA = /^(color|fill|stroke|filter|text-shadow|caret-color)$/i;
 
 // ---------------------------------------------------------------------------------------
 // Seletores
@@ -304,7 +332,7 @@ function seletorAntigo(sel: string): { s: string; reescrito: boolean } | null {
 }
 
 /** Prende o seletor a uma classe do <html>: `html.sem-grid .x`. */
-function prender(sel: string, classe: string): string {
+export function prender(sel: string, classe: string): string {
   if (!sel.trim()) return '';
   return separar(sel, ',').map((s) => {
     const t = s.trim();
@@ -480,25 +508,40 @@ export function cssLegado(global: MapaDeVariaveis): Plugin {
         const lista = separar(r.selector, ',');
         const lidos: string[] = [];
         const reescritos: string[] = [];
+        const doFoco: string[] = [];
         let mudou = false;
         for (const s of lista) {
           const c = seletorAntigo(s);
           if (!c) { mudou = true; continue; }
-          if (c.reescrito) { mudou = true; reescritos.push(c.s); } else lidos.push(c.s);
+          if (!c.reescrito) { lidos.push(c.s); continue; }
+          mudou = true;
+          (/:focus-visible\b/i.test(s) && !/\.modo-tv\b/.test(s) ? doFoco : reescritos).push(c.s);
         }
-        if (mudou && (lidos.length || reescritos.length)) {
+        if (mudou) {
           if (lidos.length) r.cloneBefore({ selector: lidos.join(', ') });
           if (reescritos.length) r.cloneBefore({ selector: prender(reescritos.join(', '), 'legado') });
+          // O foco na TV tem destaque próprio (.dpad-focused, tv/controle.ts). Com a força do html.legado
+          // esta reserva ganhava dele, e a linha escolhida ficava com letra escura em fundo escuro.
+          if (doFoco.length) r.cloneBefore({ selector: prender(doFoco.join(', '), 'legado:not(.modo-tv)') });
         }
 
         // Daqui para baixo, só o que o antigo lê do seletor.
-        const selBase = [...lidos, ...reescritos].join(', ');
+        const selBase = [...lidos, ...reescritos, ...doFoco].join(', ');
         if (!selBase) continue;
         const novas: Rule[] = [];
         const display = decls.get('display') ?? separar(selBase, ',').map((s) => info.get(s)?.display).find(Boolean) ?? '';
         const temGrid = /grid/.test(display) || decls.has('grid-template-columns');
         const g = lerGap(decls) ?? (temGrid ? separar(selBase, ',').map((s) => info.get(s)?.gap).find(Boolean) ?? null : null);
         const gr = g ? { linha: resolver(g.linha), coluna: resolver(g.coluna) } : { linha: '0px', coluna: '0px' };
+
+        // A folha da TV já refez esta caixa: a reserva da do site não vale lá. Sem isto ela ganhava da
+        // folha da TV, e os botões dos ajustes do player ficavam grudados uns nos outros.
+        const reserva = (sel: string, classe: string, refez: (x: Refeita) => boolean | undefined) => separar(sel, ',').map((s) => {
+          const x = global.naTv.get(s.replace(/ > \*.*$/, ''));
+          return prender(s, x && refez(x) ? `${classe}:not(.modo-tv)` : classe);
+        }).join(', ');
+        const semGrid = (sel: string) => reserva(sel, 'sem-grid', (x) => !!x.display);
+        const semGap = (sel: string, direcao = '') => reserva(sel, 'sem-gap', (x) => x.gap || (!!x.display && !/flex|grid/.test(x.display)) || (!!x.direcao && !!direcao && x.direcao !== direcao));
 
         // 3. Grid → flex (html.sem-grid).
         if (temGrid) {
@@ -524,18 +567,19 @@ export function cssLegado(global: MapaDeVariaveis): Plugin {
           }
           if (decls.has('justify-items') && umaColuna) { const j = decls.get('justify-items')!; cont['-webkit-align-items'] = j; cont['align-items'] = j; }
           if (Object.keys(cont).length) {
-            const c = regra(prender(selBase, 'sem-grid'), {});
+            const c = regra(semGrid(selBase), {});
             for (const [p, v] of Object.entries(cont)) if (v) c.append({ prop: p.trim(), value: v });
             novas.push(c);
           }
-          const filhos = prender(cadaUm(selBase, ' > *:nth-child(n)'), 'sem-grid');
+          const filhos = semGrid(cadaUm(selBase, ' > *:nth-child(n)'));
           if (umaColuna && !fluxoColuna) {
-            // Desfaz larguras de colunas de uma regra anterior (ex.: 3 colunas que viram 1 no @media).
+            // Quem diz que é uma coluna só desfaz as larguras das colunas de uma regra anterior (ex.: 3 que
+            // viram 1 no @media). Quem não diz deixa a largura e a margem que o filho já tem.
             // (Na moldura com proporção quem manda na largura é a imagem, que a enche.)
-            if (!moldura) novas.push(regra(filhos, { ...FLEX('0 0 auto'), width: 'auto', 'margin-right': '0', 'margin-bottom': '0' }));
-            novas.push(regra(prender(cadaUm(selBase, ' > * + *'), 'sem-grid'), { 'margin-top': ehZero(gr.linha) ? undefined : gr.linha }));
+            if (!moldura) novas.push(regra(filhos, { ...FLEX('0 0 auto'), ...(colunas ? { width: 'auto', 'margin-right': '0', 'margin-bottom': '0' } : {}) }));
+            novas.push(regra(semGrid(cadaUm(selBase, ' > * + *')), { 'margin-top': ehZero(gr.linha) ? undefined : gr.linha }));
           } else if (fluxoColuna) {
-            novas.push(regra(prender(cadaUm(selBase, ' > * + *'), 'sem-grid'), { 'margin-left': ehZero(gr.coluna) ? undefined : gr.coluna }));
+            novas.push(regra(semGrid(cadaUm(selBase, ' > * + *')), { 'margin-left': ehZero(gr.coluna) ? undefined : gr.coluna }));
           } else if (colunas && 'auto' in colunas) {
             novas.push(regra(filhos, { ...FLEX('0 0 auto'), width: colunas.auto, 'margin-right': gr.coluna, 'margin-bottom': gr.linha, 'box-sizing': 'border-box' }));
           } else if (colunas && 'faixas' in colunas) {
@@ -546,13 +590,21 @@ export function cssLegado(global: MapaDeVariaveis): Plugin {
             const resto = `(100% - ${n - 1} * ${gr.coluna}${fixos.length ? ` - ${fixos.join(' - ')}` : ''})`;
             novas.push(regra(filhos, { 'margin-right': gr.coluna, 'margin-bottom': gr.linha, 'box-sizing': 'border-box', 'min-width': '0' }));
             fx.forEach((f, k) => {
-              const sel = prender(cadaUm(selBase, ` > *:nth-child(${n}n+${k + 1})`), 'sem-grid');
+              const sel = semGrid(cadaUm(selBase, ` > *:nth-child(${n}n+${k + 1})`));
               const ultimo = k === n - 1 ? '0' : undefined;
               if (f.tipo === 'fr') novas.push(regra(sel, { ...FLEX('0 0 auto'), width: `calc(${resto} * ${Math.round((f.fr! / somaFr) * 10000) / 10000}${n > 1 ? ' - 1px' : ''})`, 'margin-right': ultimo }));
               else if (f.tipo === 'fixo') novas.push(regra(sel, { ...FLEX('0 0 auto'), width: f.valor, 'margin-right': ultimo }));
               else novas.push(regra(sel, { ...FLEX('0 0 auto'), 'margin-right': ultimo }));
             });
           }
+        }
+
+        // Quem tira do grid (display: none, block...) um elemento que outra regra pôs nele: a do grid ganhou
+        // força com o html.sem-grid, e esta precisa ganhar a mesma. Sem isto, "Selecione um canal" aparecia
+        // por trás dos canais da TV.
+        if (/^(none|block|inline|inline-block)$/i.test(decls.get('display') ?? '')) {
+          const saem = separar(selBase, ',').filter((s) => !PSEUDO_ELEMENTO.test(s) && global.grades.some((g) => g.every((c) => classesDoFim(s).includes(c))));
+          if (saem.length) novas.push(regra(prender(saem.join(', '), 'sem-grid'), { display: decls.get('display') }));
         }
 
         // Filhos que ocupam a linha inteira do grid.
@@ -566,14 +618,14 @@ export function cssLegado(global: MapaDeVariaveis): Plugin {
           const direcao = decls.get('flex-direction') ?? separar(selBase, ',').map((s) => info.get(s)?.direcao).find(Boolean) ?? 'row';
           const quebra = decls.get('flex-wrap') ?? separar(selBase, ',').map((s) => info.get(s)?.quebra).find(Boolean) ?? 'nowrap';
           if (/wrap/.test(quebra) && !/nowrap/.test(quebra)) {
-            novas.push(regra(prender(cadaUm(selBase, ' > *'), 'sem-gap'), {
+            novas.push(regra(semGap(cadaUm(selBase, ' > *'), direcao), {
               'margin-right': ehZero(gr.coluna) ? undefined : gr.coluna,
               'margin-bottom': ehZero(gr.linha) ? undefined : gr.linha,
             }));
           } else if (/column/.test(direcao)) {
-            if (!ehZero(gr.linha)) novas.push(regra(prender(cadaUm(selBase, ' > * + *'), 'sem-gap'), { [/reverse/.test(direcao) ? 'margin-bottom' : 'margin-top']: gr.linha }));
+            if (!ehZero(gr.linha)) novas.push(regra(semGap(cadaUm(selBase, ' > * + *'), direcao), { [/reverse/.test(direcao) ? 'margin-bottom' : 'margin-top']: gr.linha }));
           } else if (!ehZero(gr.coluna)) {
-            novas.push(regra(prender(cadaUm(selBase, ' > * + *'), 'sem-gap'), { [/reverse/.test(direcao) ? 'margin-right' : 'margin-left']: gr.coluna }));
+            novas.push(regra(semGap(cadaUm(selBase, ' > * + *'), direcao), { [/reverse/.test(direcao) ? 'margin-right' : 'margin-left']: gr.coluna }));
           }
         }
 
@@ -652,6 +704,19 @@ export function cssLegado(global: MapaDeVariaveis): Plugin {
           depois = nova;
         }
       }
+
+      // 6. O minificador (Lightning CSS) junta as duas declarações destas propriedades e fica só com a de
+      // var(): no navegador antigo o texto perdia a cor. A reserva vai para uma regra antes, com um
+      // seletor a mais ("._", que não existe) para ele não juntar as regras. A força não muda.
+      root.walkRules((r) => {
+        if ((r.parent as AtRule | undefined)?.type === 'atrule' && /keyframes/i.test((r.parent as AtRule).name)) return;
+        const reservas: Declaration[] = [];
+        r.each((n) => {
+          const antes = n.prev();
+          if (n.type === 'decl' && JUNTA.test(n.prop) && PRECISA_BAIXAR.test(n.value) && antes?.type === 'decl' && antes.prop === n.prop) reservas.push(antes);
+        });
+        if (reservas.length) r.before(postcss.rule({ selector: `${r.selector}, ._`, nodes: reservas }));
+      });
     },
   };
 }

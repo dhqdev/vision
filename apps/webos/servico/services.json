@@ -1,0 +1,5 @@
+{
+  "id": "com.tekvosoft.vision.service",
+  "description": "Vision",
+  "services": [{ "name": "com.tekvosoft.vision.service", "description": "Vision" }]
+}

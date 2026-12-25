@@ -7,6 +7,7 @@ import { cssLegado, lerVariaveis } from "./vite/cssLegado";
 import { polyfillsEs5 } from "./vite/polyfillsEs5";
 import { polyfillsTv } from "./vite/polyfillsTv";
 import { semImportDeData } from "./vite/semImportDeData";
+import { tv2014 } from "./vite/tv2014";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf-8"));
 
@@ -20,7 +21,8 @@ const aqui = (caminho: string) => fileURLToPath(new URL(caminho, import.meta.url
  * TVs: as LG (webOS 3 em diante) e Samsung (Tizen 3 em diante) têm navegadores
  * de 2014 a 2018, que não leem o pacote moderno. O plugin-legacy monta um
  * segundo pacote, em ES5, que só elas baixam (`nomodule`), e o cssLegado põe no
- * CSS as reservas que elas precisam. Quem tem navegador novo segue como antes.
+ * CSS as reservas que elas precisam. As LG de 2014 e 2015 (webOS 1 e 2) usam o
+ * mesmo pacote, com o que o tv2014 junta. Quem tem navegador novo segue como antes.
  */
 export default defineConfig({
   plugins: [
@@ -40,6 +42,7 @@ export default defineConfig({
     }),
     polyfillsEs5(),
     semImportDeData(),
+    tv2014(),
   ],
   css: { postcss: { plugins: [cssLegado(lerVariaveis(aqui("./src")))] } },
   define: {

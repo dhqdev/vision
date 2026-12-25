@@ -1,6 +1,7 @@
 // Minimal client for the Vision API: token storage, automatic refresh and
 // helpers for signed media URLs.
 import { avisarAssinatura } from "./assinatura/evento";
+import { semRede } from "./lib/rede";
 import type { TokenPair, User } from "./types";
 
 export const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
@@ -230,7 +231,7 @@ function prazoDe(path: string): number {
  * para no meio não deixa a tela carregando para sempre.
  */
 async function fetchComPrazo(url: string, init: RequestInit, ms: number): Promise<{ res: Response; texto: string }> {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+  if (semRede()) {
     throw new ApiError(0, "offline", "Você está sem internet. Confira o Wi-Fi ou os dados móveis.", null);
   }
   const ctrl = new AbortController();
@@ -240,7 +241,7 @@ async function fetchComPrazo(url: string, init: RequestInit, ms: number): Promis
     return { res, texto: await res.text() };
   } catch {
     if (ctrl.signal.aborted) throw new ApiError(0, "timeout", "O servidor demorou demais para responder. Sua internet pode estar lenta.", null);
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    if (semRede()) {
       throw new ApiError(0, "offline", "Você está sem internet. Confira o Wi-Fi ou os dados móveis.", null);
     }
     throw new ApiError(0, "network", "Não deu para falar com o servidor. Confira sua internet e tente de novo.", null);

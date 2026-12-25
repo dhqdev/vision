@@ -3,9 +3,11 @@
  * "conexão de volta" por alguns segundos. O player tem o aviso próprio.
  */
 import { useEffect, useState } from "react";
+import { semRede } from "../../lib/rede";
+import { ehTv } from "../../tv/tv";
 
 export function AvisoConexao() {
-  const [estado, setEstado] = useState<"ok" | "sem" | "voltou">(() => (navigator.onLine === false ? "sem" : "ok"));
+  const [estado, setEstado] = useState<"ok" | "sem" | "voltou">(() => (semRede() ? "sem" : "ok"));
   useEffect(() => {
     let t = 0;
     const caiu = () => { window.clearTimeout(t); setEstado("sem"); };
@@ -25,7 +27,7 @@ export function AvisoConexao() {
   return (
     <div className={`vs-conexao ${estado}`} role="status" aria-live="polite">
       <span className="vs-conexao-ponto" aria-hidden="true" />
-      {estado === "sem" ? "Sem internet. Confira o Wi-Fi ou os dados móveis." : "Conexão de volta."}
+      {estado === "voltou" ? "Conexão de volta." : `Sem internet. Confira o Wi-Fi ou ${ehTv() ? "o cabo de rede da TV" : "os dados móveis"}.`}
     </div>
   );
 }

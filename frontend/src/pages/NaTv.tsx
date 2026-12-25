@@ -40,9 +40,11 @@ const PASSOS: [string, string][] = [
 ];
 const TVS: [string, string][] = [
   ["Android TV, Google TV, Fire TV e TV Box", "Recebem o app do Vision, que fica junto dos outros apps da TV."],
-  ["LG", "Abre na hora no navegador da TV, ou recebe o app."],
+  ["LG de 2020 em diante", "Abre na hora no navegador da TV, ou recebe o app."],
+  ["LG de 2014 a 2019", "Recebe o app do Vision. O navegador dela é antigo e recusa o site; o app resolve isso."],
   ["Samsung", "Abre no navegador da TV: a Samsung só aceita apps da loja dela."],
-  ["Roku", "Não aceita apps de fora. Um TV Box ou uma Fire TV no HDMI resolve."],
+  ["Philips, Hisense, Panasonic e outras", "Com Android TV ou Google TV, recebem o app. Nas demais, abra o Vision no navegador da TV."],
+  ["Roku e Chromecast antigo", "Não aceitam apps de fora. Um TV Box, uma Fire TV ou um Google TV no HDMI resolve."],
 ];
 
 export default function NaTv() {
@@ -100,7 +102,7 @@ export default function NaTv() {
         <section className="ntv-tvs">
           <h2>Em quais TVs funciona</h2>
           <dl>{TVS.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl>
-          <p>Sem notebook? Na LG e na Samsung, abra <b>{window.location.host}</b> no navegador da TV. Em TV Box e Fire TV, dá para baixar o <a href={`${base}VisionTV.apk`} download="VisionTV.apk">app direto na TV</a>.</p>
+          <p>Sem notebook? Na Samsung, na LG de 2020 em diante e em outras TVs com navegador, abra <b>{window.location.host}</b> nele. Em TV Box e Fire TV, dá para baixar o <a href={`${base}VisionTV.apk`} download="VisionTV.apk">app direto na TV</a>.</p>
         </section>
         <p className="ntv-conectar">Já está com o código na TV? <button type="button" onClick={() => navigate("/conectar-tv")}>Conectar a TV</button></p>
       </div>

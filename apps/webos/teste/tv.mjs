@@ -478,11 +478,12 @@ async function todasAsTelas(tela) {
 
   // Na ponta esquerda de qualquer fileira, a seta abre o menu (os botões do destaque ficam escondidos embaixo dela), e a volta cai no mesmo cartão.
   await ir('/'); await parar('.tv-heroi .tv-vitrine-acoes button');
-  const lugar = () => tela.vision(`var e = document.activeElement, f = e.closest('.tv-fileira'); return { menu: !!e.closest('.menu-tv'), fila: f ? f.getAttribute('aria-label') || '-' : '', nome: e.getAttribute('aria-label') || e.textContent }`), daPonta = [];
+  const lugar = () => tela.vision(`var e = document.activeElement, f = e.closest('.tv-fileira'); return { menu: !!e.closest('.menu-tv'), fila: f ? f.getAttribute('aria-label') || '-' : '', nome: e.getAttribute('aria-label') || e.textContent, coluna: +e.getAttribute('data-c') || 0 }`), daPonta = [];
   for (let l = 0; l < 6; l++) {
     await tela.tecla(T.BAIXO); await espera(400);
-    const antes = await lugar();
+    let antes = await lugar();
     if (!antes.fila || daPonta.some((x) => x.fila === antes.fila)) break;
+    for (; antes.coluna > 0; antes = await lugar()) await tela.tecla(T.ESQ); // a fileira lembra onde estava: vai até a ponta dela
     await tela.tecla(T.ESQ); const abriu = await ate(async () => (await lugar()).menu, 2000);
     await tela.tecla(T.DIR); await ate(async () => !(await lugar()).menu, 2000); const volta = await lugar();
     daPonta.push({ fila: antes.fila, abriu, volta: volta.fila === antes.fila && volta.nome === antes.nome });

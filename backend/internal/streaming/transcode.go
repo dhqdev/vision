@@ -317,6 +317,13 @@ func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *Probe
 		args = append(args, "-readrate", "2", "-readrate_initial_burst", "60")
 	}
 	if start > 0 {
+		if copyVideo {
+			// A copied video starts at the keyframe before the point: the sound
+			// starts there too. By itself ffmpeg would cut it, and the first
+			// seconds (up to ten) were silent.
+			args = append(args, "-noaccurate_seek")
+			start += keyframeMargin
+		}
 		args = append(args, "-ss", strconv.FormatFloat(start, 'f', 3, 64))
 	}
 	if audio < 0 || audio > 64 {
@@ -335,6 +342,12 @@ func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *Probe
 	args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-aac_coder", aacCoder)
 	return args, copyVideo
 }
+
+// keyframeMargin is added to the point asked for: ffmpeg looks for a keyframe a
+// little before it (0.13 s when frames are not in order, and what the sound has
+// before zero) and missed the one exactly there, which is what the player asks
+// for (see Keyframes).
+const keyframeMargin = 0.25
 
 // aacCoder is ffmpeg's quick way of making AAC: at 192 kb/s it sounds the same
 // as the one it uses by itself and takes half the CPU, which is most of what a

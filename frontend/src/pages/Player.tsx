@@ -156,6 +156,8 @@ const tocouMesmo = (v: HTMLVideoElement) => {
   for (let i = 0; i < v.played.length; i++) t += v.played.end(i) - v.played.start(i);
   return t;
 };
+/** Um tempo (s) a que nenhum vídeo chega: a fala que já passou fica lá. */
+const NUNCA = 1e7;
 const PAROU = (fontes: boolean) =>
   fontes ? "A fonte parou de responder. Tente outro servidor nos ajustes ou volte e tente de novo." : "O vídeo parou de responder. Tente de novo em instantes ou escolha outro servidor nos ajustes.";
 const VERSAO: Record<string, string> = { dublado: "Dublado", legendado: "Legendado" };
@@ -1057,9 +1059,12 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
 
   // Mostra a legenda escolhida, no tempo (sincronia) e na altura escolhidos.
   const temposOriginais = useRef(new WeakMap<TextTrackCue, [number, number]>());
+  /** O vídeo convertido começa do zero em cada salto; as falas contam o tempo do filme inteiro. */
+  const inicioDaFonte = mode === "transcode" ? transcodeStart : 0;
   const ajustarFalas = useCallback(() => {
     const v = videoRef.current;
     if (!v) return;
+    const desloca = atrasoLegenda - inicioDaFonte;
     const linha = linhaDaLegenda(prefs.legenda.posicao);
     for (const track of Array.from(v.textTracks)) {
       track.mode = track.label === subtitle && subtitle ? "showing" : "disabled";
@@ -1067,13 +1072,14 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       for (const c of Array.from(track.cues)) {
         let base = temposOriginais.current.get(c);
         if (!base) { base = [c.startTime, c.endTime]; temposOriginais.current.set(c, base); }
-        const ini = Math.max(0, base[0] + atrasoLegenda);
-        if (c.startTime !== ini) { c.startTime = ini; c.endTime = Math.max(ini + 0.1, base[1] + atrasoLegenda); }
+        const passou = base[1] + desloca <= 0; // antes do começo deste vídeo: não aparece mais
+        const ini = passou ? NUNCA : Math.max(0, base[0] + desloca);
+        if (c.startTime !== ini) { c.startTime = ini; c.endTime = passou ? NUNCA : Math.max(ini + 0.1, base[1] + desloca); }
         const vtt = c as VTTCue;
         if ("line" in vtt) { vtt.snapToLines = true; vtt.line = linha; }
       }
     }
-  }, [subtitle, atrasoLegenda, prefs.legenda.posicao]);
+  }, [subtitle, atrasoLegenda, inicioDaFonte, prefs.legenda.posicao]);
   useEffect(() => { ajustarFalas(); }, [ajustarFalas, allSubs]);
 
   const legendaNaTela = subtitle ? legendas.find((l) => l.id === subtitle) : undefined;
@@ -1948,7 +1954,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           )}
 
           {LegendaTv && legendaNaTela && !aoVivo && (
-            <LegendaTv video={videoRef} endereco={mediaUrl(legendaNaTela.s.vttUrl)} atraso={atrasoLegenda} estilo={prefs.legenda} escala={subtitleSize / 100} sobe={controles && !ajustes} aoLado={!!ajustes} oculta={procurandoPonto} />
+            <LegendaTv video={videoRef} endereco={mediaUrl(legendaNaTela.s.vttUrl)} atraso={atrasoLegenda - inicioDaFonte} estilo={prefs.legenda} escala={subtitleSize / 100} sobe={controles && !ajustes} aoLado={!!ajustes} oculta={procurandoPonto} />
           )}
           {ControlesTv && (
             <ControlesTv
@@ -2137,7 +2143,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
                     <>
                       <h4 className="pa-sub">Modo (só super admin)</h4>
                       <div className="pa-chips">
-                        <button type="button" className={`pa-chip${mode === "direct" ? " ativa" : ""}`} onClick={() => { if (mode !== "direct") { setTranscodeStart(0); setMode("direct"); } }}>Direta</button>
+                        <button type="button" className={`pa-chip${mode === "direct" ? " ativa" : ""}`} onClick={() => { if (mode !== "direct") { pularAoCarregar.current = position(); setTranscodeStart(0); setMode("direct"); } }}>Direta</button>
                         <button type="button" className={`pa-chip${mode === "transcode" ? " ativa" : ""}`} onClick={() => { if (mode !== "transcode") { setTranscodeStart(position()); setMode("transcode"); } }}>Transcodificada (ffmpeg)</button>
                       </div>
                       <p className="pa-aviso">Use a transcodificação quando o vídeo não aparece ou fica sem som neste navegador.</p>

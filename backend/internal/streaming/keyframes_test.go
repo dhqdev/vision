@@ -2,6 +2,7 @@ package streaming
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"log/slog"
@@ -222,5 +223,61 @@ func TestKeyframesEndpointReadsOnlyTheIndex(t *testing.T) {
 	}
 	if _, _, err := tr.Keyframes(t.Context(), "http://elsewhere/x"); !errors.Is(err, errBadSource) {
 		t.Fatalf("outside source: %v", err)
+	}
+}
+
+// A film whose sound is converted starts exactly at the keyframe asked for (or
+// at the one before the point), with its sound from the first moment.
+func TestConvertedFilmStartsAtKeyframe(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	for _, name := range []string{"film.mkv", "film.mp4"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			srv := httptest.NewServer(http.FileServer(http.Dir(dir)))
+			defer srv.Close()
+			if err := os.MkdirAll(filepath.Join(dir, "api", "stream"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			brightFilm(t, filepath.Join(dir, "api", "stream"), name, "-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-pix_fmt", "yuv420p")
+			tr := NewTranscoder("ffmpeg", "ffprobe", srv.URL, false, 1, slog.Default())
+			times, pictures, err := tr.Keyframes(t.Context(), "/api/stream/"+name)
+			if err != nil || !pictures || len(times) != 6 { // 0, 3, 9, 17, 27, 31
+				t.Fatalf("%v, %v, %v", times, pictures, err)
+			}
+			for start, from := range map[float64]float64{times[3]: 17, times[2]: 9, 15: 9, 30.5: 27} {
+				rec := httptest.NewRecorder()
+				tr.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/?audio=0&t="+strconv.FormatFloat(start, 'f', 3, 64)+"&src=/api/stream/"+name, nil))
+				if rec.Code != http.StatusOK || rec.Header().Get("X-Vision-Transcode") != "remux" {
+					t.Fatalf("%d %s", rec.Code, rec.Header())
+				}
+				out := filepath.Join(dir, "out.mp4")
+				if err := os.WriteFile(out, rec.Body.Bytes(), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				b, err := exec.Command("ffmpeg", "-v", "error", "-i", out, "-frames:v", "1", "-pix_fmt", "yuvj420p", "-c:v", "mjpeg", "-f", "image2pipe", "-").Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, _, _ := second(t, b); math.Abs(got-from) > 0.6 {
+					t.Errorf("from %v: starts at %.1f s, want %v", start, got, from)
+				}
+				sound, err := exec.Command("ffmpeg", "-v", "error", "-i", out, "-t", "0.6", "-vn", "-af", "aresample=async=1:first_pts=0", "-ac", "1", "-f", "s16le", "-").Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				silent := 0
+				for i := 0; i+1 < len(sound); i += 2 {
+					if v := int16(binary.LittleEndian.Uint16(sound[i:])); v > -20 && v < 20 {
+						silent++
+					}
+				}
+				if len(sound) == 0 || silent > len(sound)/2/4 {
+					t.Errorf("from %v: %d of %d samples are silent", start, silent, len(sound)/2)
+				}
+			}
+		})
 	}
 }

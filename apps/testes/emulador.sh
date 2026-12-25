@@ -9,7 +9,15 @@ F=/tmp/fotos; mkdir -p "$F"; touch "$F/comecou"
 falhou=0
 adb() { timeout 45 "$(type -P adb)" "$@"; }        # um comando preso não prende o teste
 erro() { echo "::error::$*"; falhou=1; }
-foto() { adb exec-out screencap -p > "$F/$1.png"; echo "foto $1"; }
+foto() {
+  adb exec-out screencap -p > "$F/$1.png"; echo "foto $1"
+  [ -s "$F/$1.png" ] || estaVivo "$1"
+}
+# O emulador morreu no meio? Os passos seguintes não testariam nada: para aqui, como falha.
+estaVivo() {
+  for _ in 1 2 3; do sleep 3; adb shell true > /dev/null 2>&1 && return; done
+  erro "o emulador morreu antes da foto $1"; kill "$servidor"; exit 1
+}
 tecla() { for k in "$@"; do adb shell input keyevent "$k"; sleep 0.7; done; }
 APP=com.tekvosoft.vision.tv
 # O app saiu da frente sem ninguém pedir? Diz quem tirou, e volta para o teste seguir.

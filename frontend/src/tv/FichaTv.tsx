@@ -6,7 +6,7 @@
  */
 import { buildQrSvg } from "../admin/qrCode";
 import { LogoTitulo } from "../components/LogoTitulo";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { IconeMais, IconeOk, IconePlay } from "../components/Icones";
 import { abrirTitulo } from "../lib/abrir";
@@ -49,6 +49,7 @@ export interface DadosDaFicha {
   /** "4K", "Dolby Vision"… */
   selos: string[];
   direcao?: string;
+  /** A ficha completa ainda vem; o que a tela anterior sabia do título já aparece. */
   carregando?: boolean;
   erro?: string;
   tentar?: () => void;
@@ -82,6 +83,14 @@ const IconeTrailer = () => <svg {...t}><rect x="2" y="5" width="20" height="14" 
 export function FichaTv(p: DadosDaFicha) {
   const [trailer, setTrailer] = useState<"" | "aqui" | "celular">("");
   const abrirTrailer = async () => { if (tocaYoutube()) setTrailer("aqui"); else if (!(await abrirNoYoutube(p.trailer!))) setTrailer("celular"); };
+  // O que está abaixo da dobra (o elenco, os parecidos) entra depois que a página apareceu, ou no primeiro toque do controle.
+  const [resto, setResto] = useState(false);
+  useEffect(() => {
+    if (p.carregando || resto) return;
+    const depois = window.setTimeout(() => setResto(true), 900);
+    const tirar = aoTeclar(() => { setResto(true); return false; });
+    return () => { window.clearTimeout(depois); tirar(); };
+  }, [p.carregando, resto]);
   const idade = p.idade?.toUpperCase().replace(/ANOS?|LIVRE/, (x) => (x === "LIVRE" ? "L" : "")).trim();
   if (p.erro) {
     return (
@@ -95,7 +104,7 @@ export function FichaTv(p: DadosDaFicha) {
   return (
     <div className="tv-ficha">
       <div className="tvf-fundo" aria-hidden="true">
-        {(p.fundo || p.capa) && <img key={p.fundo || p.capa} className={p.fundo ? "" : "so-capa"} src={p.fundo || p.capa || ""} alt="" referrerPolicy="no-referrer" />}
+        {(p.fundo || p.capa) && <img key={p.fundo || p.capa} className={p.fundo ? "" : "so-capa"} src={imagemPara(p.fundo, "tela") ?? imagemPara(p.capa, "capa") ?? ""} alt="" referrerPolicy="no-referrer" />}
         <i />
       </div>
       <Secoes>
@@ -111,8 +120,8 @@ export function FichaTv(p: DadosDaFicha) {
           <p className="tvf-sinopse">{p.sinopse}</p>
           {p.direcao && <p className="tvf-direcao"><span>{p.serie ? "Criação" : "Direção"}</span> {p.direcao}</p>}
           <div className="tvf-botoes" data-tv-linha="" data-tv-memoria="">
-            <button type="button" className="tv-botao principal" data-tv-inicio="" disabled={!p.podeAssistir && !p.carregando} onClick={() => { if (p.podeAssistir) p.assistir(); }}>
-              <IconePlay tamanho={30} /> {p.carregando ? "Abrindo…" : p.rotulo}
+            <button type="button" className="tv-botao principal" data-tv-inicio="" disabled={!p.podeAssistir} onClick={p.assistir}>
+              <IconePlay tamanho={30} /> {p.rotulo}
               {p.faltam > 0 && <small>faltam {p.faltam} min</small>}
               {p.fracao > 0 && <span className="tvf-barra" aria-hidden="true"><i style={{ width: `${Math.round(p.fracao * 100)}%` }} /></span>}
             </button>
@@ -123,8 +132,8 @@ export function FichaTv(p: DadosDaFicha) {
         </section>
         {p.serie && p.episodios.length > 0 && <Episodios {...p} />}
         {p.fontes}
-        {!p.carregando && <Parecidos type={p.type} id={p.id} />}
-        {p.elenco.length > 0 && (
+        {resto && <Parecidos type={p.type} id={p.id} />}
+        {resto && p.elenco.length > 0 && (
           <section className="tvf-bloco">
             <h2>Elenco</h2>
             <Fila className="tvf-elenco">
@@ -145,6 +154,9 @@ export function FichaTv(p: DadosDaFicha) {
   );
 }
 
+/** Quantos episódios já estão na página além do que está em foco (cabem 4 e meio na tela). */
+const EPISODIOS_ALEM = 8;
+
 function Episodios({ temporadas, temporada, aoTemporada, episodios, aoEpisodio, aoMarcarEpisodio, fundo }: DadosDaFicha) {
   const caixa = useRef<HTMLElement>(null);
   const marcar = useRef(aoMarcarEpisodio);
@@ -164,8 +176,15 @@ function Episodios({ temporadas, temporada, aoTemporada, episodios, aoEpisodio, 
     return () => el.removeEventListener("tv:segurar", f);
   }, []);
   const daVez = episodios.findIndex((e) => e.daVez);
+  // Uma temporada pode ter mais de cem episódios: os da frente entram na página conforme o foco anda.
+  const [foco, setFoco] = useState({ temporada, i: 0 });
+  const ate = Math.max(daVez, foco.temporada === temporada ? foco.i : 0) + EPISODIOS_ALEM;
+  const focou = (e: FocusEvent<HTMLElement>) => {
+    const i = episodios.findIndex((x) => x.id === (e.target as HTMLElement).dataset.ep);
+    if (i >= 0) setFoco((f) => (f.temporada === temporada && f.i >= i ? f : { temporada, i }));
+  };
   return (
-    <section ref={caixa} className="tvf-bloco tvf-episodios" data-tv-pilha="" data-tv-aberta="">
+    <section ref={caixa} className="tvf-bloco tvf-episodios" data-tv-pilha="" data-tv-aberta="" onFocus={focou}>
       <div className="tvf-cabeca"><h2>Episódios</h2><small>Segure OK para marcar como visto</small></div>
       {temporadas.length > 1 && (
         <Fila rotulo="Temporadas" className="tvf-temporadas">
@@ -173,11 +192,11 @@ function Episodios({ temporadas, temporada, aoTemporada, episodios, aoEpisodio, 
         </Fila>
       )}
       <Fila key={temporada} rotulo="Episódios">
-        {episodios.map((e, i) => (
+        {episodios.slice(0, ate + 1).map((e, i) => (
           <button key={e.id} type="button" className={`tvf-ep${e.assistido ? " visto" : ""}`} data-ep={e.id} data-visto={e.assistido ? "1" : "0"} data-tv-segura=""
             aria-current={i === daVez ? "true" : undefined} onClick={() => aoEpisodio(e.id)}>
             <span className="tvf-ep-img">
-              {e.imagem || fundo ? <img className={e.imagem ? "" : "fraca"} src={imagemPara(e.imagem || fundo || "", "fundo")} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : null}
+              {e.imagem || fundo ? <img className={e.imagem ? "" : "fraca"} src={imagemPara(e.imagem || fundo || "", "cartao")} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : null}
               {!e.imagem && <em>{e.numero ?? "•"}</em>}
               {e.assistido ? <b className="tvf-ep-selo">✓ Visto</b> : e.daVez ? <b className="tvf-ep-selo vez">▶ Próximo</b> : null}
               {e.fracao > 0 && !e.assistido && <i className="tvc-progresso"><b style={{ width: `${Math.round(e.fracao * 100)}%` }} /></i>}
@@ -198,7 +217,7 @@ function Parecidos({ type, id }: { type: string; id: string }) {
     let vivo = true;
     setItens([]);
     // Depois da ficha e das fontes: não disputa a internet com o Assistir.
-    const espera = window.setTimeout(() => { void parecidosCom(type, id).then((r) => { if (vivo) setItens(r.itens.slice(0, 20)); }).catch(() => undefined); }, 1200);
+    const espera = window.setTimeout(() => { void parecidosCom(type, id).then((r) => { if (vivo) setItens(r.itens.slice(0, 20)); }).catch(() => undefined); }, 400);
     return () => { vivo = false; window.clearTimeout(espera); };
   }, [type, id]);
   if (itens.length < 4) return null;

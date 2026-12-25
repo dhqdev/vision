@@ -208,8 +208,8 @@ function irmao(pai: Element, el: Element, passo: 1 | -1): HTMLElement | null {
   return null;
 }
 
-/** O que está escolhido num grupo (a aba aberta, a pílula ligada, o canal no ar). */
-const ESCOLHIDO = "[aria-current='page'],[aria-selected='true'],[aria-pressed='true'],[role='radio'][aria-checked='true']";
+/** O que está escolhido num grupo (a aba aberta, a pílula ligada, o canal no ar, o episódio da vez). */
+const ESCOLHIDO = "[aria-current='page'],[aria-current='true'],[aria-selected='true'],[aria-pressed='true'],[role='radio'][aria-checked='true']";
 
 /** Onde o foco cai ao entrar num grupo (linha, coluna, painel) vindo de `de`. */
 function entrar(grupo: Element, de: DOMRect, d: Direcao): HTMLElement | null {

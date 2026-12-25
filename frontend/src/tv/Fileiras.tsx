@@ -2,8 +2,12 @@
  * As fileiras da TV. O cartão em foco fica sempre no mesmo lugar (no canto
  * esquerdo) e as fileiras andam por baixo dele, como na Netflix e no Prime
  * Video. As medidas são fixas (área de 1920 x 1080), então andar não mede nada:
- * só troca o transform da fileira e da lista. Longe do foco, a fileira guarda o
- * lugar vazia, e só os cartões perto da tela têm imagem.
+ * só troca o transform da fileira e da lista.
+ *
+ * Só existe na página o que está à vista e o passo seguinte: as fileiras de baixo
+ * e os cartões da direita entram conforme o foco chega perto. A TV leva tanto
+ * tempo montando um cartão escondido quanto um que se vê, e com tudo montado cada
+ * troca de tela segurava a página por meio segundo.
  */
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent } from "react";
 import { imagemPara } from "../lib/imagens";
@@ -27,6 +31,8 @@ export interface CartaoTv {
   aoAbrir: () => void;
   /** Segurar o OK: as opções do cartão. */
   aoSegurar?: () => void;
+  /** O controle parou no cartão: o que ele abre já pode ir sendo buscado (os de título fazem isso sozinhos). */
+  aoParar?: () => void;
 }
 
 export interface LinhaTv {
@@ -49,6 +55,10 @@ const MEDIDAS: Record<FormatoTv, { w: number; h: number; vao: number; embaixo: n
   grade: { w: 214, h: 321, vao: 30, embaixo: 96 },
 };
 const TITULO = 58;
+/** A altura da tela. */
+const ALTO = 1080;
+/** Fileiras acima do foco que continuam montadas: voltando a elas, o foco cai onde estava. */
+const ACIMA = 3;
 /** Do menu até a margem da direita. */
 const VISIVEL = 1920 - 168 - 56;
 export const POR_LINHA = 7;
@@ -74,7 +84,7 @@ function ImagemLarga({ c }: { c: CartaoTv }) {
     return () => { vivo = false; };
   }, [dada, m]);
   const larga = dada || achada;
-  if (larga) return <Img src={imagemPara(larga, "fundo") ?? larga} />;
+  if (larga) return <Img src={imagemPara(larga, "cartao") ?? larga} />;
   return m?.poster ? <Img src={imagemPara(m.poster, "capa") ?? m.poster} classe="so-capa" /> : null;
 }
 
@@ -84,7 +94,7 @@ function Img({ src, classe }: { src: string; classe?: string }) {
   return <img className={classe} src={src} alt="" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setQuebrou(true)} />;
 }
 
-function Cartao({ c, formato, posicao, coluna, comImagem }: { c: CartaoTv; formato: FormatoTv; posicao: number; coluna: number; comImagem: boolean }) {
+const Cartao = memo(function Cartao({ c, formato, posicao, coluna, comImagem }: { c: CartaoTv; formato: FormatoTv; posicao: number; coluna: number; comImagem: boolean }) {
   const m = MEDIDAS[formato];
   const raiz = useRef<HTMLButtonElement>(null);
   const segurar = c.aoSegurar;
@@ -109,16 +119,25 @@ function Cartao({ c, formato, posicao, coluna, comImagem }: { c: CartaoTv; forma
       {formato === "grade" && <span className="tvc-nome"><strong>{c.nome}</strong>{c.linha && <small>{c.linha}</small>}</span>}
     </button>
   );
-}
+});
 
-const Fileira = memo(function Fileira({ l, n, perto, passou, visivel, aoFocar }: { l: LinhaTv; n: number; perto: boolean; passou: boolean; visivel: number; aoFocar: (n: number, c: CartaoTv) => void }) {
-  const [col, setCol] = useState(0);
+const Fileira = memo(function Fileira({ l, n, perto, passou, visivel, aVoltar, aoFocar }: {
+  l: LinhaTv; n: number; perto: boolean; passou: boolean; visivel: number;
+  /** O cartão onde o foco vai cair (voltando a esta tela): a fileira já nasce nele. */
+  aVoltar?: string;
+  aoFocar: (n: number, c: CartaoTv) => void;
+}) {
+  const [focado, setCol] = useState(0);
+  /** Quantos cartões já entraram na página; os que entraram ficam. */
+  const montados = useRef(0);
+  const col = aVoltar ? Math.max(0, l.itens.findIndex((c) => c.chave === aVoltar)) : focado;
   const m = MEDIDAS[l.formato];
   const passo = m.w + m.vao;
   const maximo = Math.max(0, l.itens.length * passo - m.vao - visivel);
   const x = Math.min(Math.min(col, Math.max(0, l.itens.length - 1)) * passo, maximo);
   const cabem = Math.ceil(visivel / passo) + 1;
   const primeira = Math.floor(x / passo);
+  montados.current = Math.max(montados.current, primeira + cabem + 2);
   const focou = (e: FocusEvent<HTMLElement>) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-c]");
     if (!b) return;
@@ -134,7 +153,7 @@ const Fileira = memo(function Fileira({ l, n, perto, passou, visivel, aoFocar }:
         ? l.pendente && perto && <div className="tv-trilho tv-esqueleto" aria-hidden="true">{Array.from({ length: cabem }, (_, i) => <span key={i} style={{ width: m.w, height: m.h, marginRight: m.vao }} />)}</div>
         : (
           <div className="tv-trilho" data-tv-linha="" data-tv-memoria={l.emGrade ? undefined : ""} onFocus={focou} style={{ transform: `translate3d(${-x}px,0,0)` }}>
-            {l.itens.map((c, i) => (
+            {l.itens.slice(0, montados.current).map((c, i) => (
               <Cartao key={c.chave} c={c} formato={l.formato} coluna={i} posicao={l.formato === "ranking" ? i + 1 : 0} comImagem={i >= primeira - 2 && i <= primeira + cabem + 1} />
             ))}
           </div>
@@ -202,10 +221,17 @@ export function Fileiras({ linhas, base, baseAlto, noAlto, acima, visivel = VISI
     if (el) focar(el, { rolar: false });
   }, [linhas, aVoltar]);
   const y = (noAlto ? baseAlto ?? base : base) - (topos[n] ?? 0);
+  // Primeiro só o que se vê; com a tela no lugar, também a fileira seguinte, já com as imagens.
+  const [assentou, setAssentou] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setAssentou(true), 600); return () => window.clearTimeout(t); }, []);
+  let ultima = n + 1;
+  while (ultima + 1 < linhas.length && topos[ultima + 1] + y < ALTO) ultima++;
+  if (assentou) ultima++;
   return (
     <div ref={raiz} className="tv-lista" data-tv-pilha="" data-tv-parado="" data-tv-cima={acima} style={{ transform: `translate3d(0,${y}px,0)` }}>
-      {linhas.map((l, i) => (
-        <Fileira key={l.chave} l={l} n={i} perto={Math.abs(i - n) <= 3 || i === aVoltar} passou={!noAlto && i < n} visivel={visivel} aoFocar={focou} />
+      {linhas.slice(0, Math.max(ultima, aVoltar) + 1).map((l, i) => (
+        <Fileira key={l.chave} l={l} n={i} perto={(i >= n - ACIMA && i <= ultima) || i === aVoltar} passou={!noAlto && i < n} visivel={visivel}
+          aVoltar={i === aVoltar ? volta.current?.cartao : undefined} aoFocar={focou} />
       ))}
     </div>
   );

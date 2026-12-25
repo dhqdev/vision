@@ -4,8 +4,9 @@
  * (nele dá para falar o nome).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { del, get } from "../api";
+import { del } from "../api";
 import { useBiblioteca } from "../lib/biblioteca";
+import { mudarLembrado, useLembrado } from "../lib/lembrado";
 import { generoDaBusca, titulosDoGenero } from "../lib/porGenero";
 import { esquecerBuscaGuardada, guardarBusca, useBusca } from "../lib/buscar";
 import { rotuloTipo } from "../components/Cartoes";
@@ -19,6 +20,8 @@ import { aoTeclar, ehCampo } from "./controle";
 import { useOpcoes } from "./OpcoesTv";
 import { FundoTv } from "./Vitrine";
 
+const HISTORICO = "/api/search/history";
+const NENHUMA: string[] = [];
 const LETRAS = "abcdefghijklmnopqrstuvwxyz1234567890".split("");
 /** A área dos resultados: 5 capas por linha. */
 const LARGURA = 1190;
@@ -30,11 +33,12 @@ export function BuscaTv({ route }: { route: Route }) {
   const t = termo.trim();
   const { achados, erro } = useBusca(t);
   const [doGenero, setDoGenero] = useState<{ t: string; itens: MetaPreview[] } | null>(null);
-  const [recentes, setRecentes] = useState<string[]>([]);
+  const historico = useLembrado<{ history: string[] | null }>(HISTORICO);
+  const [limpas, setLimpas] = useState(false);
+  const recentes = limpas ? NENHUMA : historico.data?.history ?? NENHUMA;
   const [meta, setMeta] = useState<MetaPreview | null>(null);
   const { abrir, painel } = useOpcoes();
   useAquecerParado(meta);
-  useEffect(() => { void get<{ history: string[] }>("/api/search/history").then((r) => setRecentes(r.history ?? [])).catch(() => undefined); }, []);
 
   // Abriu um resultado e voltou: a busca continua como estava.
   useEffect(() => {
@@ -59,7 +63,7 @@ export function BuscaTv({ route }: { route: Route }) {
       const out: LinhaTv[] = [];
       if (recentes.length) {
         const itens: CartaoTv[] = recentes.slice(0, 7).map((r, i) => ({ chave: r, nome: r, cores: i % 2 ? ["#2a2147", "#1d1a33"] as const : ["#232a47", "#191d33"] as const, aoAbrir: () => setTermo(r) }));
-        itens.push({ chave: "limpar", nome: "Limpar as buscas", cores: ["#2b2b33", "#1c1c22"], aoAbrir: () => { setRecentes([]); esquecerBuscaGuardada(); void del("/api/search/history").catch(() => undefined); } });
+        itens.push({ chave: "limpar", nome: "Limpar as buscas", cores: ["#2b2b33", "#1c1c22"], aoAbrir: () => { setLimpas(true); mudarLembrado(HISTORICO, () => ({ history: [] })); esquecerBuscaGuardada(); void del(HISTORICO).catch(() => undefined); } });
         out.push(...emLinhas("recentes", itens, 4, "genero", "Buscas recentes"));
       }
       out.push(...emLinhas("generos", GENEROS.filter((g) => g.id !== "kids").map((g) => ({ chave: g.id, nome: g.nome, cores: g.cor, aoAbrir: () => setTermo(g.nome) })), 4, "genero", "Explorar por gênero"));

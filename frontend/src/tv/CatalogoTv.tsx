@@ -4,21 +4,23 @@
  * As rotas são as do Descobrir: /api/catalogs, /api/board e /api/catalog.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { enc, get } from "../api";
+import { errorMessage } from "../api";
 import { CuboCarregando } from "../components/Carregando";
 import { nomeDoGenero } from "../components/BarraGeneros";
 import { chaveCatalogo } from "../components/FileiraCatalogo";
 import { secaoDoDescobrir } from "../components/shell/secao";
 import { Sorteio } from "../components/Sorteio";
-import { useLoad } from "../components/ui";
 import { useBoard, visiveis } from "../lib/board";
 import { useBiblioteca } from "../lib/biblioteca";
+import { useCatalogos } from "../lib/catalogos";
+import { adiantar, lembrado, pedirLembrado } from "../lib/lembrado";
 import { nomeCatalogo, nomesUnicos } from "../lib/nomes";
 import { titulosDoGenero } from "../lib/porGenero";
 import { generoDoNome, generoPorId, type Genero } from "../onboarding/generos";
 import { useGostos } from "../perfis/gostos";
 import { navigate, replaceRoute, withQuery, type Route } from "../router";
 import type { CatalogInfo, CatalogRow, MetaPreview } from "../types";
+import { boardDaSecao, destaqueDa, FRESCO, paginaDoCatalogo } from "./adiantar";
 import { Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
 import { useFicha } from "./ficha";
 import { GradeTv } from "./GradeTv";
@@ -33,10 +35,10 @@ const CORES: readonly (readonly [string, string])[] = [["#4f46e5", "#1e1b4b"], [
 
 export function CatalogoTv({ route }: { route: Route }) {
   const secao = secaoDoDescobrir(route) || "movie";
-  const catalogs = useLoad(() => get<{ catalogs: CatalogInfo[] }>(withQuery("/api/catalogs", { section: secao })), [secao]);
-  const lista = useMemo(() => (catalogs.data?.catalogs ?? []).filter((c) => c.boardEligible || c.supportsGenre), [catalogs.data]);
+  const catalogs = useCatalogos(secao);
+  const lista = useMemo(() => (catalogs.data ?? []).filter((c) => c.boardEligible || c.supportsGenre), [catalogs.data]);
   const escolhido = route.query.get("catalog") ?? "";
-  if (escolhido) return <UmCatalogo key={`${secao}/${escolhido}`} secao={secao} chave={escolhido} genero={route.query.get("genre") ?? ""} lista={lista} carregando={catalogs.loading && !catalogs.data} />;
+  if (escolhido) return <UmCatalogo key={`${secao}/${escolhido}`} secao={secao} chave={escolhido} genero={route.query.get("genre") ?? ""} lista={lista} carregando={catalogs.loading} />;
   return <Secao key={secao} secao={secao} lista={lista} />;
 }
 
@@ -46,26 +48,19 @@ function comGenero(lista: CatalogInfo[]): CatalogInfo | null {
   return cands.find((c) => c.boardEligible) ?? cands[0] ?? null;
 }
 
-let sorteio = -1;
-
 function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
   useBiblioteca();
-  const board = useBoard({ section: secao, limit: 20 });
+  const board = useBoard(boardDaSecao(secao), FRESCO);
   const rows = useMemo(() => visiveis(board.rows ?? []), [board.rows]);
   const { abrir, painel } = useOpcoes();
   const [noAlto, setNoAlto] = useState(true);
   const [emFoco, setEmFoco] = useState<CartaoTv | null>(null);
   const [sorteando, setSorteando] = useState(false);
 
-  const destaque = useMemo(() => {
-    const com = rows.flatMap((r) => r.items.slice(0, 5)).filter((m) => m.background).slice(0, 10);
-    if (!com.length) return rows.find((r) => r.items.length)?.items[0] ?? null;
-    if (sorteio < 0) sorteio = Math.floor(Math.random() * 1000);
-    return com[sorteio % com.length];
-  }, [rows]);
+  const destaque = useMemo(() => destaqueDa(secao, rows), [secao, rows]);
   const doDestaque = useFicha(destaque, 0);
   const ficha = useFicha(noAlto ? null : emFoco?.meta ?? null);
-  useAquecerParado(noAlto ? null : emFoco?.meta);
+  useAquecerParado(noAlto ? null : emFoco?.meta, undefined, noAlto ? undefined : emFoco?.aoParar);
 
   const filas = useFilasDoGosto(secao);
   const linhas = useMemo<LinhaTv[]>(() => {
@@ -78,6 +73,7 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
         itens: (g.genres ?? []).map((nome, i) => ({
           chave: nome, nome: nomeDoGenero(nome), cores: generoDoNome(nome)?.cor ?? CORES[i % CORES.length],
           aoAbrir: () => navigate(withQuery("/discover", { section: secao, catalog: chaveCatalogo(g), genre: nome })),
+          aoParar: () => void adiantar(paginaDoCatalogo(g, nome)),
         })),
       });
     }
@@ -87,7 +83,7 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
     if (lista.length > 1) {
       out.push({
         chave: "listas", titulo: "Todas as listas", formato: "genero",
-        itens: lista.map((c, i) => ({ chave: chaveCatalogo(c), nome: nomes.get(c) ?? nomeCatalogo(c.name), cores: CORES[(i + 2) % CORES.length], aoAbrir: () => navigate(withQuery("/discover", { section: secao, catalog: chaveCatalogo(c) })) })),
+        itens: lista.map((c, i) => ({ chave: chaveCatalogo(c), nome: nomes.get(c) ?? nomeCatalogo(c.name), cores: CORES[(i + 2) % CORES.length], aoAbrir: () => navigate(withQuery("/discover", { section: secao, catalog: chaveCatalogo(c) })), aoParar: () => void adiantar(paginaDoCatalogo(c)) })),
       });
     }
     return out;
@@ -98,13 +94,15 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
   if (board.error && !board.rows) {
     return <div className="tv-tela tv-vazia"><h1>Não deu para carregar {NOME[secao]?.toLowerCase()}</h1><p>{board.error}</p><button type="button" className="tv-botao principal" onClick={board.reload}>Tentar de novo</button></div>;
   }
-  if (!linhas.some((l) => !l.pendente)) return <div className="tv-tela tv-vazia"><CuboCarregando texto={`Abrindo ${NOME[secao]?.toLowerCase() ?? "a seção"}`} /></div>;
+  // Os gêneros costumam chegar antes dos títulos: a tela espera por eles, senão o foco caía num gênero e o destaque nem aparecia.
+  const chegando = !rows.some((r) => r.items.length) && (board.loading || rows.some((r) => r.pending));
+  if (chegando || !linhas.some((l) => !l.pendente)) return <div className="tv-tela tv-vazia"><CuboCarregando texto={`Abrindo ${NOME[secao]?.toLowerCase() ?? "a seção"}`} /></div>;
 
   const meta = emFoco?.meta;
   const fundoDoDestaque = doDestaque?.backdrop || destaque?.background;
   return (
     <div className={`tv-tela tv-vitrines${noAlto ? " no-alto" : ""}`} onScroll={(e) => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; }}>
-      <FundoTv src={noAlto || !meta ? fundoDoDestaque : ficha?.backdrop || meta.background} apagado={!noAlto && !meta} />
+      <FundoTv src={noAlto || !meta ? fundoDoDestaque : ficha?.backdrop || meta.background} esperando={(noAlto || !meta ? doDestaque : ficha) === undefined} apagado={!noAlto && !meta} />
       <div className="tv-heroi" onFocus={() => { setNoAlto(true); guardarLugar(`secao/${secao}`, null); }}>
         {destaque && (
           <Vitrine grande item={{ meta: destaque }} ficha={doDestaque} selo={NOME[secao]}
@@ -128,18 +126,25 @@ const IconeDado = () => (
 );
 
 /** "Porque você curte ...": até 3 gêneros favoritos do perfil, só do tipo da seção. */
+const filasDaVisita = new Map<string, { g: Genero; itens: MetaPreview[] }[]>();
 function useFilasDoGosto(secao: string) {
   const gostos = useGostos();
-  const [filas, setFilas] = useState<{ g: Genero; itens: MetaPreview[] }[]>([]);
-  const chave = gostos.join();
+  const chave = `${secao}|${gostos.join()}`;
+  const [filas, setFilas] = useState(() => filasDaVisita.get(chave) ?? []);
   useEffect(() => {
     if (secao !== "movie" && secao !== "series") return;
+    const prontas = filasDaVisita.get(chave);
+    if (prontas) { setFilas(prontas); return; }
     let vivo = true;
     const gs = gostos.map(generoPorId).filter((g): g is Genero => !!g).slice(0, 3);
     void Promise.all(gs.map(async (g) => ({ g, itens: (await titulosDoGenero(g, [secao]).catch(() => [] as MetaPreview[])).slice(0, 20) })))
-      .then((l) => { if (vivo) setFilas(l.filter((f) => f.itens.length >= 4)); });
+      .then((l) => {
+        const boas = l.filter((f) => f.itens.length >= 4);
+        if (boas.length) filasDaVisita.set(chave, boas);
+        if (vivo) setFilas(boas);
+      });
     return () => { vivo = false; };
-  }, [chave, secao]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chave]); // eslint-disable-line react-hooks/exhaustive-deps
   return filas;
 }
 
@@ -173,18 +178,25 @@ function UmCatalogo({ secao, chave, genero, lista, carregando }: { secao: string
   );
 }
 
+interface Paginas { de: string; itens: MetaPreview[]; proxima: number | null; erro: string | null }
+const VAZIA: MetaPreview[] = [];
 function usePaginas(c: CatalogInfo | null, genero: string) {
-  const [estado, setEstado] = useState<{ de: string; itens: MetaPreview[]; proxima: number | null; erro: string | null }>({ de: "", itens: [], proxima: 0, erro: null });
+  const [estado, setEstado] = useState<Paginas>({ de: "", itens: VAZIA, proxima: 0, erro: null });
   const [vez, setVez] = useState(0);
   const pedindo = useRef("");
   const de = c ? `${chaveCatalogo(c)}|${genero}|${vez}` : "";
-  const atual = estado.de === de ? estado : { de, itens: [] as MetaPreview[], proxima: 0 as number | null, erro: null as string | null };
+  /** A primeira página já veio (a pessoa parou no cartão deste gênero, ou esteve aqui agora há pouco): a grade abre com ela. */
+  const adiantada = useMemo(() => {
+    const r = c && !vez ? lembrado<{ row: CatalogRow }>(paginaDoCatalogo(c, genero), FRESCO) : undefined;
+    return r?.row.items.length ? r.row.items : VAZIA;
+  }, [de]); // eslint-disable-line react-hooks/exhaustive-deps
+  const atual: Paginas = estado.de === de ? estado : { de, itens: adiantada, proxima: 0, erro: null };
   const buscar = useCallback((skip: number) => {
     if (!c) return;
     const k = `${de}|${skip}`;
     if (pedindo.current === k) return;
     pedindo.current = k;
-    get<{ row: CatalogRow }>(withQuery(`/api/catalog/${enc(c.addon.key)}/${enc(c.type)}/${enc(c.id)}`, { genre: genero, skip: skip || undefined }))
+    pedirLembrado<{ row: CatalogRow }>(paginaDoCatalogo(c, genero, skip), skip || vez ? 0 : FRESCO)
       .then(({ row }) => setEstado((e) => {
         const antes = e.de === de ? e.itens : [];
         const vistos = new Set(antes.map((m) => `${m.type}/${m.id}`));
@@ -192,7 +204,7 @@ function usePaginas(c: CatalogInfo | null, genero: string) {
         const proxima = c.supportsSkip && row.hasMore && novos.length && row.nextSkip ? row.nextSkip : null;
         return { de, itens: [...antes, ...novos], proxima, erro: row.error && !antes.length ? "O catálogo está demorando." : null };
       }))
-      .catch((e: unknown) => setEstado((x) => ({ de, itens: x.de === de ? x.itens : [], proxima: null, erro: e instanceof Error ? e.message : "Tente de novo em instantes." })));
+      .catch((e: unknown) => setEstado((x) => ({ de, itens: x.de === de ? x.itens : [], proxima: null, erro: errorMessage(e) })));
   }, [de]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (de) buscar(0); }, [de, buscar]);
   const mais = useCallback(() => { if (atual.itens.length && atual.proxima) buscar(atual.proxima); }, [atual.itens.length, atual.proxima, buscar]);

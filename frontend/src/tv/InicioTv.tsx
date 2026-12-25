@@ -9,26 +9,39 @@ import { rotuloTipo } from "../components/Cartoes";
 import { CuboCarregando } from "../components/Carregando";
 import { IconeInfo, IconeMais, IconeOk, IconePlay } from "../components/Icones";
 import { nomeDoServico, useServicos } from "../components/Streamings";
-import { abrirTitulo, assistir } from "../lib/abrir";
+import { assistir, lembrarPrevia } from "../lib/abrir";
 import { aquecer } from "../lib/aquecer";
 import { alternarNaLista, naLista } from "../lib/biblioteca";
 import { chaveDe, fracaoAssistida, rotuloEpisodio, useInicio, videoGuardado } from "../lib/inicio";
+import { adiantar } from "../lib/lembrado";
 import { nomeCatalogo } from "../lib/nomes";
 import { navigate } from "../router";
 import type { CatalogRow, LibraryItem, MetaPreview } from "../types";
+import { FRESCO, titulosDoServico } from "./adiantar";
 import { Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
-import { useFicha } from "./ficha";
+import { abrirNaTv, comFicha, useFicha } from "./ficha";
 import { guardarLugar } from "./lugares";
 import { useOpcoes, type Opcoes } from "./OpcoesTv";
 import { FundoTv, Vitrine, type NaVitrine } from "./Vitrine";
 
 /** Um título dos catálogos, em cartão. */
 export function cartaoDe(m: MetaPreview, opcoes: (o: Opcoes) => void): CartaoTv {
-  return { chave: chaveDe(m), nome: m.name, meta: m, linha: m.releaseInfo, aoAbrir: () => abrirTitulo(m), aoSegurar: () => opcoes({ meta: m }) };
+  return { chave: chaveDe(m), nome: m.name, meta: m, linha: m.releaseInfo, aoAbrir: () => abrirNaTv(m), aoSegurar: () => opcoes({ meta: m }) };
 }
+
+/** As fileiras já feitas: quando chega mais um catálogo, as outras não são refeitas nem redesenhadas. */
+const feitas = new WeakMap<CatalogRow, { opcoes: unknown; linha: LinhaTv }>();
 
 /** A fileira de um catálogo. As capas em pé e as largas se alternam sozinhas pelo que o catálogo traz. */
 export function linhaDoCatalogo(row: CatalogRow, opcoes: (o: Opcoes) => void): LinhaTv {
+  const feita = feitas.get(row);
+  if (feita && feita.opcoes === opcoes) return feita.linha;
+  const linha = fazerLinha(row, opcoes);
+  feitas.set(row, { opcoes, linha });
+  return linha;
+}
+
+function fazerLinha(row: CatalogRow, opcoes: (o: Opcoes) => void): LinhaTv {
   const larguras = row.items.slice(0, 12).filter((m) => m.background || m.posterShape === "landscape").length;
   const formato = row.pending || larguras >= Math.min(6, row.items.length) ? "deitado" : "capa";
   const detalhe = veFontes() ? ` · ${row.addon.name}` : "";
@@ -41,31 +54,31 @@ export function BotoesDoDestaque({ m, aoFocar }: { m: MetaPreview; aoFocar?: () 
   const guardado = naLista(m.type, m.id);
   return (
     <>
-      <button type="button" className="tv-botao principal" onFocus={aoFocar} onClick={() => assistir(m.type, m.id, undefined, m.releaseInfo)}><IconePlay tamanho={30} /> Assistir</button>
-      <button type="button" className="tv-botao" onFocus={aoFocar} onClick={() => abrirTitulo(m)}><IconeInfo tamanho={30} /> Mais informações</button>
+      <button type="button" className="tv-botao principal" onFocus={aoFocar} onClick={() => { lembrarPrevia(comFicha(m)); assistir(m.type, m.id, undefined, m.releaseInfo); }}><IconePlay tamanho={30} /> Assistir</button>
+      <button type="button" className="tv-botao" onFocus={aoFocar} onClick={() => abrirNaTv(m)}><IconeInfo tamanho={30} /> Mais informações</button>
       <button type="button" className="tv-botao redondo" onFocus={aoFocar} aria-label={guardado ? "Tirar da Minha lista" : "Pôr na Minha lista"} aria-pressed={guardado}
         onClick={() => { void alternarNaLista(m).catch(() => undefined); }}>{guardado ? <IconeOk tamanho={30} /> : <IconeMais tamanho={30} />}</button>
     </>
   );
 }
 
-/** O cartão em que o controle parou por um instante já vai sendo preparado: a ficha abre na hora. */
-export function useAquecerParado(m: MetaPreview | null | undefined, video?: string) {
+/** O cartão em que o controle parou por um instante já vai sendo preparado: a ficha (ou o gênero, o streaming) abre na hora. */
+export function useAquecerParado(m: MetaPreview | null | undefined, video?: string, aoParar?: () => void) {
   useEffect(() => {
-    if (!m) return;
-    const t = window.setTimeout(() => aquecer(m.type, m.id, { ano: m.releaseInfo, video }), 900);
+    if (!m && !aoParar) return;
+    const t = window.setTimeout(() => { if (aoParar) aoParar(); else if (m) aquecer(m.type, m.id, { ano: m.releaseInfo, video }); }, aoParar ? 450 : 900);
     return () => window.clearTimeout(t);
-  }, [m, video]);
+  }, [m, video, aoParar]);
 }
 
 export function InicioTv() {
-  const { board, rows, semAddons, destaque, pt, fichaPronta, continuar, dispensar, ranking, fileirasGenero, parecidos } = useInicio();
+  const { board, rows, semAddons, destaque, pt, fichaPronta, continuar, dispensar, ranking, fileirasGenero, parecidos } = useInicio(FRESCO);
   const servicos = useServicos();
   const { abrir, painel } = useOpcoes();
   const [noAlto, setNoAlto] = useState(true);
   const [emFoco, setEmFoco] = useState<CartaoTv | null>(null);
   const ficha = useFicha(noAlto ? null : emFoco?.meta ?? null);
-  useAquecerParado(noAlto ? null : emFoco?.meta);
+  useAquecerParado(noAlto ? null : emFoco?.meta, undefined, noAlto ? undefined : emFoco?.aoParar);
 
   const tirar = useRef(dispensar);
   tirar.current = dispensar;
@@ -79,7 +92,7 @@ export function InicioTv() {
           const video = videoGuardado(it);
           return {
             chave: chaveDe(it), nome: it.name, meta, linha: rotuloEpisodio(it) ?? rotuloTipo(it.type), progresso: fracaoAssistida(it),
-            aoAbrir: () => assistir(it.type, it.id, video), aoSegurar: () => abrir({ meta, video, aoTirar: () => void tirar.current(it) }),
+            aoAbrir: () => { lembrarPrevia(comFicha(meta)); assistir(it.type, it.id, video); }, aoSegurar: () => abrir({ meta, video, aoTirar: () => void tirar.current(it) }),
           };
         }),
       });
@@ -90,7 +103,7 @@ export function InicioTv() {
     if (servicos?.length) {
       out.push({
         chave: "streaming", titulo: "Navegar por streaming", formato: "servico",
-        itens: servicos.map((s) => ({ chave: String(s.id), nome: nomeDoServico(s), imagem: s.logo, aoAbrir: () => navigate(`/streaming/${s.id}`) })),
+        itens: servicos.map((s) => ({ chave: String(s.id), nome: nomeDoServico(s), imagem: s.logo, aoAbrir: () => navigate(`/streaming/${s.id}`), aoParar: () => void adiantar(titulosDoServico(s.id)) })),
       });
     }
     for (const { g, itens } of fileirasGenero) out.push({ chave: `g/${g.id}`, titulo: `Porque você curte ${g.nome}`, formato: "deitado", itens: itens.map((m) => cartaoDe(m, abrir)) });
@@ -119,7 +132,7 @@ export function InicioTv() {
   const heroi: NaVitrine | null = destaque && fichaPronta ? { meta: { ...destaque, name: pt?.title || destaque.name } } : null;
   return (
     <div className={`tv-tela tv-vitrines${noAlto ? " no-alto" : ""}`} onScroll={(e) => { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; }}>
-      <FundoTv src={noAlto || meta ? fundo : pt?.backdrop || destaque?.background} apagado={!noAlto && !meta} />
+      <FundoTv src={noAlto || meta ? fundo : pt?.backdrop || destaque?.background} esperando={noAlto || !meta ? !fichaPronta : ficha === undefined} apagado={!noAlto && !meta} />
       <div ref={alto} className="tv-heroi" onFocus={() => { setNoAlto(true); guardarLugar("inicio", null); }}>
         {destaque && <Vitrine grande item={heroi ?? { meta: { ...destaque, name: "" } }} ficha={heroi ? pt : undefined}
           selo={heroi ? <>{destaque.type === "series" ? "Série" : "Filme"} em destaque</> : undefined} acoes={<BotoesDoDestaque m={destaque} />} />}

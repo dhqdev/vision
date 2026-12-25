@@ -483,6 +483,22 @@ async function todasAsTelas(tela) {
   confere('Voltar fecha o sorteio', await tela.vision(`return !document.querySelector('.sorteio') && location.hash.indexOf('/discover') === 1`));
   await existe('o gênero Drama', '.tvc-genero', 'Drama'); await espera(1500); await olhar('genero');
 
+  // Abrir um título e voltar deixa a pessoa no mesmo cartão: na grade e no fim de uma fileira.
+  const onde = () => tela.vision(`var e = document.activeElement, r = e.getBoundingClientRect(); return { nome: e.classList.contains('tvc') ? e.getAttribute('aria-label') || e.textContent : '', aVista: r.left >= 0 && r.right <= 1925 && r.top >= 0 && r.top < 1000 }`);
+  const abreEVolta = async (nome) => {
+    const antes = await onde();
+    await tela.tecla(T.OK); const abriu = await ate(() => tela.vision(`return !!document.querySelector('.tvf-botoes')`), 15000); await espera(900);
+    await tela.tecla(T.VOLTAR); await ate(() => tela.vision(`return !document.querySelector('.tvf-botoes')`), 8000); await espera(900);
+    const depois = await onde(); confere(`${nome}: abrir e voltar fica no mesmo título`, !!antes.nome && abriu && depois.aVista && depois.nome === antes.nome, [antes, abriu, depois]);
+  };
+  for (let i = 0; i < 6 && !(await onde()).nome; i++) { await tela.tecla(T.BAIXO); await espera(250); }
+  await tela.tecla(T.DIR); await tela.tecla(T.DIR); await espera(300); await abreEVolta('grade');
+  // Uma fileira de títulos: na do "Continuar assistindo" o OK já toca, sem passar pela ficha.
+  await ir('/'); await parar('.tv-heroi .tv-vitrine-acoes button');
+  const longe = () => tela.vision(`return document.activeElement.getAttribute('data-c') === '7'`);
+  for (let l = 0; l < 5 && !(await longe()); l++) { await tela.tecla(T.BAIXO); await espera(400); for (let i = 0; i < 7; i++) { await tela.tecla(T.DIR); await espera(120); } }
+  await espera(500); await abreEVolta('fileira');
+
   await ir('/discover/series'); await olhar('series');
   await ir('/library'); await olhar('lista');
 
@@ -520,6 +536,14 @@ async function todasAsTelas(tela) {
   for (const letra of 'faro') await tocar(tela, '.tv-teclado button', letra);
   await espera(1500);
   confere('a busca acha', await ate(() => tela.vision(`return document.body.innerText.indexOf('O Farol de Vidro') >= 0`), 8000)); await olhar('busca-achou');
+  // A busca que levou a um título fica nas recentes, e "Limpar as buscas" apaga de verdade.
+  const recente = () => tela.vision(`var l = document.querySelectorAll('.tv-busca-resultados .tvc-genero'), i; for (i = 0; i < l.length; i++) if (l[i].textContent.trim() === 'faro') return true; return false`);
+  await clicar('.tv-busca-resultados .tvc'); await espera(1500); await tela.tecla(T.VOLTAR); await espera(900);
+  await ir('/'); await ir('/search');
+  for (let i = 0; i < 6 && await tela.vision(`return !!document.querySelector('.tv-busca-campo input').value`); i++) { await tocar(tela, '.tv-teclado button', 'Limpar'); await espera(500); }
+  confere('a busca fica nas recentes', await ate(recente, 6000)); await existe('Limpar as buscas', '.tvc-genero', 'Limpar as buscas'); await espera(900);
+  const sumiu = !(await recente()); await ir('/'); await ir('/search'); await espera(1200);
+  confere('Limpar as buscas apaga e elas não voltam', sumiu && !(await recente()), sumiu);
 
   await ir('/');
   confere('segurar o OK abre as opções', await tela.vision(`var c = document.querySelector('[data-tv-segura]'), e = document.createEvent('Event'); e.initEvent('tv:segurar', true, true); if (c) c.dispatchEvent(e); return c ? 1 : 0`)); await olhar('opcoes');

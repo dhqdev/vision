@@ -7,6 +7,7 @@ import { LogoTitulo } from "../components/LogoTitulo";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { rotuloTipo } from "../components/Cartoes";
 import type { MetaPreview, TmdbDetails } from "../types";
+import { imagemPara } from "../lib/imagens";
 import { enderecoDaImagem } from "./ponte";
 
 export interface NaVitrine {
@@ -19,22 +20,30 @@ export interface NaVitrine {
 const duracao = (min?: number) => (!min ? "" : min >= 60 ? `${Math.floor(min / 60)}h${min % 60 ? String(min % 60).padStart(2, "0") : ""}` : `${min} min`);
 const COR_IDADE: Record<string, string> = { L: "#0a9b4a", "10": "#0f7dc2", "12": "#d8a200", "14": "#e2711d", "16": "#c81d25", "18": "#111" };
 
-/** A imagem de fundo: a nova aparece por cima da anterior quando termina de baixar. */
-export function FundoTv({ src, apagado }: { src?: string | null; apagado?: boolean }) {
+/**
+ * A imagem de fundo: a nova aparece por cima da anterior quando termina de baixar.
+ * `esperando`: a ficha do título ainda vem, e com ela a imagem definitiva. Espera um
+ * pouco por ela em vez de baixar e abrir duas imagens de tela cheia seguidas.
+ */
+export function FundoTv({ src, esperando = false, apagado }: { src?: string | null; esperando?: boolean; apagado?: boolean }) {
   const [camadas, setCamadas] = useState<{ atual: string; antes: string }>({ atual: "", antes: "" });
   const pedida = useRef("");
+  /** Só andando de um cartão para outro é que se espera o controle parar. */
+  const naHora = useRef(true);
   useEffect(() => {
-    const url = src || "";
+    const url = imagemPara(src, "tela") ?? "";
     pedida.current = url;
+    const demora = esperando ? 500 : naHora.current ? 0 : 140;
+    naHora.current = esperando;
     if (!url) { setCamadas((c) => (c.atual ? { atual: "", antes: c.atual } : c)); return; }
     const t = window.setTimeout(() => {
       const img = new Image();
       img.referrerPolicy = "no-referrer";
       img.onload = () => { if (pedida.current === url) setCamadas((c) => (c.atual === url ? c : { atual: url, antes: c.atual })); };
       img.src = enderecoDaImagem(url);
-    }, 140);
+    }, demora);
     return () => window.clearTimeout(t);
-  }, [src]);
+  }, [src, esperando]);
   return (
     <div className={`tv-fundo${apagado ? " apagado" : ""}`} aria-hidden="true">
       {camadas.antes && camadas.antes !== camadas.atual && <img key={`a${camadas.antes}`} className="saindo" src={camadas.antes} alt="" referrerPolicy="no-referrer" />}

@@ -1,13 +1,14 @@
 /** Minha lista na TV: o Continuar assistindo e tudo o que foi guardado. As mesmas rotas do site (/api/library). */
 import { useMemo, useState } from "react";
-import { enc, get, post } from "../api";
+import { enc, post } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
-import { useLoad } from "../components/ui";
 import { abrirTitulo, assistir } from "../lib/abrir";
 import { naLista, useBiblioteca } from "../lib/biblioteca";
 import { chaveDe, fracaoAssistida, rotuloEpisodio, videoGuardado } from "../lib/inicio";
+import { mudarLembrado, useLembrado } from "../lib/lembrado";
 import { navigate } from "../router";
 import type { LibraryItem, MetaPreview } from "../types";
+import { CONTINUAR_DA_LISTA } from "./adiantar";
 import type { LinhaTv } from "./Fileiras";
 import { GradeTv } from "./GradeTv";
 import { useOpcoes } from "./OpcoesTv";
@@ -21,8 +22,8 @@ export function ListaTv() {
   const versao = useBiblioteca();
   const [tipo, setTipo] = useState("");
   const [ordem, setOrdem] = useState("lastwatched");
-  const lib = useLoad(() => get<{ items: LibraryItem[] }>(`/api/library?sort=${ordem}${tipo ? `&type=${enc(tipo)}` : ""}`), [tipo, ordem]);
-  const cw = useLoad(() => get<{ items: LibraryItem[] }>("/api/library/continue-watching"), []);
+  const lib = useLembrado<{ items: LibraryItem[] }>(`/api/library?sort=${ordem}${tipo ? `&type=${enc(tipo)}` : ""}`);
+  const cw = useLembrado<{ items: LibraryItem[] }>(CONTINUAR_DA_LISTA);
   const { abrir, painel } = useOpcoes();
   const [tirados, setTirados] = useState<Set<string>>(new Set());
 
@@ -36,6 +37,7 @@ export function ListaTv() {
         const m = meta(it);
         const tirar = () => {
           setTirados((s) => new Set(s).add(`cw/${chaveDe(it)}`));
+          mudarLembrado<{ items: LibraryItem[] }>(CONTINUAR_DA_LISTA, (d) => ({ ...d, items: d.items.filter((x) => chaveDe(x) !== chaveDe(it)) }));
           void post(`/api/library/${enc(it.type)}/${enc(it.id)}/dismiss`).catch(() => cw.reload());
         };
         return { chave: `cw/${chaveDe(it)}`, nome: it.name, meta: m, linha: rotuloEpisodio(it) ?? rotuloTipo(it.type), progresso: fracaoAssistida(it), aoAbrir: () => assistir(it.type, it.id, video), aoSegurar: () => abrir({ meta: m, video, aoTirar: tirar }) };

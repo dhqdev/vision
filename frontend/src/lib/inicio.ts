@@ -7,14 +7,14 @@
  * dele) e /api/details (o destaque em português).
  */
 import { useEffect, useMemo, useState } from "react";
-import { enc, get, post } from "../api";
-import { useLoad } from "../components/ui";
+import { enc, post } from "../api";
 import { generoDoNome, generoPorId, type Genero } from "../onboarding/generos";
 import { useGostos } from "../perfis/gostos";
 import type { CatalogRow, LibraryItem, MetaPreview, TmdbDetails } from "../types";
 import { aquecer } from "./aquecer";
 import { useBiblioteca } from "./biblioteca";
 import { useBoard, visiveis } from "./board";
+import { mudarLembrado, useLembrado } from "./lembrado";
 import { parecidosCom, titulosDoGenero } from "./porGenero";
 
 /** "tt123:1:4" → "T1 · E4" (o episódio em que parou). */
@@ -45,11 +45,19 @@ function escolherDestaque(rows: CatalogRow[], preferidos: Genero[]): MetaPreview
   return candidatos[sorteio % candidatos.length];
 }
 
-export function useInicio() {
+/** As fileiras montadas aqui (as dos gêneros e a dos parecidos) ficam de uma visita para a outra: voltando ao Início, elas já nascem no lugar. */
+let generosDaVisita: { de: string; filas: { g: Genero; itens: MetaPreview[] }[] } | null = null;
+let parecidosDaVisita: { de: string; nome: string; itens: MetaPreview[] } | null = null;
+
+const CONTINUAR = "/api/library/continue-watching?limit=20";
+const MINUTO = 60_000;
+
+/** `fresco`: por quanto tempo (ms) as fileiras que já vieram dispensam pedir de novo ao voltar para o Início. */
+export function useInicio(fresco = 0) {
   useBiblioteca();
-  const types = useLoad(() => get<{ types: string[] }>("/api/types"), []);
-  const board = useBoard({ section: "home", limit: 20 });
-  const cw = useLoad(() => get<{ items: LibraryItem[] }>("/api/library/continue-watching?limit=20"), []);
+  const types = useLembrado<{ types: string[] }>("/api/types", 10 * MINUTO);
+  const board = useBoard({ section: "home", limit: 20 }, fresco);
+  const cw = useLembrado<{ items: LibraryItem[] }>(CONTINUAR);
   const [tirados, setTirados] = useState<Set<string>>(new Set());
 
   const semAddons = !!types.data && types.data.types.length === 0;
@@ -59,14 +67,9 @@ export function useInicio() {
   const generosFav = useMemo(() => gostos.map(generoPorId).filter((g): g is Genero => !!g), [gostos]);
   const destaque = useMemo(() => escolherDestaque(prontas, generosFav), [prontas, generosFav]);
   // O destaque em português (título, sinopse, fundo e logo do TMDB); sem TMDB, fica o do add-on.
-  const ficha = useLoad(async () => {
-    if (!destaque) return null;
-    const de = chaveDe(destaque);
-    if (destaque.type !== "movie" && destaque.type !== "series") return { de, pt: null };
-    const pt = await get<{ details: TmdbDetails }>(`/api/details/${enc(destaque.type)}/${enc(destaque.id)}`).then((r) => r.details).catch(() => null);
-    return { de, pt };
-  }, [destaque?.type, destaque?.id]);
-  const pt = ficha.data?.pt ?? null;
+  const temFicha = destaque?.type === "movie" || destaque?.type === "series";
+  const ficha = useLembrado<{ details: TmdbDetails }>(destaque && temFicha ? `/api/details/${enc(destaque.type)}/${enc(destaque.id)}` : "", 30 * MINUTO);
+  const pt = ficha.data?.details ?? null;
   const continuar = (cw.data?.items ?? []).filter((it) => !tirados.has(chaveDe(it)));
 
   // Espera a ficha (meio segundo) antes de mostrar o destaque: sem isso ele
@@ -79,10 +82,11 @@ export function useInicio() {
     const t = window.setTimeout(() => setSemEsperar(idDestaque), 700);
     return () => window.clearTimeout(t);
   }, [idDestaque]);
-  const fichaPronta = !!destaque && (ficha.data?.de === idDestaque || !!ficha.error || semEsperar === idDestaque);
+  const fichaPronta = !!destaque && (!temFicha || !ficha.loading || semEsperar === idDestaque);
 
   const dispensar = async (it: LibraryItem) => {
     setTirados((s) => new Set(s).add(chaveDe(it)));
+    mudarLembrado<{ items: LibraryItem[] }>(CONTINUAR, (d) => ({ ...d, items: d.items.filter((x) => chaveDe(x) !== chaveDe(it)) }));
     try {
       await post(`/api/library/${enc(it.type)}/${enc(it.id)}/dismiss`);
     } catch {
@@ -94,13 +98,18 @@ export function useInicio() {
 
   // "Porque você curte ...": até 4 gêneros favoritos, cada um com os títulos dele.
   const chaveGostos = gostos.join(",");
-  const [filasGenero, setFilasGenero] = useState<{ de: string; filas: { g: Genero; itens: MetaPreview[] }[] } | null>(null);
+  const [filasGenero, setFilasGenero] = useState(generosDaVisita);
   useEffect(() => {
     const escolhidos = generosFav.slice(0, 4);
     if (!escolhidos.length) return;
+    if (generosDaVisita?.de === chaveGostos) { setFilasGenero(generosDaVisita); return; }
     let vivo = true;
     Promise.all(escolhidos.map(async (g) => ({ g, itens: await titulosDoGenero(g).catch(() => [] as MetaPreview[]) })))
-      .then((filas) => { if (vivo) setFilasGenero({ de: chaveGostos, filas }); });
+      .then((filas) => {
+        const novas = { de: chaveGostos, filas };
+        if (filas.some((f) => f.itens.length)) generosDaVisita = novas;
+        if (vivo) setFilasGenero(novas);
+      });
     return () => { vivo = false; };
   }, [chaveGostos]); // eslint-disable-line react-hooks/exhaustive-deps
   // Sem repetir o Top 10, nem o mesmo título em duas fileiras de gênero.
@@ -131,13 +140,16 @@ export function useInicio() {
 
   // "Porque você assistiu ...": o gênero (da ficha do TMDB) do último filme ou série do Continuar assistindo.
   const ultimo = continuar.find((it) => it.type === "movie" || it.type === "series");
-  const [parecidos, setParecidos] = useState<{ de: string; nome: string; itens: MetaPreview[] } | null>(null);
+  const [parecidos, setParecidos] = useState(parecidosDaVisita);
   useEffect(() => {
     if (!ultimo) return;
-    let vivo = true;
     const de = chaveDe(ultimo);
+    if (parecidosDaVisita?.de === de) { setParecidos(parecidosDaVisita); return; }
+    let vivo = true;
     parecidosCom(ultimo.type, ultimo.id).then((r) => {
-      if (vivo && r.itens.length >= 4) setParecidos({ de, nome: r.nome || ultimo.name, itens: r.itens.slice(0, 20) });
+      if (r.itens.length < 4) return;
+      parecidosDaVisita = { de, nome: r.nome || ultimo.name, itens: r.itens.slice(0, 20) };
+      if (vivo) setParecidos(parecidosDaVisita);
     }).catch(() => undefined);
     return () => { vivo = false; };
   }, [ultimo?.type, ultimo?.id]); // eslint-disable-line react-hooks/exhaustive-deps

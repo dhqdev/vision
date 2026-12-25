@@ -1,10 +1,13 @@
 /** Abrir a ficha de um título e dar o play, com as mesmas rotas do Vision. */
 import { href, navigate, withQuery } from "../router";
-import type { MetaPreview } from "../types";
+import type { MetaPreview, TmdbDetails } from "../types";
 import { aquecer } from "./aquecer";
 
-/** O que o cartão já sabia do título (capa, fundo, nome, ano...): a ficha abre com isso enquanto o resto chega. */
-export type PreviaDaFicha = Pick<MetaPreview, "type" | "id" | "name"> & Partial<Pick<MetaPreview, "poster" | "background" | "logo" | "releaseInfo" | "imdbRating" | "description" | "genres">>;
+/**
+ * O que o cartão já sabia do título (capa, fundo, nome, ano...): a ficha abre com isso enquanto o resto chega.
+ * `details`: a ficha em português, quando a tela de onde se veio já a tinha (a vitrine da TV).
+ */
+export type PreviaDaFicha = Pick<MetaPreview, "type" | "id" | "name"> & Partial<Pick<MetaPreview, "poster" | "background" | "logo" | "releaseInfo" | "imdbRating" | "description" | "genres">> & { details?: TmdbDetails };
 const previas = new Map<string, PreviaDaFicha>();
 
 export function lembrarPrevia(m: PreviaDaFicha) {

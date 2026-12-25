@@ -21,6 +21,7 @@ import { EscolhaPerfil } from "../perfis/EscolhaPerfil";
 import { carregarPerfis } from "../perfis/perfis";
 import { navigate, replaceRoute, sobrepoe, useRoute, type Route } from "../router";
 import type { User } from "../types";
+import { adiantarTelas } from "./adiantar";
 import { AjustesTv } from "./AjustesTv";
 import { BuscaTv } from "./BuscaTv";
 import { CatalogoTv } from "./CatalogoTv";
@@ -62,6 +63,8 @@ export function AppTv() {
     } else esquecerBiblioteca();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (user && route.parts[0] === "login") replaceRoute("/"); }, [user, route.parts]);
+  // Com a tela parada, as outras do menu já vão chegando.
+  useEffect(() => (user && !bloqueio ? adiantarTelas() : undefined), [user?.id, !!bloqueio]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A ficha e o player abrem por cima da tela de onde vieram, que fica como estava.
   const fundoRef = useRef<Route | null>(null);

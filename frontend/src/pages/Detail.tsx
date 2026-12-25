@@ -20,8 +20,9 @@ import { MaisDoGenero } from "../components/MaisDoGenero";
 import { Estudios, FichaInfo, duracao } from "../components/FichaInfo";
 import { marcarNaLista } from "../lib/biblioteca";
 import { aquecer, aquecerVideo, aquecido, esquecerAquecidos, urlDaFicha, urlDasFontes } from "../lib/aquecer";
-import { previaGuardada, type PreviaDaFicha } from "../lib/abrir";
+import { previaGuardada, rotaFicha, type PreviaDaFicha } from "../lib/abrir";
 import { idiomaDoTitulo, lembrarIdioma, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
+import { imagemPara } from "../lib/imagens";
 import { Bandeira } from "../components/Bandeira";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
 import { pecasDaTv } from "../tv/pecas";
@@ -127,7 +128,7 @@ const rotaDaFicha = (type: string, id: string, video?: string) => withQuery(href
  * correndo só onde ainda falta. Sem pulo quando a ficha chega.
  */
 function FichaCarregando({ previa, type, aoFechar }: { previa: PreviaDaFicha | null; type: string; aoFechar: () => void }) {
-  const fundo = previa?.background;
+  const fundo = imagemPara(previa?.background, "tela");
   const capa = previa?.poster;
   return (
     <>
@@ -352,7 +353,7 @@ export default function Detail({ route }: { route: Route }) {
       alternatives,
       next: isSeries && !AO_VIVO.has(type) ? episodioSeguinte(videos, videoId) : undefined,
       resumeAt: pontoDeRetomada(lib, videoId),
-      fundo: d?.backdrop || m.background || undefined,
+      fundo: d?.backdrop || imagemPara(m.background, "tela"),
       logo: d?.logo || m.logo || undefined,
       idioma,
       linguaOriginal: d?.originalLanguage || undefined,
@@ -384,6 +385,8 @@ export default function Detail({ route }: { route: Route }) {
   }, [isSeries, lib]);
 
   const assistir = () => {
+    // OK antes de a ficha chegar (a TV já mostra o botão): toca assim que ela chegar.
+    if (!m) { setAbrindo(true); replaceRoute(rotaFicha(type, id, { video: videoParam || undefined, play: true })); return; }
     if (isSeries) {
       if (partida) escolherEpisodio(partida.v, true);
       return;
@@ -400,7 +403,7 @@ export default function Detail({ route }: { route: Route }) {
     void copyText(url).then((ok) => ok && setToast("Link copiado"));
   };
 
-  const fundo = d?.backdrop || m?.background || null;
+  const fundo = d?.backdrop || imagemPara(m?.background, "tela") || null;
   const capa = d?.poster || m?.poster || null;
   const titulo = d?.title || m?.name || "";
   const logo = d?.logo || m?.logo;
@@ -442,17 +445,19 @@ export default function Detail({ route }: { route: Route }) {
   let corpo;
   if (FichaTv) {
     const previa = carregandoFicha ? previaGuardada(type, id) : null;
-    const nTemporadas = seasons.filter((s) => s !== 0).length;
+    // A vitrine de onde a pessoa veio já tinha a ficha em português: a página nasce com ela.
+    const dp = d ?? previa?.details;
+    const nTemporadas = seasons.filter((s) => s !== 0).length || (carregandoFicha ? dp?.seasons ?? 0 : 0);
     corpo = (
       <FichaTv
-        type={type} id={id} titulo={titulo || previa?.name || ""} logo={logo || previa?.logo} fundo={fundo || previa?.background} capa={capa || previa?.poster}
+        type={type} id={id} titulo={titulo || dp?.title || previa?.name || ""} logo={logo || dp?.logo || previa?.logo} fundo={fundo || dp?.backdrop || previa?.background} capa={capa || dp?.poster || previa?.poster}
         carregando={carregandoFicha} erro={!carregandoFicha && !jaVeio ? meta.error || "Não conseguimos carregar este título agora. Tente de novo em instantes." : undefined} tentar={meta.reload}
-        sinopse={sinopse} generos={generos ?? previa?.genres ?? []} ano={m?.releaseInfo || (d?.year ? String(d.year) : "") || previa?.releaseInfo}
-        nota={Number(m?.imdbRating) > 0 ? m?.imdbRating : d?.rating ? d.rating.toFixed(1) : previa?.imdbRating} idade={d?.certification}
-        tempo={isSeries && nTemporadas ? `${nTemporadas} temporada${nTemporadas > 1 ? "s" : ""}` : d?.runtime ? duracao(d.runtime) : m?.runtime}
+        sinopse={sinopse || dp?.overview} generos={generos ?? (dp?.genres?.length ? dp.genres : previa?.genres) ?? []} ano={m?.releaseInfo || previa?.releaseInfo || (dp?.year ? String(dp.year) : "")}
+        nota={Number(m?.imdbRating) > 0 ? m?.imdbRating : Number(previa?.imdbRating) > 0 ? previa?.imdbRating : dp?.rating ? dp.rating.toFixed(1) : undefined} idade={dp?.certification}
+        tempo={(isSeries || (carregandoFicha && type === "series")) && nTemporadas ? `${nTemporadas} temporada${nTemporadas > 1 ? "s" : ""}` : dp?.runtime ? duracao(dp.runtime) : m?.runtime}
         selos={[imagem && imagem.res >= 2160 ? "4K" : "", imagem?.hdr ?? ""].filter(Boolean)}
-        direcao={(d?.signature?.length ? d.signature : m?.director ?? []).slice(0, 2).join(", ") || undefined}
-        serie={isSeries} temporadas={seasons.map((n) => ({ n, nome: n === 0 ? "Especiais" : `Temporada ${n}` }))} temporada={activeSeason} aoTemporada={setSeason}
+        direcao={(dp?.signature?.length ? dp.signature : m?.director ?? []).slice(0, 2).join(", ") || undefined}
+        serie={isSeries || (carregandoFicha && type === "series")} temporadas={seasons.map((n) => ({ n, nome: n === 0 ? "Especiais" : `Temporada ${n}` }))} temporada={activeSeason} aoTemporada={setSeason}
         episodios={episodiosDaTemporada.map((v) => {
           const pt = v.episode !== undefined ? epPt.get(v.episode) : undefined;
           const st = lib?.state;
@@ -465,7 +470,7 @@ export default function Detail({ route }: { route: Route }) {
         aoEpisodio={(ep) => { const v = videos.find((x) => x.id === ep); if (v) escolherEpisodio(v, true); }} aoMarcarEpisodio={(ep, visto) => void markWatched([ep], visto)}
         rotulo={isSeries ? (partida ? `${partida.comecado ? "Continuar" : "Assistir"} ${partida.v.season ? `T${partida.v.season} E${partida.v.episode ?? ""}` : ""}`.trim() : "Assistir") : andamentoFilme ? "Continuar" : "Assistir"}
         fracao={partida?.fracao || andamentoFilme?.fracao || 0} faltam={(partida?.comecado ? partida.faltam : andamentoFilme?.faltam) ?? 0}
-        podeAssistir={!!m && (!isSeries || !!partida)} assistir={assistir}
+        podeAssistir={carregandoFicha || (!!m && (!isSeries || !!partida))} assistir={assistir}
         naLista={inLibrary} alternarLista={() => void toggleLibrary()} visto={assistiuFilme} alternarVisto={isSeries ? undefined : () => void markWatched([], !assistiuFilme)}
         trailer={trailer} elenco={d?.cast?.length ? d.cast.map((c) => ({ nome: c.name, papel: c.role, foto: c.photo })) : (m?.cast ?? []).map((nome) => ({ nome }))}
         fontes={fontes}
@@ -725,6 +730,15 @@ export default function Detail({ route }: { route: Route }) {
     );
   }
 
+  // Assistir direto do Início: a abertura já mostra o título com o que o cartão sabia dele.
+  const daAbertura = abrindo ? m ?? previaGuardada(type, id) : null;
+  const fichaDaAbertura = d ?? (m ? undefined : previaGuardada(type, id)?.details);
+  const abertura = daAbertura && {
+    fundo: fichaDaAbertura?.backdrop || imagemPara(daAbertura.background, "tela") || fichaDaAbertura?.poster || daAbertura.poster,
+    logo: fichaDaAbertura?.logo || daAbertura.logo,
+    nome: fichaDaAbertura?.title || daAbertura.name,
+  };
+
   return (
     <>
       {createPortal(
@@ -747,9 +761,7 @@ export default function Detail({ route }: { route: Route }) {
       )}
       {abrindo && createPortal(
         <AbrindoVideo
-          fundo={d?.backdrop || m?.background || d?.poster || m?.poster}
-          logo={d?.logo || m?.logo}
-          nome={d?.title || m?.name}
+          fundo={abertura?.fundo} logo={abertura?.logo} nome={abertura?.nome}
           aoCancelar={() => { setAbrindo(false); setTocarAo(null); }}
         />,
         document.body,

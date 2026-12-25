@@ -1,6 +1,7 @@
 /** A ficha em português (TMDB) do título em foco na TV: pedida quando o controle para nele e guardada. */
 import { useEffect, useState } from "react";
 import { enc, get } from "../api";
+import { abrirTitulo, type PreviaDaFicha } from "../lib/abrir";
 import { chaveDe } from "../lib/inicio";
 import type { MetaPreview, TmdbDetails } from "../types";
 
@@ -25,11 +26,16 @@ export function buscarFicha(m: { type: string; id: string }): Promise<TmdbDetail
   return p;
 }
 
+/** O título com a ficha em português que a TV já tem dele: a tela que abrir já nasce preenchida. */
+export const comFicha = (m: PreviaDaFicha): PreviaDaFicha => ({ ...m, details: fichas.get(chaveDe(m)) ?? undefined });
+/** Abre a página de um título que está na tela. */
+export const abrirNaTv = (m: PreviaDaFicha) => abrirTitulo(comFicha(m));
+
 /**
  * A ficha do título, depois de `espera` ms parado nele. undefined: ainda não
  * chegou (a sinopse em inglês do add-on espera um pouco por ela); null: não há.
  */
-export function useFicha(m: MetaPreview | null, espera = 260): TmdbDetails | null | undefined {
+export function useFicha(m: MetaPreview | null, espera = 180): TmdbDetails | null | undefined {
   const k = m && temFicha(m.type) ? chaveDe(m) : "";
   const [, redesenhar] = useState(0);
   const [desistiu, setDesistiu] = useState("");

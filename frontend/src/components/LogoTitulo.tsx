@@ -5,6 +5,7 @@
  * dela não deixa), ela aparece como veio.
  */
 import { useState, type ReactNode } from "react";
+import { imagemPara } from "../lib/imagens";
 
 type Estado = "bom" | "escuro" | "ruim";
 const vistos = new Map<string, Estado>();
@@ -44,7 +45,7 @@ function examinar(img: HTMLImageElement): Estado {
 }
 
 /** Troca de título: use `key` ou deixe o `src` mudar, o estado é de cada endereço. */
-export function LogoTitulo({ src, alt, className = "", senao, envolver }: {
+export function LogoTitulo({ src: original, alt, className = "", senao, envolver }: {
   src: string | null | undefined;
   alt: string;
   className?: string;
@@ -53,6 +54,7 @@ export function LogoTitulo({ src, alt, className = "", senao, envolver }: {
   /** O que vai em volta do logo (o h1, por exemplo), só quando ele aparece. */
   envolver?: (img: ReactNode) => ReactNode;
 }) {
+  const src = imagemPara(original, "logo");
   const [, refazer] = useState(0);
   const [semLeitura, setSemLeitura] = useState("");
   if (!src || vistos.get(src) === "ruim") return <>{senao}</>;

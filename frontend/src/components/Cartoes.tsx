@@ -39,7 +39,7 @@ function Imagem({ src, className, onLoad, senao = null }: { src: string; classNa
 
 export function Heroi({ item, acoes, logo }: { item: Destaque | null; acoes?: ReactNode; logo?: string | null }) {
   if (!item) return <div className="heroi heroi-vazio" />;
-  const fundo = item.fundo || null;
+  const fundo = imagemPara(item.fundo, "tela") ?? null;
   const capa = item.capa || null;
   return (
     <section className={`heroi${fundo ? "" : " heroi-so-capa"}`}>
@@ -73,17 +73,18 @@ export function HeroiCartaz({ item, logo, linha, acoes, aoAbrir }: {
   // A capa comum já traz o título desenhado: com ela, nada de logo por cima
   // (o nome aparecia duas vezes). Com a capa sem texto do TMDB, vai o logo.
   const capa = item.capa || null;
-  const imagem = item.capaLimpa || item.fundo || item.capa || null;
+  const fundo = imagemPara(item.fundo, "tela") ?? null;
+  const imagem = item.capaLimpa || fundo || item.capa || null;
   const tituloNaCapa = !item.capaLimpa && !item.fundo && !!item.capa;
   return (
     <section className={`heroi-cartaz${tituloNaCapa ? " titulo-na-capa" : ""}`}>
       {capa && <img className="heroi-cartaz-aura" src={capa} alt="" aria-hidden="true" fetchPriority="low" referrerPolicy="no-referrer" />}
       <div className="heroi-cartaz-moldura" onClick={aoAbrir} role="button" tabIndex={-1}>
         {imagem && (
-          <img key={imagem} className={`heroi-cartaz-img${imagem === item.fundo ? "" : " heroi-cartaz-img-capa"}`} src={imagem} alt="" decoding="async" fetchPriority="high" referrerPolicy="no-referrer" />
+          <img key={imagem} className={`heroi-cartaz-img${imagem === fundo ? "" : " heroi-cartaz-img-capa"}`} src={imagem} alt="" decoding="async" fetchPriority="high" referrerPolicy="no-referrer" />
         )}
-        {imagem !== item.fundo && item.fundo && (
-          <img key={`l${item.fundo}`} className="heroi-cartaz-img heroi-cartaz-img-larga" src={item.fundo} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+        {imagem !== fundo && fundo && (
+          <img key={`l${fundo}`} className="heroi-cartaz-img heroi-cartaz-img-larga" src={fundo} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
         )}
         <div className="heroi-cartaz-veu" />
         <div className="heroi-cartaz-texto">
@@ -289,7 +290,7 @@ export function CartaoDeitado({ meta, rotulo, progresso, aoAbrir, aoAssistir, ao
     <div className="cartao-deitado" onPointerEnter={entrar} onPointerLeave={() => window.clearTimeout(espera.current)}>
       <button type="button" className="cartao-deitado-abrir" onClick={aoAbrir} aria-label={meta.name}>
         <span className={`cartao-deitado-img${carregou ? " carregou" : ""}`}>
-          {larga ? <Imagem key={larga} src={imagemPara(larga, "fundo") ?? larga} onLoad={() => setCarregou(true)} />
+          {larga ? <Imagem key={larga} src={imagemPara(larga, "cartao") ?? larga} onLoad={() => setCarregou(true)} />
             : capa ? <Imagem key={capa} className="so-capa" src={imagemPara(capa, "capa") ?? capa} onLoad={() => setCarregou(true)} /> : null}
           {progresso != null && <i className="cartao-deitado-prog"><b style={{ width: `${Math.round(Math.min(1, progresso) * 100)}%` }} /></i>}
           <em className="cartao-deitado-nome">{meta.name}</em>

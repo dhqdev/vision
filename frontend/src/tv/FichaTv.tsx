@@ -15,6 +15,7 @@ import { navigate, withQuery } from "../router";
 import type { MetaPreview } from "../types";
 import { aoTeclar, aoVoltar } from "./controle";
 import { Fila, Secoes } from "./Secoes";
+import { abrirNoYoutube } from "./ponte";
 import { avisarNaTv } from "./tv";
 
 export interface EpisodioTv {
@@ -115,7 +116,7 @@ export function FichaTv(p: DadosDaFicha) {
             </button>
             {!p.carregando && <button type="button" className="tv-botao" aria-pressed={p.naLista} onClick={p.alternarLista}>{p.naLista ? <IconeOk tamanho={30} /> : <IconeMais tamanho={30} />} Minha lista</button>}
             {!p.carregando && p.alternarVisto && <button type="button" className="tv-botao" onClick={p.alternarVisto}>{p.visto ? <IconeOk tamanho={30} /> : <IconeOlho />} {p.visto ? "Visto" : "Já vi"}</button>}
-            {p.trailer && <button type="button" className="tv-botao" onClick={() => setTrailer(true)}><IconeTrailer /> Trailer</button>}
+            {p.trailer && <button type="button" className="tv-botao" onClick={() => { void abrirNoYoutube(p.trailer!).then((abriu) => { if (!abriu) setTrailer(true); }); }}><IconeTrailer /> Trailer</button>}
           </div>
         </section>
         {p.serie && p.episodios.length > 0 && <Episodios {...p} />}

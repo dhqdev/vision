@@ -64,7 +64,7 @@ function abrirPacote() {
 }
 
 /* ───── O barramento da TV (Luna) ───── */
-const luna = { filho: null, conexao: null, fila: [], respostas: new Map(), n: 0, vezes: 0, registro: [] };
+const luna = { semYoutube: false, filho: null, conexao: null, fila: [], respostas: new Map(), n: 0, vezes: 0, registro: [] };
 function ligarLuna(pasta) {
   net.createServer((c) => {
     let resto = '';
@@ -97,6 +97,8 @@ function ligarLuna(pasta) {
     const q = new URL(req.url, 'http://x').searchParams, dados = JSON.parse(q.get('d') || '{}'), id = ++luna.n, metodo = /^luna:\/\/com\.tekvosoft\.vision\.service\/(\w+)$/.exec(q.get('u'))?.[1];
     res.writeHead(200, { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain', 'X-Content-Type-Options': 'nosniff' });
     res.write(' '.repeat(2048) + '\n');
+    // O gerente de aplicativos da TV, que abre os outros.
+    if (q.get('u') === 'luna://com.webos.applicationManager/launch') { luna.registro.push(`abre ${dados.id} ${dados.params?.contentTarget}`); res.end(`{"returnValue":${!luna.semYoutube}}\n`); return; }
     if (!metodo) { res.end('{"returnValue":false,"errorText":"Service does not exist"}\n'); return; }
     luna.registro.push(metodo);
     luna.respostas.set(id, (r) => { res.write(JSON.stringify(r) + '\n'); if (!dados.subscribe) res.end(); });
@@ -234,12 +236,12 @@ class Tela {
     this.versao = (await this.manda('Runtime.evaluate', { expression: 'navigator.userAgent', returnByValue: true })).result.result.value;
   }
   manda(method, params = {}) { const id = ++this.n; return new Promise((f) => { this.espera.set(id, f); this.ws.send(JSON.stringify({ id, method, params })); setTimeout(() => { if (this.espera.delete(id)) f({ error: { message: 'demorou' } }); }, 20000); }); }
-  /** Roda na porta de entrada ('file:') ou no Vision: dentro dela ('http:') ou no lugar dela ('https:'). */
+  /** Roda na porta de entrada ('file:') ou no Vision: dentro dela ('http:') ou no lugar dela ('https:'), nunca no quadro do trailer. */
   async roda(onde, js) {
     for (const id of [...this.contextos.keys()].reverse()) {
       const c = this.contextos.get(id);
       if (!c || (c.name && !/^(top|http|file)/.test(c.name))) continue;
-      const r = await this.manda('Runtime.evaluate', { expression: `(function(){ if (location.protocol !== '${onde}') return '__outro__'; try { return JSON.stringify({ v: (function(){ ${js} })() }); } catch (e) { return JSON.stringify({ erro: String(e) }); } })()`, contextId: id, returnByValue: true });
+      const r = await this.manda('Runtime.evaluate', { expression: `(function(){ if (location.protocol !== '${onde}' || /youtube/.test(location.hostname)) return '__outro__'; try { return JSON.stringify({ v: (function(){ ${js} })() }); } catch (e) { return JSON.stringify({ erro: String(e) }); } })()`, contextId: id, returnByValue: true });
       const v = r.result?.result?.value;
       if (typeof v === 'string' && v !== '__outro__') { const o = JSON.parse(v); if (o.erro) throw new Error(o.erro); return o.v; }
     }
@@ -484,6 +486,15 @@ async function todasAsTelas(tela) {
 
   await ir('/detail/movie/tt9990012'); await olhar('ficha');
   confere('o elenco tem foto', await parar('.tvf-pessoa') && await ate(() => tela.vision(`var f = document.querySelector('.tvf-foto img'); return !!f && f.naturalWidth > 0`), 8000)); await olhar('ficha-elenco');
+  const trailer = () => tela.vision(`return !!document.querySelector('.tv-trailer iframe')`), pedirTrailer = () => existe('Trailer', '.tv-botao', 'Trailer');
+  if (!DIRETO) {
+    await pedirTrailer();
+    confere('o trailer abre no YouTube da TV', await ate(() => luna.registro.includes(`abre youtube.leanback.v4 v=${DETALHES.trailer}`), 5000) && !(await trailer()), luna.registro.slice(-3));
+    luna.semYoutube = true;
+  }
+  await pedirTrailer();
+  confere(DIRETO ? 'o trailer abre' : 'TV sem o app do YouTube: o trailer abre no Vision', await ate(trailer, 8000));
+  await tela.tecla(T.VOLTAR); confere('Voltar fecha o trailer', await ate(async () => !(await trailer()), 3000));
   confere('a ficha oferece áudio e qualidade', await parar('.tvf-fontes button')); await olhar('ficha-fontes');
   await ir('/detail/series/tt9990110'); await olhar('serie');
   confere('a série tem os episódios', await parar('.tvf-ep')); await olhar('serie-episodios');

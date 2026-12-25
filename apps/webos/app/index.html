@@ -52,7 +52,7 @@ iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;visibility
     fora: ['O Vision não respondeu', 'O servidor pode estar atualizando. Eu tento de novo sozinho.']
   };
 
-  /* ───── Falar com o serviço do app ───── */
+  /* ───── Falar com o serviço do app, ou com a TV (o endereço inteiro) ───── */
   function chamar(metodo, dados, pronto, ficar) {
     var Ponte = window.PalmServiceBridge || window.WebOSServiceBridge, b, feito = false, t;
     function fim(r) { if (feito && !ficar) return; if (!feito) { feito = true; clearTimeout(t); } pronto(r); }
@@ -67,7 +67,7 @@ iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;visibility
         try { r = JSON.parse(texto); } catch (e) { /* resposta quebrada */ }
         fim(r && r.returnValue !== false ? r : null);
       };
-      b.call(SERVICO + metodo, JSON.stringify(dados || {}));
+      b.call(metodo.indexOf('luna:') ? SERVICO + metodo : metodo, JSON.stringify(dados || {}));
     } catch (e) { fim(null); }
   }
 
@@ -223,6 +223,7 @@ iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0;visibility
     if (d.vision === 'estou' || d.vision === 'abriu') vivo = new Date().getTime();
     if (d.vision === 'abriu') mostrarVision();
     if (d.vision === 'sair') sair();
+    if (d.vision === 'youtube') chamar('luna://com.webos.applicationManager/launch', { id: 'youtube.leanback.v4', params: { contentTarget: 'v=' + d.video } }, function (r) { recado(r ? 'youtube-abriu' : 'youtube-nao'); });
   });
 
   /* ───── O controle remoto ───── */

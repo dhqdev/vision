@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Vision API
-  version: "0.35.0"
+  version: "0.36.0"
   description: |
     API do **Vision**, um cliente compatível com o protocolo de add-ons do Stremio (v3).
 

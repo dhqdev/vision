@@ -10,6 +10,24 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-25
+
+### Novidades
+
+- **tv:** prévia com a imagem do filme ao avançar e voltar, como na Netflix (72de98c)
+- **telegram:** da segunda vez o filme toca do Telegram, dublado ou no idioma original (046b06f)
+
+### Correções
+
+- **tv:** foco sempre à vista, e volume, brilho e listas funcionando nas TVs antigas (91a55fa)
+- **player:** se a fonte ou o servidor cai, o filme volta sozinho do mesmo ponto (0ae15de)
+- **player:** filme convertido volta com som na hora e com a legenda no ponto certo (b9b441b)
+- **torrent:** um filme tocando usa uns 160 MB de memória, em vez de até 1 GB (4335043)
+
+### Outras mudanças
+
+- **tv:** a caixinha com a imagem do filme entra no teste das TVs da LG (3c0ca97)
+
 ## [0.35.0] - 2026-12-25
 
 ### Novidades
@@ -596,7 +614,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.35.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.36.0...HEAD
+[0.36.0]: https://github.com/dhqdev/vision/releases/tag/v0.36.0
 [0.35.0]: https://github.com/dhqdev/vision/releases/tag/v0.35.0
 [0.34.0]: https://github.com/dhqdev/vision/releases/tag/v0.34.0
 [0.33.1]: https://github.com/dhqdev/vision/releases/tag/v0.33.1

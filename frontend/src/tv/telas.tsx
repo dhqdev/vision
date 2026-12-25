@@ -10,6 +10,7 @@ import { AoVivoTv, CanaisTv } from "./CanaisTv";
 import { ControlesTv } from "./ControlesTv";
 import { FichaTv } from "./FichaTv";
 import { FontesTv } from "./FontesTv";
+import { LegendaTv } from "./LegendaTv";
 import { PinTv } from "./PinTv";
 import { pecasDaTv } from "./pecas";
 
@@ -18,4 +19,5 @@ pecasDaTv.Canais = CanaisTv;
 pecasDaTv.Controles = ControlesTv;
 pecasDaTv.Ficha = FichaTv;
 pecasDaTv.Fontes = FontesTv;
+pecasDaTv.Legenda = LegendaTv;
 pecasDaTv.Pin = PinTv;

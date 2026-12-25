@@ -11,7 +11,7 @@ import { nomeDoPlano, renovacaoDa, resumoDa, seloDa } from "../assinatura/situac
 import { Bandeira } from "../components/Bandeira";
 import { confirmar } from "../components/Dialogo";
 import { Avatar } from "../components/shell/Navegacao";
-import { OPCOES_LEGENDA, gravarAjustes, lerAjustes, visualDaLegenda } from "../lib/ajustesPlayer";
+import { OPCOES_LEGENDA, gravarAjustes, lerAjustes, tamanhoDaLegenda, visualDaLegenda } from "../lib/ajustesPlayer";
 import { esquecerAquecidos } from "../lib/aquecer";
 import { IDIOMAS_DE_AUDIO, codigoIdioma, idiomaPreferido, nomeIdioma } from "../lib/idiomas";
 import { GENEROS } from "../onboarding/generos";
@@ -174,7 +174,7 @@ export function AjustesTv({ user }: { user: User }) {
     const perto = TAMANHOS.reduce((a, b) => (Math.abs(b[0] - form.subtitleSize) < Math.abs(a[0] - form.subtitleSize) ? b : a))[0];
     return (
       <>
-        <div className="tva-previa"><span style={visualDaLegenda(local.legenda, form.subtitleSize / 100)}>Assim fica a legenda no seu filme.</span></div>
+        <div className="tva-previa"><span style={{ ...visualDaLegenda(local.legenda), fontSize: Math.round(28 * tamanhoDaLegenda(local.legenda, form.subtitleSize / 100)) }}>Assim fica a legenda no seu filme.</span></div>
         <Escolha titulo="Idioma" valor={idioma} opcoes={(LEGENDAS.indexOf(idioma) < 0 && idioma ? [idioma, ...LEGENDAS] : LEGENDAS).map((l) => [l, nomeIdioma(l)] as const)}
           aoEscolher={(l) => mudar({ subtitleLanguages: [l, ...form.subtitleLanguages.filter((x) => codigoIdioma(x) !== codigoIdioma(l))].slice(0, 10) })} />
         <Escolha titulo="Tamanho" valor={perto} opcoes={TAMANHOS} aoEscolher={(v) => mudar({ subtitleSize: v })} />

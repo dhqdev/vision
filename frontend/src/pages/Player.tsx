@@ -33,6 +33,7 @@ import { abrirPip, assumirJanela, emJanelaFlutuante, encerrarJanela, fecharPip, 
 import { esquecerMidia, ligarMidia, nomearMidia, posicaoDaMidia, type AcoesDeMidia } from "../lib/midiaDoSistema";
 import type { MetaPreview } from "../types";
 import { quebraDemais } from "../lib/aoVivo";
+import { semRede } from "../lib/rede";
 import { ehSafariApple } from "../lib/safari";
 import { pecasDaTv } from "../tv/pecas";
 import "../styles/player.css";
@@ -289,10 +290,11 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   /** Internet lenta: o vídeo já tinha começado e parou para carregar. */
   const [lento, setLento] = useState(false);
   /** Sem internet (o aparelho avisa): nada de trocar de fonte, espera voltar. */
-  const [offline, setOffline] = useState(() => navigator.onLine === false);
+  const [offline, setOffline] = useState(() => semRede());
   const toque = useMemo(ehToque, []);
-  /** Na TV, os controles são outros (tv/ControlesTv.tsx). */
+  /** Na TV, os controles são outros (tv/ControlesTv.tsx), e a legenda é desenhada (tv/LegendaTv.tsx). */
   const ControlesTv = pecasDaTv.Controles;
+  const LegendaTv = pecasDaTv.Legenda;
   const esconder = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Ajustes do player guardados no aparelho (legenda, pulo, imagem, som).
@@ -357,7 +359,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       if (alts.length === 0) {
         setMessage(fontes
           ? `${why} Nenhuma outra fonte disponível agora: tente mais tarde ou copie o link para o VLC.`
-          : navigator.onLine === false
+          : semRede()
             ? "Você está sem internet. Assim que a conexão voltar, toque em Assistir de novo."
             : "Este vídeo não está respondendo agora. Tente de novo em alguns minutos.");
         setCarregando(false);
@@ -447,7 +449,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       const v = videoRef.current;
       if (started.current || (v && v.currentTime > 0)) { clearInterval(id); return; }
       // Sem internet o tempo não conta: a culpa não é da fonte.
-      if (navigator.onLine === false) { inicio = Date.now(); return; }
+      if (semRede()) { inicio = Date.now(); return; }
       const passou = Date.now() - inicio;
       if (passou > muda && v && v.readyState === 0 && v.networkState === HTMLMediaElement.NETWORK_LOADING && !v.error) {
         clearInterval(id);
@@ -589,7 +591,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           if (!data.fatal) return;
           if (!started.current) { fallback(fontes ? `Erro no canal/stream (${data.details}).` : "O canal parou de responder."); return; }
           // Já tocando: continua do mesmo ponto em vez de deixar o vídeo congelado.
-          if (navigator.onLine === false) return; // o aviso "online" retoma
+          if (semRede()) return; // o aviso "online" retoma
           if (reinicios.current < 3) {
             reinicios.current++;
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
@@ -786,7 +788,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     }
     console.error("[player] o vídeo não abriu:", v?.error?.code ?? "sem código", v?.error?.message ?? "", mode, (v?.currentSrc ?? "").split("?")[0], "tempo", v?.currentTime);
     // Caiu a internet: espera ela voltar (o aviso "online" retoma do mesmo ponto).
-    if (navigator.onLine === false) {
+    if (semRede()) {
       setOffline(true);
       return;
     }
@@ -868,7 +870,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     }
     const aviso = window.setTimeout(() => setLento(true), 6000);
     const reconecta = window.setTimeout(() => {
-      if (navigator.onLine === false) return;
+      if (semRede()) return;
       if (aoVivo && pb.kind === "hls") { fallbackRef.current("O canal parou de responder."); return; }
       if (desfazerTrocaRef.current()) return; // a faixa nova não chegou: volta para a de antes
       setToast("A conexão está fraca. Reconectando…");
@@ -1047,6 +1049,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   }, [subtitle, atrasoLegenda, prefs.legenda.posicao]);
   useEffect(() => { ajustarFalas(); }, [ajustarFalas, allSubs]);
 
+  const legendaNaTela = subtitle ? legendas.find((l) => l.id === subtitle) : undefined;
   const subtitleSize = settings.data?.subtitleSize ?? 100;
   useEffect(() => { aplicarCssDaLegenda(prefs.legenda, subtitleSize / 100); }, [prefs.legenda, subtitleSize]);
 
@@ -1778,7 +1781,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
                 onError={onError}
                 onEnded={onEnded}
               >
-                {legendas.map((l) => (
+                {!LegendaTv && legendas.map((l) => (
                   <track key={l.id} kind="subtitles" src={mediaUrl(l.s.vttUrl)} srcLang={l.s.lang} label={l.id} onLoad={ajustarFalas} />
                 ))}
               </video>
@@ -1894,6 +1897,9 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
             </div>
           )}
 
+          {LegendaTv && legendaNaTela && !aoVivo && (
+            <LegendaTv video={videoRef} endereco={mediaUrl(legendaNaTela.s.vttUrl)} atraso={atrasoLegenda} estilo={prefs.legenda} escala={subtitleSize / 100} sobe={controles && !ajustes} aoLado={!!ajustes} />
+          )}
           {ControlesTv && (
             <ControlesTv
               titulo={state.name} logo={state.logo} subtitulo={rotuloEp} abrindo={abertura !== "nao" && !message}
@@ -1903,7 +1909,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               irPara={irPara} alternar={() => { ligarSom(); alternarPlay(); }} mudo={semSom} ligarSom={tirarDoMudo}
               proximo={rotuloProximo} aoProximo={() => void playNext()}
               audio={!aoVivo && (idiomas.length > 1 || faixasDoPainel.length > 1) ? (faixasDoPainel.length > 1 ? faixasDoPainel.find((f) => f.id === faixaDoPainel)?.titulo : undefined) ?? idiomas.find((x) => x.id === idiomaAgora)?.titulo : undefined}
-              legenda={subtitle ? legendas.find((l) => l.id === subtitle)?.titulo ?? "Ligadas" : legendas.length ? "Desligadas" : undefined}
+              legenda={subtitle ? legendaNaTela?.titulo ?? "Ligadas" : legendas.length ? "Desligadas" : undefined}
               comServidores={!aoVivo && servidores.length > 1} leve={lento && maisLeve && !offline ? maisLeve.label?.split(" · ")[0] || "uma versão mais leve" : undefined} aoLeve={() => void usarMaisLeve()}
               abrir={abrirAjustes} aoSugestoes={comSugestoes ? () => setSugestoes("botao") : undefined} sair={sair}
             />

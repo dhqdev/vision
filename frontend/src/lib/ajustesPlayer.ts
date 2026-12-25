@@ -115,18 +115,21 @@ export function aoMudarAjustes(fn: () => void): () => void {
 const TAMANHOS = { pequena: 0.95, media: 1.25, grande: 1.7, enorme: 2.2 } as const;
 const CORES_LEGENDA = { branco: "#ffffff", amarelo: "#ffe14d", ciano: "#4fe3d0", verde: "#7ee787" } as const;
 
+/** O tamanho da fala: quantas vezes o tamanho padrão do navegador (5% da altura da tela). */
+export const tamanhoDaLegenda = (e: EstiloLegenda, escala = 1): number => TAMANHOS[e.tamanho] * escala;
+
 /** O ::cue das legendas (não dá para estilizar por classe: vira uma folha de estilo). */
 export function cssDaLegenda(e: EstiloLegenda, escala = 1): string {
   const fundo = e.fundo === "preto" ? "#000" : e.fundo === "translucido" ? "rgba(0,0,0,0.72)" : "transparent";
   const sombra = e.fundo === "sombra" || e.fundo === "nenhum"
     ? "0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000, -1px -1px 2px #000" : "none";
-  return `.movie-video::cue { background: ${fundo}; color: ${CORES_LEGENDA[e.cor]}; font-size: ${(TAMANHOS[e.tamanho] * escala).toFixed(3)}em; line-height: 1.3; text-shadow: ${sombra}; }`;
+  return `.movie-video::cue { background: ${fundo}; color: ${CORES_LEGENDA[e.cor]}; font-size: ${tamanhoDaLegenda(e, escala).toFixed(3)}em; line-height: 1.3; text-shadow: ${sombra}; }`;
 }
 
 /** O mesmo visual do ::cue para uma prévia na tela (Preferências): --tamanho multiplica o tamanho padrão da fala. */
 export function visualDaLegenda(e: EstiloLegenda, escala = 1): CSSProperties {
   return {
-    "--tamanho": (TAMANHOS[e.tamanho] * escala).toFixed(3),
+    "--tamanho": tamanhoDaLegenda(e, escala).toFixed(3),
     color: CORES_LEGENDA[e.cor],
     background: e.fundo === "preto" ? "#000" : e.fundo === "translucido" ? "rgba(0,0,0,0.72)" : "transparent",
     textShadow: e.fundo === "sombra" || e.fundo === "nenhum" ? "0 0 3px #000, 0 0 3px #000, 1px 1px 2px #000, -1px -1px 2px #000" : "none",

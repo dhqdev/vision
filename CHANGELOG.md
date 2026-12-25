@@ -10,6 +10,20 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.38.1] - 2026-12-25
+
+### Correções
+
+- **ficha:** no tablet, a sinopse não encosta mais nos botões (6624180)
+- **busca:** no celular, o alto da busca tem o mesmo fundo da página e o nome comprido não sai do cartão (3857d99)
+- **tv:** a neve não passa mais por cima do código de entrar (fd736f4)
+- **tv:** a marca da abertura é uma imagem pronta, mais leve para a TV (5b5d9e1)
+
+### Outras mudanças
+
+- **instalador:** a conferência da página não falha mais por corrida entre o curl e o grep (2380f35)
+- **tv:** o emulador que morre no meio do teste conta como falha (cc38a56)
+
 ## [0.38.0] - 2026-12-25
 
 ### Novidades
@@ -649,7 +663,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.38.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.38.1...HEAD
+[0.38.1]: https://github.com/dhqdev/vision/releases/tag/v0.38.1
 [0.38.0]: https://github.com/dhqdev/vision/releases/tag/v0.38.0
 [0.37.0]: https://github.com/dhqdev/vision/releases/tag/v0.37.0
 [0.36.0]: https://github.com/dhqdev/vision/releases/tag/v0.36.0

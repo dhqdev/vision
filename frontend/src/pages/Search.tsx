@@ -8,6 +8,7 @@ import { veFontes } from "../api";
 import { rotuloTipo } from "../components/Cartoes";
 import { EsqueletoGrade } from "../components/Carregando";
 import { chaveCatalogo, FileiraCatalogo } from "../components/FileiraCatalogo";
+import { FaixaDoFundo } from "../components/shell/Fundo";
 import { Tela } from "../components/shell/Tela";
 import { useEhCelular } from "../components/tela";
 import { ErrorBox, useLoad } from "../components/ui";
@@ -91,6 +92,7 @@ export default function Search({ route }: { route: Route }) {
       <div className="tela-miolo">
         <h1 className="tela-titulo">Buscar</h1>
         <div className="vs-campo-busca-topo">
+        {celular && <FaixaDoFundo />}
         <form className="campo-busca vs-campo-busca" onSubmit={submit} role="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <input autoFocus={!naRota} autoComplete="off" autoCorrect="off" spellCheck={false} type="search" enterKeyHint="search" value={input} onChange={(e) => setInput(e.target.value)}

@@ -26,7 +26,9 @@
 .vod-sub-pill:disabled { opacity: 0.35; cursor: default; }
 .vs-generos { margin-top: 0; }
 /* Na grade quem manda na largura é a coluna (o cartão solto tem 154px fixos e passava por cima do vizinho no celular). */
-.vod-grade-cards > .vod-card-poster { width: auto; flex: none; min-width: 0; }
+/* O nome cabe no cartão, em até duas linhas. O Safari alinha os filhos de um botão pelo começo, e um nome comprido saía pela direita. */
+.vod-grade-cards > .vod-card-poster { width: auto; flex: none; min-width: 0; align-items: stretch; }
+.vod-grade-cards .vod-card-poster-nome { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .vod-grade-cards.larga { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .vod-grade-cards.larga .vod-card-poster-thumb { aspect-ratio: 16 / 9; }
 .vs-paginas { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 2rem 0 1rem; color: rgba(255, 255, 255, 0.55); font-size: 0.86rem; }
@@ -60,7 +62,6 @@
   .vs-campo-busca-topo {
     position: sticky; top: 0; z-index: 55; margin: 0 calc(-1 * clamp(1rem, 3vw, 3rem)) 0.4rem;
     padding: calc(env(safe-area-inset-top, 0px) + 10px) clamp(1rem, 3vw, 3rem) 10px;
-    background: linear-gradient(to bottom, #0b0a12 78%, rgba(11, 10, 18, 0));
   }
   .vs-campo-busca-topo .vs-campo-busca { max-width: none; margin: 0; }
 }

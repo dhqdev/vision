@@ -79,7 +79,20 @@
   opacity: 0.6;
   animation: fundo-entra 1.3s ease;
 }
+.fundo-imagem.de-antes { animation: none; }
 @keyframes fundo-entra { from { opacity: 0; } }
+/* Celular: o alto nasce na cor da barra do relógio do navegador (theme-color) e se abre para o fundo, sem linha entre os dois. */
+.fundo-alto { display: none; }
+@media (max-width: 768px), (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .fundo-alto { display: block; position: absolute; z-index: 1; top: 0; left: 0; right: 0; height: 150px; background: linear-gradient(180deg, #0b0a12, rgba(11, 10, 18, 0.62) 34%, rgba(11, 10, 18, 0)); }
+}
+/* O mesmo fundo, por cima do que rola, atrás de uma barra presa no alto (FaixaDoFundo). O pé dela é macio. */
+.faixa-do-fundo {
+  position: absolute; z-index: -1; top: 0; right: 0; bottom: -14px; left: 0; overflow: hidden; pointer-events: none; visibility: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 24px), transparent);
+}
+.faixa-do-fundo.rolou { visibility: visible; }
+.faixa-do-fundo .fundo-ambiente { position: absolute; z-index: auto; }
 /* As colinas: cada uma mais escura e mais perto, com a crista acesa pela luz
    de trás e a névoa entre elas. */
 .fundo-colinas { position: absolute; z-index: 1; left: -3%; right: -3%; bottom: -8px; width: 106%; height: clamp(190px, 38vh, 420px); overflow: visible; }

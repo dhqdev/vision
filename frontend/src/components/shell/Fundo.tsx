@@ -44,6 +44,32 @@ export function useFundo(url: string | null | undefined) {
 
 interface Camada { img: HTMLImageElement; n: number }
 
+/** A última imagem que ficou pronta: quem monta depois já nasce com ela, sem piscar. */
+let pronta: { url: string; img: HTMLImageElement } | null = null;
+
+/** A imagem do destaque. Troca com fusão: a nova entra por cima e a antiga sai quando ela terminou de aparecer. */
+function useCamadas(): Camada[] {
+  const url = useSyncExternalStore(assinar, atual, atual);
+  const [camadas, setCamadas] = useState<Camada[]>(() => (url && pronta?.url === url ? [{ img: pronta.img, n: 0 }] : []));
+  const conta = useRef(0);
+  const naTela = useRef(camadas.length ? url : null);
+  useEffect(() => {
+    if (!url) { naTela.current = null; setCamadas([]); return; }
+    if (naTela.current === url) return;
+    let vivo = true;
+    carregarMiuda(url).then((img) => {
+      if (!vivo) return;
+      pronta = { url, img };
+      naTela.current = url;
+      const n = ++conta.current;
+      setCamadas((c) => [...c.slice(-1), { img, n }]);
+      window.setTimeout(() => { if (vivo) setCamadas((c) => c.filter((x) => x.n >= n)); }, 1400);
+    }).catch(() => undefined);
+    return () => { vivo = false; };
+  }, [url]);
+  return camadas;
+}
+
 /**
  * A vinheta (a mesma do ::after, em layout.css) pintada em cima da imagem: ela
  * passa 12% da tela para cada lado, e a vinheta vale para a tela.
@@ -119,38 +145,55 @@ function ManchasDoVidro({ acesas }: { acesas: boolean }) {
 
 /** `vidro`: nas telas de configuração, manchas de cor atrás das superfícies de vidro. */
 export function FundoAmbiente({ vidro = false }: { vidro?: boolean }) {
-  const url = useSyncExternalStore(assinar, atual, atual);
   const clima = useClima();
-  const [camadas, setCamadas] = useState<Camada[]>([]);
-  const conta = useRef(0);
   const caixa = useRef<HTMLDivElement>(null);
   const [mouse] = useState(comMouse);
   useParalaxe(caixa, mouse);
-
-  // Troca com fusão: a imagem nova entra por cima e a antiga sai quando ela terminou de aparecer.
-  useEffect(() => {
-    if (!url) { setCamadas([]); return; }
-    let vivo = true;
-    carregarMiuda(url).then((img) => {
-      if (!vivo) return;
-      const n = ++conta.current;
-      setCamadas((c) => [...c.slice(-1), { img, n }]);
-      window.setTimeout(() => { if (vivo) setCamadas((c) => c.filter((x) => x.n >= n)); }, 1400);
-    }).catch(() => undefined);
-    return () => { vivo = false; };
-  }, [url]);
-
   return (
-    <div ref={caixa} className={`fundo-ambiente${mouse ? "" : " quieto"}${clima ? ` com-clima clima-${clima}` : ""}`} aria-hidden="true"
-      style={clima ? ({ "--clima-1": TEMAS[clima].fundo[0], "--clima-2": TEMAS[clima].fundo[1] } as React.CSSProperties) : undefined}>
-      <span className="fundo-estrelas longe" />
-      <span className="fundo-luz" />
-      <span className="fundo-estrelas perto" />
-      {camadas.map((c) => <CanvasBorrado key={c.n} img={c.img} raio={72} saturacao={1.5} brilho={0.6} porCima={vinheta} className="fundo-imagem" />)}
+    <div ref={caixa} className={`fundo-ambiente${mouse ? "" : " quieto"}${clima ? ` com-clima clima-${clima}` : ""}`} aria-hidden="true" style={coresDoClima(clima)}>
+      <Ceu />
       <ManchasDoVidro acesas={vidro} />
       <svg className="fundo-colinas" viewBox="0 0 1440 220" preserveAspectRatio="none">
         {COLINAS.map((d, i) => <path key={i} d={d} />)}
       </svg>
+    </div>
+  );
+}
+
+const coresDoClima = (clima: ReturnType<typeof useClima>) =>
+  clima ? ({ "--clima-1": TEMAS[clima].fundo[0], "--clima-2": TEMAS[clima].fundo[1] } as React.CSSProperties) : undefined;
+
+/** Do céu até a imagem do destaque: o que aparece no alto da tela. */
+function Ceu() {
+  const camadas = useCamadas();
+  return (
+    <>
+      <span className="fundo-estrelas longe" />
+      <span className="fundo-luz" />
+      <span className="fundo-estrelas perto" />
+      {camadas.map((c) => <CanvasBorrado key={c.n} img={c.img} raio={72} saturacao={1.5} brilho={0.6} porCima={vinheta} className={`fundo-imagem${c.n ? "" : " de-antes"}`} />)}
+      <span className="fundo-alto" />
+    </>
+  );
+}
+
+/**
+ * O mesmo fundo outra vez, só na faixa do alto da tela, atrás de uma barra presa ali (o campo da busca no
+ * celular): o que rola por baixo dela some, e a faixa não vira uma tarja de outra cor. Com a página no
+ * começo não há nada para esconder, e quem aparece é o próprio fundo.
+ */
+export function FaixaDoFundo() {
+  const clima = useClima();
+  const faixa = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const ver = () => faixa.current?.classList.toggle("rolou", window.scrollY > 0);
+    ver();
+    window.addEventListener("scroll", ver, { passive: true });
+    return () => window.removeEventListener("scroll", ver);
+  }, []);
+  return (
+    <div ref={faixa} className="faixa-do-fundo" aria-hidden="true">
+      <div className={`fundo-ambiente quieto${clima ? ` com-clima clima-${clima}` : ""}`} style={coresDoClima(clima)}><Ceu /></div>
     </div>
   );
 }

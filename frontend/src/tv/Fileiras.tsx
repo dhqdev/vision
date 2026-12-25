@@ -108,7 +108,7 @@ const Cartao = memo(function Cartao({ c, formato, posicao, coluna, comImagem }: 
   return (
     <button ref={raiz} type="button" className={`tvc tvc-${formato}`} style={{ width: m.w, height: m.h, marginRight: m.vao }} data-c={coluna}
       data-tv-segura={segurar ? "" : undefined} aria-label={posicao ? `${posicao}º: ${c.nome}` : c.linha ? `${c.nome}, ${c.linha}` : c.nome} onClick={c.aoAbrir}>
-      {formato === "ranking" && <span className="tvc-numero" aria-hidden="true">{posicao}</span>}
+      {formato === "ranking" && <span className={posicao > 9 ? "tvc-numero tvc-dez" : "tvc-numero"} aria-hidden="true">{posicao}</span>}
       <span className="tvc-img" style={c.cores ? { background: `linear-gradient(135deg, ${c.cores[0]}, ${c.cores[1]})` } as CSSProperties : undefined}>
         {comImagem && (formato === "deitado" ? <ImagemLarga c={c} />
           : formato === "servico" ? c.imagem && <Img src={c.imagem} />

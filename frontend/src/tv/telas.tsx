@@ -5,6 +5,7 @@ import "../styles/tv-player.css";
 import "../styles/tv-canais.css";
 import "../styles/tv-ajustes.css";
 import "../styles/tv-epoca.css";
+import "../styles/tv-caminhos.css";
 
 export { AppTv } from "./AppTv";
 import { AoVivoTv, CanaisTv } from "./CanaisTv";

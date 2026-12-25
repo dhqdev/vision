@@ -101,7 +101,7 @@ export function AppTv() {
         {route.parts[0] === "detail" && <Detail key={route.parts.join("/")} route={route} />}
         {noPlayer && <div className="player-casca"><Player /></div>}
         {/* Nada se mexe por cima de um vídeo, nem atrás da ficha. */}
-        {!noPlayer && route.parts[0] !== "tv" && <ClimaTv coberto={route.parts[0] === "detail"} />}
+        {!noPlayer && route.parts[0] !== "tv" && <ClimaTv coberto={route.parts[0] === "detail"} ceu={!route.parts[0] || (route.parts[0] === "discover" && !route.query.get("catalog"))} />}
         <RaizChat />
         <RaizDialogos />
         {/* Um filme mandado do celular abre mesmo com a escolha de perfil na tela; ela volta depois dele. */}

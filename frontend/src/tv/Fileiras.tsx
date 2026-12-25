@@ -29,6 +29,8 @@ export interface CartaoTv {
   progresso?: number;
   imagem?: string;
   cores?: readonly [string, string];
+  /** Num gênero ou numa lista: o título que dá a imagem dele. O fundo da tela mostra ele. */
+  representa?: MetaPreview;
   aoAbrir: () => void;
   /** Segurar o OK: as opções do cartão. */
   aoSegurar?: () => void;
@@ -114,7 +116,7 @@ const Cartao = memo(function Cartao({ c, formato, posicao, coluna, comImagem }: 
       {formato === "ranking" && <span className={posicao > 9 ? "tvc-numero tvc-dez" : "tvc-numero"} aria-hidden="true">{posicao}</span>}
       <span className="tvc-img" style={c.cores ? { background: `linear-gradient(135deg, ${c.cores[0]}, ${c.cores[1]})` } as CSSProperties : undefined}>
         {comImagem && (formato === "deitado" ? <ImagemLarga c={c} />
-          : formato === "servico" ? c.imagem && <Img src={c.imagem} />
+          : formato === "genero" || formato === "servico" ? c.imagem && <Img src={c.imagem} />
             : c.meta?.poster ? <Img src={imagemPara(c.meta.poster, "capa") ?? c.meta.poster} /> : c.imagem ? <Img src={c.imagem} /> : null)}
         {(formato === "genero" || formato === "servico" || formato === "deitado" || (!c.meta?.poster && !c.imagem)) && <em>{c.nome}</em>}
         {c.progresso !== undefined && <i className="tvc-progresso"><b style={{ width: `${Math.round(Math.min(1, c.progresso) * 100)}%` }} /></i>}
@@ -240,7 +242,7 @@ export function Fileiras({ linhas, base, baseAlto, noAlto, acima, visivel = VISI
             aVoltar={i === aVoltar ? volta.current?.cartao : undefined} aoFocar={focou} />
         ))}
       </div>
-      {noFim && <CenaTv />}
+      {noFim && <CenaTv sobra={ALTO - y - topos[n] - altura(linhas[n]) + (linhas[n].formato === "grade" ? 20 : MEDIDAS[linhas[n].formato].embaixo)} />}
     </>
   );
 }

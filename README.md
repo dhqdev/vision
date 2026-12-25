@@ -365,9 +365,14 @@ servidor cria as próprias chaves na primeira vez.
 ### Datas comemorativas
 
 São 22 datas no ano, cada uma na sua época: a marca, o rodapé e o fundo se
-enfeitam sozinhos. Em **Ajustes** dá para desligar. Para ver uma fora de época,
-abra `/?epoca=<nome>` (`natal`, `junina`, `carnaval`…; a lista está em
-`frontend/src/epoca/epocas.ts`).
+enfeitam sozinhos, no celular, no notebook e na TV. Em **Ajustes** dá para
+desligar. Para ver uma fora de época, abra `/?epoca=<nome>` (`natal`, `junina`,
+`carnaval`…; a lista está em `frontend/src/epoca/epocas.ts`).
+
+Na TV quem move os enfeites é a placa de vídeo, e só com o controle parado:
+apertou uma tecla, eles esperam. O app mede os quadros por segundo e, na TV que não
+dá conta, põe menos peças ou só as que não se mexem (`frontend/src/tv/ClimaTv.tsx`).
+As imagens do Natal e os caminhos do que cai saem de `scripts/enfeites/gerar.mjs`.
 
 ### Telas que abrem na hora
 

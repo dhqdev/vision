@@ -11,66 +11,12 @@
 .clima-tv { position: fixed; top: 0; left: 0; z-index: 70; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; opacity: 0; }
 .clima-tv.acesa { opacity: 1; transition: opacity 1.2s ease-out; }
 .enfeites-tv.dorme .clima-tv { opacity: 0; transition: opacity 3s; }
-.clima-tv i { position: absolute; top: 0; left: 0; will-change: transform; -webkit-animation: ct-cai 20s linear infinite paused; }
-.clima-tv b { display: block; will-change: transform; -webkit-animation: ct-vento 6s ease-in-out infinite alternate paused; }
-.clima-tv canvas, .clima-tv u { display: block; }
-
-/* O caminho: de cima a baixo, de baixo para cima ou de um lado ao outro. */
-.clima-tv .ct-cai { -webkit-animation-name: ct-cai; }
-@-webkit-keyframes ct-cai { from { transform: translate3d(0, -70px, 0.01px); } to { transform: translate3d(0, 1100px, 0.01px); } }
-.clima-tv .ct-neva { -webkit-animation-name: ct-neva; }
-@-webkit-keyframes ct-neva { from { transform: translate3d(0, -280px, 0.01px); } to { transform: translate3d(0, 1100px, 0.01px); } }
-.clima-tv .ct-sobe { -webkit-animation-name: ct-sobe; }
-@-webkit-keyframes ct-sobe { from { transform: translate3d(0, 1100px, 0.01px); } to { transform: translate3d(0, -140px, 0.01px); } }
-.clima-tv .ct-brasa { -webkit-animation-name: ct-brasa; }
-@-webkit-keyframes ct-brasa {
-  0% { opacity: 0; transform: translate3d(0, 1085px, 0.01px); }
-  10% { opacity: 1; transform: translate3d(0, 1030px, 0.01px); }
-  55% { opacity: 0.85; transform: translate3d(0, 780px, 0.01px); }
-  100% { opacity: 0; transform: translate3d(0, 530px, 0.01px); }
-}
-.clima-tv .ct-voa { -webkit-animation-name: ct-voa; }
-@-webkit-keyframes ct-voa {
-  0% { transform: translate3d(-90px, 0, 0.01px); }
-  12.5% { transform: translate3d(175px, 26px, 0.01px); }
-  25% { transform: translate3d(440px, 0, 0.01px); }
-  37.5% { transform: translate3d(705px, -26px, 0.01px); }
-  50% { transform: translate3d(970px, 0, 0.01px); }
-  62.5% { transform: translate3d(1235px, 26px, 0.01px); }
-  75% { transform: translate3d(1500px, 0, 0.01px); }
-  87.5% { transform: translate3d(1765px, -26px, 0.01px); }
-  100% { transform: translate3d(2010px, 0, 0.01px); }
-}
-
-/* O jeito de cada uma no ar. */
-@-webkit-keyframes ct-vento { from { transform: translate3d(-9px, 0, 0.01px); } to { transform: translate3d(9px, 0, 0.01px); } }
-.clima-tv .ct-vento-largo { -webkit-animation-name: ct-vento-largo; }
-@-webkit-keyframes ct-vento-largo { from { transform: translate3d(-24px, 0, 0.01px); } to { transform: translate3d(24px, 0, 0.01px); } }
-.clima-tv .ct-balanca { -webkit-animation-name: ct-balanca; }
-@-webkit-keyframes ct-balanca { from { transform: translate3d(-13px, 0, 0.01px) rotate(-14deg); } to { transform: translate3d(13px, 0, 0.01px) rotate(14deg); } }
-.clima-tv .ct-gira { -webkit-animation: ct-gira 14s linear infinite paused; }
-@-webkit-keyframes ct-gira { from { transform: translateZ(0.01px) rotate(0deg); } to { transform: translateZ(0.01px) rotate(360deg); } }
-/* A pétala e a folha descem varrendo o ar: viram, mostram o lado fino e viram de novo. */
-.clima-tv .ct-folha { -webkit-animation: ct-folha 9s ease-in-out infinite paused; }
-@-webkit-keyframes ct-folha {
-  0%, 100% { transform: translate3d(0, 0, 0.01px) rotate(-20deg) scale(1, 1); }
-  25% { transform: translate3d(26px, 6px, 0.01px) rotate(48deg) scale(1, 0.38); }
-  50% { transform: translate3d(0, 0, 0.01px) rotate(110deg) scale(1, 1); }
-  75% { transform: translate3d(-26px, 6px, 0.01px) rotate(48deg) scale(1, 0.38); }
-}
-/* O papel picado gira e vira ao mesmo tempo. */
-.clima-tv .ct-papel { -webkit-animation: ct-papel 3s linear infinite paused; }
-@-webkit-keyframes ct-papel {
-  0% { transform: translateZ(0.01px) rotate(0deg) scale(1, 1); }
-  25% { transform: translateZ(0.01px) rotate(80deg) scale(1, 0.12); }
-  50% { transform: translateZ(0.01px) rotate(170deg) scale(1, 1); }
-  75% { transform: translateZ(0.01px) rotate(270deg) scale(1, 0.12); }
-  100% { transform: translateZ(0.01px) rotate(360deg) scale(1, 1); }
-}
-.clima-tv .ct-bate { -webkit-animation-name: ct-bate; }
-@-webkit-keyframes ct-bate { from { transform: translateZ(0.01px) scale(1, 1); } to { transform: translateZ(0.01px) scale(0.35, 1); } }
-.clima-tv .ct-pisca { -webkit-animation-name: ct-pisca; }
-@-webkit-keyframes ct-pisca { from { opacity: 0.35; transform: translateZ(0.01px) scale(0.55, 0.55); } to { opacity: 1; transform: translateZ(0.01px) scale(1, 1); } }
+/* Cada peça é o próprio desenho, com uma animação só: o caminho e o jeito dela no ar vêm em tv-caminhos.css. */
+.ct { display: block; position: absolute; top: 0; left: 0; will-change: transform; -webkit-animation: ct-gira-1 25s linear infinite paused; }
+.ct .ct { position: static; }
+.ct-treno { top: 96px; width: 560px; height: 150px; opacity: 0; background: url(../enfeites/natal/treno.png) no-repeat; transform: translate3d(-600px, 0, 0.01px); transition: opacity 0.4s; -webkit-animation-name: ct-treno; -webkit-animation-duration: 70s; -webkit-animation-delay: 2.5s; }
+/* Só passa onde há céu (o destaque no alto do Início, de Filmes e de Séries). Parado no ar no meio de uma tecla, taparia a tela: ele some e volta com o descanso. */
+.enfeites-tv.mexe[data-ceu] .ct-treno { opacity: 1; }
 /* Os fogos: o estouro cresce de um ponto, cai um pouco e se apaga. */
 .clima-tv .ct-fogo { opacity: 0; -webkit-animation: ct-fogo 1.7s ease-out 1 both; }
 @-webkit-keyframes ct-fogo {
@@ -82,7 +28,6 @@
 
 /* ───────────── O varal ───────────── */
 
-/* Embaixo do menu (60): ele passa por trás da marca. */
 .varal-tv { position: fixed; top: 0; left: 0; z-index: 55; width: 1920px; height: 70px; pointer-events: none; }
 .varal-tv svg { position: absolute; top: 0; left: 0; }
 .varal-tv g { animation: none !important; }
@@ -98,7 +43,27 @@
 .anda .varal-tv-luz-2 { -webkit-animation-delay: -1.2s; }
 @-webkit-keyframes ct-luz { 0%, 70%, 100% { opacity: 0.16; } 28% { opacity: 1; } }
 
+/* O festão do Natal atravessa a tela inteira, por cima do menu. As lâmpadas apagadas já estão nele; as camadas são só a luz. */
+/* 94 px, e não os 96 da imagem: na TV antiga a última linha repete a primeira, e sairia um risco verde. */
+.festao-tv, .festao-tv i { height: 94px; background: url(../enfeites/natal/festao.png) 72px 0 repeat-x; }
+.festao-tv { z-index: 61; }
+.festao-tv i { position: absolute; top: 0; left: 0; width: 1920px; opacity: 0.55; background-image: url(../enfeites/natal/luzes-0.png); }
+.festao-tv i + i { background-image: url(../enfeites/natal/luzes-1.png); }
+.festao-tv i + i + i { background-image: url(../enfeites/natal/luzes-2.png); }
+.anda .festao-tv i { will-change: opacity; -webkit-animation: ct-festa-1 24s linear infinite paused; }
+.anda .festao-tv i + i { -webkit-animation-name: ct-festa-2; }
+.anda .festao-tv i + i + i { -webkit-animation-name: ct-festa-3; }
+
 /* ───────────── Dentro das telas ───────────── */
+
+/* No Natal, a neve se junta em cima dos cartões: três desenhos que se revezam, para os largos e para as capas em pé. */
+.data-natal .tvc::after { content: ""; position: absolute; top: -16px; left: 0; width: 100%; height: 46px; background: url(../enfeites/natal/neve-0.png) no-repeat; background-size: 100% 100%; pointer-events: none; }
+.data-natal .tvc:nth-child(3n + 2)::after { background-image: url(../enfeites/natal/neve-1.png); }
+.data-natal .tvc:nth-child(3n)::after { background-image: url(../enfeites/natal/neve-2.png); }
+.data-natal .tvc-deitado::after, .data-natal .tvc-genero::after, .data-natal .tvc-servico::after { background-image: url(../enfeites/natal/neve-larga-0.png); }
+.data-natal .tvc-deitado:nth-child(3n + 2)::after, .data-natal .tvc-genero:nth-child(3n + 2)::after, .data-natal .tvc-servico:nth-child(3n + 2)::after { background-image: url(../enfeites/natal/neve-larga-1.png); }
+.data-natal .tvc-deitado:nth-child(3n)::after, .data-natal .tvc-genero:nth-child(3n)::after, .data-natal .tvc-servico:nth-child(3n)::after { background-image: url(../enfeites/natal/neve-larga-2.png); }
+.data-natal .tvc-ranking::after { left: 151px; width: 256px; }
 
 .enfeitado-tv { position: relative; display: block; flex: none; }
 .enfeitado-tv > svg, .enfeitado-tv > img { display: block; }
@@ -114,6 +79,11 @@
 .cena-tv canvas { display: block; }
 .cena-tv strong { position: absolute; left: 480px; bottom: 44px; width: 460px; font-size: 32px; line-height: 40px; font-weight: 800; letter-spacing: -0.01em; text-align: center; }
 .tv-lenta .cena-tv { animation: none; }
+/* A do Natal: uma vila na neve (240 px) e, só no pedaço da árvore, as luzes dela. */
+.vila-tv { height: 240px; background: url(../enfeites/natal/vila.png) no-repeat; }
+.vila-tv i { position: absolute; top: 0; left: 1730px; width: 164px; height: 240px; background: url(../enfeites/natal/vila-luzes.png) no-repeat; }
+.vila-tv.acesa i { will-change: opacity; -webkit-animation: ct-festa-2 24s linear infinite; }
+.vila-tv strong { left: 500px; bottom: 78px; color: #ffe2a0; font-size: 50px; line-height: 60px; text-shadow: 0 2px 0 rgba(10, 16, 36, 0.8); }
 
 /* Só com a classe `mexe` algo se move. Sem ela (o controle foi apertado agora há pouco), tudo espera onde está. */
-.enfeites-tv.mexe .clima-tv i, .enfeites-tv.mexe .clima-tv b, .enfeites-tv.mexe .varal-tv svg { -webkit-animation-play-state: running; }
+.enfeites-tv.mexe .ct, .enfeites-tv.mexe .varal-tv svg, .enfeites-tv.mexe .festao-tv i { -webkit-animation-play-state: running; }

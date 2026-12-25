@@ -5,8 +5,9 @@
  *
  * No site, o que cai é desenhado de novo 30 vezes por segundo num canvas do tamanho
  * da tela. Aqui cada peça é desenhada uma vez só, numa imagem pequena, e quem a move é
- * o CSS (styles/tv-epoca.css), com transform: o trabalho é da placa de vídeo, e a
- * página fica livre para o controle. E mais:
+ * o CSS (styles/tv-epoca.css e tv-caminhos.css), com transform: o trabalho é da placa de
+ * vídeo, e a página fica livre para o controle. O Natal tem mais do que o site: um festão,
+ * neve em cima dos cartões, o trenó e uma vila, em imagens prontas (scripts/enfeites). E mais:
  *  - nada disto existe antes de a primeira tela abrir e o controle descansar;
  *  - apertou uma tecla, tudo espera parado até o controle descansar de novo;
  *  - a TV é medida com as peças caindo: a que não dá conta fica com menos, ou só com
@@ -31,6 +32,8 @@ const DESCANSO_MS = 900;
 const DORME_MS = 6 * 60_000;
 /** Menos quadros por segundo do que isto, com as peças caindo, é travado: fica com menos, ou parado. */
 const QUADROS_BONS = 26;
+
+const ALTO = 1080;
 
 const entre = (a: number, b: number) => a + Math.random() * (b - a);
 const sortear = <T,>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)];
@@ -64,22 +67,24 @@ function copia(img: HTMLCanvasElement, larg: number, alt = larg): HTMLCanvasElem
 
 /** Liga um movimento da folha de estilo. O nome antigo (webkit) serve a todas as TVs. */
 function mexer(el: HTMLElement, classe: string, segundos: number) {
-  el.className = classe;
+  el.className = `ct ct-${classe}`;
   el.style.webkitAnimationDuration = `${segundos.toFixed(2)}s`;
   el.style.webkitAnimationDelay = `${(-Math.random() * segundos).toFixed(2)}s`; // já no meio do caminho
 }
 
-/** Uma peça: o <i> a leva de cima a baixo (ou para onde ela vai); o <b>, dentro, gira, balança ou bate as asas. */
-function peca(desenho: HTMLElement, larg: number, percurso: string, segundos: number, jeito: string, ciclo: number, alfa = 1): HTMLElement {
-  const fora = document.createElement("i"), dentro = document.createElement("b");
-  mexer(fora, percurso, segundos);
-  mexer(dentro, jeito, ciclo);
-  if (Math.random() < 0.5) dentro.style.webkitAnimationDirection = /ct-(gira|papel|folha)/.test(jeito) ? "reverse" : "alternate-reverse";
-  if (!/ct-voa/.test(percurso)) fora.style.left = `${Math.round(entre(20, 1900 - larg))}px`;
+/** Os caminhos que têm o espelho deles: um ou outro, para não irem todas para o mesmo lado. */
+const umDosDois = (caminho: string) => `${caminho}-${Math.random() < 0.5 ? 1 : 2}`;
+
+/**
+ * Uma peça: o próprio desenho, com uma animação só, que tem o caminho e o jeito dele no ar.
+ * Cada animação é uma camada na placa de vídeo da TV, e o fim de cada volta acorda a
+ * página: por isso é uma por peça, e comprida.
+ */
+function peca(desenho: HTMLElement, larg: number, caminho: string, segundos: number, alfa = 1): HTMLElement {
+  mexer(desenho, caminho, segundos);
+  desenho.style.left = `${Math.round(entre(20, 1900 - larg))}px`;
   if (alfa < 1) desenho.style.opacity = alfa.toFixed(2);
-  dentro.appendChild(desenho);
-  fora.appendChild(dentro);
-  return fora;
+  return desenho;
 }
 
 /**
@@ -88,11 +93,11 @@ function peca(desenho: HTMLElement, larg: number, percurso: string, segundos: nu
  * longe são pequenos e lentos, os de perto, grandes e rápidos.
  */
 const DISTANCIAS = [
-  { flocos: 10, tam: [4, 6], alfa: [0.4, 0.65], vel: 40 },
-  { flocos: 6, tam: [7, 10], alfa: [0.65, 0.9], vel: 62 },
-  { flocos: 3, tam: [12, 16], alfa: [0.55, 0.8], vel: 92 },
+  { flocos: 15, tam: [4, 6], alfa: [0.4, 0.65], vel: 40 },
+  { flocos: 9, tam: [7, 10], alfa: [0.65, 0.9], vel: 62 },
+  { flocos: 5, tam: [12, 16], alfa: [0.55, 0.8], vel: 92 },
 ] as const;
-const PUNHADO = { l: 420, a: 260 };
+const PUNHADO = { l: 440, a: 280 };
 function punhado(d: (typeof DISTANCIAS)[number]): HTMLElement {
   const [cv, c] = tela(PUNHADO.l, PUNHADO.a);
   for (let i = 0; i < d.flocos; i++) {
@@ -101,7 +106,7 @@ function punhado(d: (typeof DISTANCIAS)[number]): HTMLElement {
     // Um floco em cada fatia da largura: eles não se amontoam.
     c?.drawImage(flocoMacio(t), ((i + Math.random() * 0.8) / d.flocos) * (PUNHADO.l - t), Math.random() * (PUNHADO.a - t), t, t);
   }
-  return peca(cv, PUNHADO.l, "ct-neva", 1400 / (d.vel * entre(0.85, 1.15)), "ct-vento-largo", entre(7, 11));
+  return peca(cv, PUNHADO.l, umDosDois("neva"), 1400 / (d.vel * entre(0.85, 1.15)));
 }
 
 /** O jeito de cada figura no ar, como no site (Ambiente.tsx, desenharFigura). */
@@ -111,39 +116,49 @@ function daFigura(e: EspecParticula, f: Figura): HTMLElement {
   const vel = (v0 + (v1 - v0) * perto) * 1.6, alfa = 0.76 + 0.24 * perto;
   const img = copia(figura(f, sortear(e.cores ?? ["#ffffff"]), Math.round(larg), Math.floor(Math.random() * (VARIANTES[f] ?? 1))), larg, alt);
   if (e.voa) {
-    const p = peca(img, larg, "ct-voa", 2100 / entre(48, 90), "ct-bate", 0.34, alfa);
-    p.style.top = `${Math.round(entre(60, 640))}px`;
-    if (Math.random() < 0.5) p.style.webkitAnimationDirection = "reverse";
-    return p;
+    // As asas batem por conta própria, dentro de quem atravessa a tela.
+    const fora = document.createElement("i");
+    mexer(fora, umDosDois("voa"), 2100 / entre(48, 90));
+    mexer(img, "bate", entre(3, 4.4));
+    img.style.opacity = alfa.toFixed(2);
+    fora.style.top = `${Math.round(entre(60, 640))}px`;
+    fora.appendChild(img);
+    return fora;
   }
-  if (e.sobe) return peca(img, larg, "ct-sobe", 1300 / vel, "ct-balanca", entre(5, 8), alfa);
+  if (e.sobe) return peca(img, larg, umDosDois("sobe"), 1300 / vel, alfa);
   const cai = 1200 / vel;
-  if (f === "brilho") return peca(img, larg, "ct-cai", cai, "ct-pisca", entre(1.6, 2.6), alfa);
-  if (f === "coracao" || f === "letras" || f === "sorriso") return peca(img, larg, "ct-cai", cai, "ct-balanca", entre(3.4, 5.4), alfa);
-  if (e.vira) return peca(img, larg, "ct-cai", cai, "ct-folha", entre(7, 11), alfa);
-  return peca(img, larg, "ct-cai", cai, "ct-gira", e.gira ? 6.3 / (e.gira * entre(0.7, 1.2)) : 14, alfa);
+  if (f === "brilho") return peca(img, larg, "pisca", cai);
+  if (f === "coracao" || f === "letras" || f === "sorriso") return peca(img, larg, umDosDois("balanca"), cai, alfa);
+  return peca(img, larg, umDosDois(e.vira ? "folha" : "gira"), cai, alfa);
 }
 
 function daEspec(e: EspecParticula): HTMLElement {
   if (e.tipo === "neve") return punhado(sortear(DISTANCIAS));
   if (e.tipo === "confete") {
-    const t = entre(5, 8) * CAINDO, papel = document.createElement("u");
+    const t = entre(5, 8) * CAINDO, papel = document.createElement("i");
     papel.style.cssText = `width:${t.toFixed(1)}px;height:${(t * 0.7).toFixed(1)}px;background:${sortear(e.cores ?? ["#ffffff"])}`;
-    return peca(papel, t, "ct-cai", 1200 / entre(68, 104), "ct-papel", entre(2.4, 4.6), 0.95);
+    return peca(papel, t, umDosDois("papel"), 1200 / entre(68, 104), 0.95);
   }
   if (e.tipo === "faisca") {
     const t = entre(6, 13) * CAINDO;
-    return peca(copia(brasa(sortear(e.cores ?? ["#ffb020"])), t), t, "ct-brasa", entre(6, 11), "ct-vento", entre(1.2, 2.2));
+    return peca(copia(brasa(sortear(e.cores ?? ["#ffb020"])), t), t, "brasa", entre(6, 11));
   }
   return daFigura(e, e.figura ?? "estrela");
+}
+
+/** O trenó do Papai Noel: cruza o céu, embaixo do festão, e volta a passar um minuto depois. */
+function treno(): HTMLElement {
+  const t = document.createElement("i");
+  t.className = "ct ct-treno";
+  return t;
 }
 
 /** Como fazer cada peça que cai nesta data. */
 function pecasDoClima(tema: Tema, folego: Folego): (() => HTMLElement)[] {
   const muitas = folego === 2;
   if (tema.particulas[0].tipo === "neve") {
-    const cristal = () => peca(copia(cristalDesenhado(), entre(24, 34)), 34, "ct-cai", 1200 / entre(34, 48), "ct-gira", entre(18, 28), entre(0.75, 0.95));
-    return [...(muitas ? [5, 4, 3] : [3, 3, 2]).flatMap((n, i) => Array.from({ length: n }, () => () => punhado(DISTANCIAS[i]))), ...Array.from({ length: muitas ? 4 : 2 }, () => cristal)];
+    const cristal = () => peca(copia(cristalDesenhado(), entre(24, 34)), 34, umDosDois("gira"), 1200 / entre(34, 48), entre(0.75, 0.95));
+    return [...(muitas ? [5, 4, 3] : [3, 3, 2]).flatMap((n, i) => Array.from({ length: n }, () => () => punhado(DISTANCIAS[i]))), ...Array.from({ length: muitas ? 4 : 2 }, () => cristal), treno];
   }
   // As mais cheias do site (Carnaval, Namorados) são as mais cheias aqui.
   const n = Math.round((muitas ? 26 : 13) * Math.min(1.25, Math.max(0.8, tema.max / 76)));
@@ -278,6 +293,9 @@ function Varal({ clima }: { clima: Clima }) {
   );
 }
 
+/** No Natal, em vez do varal, um festão de pinheiro com laços, bolas e luzinhas: uma imagem que se repete e, por cima, três só com as luzes acesas. */
+const Festao = () => <div className="varal-tv festao-tv"><i /><i /><i /></div>;
+
 /** Uma lâmpada apagada (quase): o soquete, o vidro e o brilho do vidro. */
 const Lampada = ({ cor }: { cor: string }) => (
   <>
@@ -290,14 +308,26 @@ const Lampada = ({ cor }: { cor: string }) => (
 
 /* ───────────── O conjunto, por cima do app ───────────── */
 
-/** O varal e o que cai. Ficam no app inteiro, menos no player e na TV ao vivo; `coberto` (a ficha, que é limpa como no site), esperam parados. */
-export function ClimaTv({ coberto }: { coberto?: boolean }) {
+let vestida = "";
+function vestir(clima: Clima | null) {
+  const nova = clima ? `data-${clima}` : "", raiz = document.documentElement.classList;
+  if (nova === vestida) return;
+  if (vestida) raiz.remove(vestida);
+  if (nova) raiz.add(nova);
+  vestida = nova;
+}
+
+/** O varal e o que cai. Ficam no app inteiro, menos no player e na TV ao vivo; `coberto` (a ficha, que é limpa como no site), esperam parados. `ceu`: a tela tem o destaque no alto, por onde o trenó do Natal passa. */
+export function ClimaTv({ coberto, ceu }: { coberto?: boolean; ceu?: boolean }) {
   const { clima, folego } = useEnfeitesTv();
   const pausado = useClimaPausado() || !!coberto;
   const caixa = useRef<HTMLDivElement>(null);
   const [calmo, setCalmo] = useState(false);
   // Primeiro a tela abre; os enfeites chegam quando ninguém está esperando por nada.
   useEffect(() => (clima && !calmo && !pausado ? comCalma(DESCANSO_MS, () => setCalmo(true)) : undefined), [clima, calmo, pausado]);
+
+  // O que é só estilo (a neve em cima dos cartões) segue a classe na raiz. Ela fica depois de posta: sair para um filme e voltar não a tira e põe de novo.
+  useEffect(() => { if (!clima || calmo) vestir(clima); }, [clima, calmo]);
 
   const aparece = !!clima && calmo;
   useEffect(() => {
@@ -323,8 +353,8 @@ export function ClimaTv({ coberto }: { coberto?: boolean }) {
 
   if (!clima || !calmo) return null;
   return (
-    <div ref={caixa} className="enfeites-tv" aria-hidden="true">
-      <Varal clima={clima} />
+    <div ref={caixa} className="enfeites-tv" data-ceu={ceu ? "" : undefined} aria-hidden="true">
+      {clima === "natal" ? <Festao /> : <Varal clima={clima} />}
       {folego > 0 && <Caindo clima={clima} folego={folego} />}
     </div>
   );
@@ -442,10 +472,14 @@ function Cena({ clima }: { clima: Clima }) {
   );
 }
 
-/** A cena no fim de uma tela (a última fileira, uma lista vazia). Espera a tela assentar. */
-export function CenaTv() {
-  const { clima } = useEnfeitesTv();
+/** A do Natal: uma vila na neve, numa imagem pronta, e as luzes da árvore, que piscam por cima. */
+const Vila = ({ acesa }: { acesa: boolean }) => <div className={`cena-tv vila-tv${acesa ? " acesa" : ""}`} aria-hidden="true"><i /><strong>{TEMAS.natal.saudacao}</strong></div>;
+
+/** A cena no fim de uma tela (a última fileira, uma lista vazia). Espera a tela assentar. `sobra`: quanto da tela está livre embaixo; sem lugar para ela, não aparece. */
+export function CenaTv({ sobra = ALTO }: { sobra?: number }) {
+  const { clima, folego } = useEnfeitesTv();
   const [vez, setVez] = useState(false);
   useEffect(() => { const t = window.setTimeout(() => setVez(true), 450); return () => window.clearTimeout(t); }, []);
-  return clima && vez ? <Cena clima={clima} /> : null;
+  if (!clima || !vez || sobra < (clima === "natal" ? 236 : CENA.a - 12)) return null;
+  return clima === "natal" ? <Vila acesa={folego > 0} /> : <Cena clima={clima} />;
 }

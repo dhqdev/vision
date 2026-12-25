@@ -307,10 +307,7 @@ func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *Probe
 	if probe != nil {
 		copyVideo = probe.VideoCopy
 	}
-	args = []string{"-hide_banner", "-loglevel", "error", "-nostdin"}
-	if throttle {
-		args = append(args, reconnect...)
-	}
+	args = append([]string{"-hide_banner", "-loglevel", "error", "-nostdin"}, reconnect...)
 	if throttle && t.readRate {
 		// Read at twice the playback speed after the first minute: a viewer who
 		// stops after ten minutes does not make the server pull the whole film.

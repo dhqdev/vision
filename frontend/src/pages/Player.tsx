@@ -160,6 +160,8 @@ const tocouMesmo = (v: HTMLVideoElement) => {
 const NUNCA = 1e7;
 const PAROU = (fontes: boolean) =>
   fontes ? "A fonte parou de responder. Tente outro servidor nos ajustes ou volte e tente de novo." : "O vídeo parou de responder. Tente de novo em instantes ou escolha outro servidor nos ajustes.";
+/** Caiu com o vídeo tocando: tenta na hora e depois com esperas (ms), que cobrem o servidor reiniciando. */
+const ESPERAS = [0, 2000, 5000, 10_000, 15_000];
 const VERSAO: Record<string, string> = { dublado: "Dublado", legendado: "Legendado" };
 
 /** Idioma de uma legenda ou faixa como a pessoa lê (por, pob, pt-BR → Português). */
@@ -215,7 +217,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   const faixaPendente = useRef<{ antes: number | null; modo: "direct" | "transcode" } | null>(null);
   /** Voltou para a fonte direta: o ponto onde continuar quando ela carregar. */
   const pularAoCarregar = useRef<number | null>(null);
-  const reinicios = useRef(0);
+  /** Quedas seguidas com o vídeo tocando (um minuto de filme sem cair zera), o ponto onde retomar, e onde a conversão parou antes da hora. */
+  const quedas = useRef({ n: 0, tocado: 0, ponto: null as number | null, relogio: 0, fim: -1 });
   const demais = useRef(quebraDemais());
   const [semSom, setSemSom] = useState(false);
   const [torrent, setTorrent] = useState<TorrentAgora | null>(null);
@@ -557,7 +560,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
         setPreparando(false);
         if (desfazerTrocaRef.current()) return;
         if (started.current) {
-          // Já tocava (um salto, uma troca): avisa em vez de girar para sempre.
+          // Já tocava (um salto, uma troca, o servidor reiniciando): tenta de novo, e no fim avisa em vez de girar para sempre.
+          if (reconectarRef.current()) return;
           setCarregando(false);
           setMessage(e instanceof Error && fontes ? e.message : "O vídeo não respondeu agora. Tente de novo em instantes.");
           return;
@@ -617,8 +621,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           if (!started.current) { fallback(fontes ? `Erro no canal/stream (${data.details}).` : "O canal parou de responder."); return; }
           // Já tocando: continua do mesmo ponto em vez de deixar o vídeo congelado.
           if (semRede()) return; // o aviso "online" retoma
-          if (reinicios.current < 3) {
-            reinicios.current++;
+          if (maisUmaQueda() !== null) {
             if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
             else hls.startLoad();
             return;
@@ -681,6 +684,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     const v = videoRef.current;
     if (!v) return 0;
     if (recuo.current) return recuo.current.t;
+    if (quedas.current.ponto !== null) return quedas.current.ponto;
     return mode === "transcode" ? transcodeStart + v.currentTime : v.currentTime;
   }, [mode, transcodeStart]);
 
@@ -767,6 +771,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
 
   function onLoadedMetadata() {
     const v = videoRef.current;
+    quedas.current.ponto = null; // voltou
     // Só a fonte direta: a playlist HLS que o servidor ainda escreve também diz "infinito".
     if (v && v.duration === Infinity && mode === "direct") setInfinito(true);
     // HLS do servidor: começa do início da sessão, não do fim do que já foi convertido.
@@ -820,22 +825,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       return;
     }
     if (desfazerTrocaDeFaixa()) return;
-    // Já estava tocando e a conexão caiu (4G, servidor reiniciado): retoma do
-    // mesmo ponto em vez de trocar de fonte.
-    if (started.current && !aoVivo && reinicios.current < 3 && v) {
-      reinicios.current++;
-      setToast("A conexão caiu. Retomando de onde parou…");
-      const p = position();
-      if (mode === "transcode") {
-        setTranscodeStart(p);
-        if (usaHls) setTentativaHls((n) => n + 1); // mesma posição: pede outra sessão
-      } else {
-        v.load();
-        v.currentTime = p;
-        void v.play().catch(() => undefined);
-      }
-      return;
-    }
+    if (started.current && !aoVivo && reconectar()) return;
     if (mode === "direct" && podeViaServidor && !viaServidor && !started.current) {
       fallback("A fonte não abriu direto no navegador.");
     } else if (mode === "direct" && pb.transcodeUrl && !aoVivo) {
@@ -855,20 +845,63 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   function retomar() {
     const v = videoRef.current;
     if (!v) return;
+    window.clearTimeout(quedas.current.relogio);
     if (pb.kind === "hls" && mode === "direct") { hlsRef.current?.startLoad(); return; } // o resto é com o hls.js
     const p = position();
     if (mode === "transcode") {
+      // Do mesmo ponto o endereço não muda: é preciso pedir outra sessão, ou carregar de novo.
       setTranscodeStart(p);
       if (usaHls) setTentativaHls((n) => n + 1);
       else setRecarga((n) => n + 1);
     } else {
+      // O salto espera o vídeo abrir: antes disso, o navegador das TVs antigas não aceita.
+      if (!aoVivo) pularAoCarregar.current = p;
       v.load();
-      if (!aoVivo) v.currentTime = p;
       void v.play().catch(() => undefined);
     }
   }
   const retomarRef = useRef(retomar);
   retomarRef.current = retomar;
+
+  /** Mais uma queda com o vídeo tocando: quanto esperar (ms) para tentar de novo, ou null se já tentou demais. */
+  function maisUmaQueda(): number | null {
+    const q = quedas.current;
+    if (tocados.current.total - q.tocado > 60) q.n = 0;
+    q.tocado = tocados.current.total;
+    return q.n < ESPERAS.length ? ESPERAS[q.n++] : null;
+  }
+
+  /** Tocava e caiu (4G, servidor reiniciado, a fonte): retoma do mesmo ponto em vez de trocar de fonte. */
+  function reconectar(p = position()): boolean {
+    const espera = maisUmaQueda();
+    if (espera === null) return false;
+    const q = quedas.current;
+    q.ponto = p; // até o vídeo voltar, ele não sabe mais onde estava
+    setAtual(p);
+    setCarregando(true);
+    setToast("A conexão caiu. Retomando de onde parou…");
+    window.clearTimeout(q.relogio);
+    q.relogio = window.setTimeout(() => retomarRef.current(), espera);
+    return true;
+  }
+  const reconectarRef = useRef(reconectar);
+  reconectarRef.current = reconectar;
+  useEffect(() => { const q = quedas.current; return () => window.clearTimeout(q.relogio); }, []);
+
+  /** A fonte caiu no meio da conversão: para o navegador é o fim do vídeo, e o player ia para o próximo. */
+  function parouAntesDoFim(): boolean {
+    const v = videoRef.current;
+    if (!v || mode !== "transcode" || aoVivo || !probeDuration) return false;
+    const b = v.buffered;
+    const p = b.length ? Math.min(position(), transcodeStart + b.end(b.length - 1)) : position();
+    if (p > probeDuration - Math.max(60, probeDuration * 0.02)) return false;
+    const q = quedas.current;
+    // Voltou, tocou e parou no mesmo lugar: é o arquivo que termina aqui.
+    if (Math.abs(p - q.fim) < 2 && v.currentTime > 0.5) return false;
+    q.fim = p;
+    if (!reconectar(p)) { setCarregando(false); setMessage(PAROU(fontes)); }
+    return true;
+  }
 
   // A internet caiu e voltou: retoma sozinho.
   useEffect(() => {
@@ -949,6 +982,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   };
 
   async function onEnded() {
+    if (parouAntesDoFim()) return;
     setEnded(true);
     if (!proximo && comSugestoes) setSugestoes("fim");
     await report(true);
@@ -1472,6 +1506,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     const t = Math.max(0, d ? Math.min(alvo, d - 1) : alvo);
     recuo.current?.ctrl.abort();
     recuo.current = null;
+    // Esperando a fonte voltar: tenta já, do ponto novo.
+    if (quedas.current.ponto !== null) { quedas.current.ponto = t; setAtual(t); retomarRef.current(); return; }
     if (mode === "transcode") {
       // HLS no Safari: o que o servidor já converteu dá para pular direto.
       if (usaHls && sessao && v.seekable.length) {

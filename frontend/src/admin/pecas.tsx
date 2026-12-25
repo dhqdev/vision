@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ApiError } from "../api";
+import { UA_OUTRAS } from "../tv/tv";
 
 const IC = {
   width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9,
@@ -269,10 +270,12 @@ export function CarregandoBloco() {
 export function aparelho(ua: string): string {
   if (!ua) return "—";
   const so = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? (/Mobile/.test(ua) ? "Android" : "Android TV/tablet")
-    : /Tizen/i.test(ua) ? "TV Samsung" : /Web0S|webOS/i.test(ua) ? "TV LG" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac"
+    : /Tizen/i.test(ua) ? "TV Samsung" : /Web0S|webOS|NetCast/i.test(ua) ? "TV LG" : UA_OUTRAS.test(ua) ? "Smart TV" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac"
     : /CrOS/.test(ua) ? "Chromebook" : /Linux/.test(ua) ? "Linux" : "";
   const nav = /Edg\//.test(ua) ? "Edge" : /OPR\//.test(ua) ? "Opera" : /SamsungBrowser/.test(ua) ? "Samsung Internet" : /Firefox\//.test(ua) ? "Firefox"
     : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : /curl|Go-http|python/i.test(ua) ? "Programa" : "";
+  if (/VisionTV/.test(ua)) return `Vision na ${/^Android/.test(so) ? "Android TV" : so || "TV"}`; // o app instalado na TV
+  if (/TV/.test(so) && so !== "Android TV/tablet") return so;
   if (nav && so) return `${nav} no ${so}`;
   return nav || so || ua.slice(0, 40);
 }

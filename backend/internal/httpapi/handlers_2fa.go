@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -330,7 +331,7 @@ func deviceName(ua string) string {
 			o = "Android TV"
 		}
 		return "Vision na " + o
-	case strings.HasPrefix(o, "TV "):
+	case strings.HasPrefix(o, "TV "), o == smartTV:
 		return o
 	case b != "" && o != "":
 		return b + " no " + o
@@ -356,6 +357,12 @@ func browserOf(ua string) string {
 	return ""
 }
 
+// otherTV matches the browsers of the TV brands without a name of their own here
+// (the same list as frontend/src/tv/tv.ts).
+const smartTV = "Smart TV"
+
+var otherTV = regexp.MustCompile(`(?i)SMART-?TV|HbbTV|VIDAA|VIERA|NETTV|Opera TV|\bOMI/|Vewd|TitanOS|AQUOS|Maple|SonyDTV|VIZIO|SmartCast|CE-HTML`)
+
 func platformOf(ua string) string {
 	l := strings.ToLower(ua)
 	switch {
@@ -369,10 +376,10 @@ func platformOf(ua string) string {
 		return "Android"
 	case strings.Contains(l, "tizen") && strings.Contains(l, "tv"):
 		return "TV Samsung"
-	case strings.Contains(l, "web0s"), strings.Contains(l, "webos"):
+	case strings.Contains(l, "web0s"), strings.Contains(l, "webos"), strings.Contains(l, "netcast"):
 		return "TV LG"
-	case strings.Contains(l, "smart-tv"), strings.Contains(l, "smarttv"):
-		return "Smart TV"
+	case otherTV.MatchString(ua):
+		return smartTV
 	case strings.Contains(l, "windows"):
 		return "Windows"
 	case strings.Contains(l, "mac os"), strings.Contains(l, "macintosh"):

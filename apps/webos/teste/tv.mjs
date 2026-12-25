@@ -124,10 +124,11 @@ const DA_TV = `if (location.protocol === 'file:' || (${DIRETO} && window.top ===
 }`;
 
 /* ───── O Vision, com capas e um filme de mentira ───── */
+/** As imagens têm um disco no meio: se a tela esticar uma, ele vira um ovo nas fotos. */
 const cor = (n) => [(n * 67) % 200 + 40, (n * 131) % 200 + 40, (n * 29) % 200 + 40];
 function png(n, l, a) {
   const linha = l * 3 + 1, b = Buffer.alloc(linha * a), c = cor(n);
-  for (let y = 0; y < a; y++) for (let x = 0; x < l; x++) { const f = 0.45 + 0.55 * (y / a), i = y * linha + 1 + x * 3; b[i] = c[0] * f; b[i + 1] = c[1] * f; b[i + 2] = c[2] * f; }
+  for (let y = 0; y < a; y++) for (let x = 0; x < l; x++) { const f = Math.hypot(x - l / 2, y - a / 2) < Math.min(l, a) / 4 ? 0.3 : 0.45 + 0.55 * (y / a), i = y * linha + 1 + x * 3; b[i] = c[0] * f; b[i + 1] = c[1] * f; b[i + 2] = c[2] * f; }
   const crc = (d) => { let r = ~0; for (const v of d) { r ^= v; for (let k = 0; k < 8; k++) r = (r >>> 1) ^ (r & 1 ? 0xedb88320 : 0); } return ~r >>> 0; };
   const parte = (t, d) => { const o = Buffer.alloc(12 + d.length); o.writeUInt32BE(d.length); o.write(t, 4, 'latin1'); d.copy(o, 8); o.writeUInt32BE(crc(o.subarray(4, 8 + d.length)), 8 + d.length); return o; };
   const h = Buffer.alloc(13); h.writeUInt32BE(l); h.writeUInt32BE(a, 4); h[8] = 8; h[9] = 2;
@@ -137,7 +138,11 @@ const TITULOS = ['O Farol de Vidro', 'Noite em Aurora', 'A Última Estação', '
 const pecas = TITULOS.map((name, i) => ({ id: `tt99900${10 + i}`, type: 'movie', name, releaseInfo: String(2010 + i), poster: `https://localhost:${P.capas}/capa/${i}.png`, background: `https://localhost:${P.capas}/fundo/${i}.png`, description: `${name}: um filme de teste, com começo, meio e fim.`, genres: ['Drama'] }));
 const series = ['Cidade Baixa', 'Os Herdeiros', 'Último Trem'].map((name, i) => ({ id: `tt99901${10 + i}`, type: 'series', name, releaseInfo: `${2019 + i}-`, poster: pecas[i + 3].poster, background: pecas[i + 3].background, description: `${name}: uma série de teste.`, genres: ['Drama'],
   videos: [1, 2].flatMap((s) => Array.from({ length: 6 }, (_, e) => ({ id: `tt99901${10 + i}:${s}:${e + 1}`, season: s, episode: e + 1, title: `Episódio ${e + 1}`, released: '2020-01-01T00:00:00.000Z', overview: 'O que acontece neste episódio, em uma linha ou duas.', thumbnail: pecas[(e + s) % 12].background }))) }));
-const canais = ['Canal Um', 'Notícias 24h', 'Esporte Total', 'Cine Clube', 'Infantil', 'Música Boa', 'Documentários', 'Culinária'].map((name, i) => ({ id: `canal:${i + 1}`, type: 'tv', name, poster: pecas[i].poster, logo: pecas[i].poster, genres: [i % 2 ? 'Notícias' : 'Variedades'] }));
+const logo = (i) => `https://localhost:${P.capas}/logo/${i}.png`;
+const canais = ['Canal Um', 'Notícias 24h', 'Esporte Total', 'Cine Clube', 'Infantil', 'Música Boa', 'Documentários', 'Culinária'].map((name, i) => ({ id: `canal:${i + 1}`, type: 'tv', name, poster: logo(i), logo: logo(i), genres: [i % 2 ? 'Notícias' : 'Variedades'] }));
+/** O que o TMDB diz de um dos filmes: logo no lugar do título, elenco com foto, trailer. */
+const DETALHES = { tmdbId: 1, type: 'movie', title: pecas[2].name, overview: 'Numa cidade que o trem deixou de visitar, uma chefe de estação espera a última composição da noite.', runtime: 128, certification: '14', rating: 7.9, year: '2012', genres: ['Drama'], signature: ['Ana Ribeiro'], writers: [],
+  cast: ['Lia Prado', 'Caio Menezes', 'Rosa Teles', 'Ivo Braga', 'Nara Lopes'].map((name, id) => ({ id, name, role: `Papel ${id + 1}`, photo: `https://localhost:${P.capas}/capa/${id}.png` })), logo: logo(7), poster: pecas[2].poster, backdrop: pecas[2].background, trailer: 'trailer-de-teste', providers: [], spokenLanguages: [], companies: [] };
 const GENEROS = ['Action', 'Comedy', 'Drama', 'Horror', 'Science Fiction', 'Animation'];
 /** Uma fala a cada 2 segundos: a de número N vai de 2N até 2N + 1,9. */
 const LEGENDA = Array.from({ length: 75 }, (_, i) => { const h = (s) => `00:0${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; return `${i + 1}\r\n${h(2 * i)},000 --> ${h(2 * i + 1)},900\r\nFala ${i} da legenda, &amp; ela\r\n<i>continua na segunda linha</i>\r\n`; }).join('\r\n');
@@ -177,17 +182,20 @@ function ligarSite() {
   }).listen(P.addon, '127.0.0.1');
   const tls = { key: fs.readFileSync(path.join(cert, 'l.key')), cert: fs.readFileSync(path.join(cert, 'l.pem')) };
   // Outro site, de onde vêm as capas: a TV também recusa o certificado dele.
-  https.createServer(tls, (req, res) => { const m = /^\/(capa|fundo)\/(\d+)\.png/.exec(req.url); if (!m) { res.writeHead(404); res.end(); return; } capasPedidas++; res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=3600' }); res.end(m[1] === 'capa' ? png(+m[2], 342, 513) : png(+m[2], 1280, 720)); }).listen(P.capas, '127.0.0.1');
+  https.createServer(tls, (req, res) => { const m = /^\/(capa|fundo|logo)\/(\d+)\.png/.exec(req.url); if (!m) { res.writeHead(404); res.end(); return; } capasPedidas++; res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=3600' }); res.end(png(+m[2], ...{ capa: [342, 513], fundo: [1280, 720], logo: [800, 240] }[m[1]])); }).listen(P.capas, '127.0.0.1');
   https.createServer(tls, (req, res) => {
     if (foraDoAr) { req.socket.destroy(); return; }
     const conta = cobranca && /^\/api\/billing([\w/]*)/.exec(req.url);
     if (conta) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(cobrar(conta[1]))); return; }
-    const falso = process.env.WEBKIT && /^\/(\?|$)/.test(req.url);
+    if (req.url.startsWith(`/api/details/movie/${pecas[2].id}`)) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ details: DETALHES })); return; }
+    // O que muda no caminho: a página ganha o vídeo falso, e a ficha de um dos filmes, o que o TMDB diria.
+    const muda = process.env.WEBKIT && /^\/(\?|$)/.test(req.url) ? (s) => s.replace('<head>', '<head><script src="/video-falso.js"></script>')
+      : req.url.startsWith(`/api/meta/movie/${pecas[2].id}`) ? (s) => JSON.stringify({ ...JSON.parse(s), details: DETALHES }) : null;
     if (req.url === '/video-falso.js') { res.writeHead(200, { 'Content-Type': 'text/javascript' }); res.end(fs.readFileSync(path.join(AQUI, 'video-falso.js'))); return; }
-    const p = http.request({ host: '127.0.0.1', port: P.api, method: req.method, path: req.url, headers: { ...req.headers, ...(falso ? { 'accept-encoding': 'identity' } : {}) } }, (r) => {
-      if (!falso) { res.writeHead(r.statusCode, r.headers); r.pipe(res); return; }
+    const p = http.request({ host: '127.0.0.1', port: P.api, method: req.method, path: req.url, headers: { ...req.headers, ...(muda ? { 'accept-encoding': 'identity', 'if-none-match': '' } : {}) } }, (r) => {
+      if (!muda) { res.writeHead(r.statusCode, r.headers); r.pipe(res); return; }
       let s = '';
-      r.setEncoding('utf8').on('data', (b) => { s += b; }).on('end', () => { const { 'content-length': _, ...h } = r.headers; res.writeHead(r.statusCode, h); res.end(s.replace('<head>', '<head><script src="/video-falso.js"></script>')); });
+      r.setEncoding('utf8').on('data', (b) => { s += b; }).on('end', () => { const { 'content-length': _, ...h } = r.headers; res.writeHead(r.statusCode, h); res.end(muda(s)); });
     });
     p.on('error', () => res.destroy());
     res.on('close', () => p.destroy());
@@ -315,7 +323,7 @@ async function verFilme(tela) {
 }
 
 /* ───── Todas as telas ───── */
-/** O que se vê na tela: ícones e capas sem tamanho, botões apertados, texto para fora ou fora do meio do botão. */
+/** O que se vê na tela: ícones e capas sem tamanho, imagem esticada, botões apertados, texto para fora ou fora do meio do botão. */
 const EXAME = `
   function some(e) { for (; e && e.nodeType === 1; e = e.parentNode) { var g = getComputedStyle(e); if (g.display === 'none' || g.visibility === 'hidden' || +g.opacity < 0.05) return true; } return false; }
   function nome(e) { var c = e.className && e.className.baseVal !== undefined ? e.className.baseVal : e.className; return e.tagName.toLowerCase() + (c ? '.' + String(c).split(' ')[0] : ''); }
@@ -327,6 +335,10 @@ const EXAME = `
     if (some(e) || r.top >= 1080 || r.left >= 1920 || r.bottom <= 0 || r.right <= 0) continue;
     medidas.push([caminho(e), Math.round(r.width), Math.round(r.height)]);
     if (r.width < 4 || r.height < 4 || (e.tagName !== 'IMG' && r.width > 700)) ruins.push('sem tamanho: ' + caminho(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    g = getComputedStyle(e);
+    if (!e.naturalWidth || (g.objectFit || 'fill') !== 'fill') continue;
+    var larg = e.clientWidth - parseFloat(g.paddingLeft) - parseFloat(g.paddingRight), alt = e.clientHeight - parseFloat(g.paddingTop) - parseFloat(g.paddingBottom);
+    if (Math.abs(larg / alt * e.naturalHeight / e.naturalWidth - 1) > 0.05) ruins.push('esticada: ' + caminho(e) + ' ' + Math.round(larg) + 'x' + Math.round(alt) + ' de ' + e.naturalWidth + 'x' + e.naturalHeight);
   }
   l = document.querySelectorAll('button, a[href], input');
   for (i = 0; i < l.length; i++) {
@@ -459,6 +471,7 @@ async function todasAsTelas(tela) {
   confere('o botão de canal do controle troca de canal', await ate(async () => (await canal()) !== eraNo, 3000), eraNo);
 
   await ir('/detail/movie/tt9990012'); await olhar('ficha');
+  confere('o elenco tem foto', await parar('.tvf-pessoa') && await ate(() => tela.vision(`var f = document.querySelector('.tvf-foto img'); return !!f && f.naturalWidth > 0`), 8000)); await olhar('ficha-elenco');
   confere('a ficha oferece áudio e qualidade', await parar('.tvf-fontes button')); await olhar('ficha-fontes');
   await ir('/detail/series/tt9990110'); await olhar('serie');
   confere('a série tem os episódios', await parar('.tvf-ep')); await olhar('serie-episodios');

@@ -58,6 +58,36 @@ import { comPrefixo, transicao } from './prefixo.js';
     mudancas.forEach(function (m) { for (var i = 0; i < m.addedNodes.length; i++) trocar(m.addedNodes[i]); });
   }).observe(d.documentElement, { childList: true, subtree: true });
 
+  /*
+   * Sem object-fit, a imagem deforma para encher a caixa. O que a folha pediu vem na letra e no recuo
+   * dela (prefixo.js). "contain": a imagem ganha uma margem por dentro. "cover": ela cresce, e a caixa
+   * em volta corta o que sobra; a margem negativa faz ela ocupar o mesmo lugar de antes.
+   */
+  function encaixe(i) {
+    var g = getComputedStyle(i), como = /cover|contain/.exec(g.fontFamily), l = i.offsetWidth, a = i.offsetHeight, razao = i.naturalWidth / i.naturalHeight;
+    if (!como || !l || !a || !razao || Math.abs(l / a / razao - 1) < 0.02) return null;
+    var larga = l / a > razao; // a caixa é mais larga do que a imagem
+    if (como[0] === 'contain') return { boxSizing: 'border-box', padding: larga ? '0 ' + (l - a * razao) / 2 + 'px' : (a - l / razao) / 2 + 'px 0' };
+    var nl = larga ? l : a * razao, na = larga ? l / razao : a, alto = parseFloat(g.textIndent) / 100 || 0.5;
+    function margem(lado, sobra) { return parseFloat(g['margin' + lado]) - sobra + 'px'; }
+    return { width: nl + 'px', height: na + 'px', maxWidth: 'none', maxHeight: 'none',
+      margin: [margem('Top', (na - a) * alto), margem('Right', (nl - l) / 2), margem('Bottom', (na - a) * (1 - alto)), margem('Left', (nl - l) / 2)].join(' ') };
+  }
+  var chegaram = [];
+  if (!('objectFit' in estilo)) d.addEventListener('load', function (e) {
+    if (e.target.tagName !== 'IMG' || chegaram.push(e.target) > 1) return;
+    w.requestAnimationFrame(function () {
+      var imagens = chegaram, p;
+      chegaram = [];
+      imagens.forEach(function (i) { for (p in i.encaixe) i.style[p] = ''; }); // a mesma <img>, com outra imagem
+      // Primeiro mede todas, depois muda todas: a TV só refaz as contas da tela uma vez.
+      imagens.map(encaixe).forEach(function (muda, n) {
+        imagens[n].encaixe = muda;
+        for (p in muda) imagens[n].style[p] = muda[p];
+      });
+    });
+  }, true);
+
   /* O botão deste navegador é um flex que não passa o alinhamento para o que tem dentro (o meio, vite/tv2014.ts). */
   var jeito = d.createElement('style');
   jeito.textContent = 'button > * { -webkit-align-self: center; } button > svg { -webkit-flex: none; } .tv-teclado button { display: block !important; } .dlg-botao { display: inline-block !important; }';

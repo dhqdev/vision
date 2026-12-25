@@ -315,7 +315,14 @@ func (e *TorrentEngine) ServeFile(w http.ResponseWriter, r *http.Request, ihHex 
 	file := &torrentReader{ReadSeeker: rd, touch: func() { e.touch(ihHex) }}
 	ahead := e.cfg.Readahead
 	switch q := r.URL.Query(); {
-	case q.Get("preview") == "1":
+	case q.Get("preview") == previewNear:
+		have := func(piece int) bool { return piece < en.t.NumPieces() && en.t.Piece(piece).State().Complete }
+		if !inMemory(r.Header.Get("Range"), f.Offset(), en.t.Info().PieceLength, have) {
+			http.Error(w, "not in memory", http.StatusConflict)
+			return
+		}
+		ahead = 0
+	case q.Get("preview") != "":
 		// The seek-bar preview reads one frame here and there: a small
 		// readahead keeps it from pulling megabytes away from the playback.
 		ahead = 1 << 20

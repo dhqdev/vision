@@ -12,7 +12,7 @@ export interface DadosDaLegenda {
   video: RefObject<HTMLVideoElement | null>;
   /** O arquivo, em WebVTT. */
   endereco: string;
-  /** Segundos que a pessoa atrasou (ou adiantou) a legenda. */
+  /** Segundos que a fala espera: o que a pessoa ajustou, menos o ponto do filme em que este vídeo começa. */
   atraso: number;
   estilo: EstiloLegenda;
   escala: number;
@@ -20,12 +20,14 @@ export interface DadosDaLegenda {
   sobe: boolean;
   /** A gaveta dos ajustes está aberta: a fala fica ao lado dela, e a pessoa vê como a legenda está ficando. */
   aoLado: boolean;
+  /** Procurando um ponto na barra de tempo: a imagem dele fica no lugar da fala. */
+  oculta: boolean;
 }
 
 /** O tamanho padrão de uma fala: 5% da altura da tela, como nos navegadores. */
 const BASE = 54;
 
-export function LegendaTv({ video, endereco, atraso, estilo, escala, sobe, aoLado }: DadosDaLegenda) {
+export function LegendaTv({ video, endereco, atraso, estilo, escala, sobe, aoLado, oculta }: DadosDaLegenda) {
   const [falas, setFalas] = useState<Fala[]>([]);
   const [agora, setAgora] = useState<Fala[]>([]);
 
@@ -60,7 +62,7 @@ export function LegendaTv({ video, endereco, atraso, estilo, escala, sobe, aoLad
     return () => window.clearInterval(t);
   }, [falas, atraso, video]);
 
-  if (!agora.length) return null;
+  if (!agora.length || oculta) return null;
   const { color, background, textShadow } = visualDaLegenda(estilo);
   return (
     <div className={`tvp-legenda ${estilo.posicao}${sobe ? " sobe" : ""}${aoLado ? " ao-lado" : ""}`} style={{ fontSize: Math.round(BASE * tamanhoDaLegenda(estilo, escala)) }}>

@@ -43,8 +43,12 @@ type Transcoder struct {
 
 	hls hlsSessions
 
-	keyframes    *cache.Cache[[]float64] // see Keyframes
+	keyframes    *cache.Cache[*videoIndex] // see videoIndex
 	keyframesRun singleflight.Group
+	frames       *cache.Cache[[]byte] // JPEGs, see Frame
+	frameSlots   chan struct{}
+	toneOnce     sync.Once
+	toneMaps     bool // ffmpeg can turn HDR into ordinary colours
 }
 
 // probeEntry caches one ffprobe result: the player asks for the duration and
@@ -72,7 +76,7 @@ func NewTranscoder(ffmpeg, ffprobe, internalURL string, allowVideo bool, maxConc
 	t := &Transcoder{ffmpeg: fp, ffprobe: pp, internalURL: strings.TrimRight(internalURL, "/"), allowVideo: allowVideo,
 		videoSlots: make(chan struct{}, maxConcurrent), audioSlots: make(chan struct{}, min(24, 4+2*runtime.GOMAXPROCS(0))),
 		slotWait: 3 * time.Second, log: log, probes: map[string]*probeEntry{},
-		keyframes: cache.New[[]float64](500)}
+		keyframes: cache.New[*videoIndex](keyframesFilms), frames: cache.New[[]byte](framesKept), frameSlots: make(chan struct{}, framesAtOnce)}
 	t.readRate = supportsReadRate(t.Version())
 	t.hls.init(maxConcurrent + 1)
 	return t

@@ -64,11 +64,12 @@ func TestKeyframesMatchFFprobe(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := readKeyframes(f)
+		x, err := readIndex(f)
 		_ = f.Close()
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
+		got := x.times
 		want := realKeyframes(t, file)
 		if len(got) != len(want) || len(want) < 5 {
 			t.Fatalf("%s: got %v, want %v", name, got, want)
@@ -86,7 +87,7 @@ func TestKeyframesMatchFFprobe(t *testing.T) {
 			for range 20 {
 				b[rnd.Intn(len(b))] = byte(rnd.Intn(256))
 			}
-			_, _ = readKeyframes(bytes.NewReader(b))
+			_, _ = readIndex(bytes.NewReader(b))
 		}
 	}
 }
@@ -196,7 +197,7 @@ func TestKeyframesEndpointReadsOnlyTheIndex(t *testing.T) {
 	if tr == nil {
 		t.Skip("ffmpeg not installed")
 	}
-	got, err := tr.Keyframes(t.Context(), "/api/stream/proxy?u=a&exp=1&sig=x")
+	got, _, err := tr.Keyframes(t.Context(), "/api/stream/proxy?u=a&exp=1&sig=x")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,15 +212,15 @@ func TestKeyframesEndpointReadsOnlyTheIndex(t *testing.T) {
 	if s := sent.Load(); s > 20<<20 {
 		t.Fatalf("%d MB sent to read a small index", s>>20)
 	}
-	if _, err := tr.Keyframes(t.Context(), "/api/stream/proxy?u=a&exp=2&sig=y"); err != nil || requests.Load() != n {
+	if _, _, err := tr.Keyframes(t.Context(), "/api/stream/proxy?u=a&exp=2&sig=y"); err != nil || requests.Load() != n {
 		t.Fatalf("not cached: %v, %d requests", err, requests.Load())
 	}
 	// Without ranges there is no index to read, and no whole film to download.
 	ranges = false
-	if got, err := tr.Keyframes(t.Context(), "/api/stream/proxy?u=b"); err != nil || len(got) != 0 {
+	if got, pictures, err := tr.Keyframes(t.Context(), "/api/stream/proxy?u=b"); err != nil || len(got) != 0 || pictures {
 		t.Fatalf("no ranges: %v %v", got, err)
 	}
-	if _, err := tr.Keyframes(t.Context(), "http://elsewhere/x"); !errors.Is(err, errBadSource) {
+	if _, _, err := tr.Keyframes(t.Context(), "http://elsewhere/x"); !errors.Is(err, errBadSource) {
 		t.Fatalf("outside source: %v", err)
 	}
 }

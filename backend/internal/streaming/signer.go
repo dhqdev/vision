@@ -78,8 +78,10 @@ func (s *Signer) Verify(path string, q url.Values) error {
 // (players seek a transcoded stream by rewriting "t"; "replace" names the
 // HLS session a seek supersedes; "preview" asks for a lighter read for the
 // seek-bar thumbnails; "archive" says it is read for the Telegram archive, at
-// the pace of who is watching; "keyframes" asks a probe for them instead).
-var UnsignedParams = map[string]bool{"t": true, "audio": true, "lang": true, "orig": true, "replace": true, "preview": true, "archive": true, "keyframes": true}
+// the pace of who is watching; "keyframes" asks a probe for them instead, and
+// "frame" for the picture of a point, "near" only if it is at hand).
+var UnsignedParams = map[string]bool{"t": true, "audio": true, "lang": true, "orig": true, "replace": true, "preview": true, "archive": true,
+	"keyframes": true, "frame": true, "near": true}
 
 func (s *Signer) mac(path string, q url.Values) string {
 	v := url.Values{}

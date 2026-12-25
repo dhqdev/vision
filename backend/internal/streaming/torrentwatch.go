@@ -21,6 +21,10 @@ const (
 	archiveAlone  = "alone"
 )
 
+// previewNear is a value of the "preview" option: only what is in memory (the
+// answer is 409 otherwise). Any other value reads as usual, a little at a time.
+const previewNear = "near"
+
 var (
 	// followAhead is how far ahead of the viewer the archive may be.
 	followAhead int64 = 48 << 20

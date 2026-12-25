@@ -383,6 +383,12 @@ Aberto numa TV, o site vira um app feito para o controle remoto
 (`frontend/src/tv/`): telas em 1920 x 1080 lógicos, foco pelas setas, teclas de
 mídia e de canal, login por código e uma versão própria para navegadores antigos.
 
+No filme, as setas andam pela barra de tempo: ele pausa e uma caixinha mostra a
+imagem de cada ponto. **OK** (ou parar de apertar por um instante) continua dali,
+e **Voltar** desiste. As imagens são os quadros-chave do próprio arquivo, tirados
+na hora pelo servidor (uns 80 ms cada em Full HD) e guardados só na memória. Num
+arquivo sem índice, a caixinha mostra só o tempo.
+
 Para o cliente, tudo começa em `/instalar`: ele baixa o programa do notebook,
 abre e escolhe a TV.
 

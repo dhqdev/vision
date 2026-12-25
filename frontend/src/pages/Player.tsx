@@ -33,6 +33,7 @@ import { abrirPip, assumirJanela, emJanelaFlutuante, encerrarJanela, fecharPip, 
 import { esquecerMidia, ligarMidia, nomearMidia, posicaoDaMidia, type AcoesDeMidia } from "../lib/midiaDoSistema";
 import type { MetaPreview } from "../types";
 import { quebraDemais } from "../lib/aoVivo";
+import { chaveAte, chaveDoSalto, indiceDoVideo } from "../lib/quadrosChave";
 import { semRede } from "../lib/rede";
 import { ehSafariApple } from "../lib/safari";
 import { pecasDaTv } from "../tv/pecas";
@@ -248,7 +249,15 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
    */
   const entrega = useRef<(() => void)[] | null>(null);
   const aoSair = (f: () => void) => { if (entrega.current) entrega.current.push(f); else f(); };
-  const [transcodeStart, setTranscodeStart] = useState(0);
+  /**
+   * De onde o servidor converte. O vídeo vai copiado, então ele só começa num
+   * quadro-chave: o pedido vai para um deles, senão a imagem começava até 10
+   * segundos antes do que o tempo dizia, e a legenda ficava adiantada.
+   */
+  const [pedido, setTranscodeStart] = useState(0);
+  /** Os quadros-chave da fonte (null: o servidor ainda está lendo; vazia: não se sabe). */
+  const [chaves, setChaves] = useState<number[] | null>(null);
+  const transcodeStart = useMemo(() => (pedido > 0 && chaves?.length ? chaves[chaveAte(chaves, pedido + 0.01)] : pedido), [pedido, chaves]);
   const [probeDuration, setProbeDuration] = useState(0);
   const [probeWarning, setProbeWarning] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -486,19 +495,33 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     return state.resumeAt ?? 0;
   }, [library.loading, library.data, state.videoId, state.resumeAt, state.noMeio]);
 
+  // Os quadros-chave, assim que se sabe que vai converter: o primeiro salto já os encontra lidos.
+  const indice = useRef<number[]>([]);
+  useEffect(() => {
+    if (mode !== "transcode" || aoVivo) return;
+    if (!pb.probeUrl) { setChaves([]); return; }
+    let vivo = true;
+    // O que chegar tarde serve para o próximo salto: a conversão que já começou não recomeça.
+    const resolver = (l: number[]) => { if (vivo) setChaves((c) => c ?? l); };
+    const desistir = window.setTimeout(() => resolver([]), 8000);
+    indiceDoVideo(pb.probeUrl).then((r) => { indice.current = r.chaves; resolver(r.chaves); }).catch(() => resolver([]));
+    return () => { vivo = false; window.clearTimeout(desistir); };
+  }, [mode, aoVivo, pb.probeUrl]);
+  const lendoIndice = mode === "transcode" && !aoVivo && pedido > 0 && chaves === null;
+
   const src = useMemo(() => {
-    if (pb.kind === "youtube") return "";
+    if (pb.kind === "youtube" || lendoIndice) return "";
     if (mode === "transcode" && usaHls) return sessao ? mediaUrl(sessao.playlist) : "";
     if (mode === "transcode" && pb.transcodeUrl) {
-      return mediaUrl(pb.transcodeUrl) + (transcodeStart > 0 ? `&t=${Math.floor(transcodeStart)}` : "") + audioNaUrl;
+      return mediaUrl(pb.transcodeUrl) + (transcodeStart > 0 ? `&t=${transcodeStart.toFixed(3)}` : "") + audioNaUrl;
     }
     return mediaUrl(viaServidor && pb.proxyUrl ? pb.proxyUrl : pb.url);
-  }, [pb, mode, transcodeStart, viaServidor, usaHls, sessao, audioNaUrl]);
+  }, [pb, mode, transcodeStart, lendoIndice, viaServidor, usaHls, sessao, audioNaUrl]);
 
   // Safari: pede ao servidor uma sessão HLS a partir de transcodeStart (um salto
   // no tempo troca a sessão; o servidor encerra a anterior).
   useEffect(() => {
-    if (mode !== "transcode" || !usaHls || !pb.hlsUrl) return;
+    if (mode !== "transcode" || !usaHls || !pb.hlsUrl || lendoIndice) return;
     if (library.loading && state.resumeAt === undefined) return; // a posição salva decide onde começar
     if (!resumeApplied.current && resumeAt > 0 && transcodeStart === 0 && !aoVivo) {
       resumeApplied.current = true;
@@ -510,7 +533,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     const ctrl = new AbortController();
     setSessao(null);
     setPreparando(true);
-    const extra = `&t=${Math.floor(transcodeStart)}` + audioNaUrl + (sessaoRef.current ? `&replace=${sessaoRef.current}` : "");
+    const extra = `&t=${transcodeStart.toFixed(3)}` + audioNaUrl + (sessaoRef.current ? `&replace=${sessaoRef.current}` : "");
     fetch(mediaUrl(pb.hlsUrl) + extra, { signal: ctrl.signal })
       .then(async (r) => {
         if (r.status === 429 && tentativaHls < 4) {
@@ -540,7 +563,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
         fallbackRef.current(e instanceof Error ? e.message : "Falha ao preparar o vídeo.");
       });
     return () => ctrl.abort();
-  }, [mode, usaHls, pb.hlsUrl, transcodeStart, tentativaHls, library.loading, audioNaUrl]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mode, usaHls, pb.hlsUrl, transcodeStart, lendoIndice, tentativaHls, library.loading, audioNaUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Saiu do modo convertido ou da página: encerra a sessão HLS no servidor.
   useEffect(() => {
@@ -1418,10 +1441,27 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     else { v.pause(); avisar("pause"); }
   }, []);
 
-  /** Pula para um ponto do título (em segundos do título inteiro). */
-  const irPara = useCallback((alvo: number) => {
+  /** Na TV, procurando um ponto na barra de tempo: o filme espera parado. */
+  const [procurandoPonto, setProcurandoPonto] = useState(false);
+  const procurarNaTv = useCallback((sim: boolean, tocar: boolean) => {
+    const v = videoRef.current;
+    setProcurandoPonto(sim);
+    if (sim) v?.pause(); else if (tocar) void v?.play().catch(() => undefined);
+  }, []);
+
+  /** Pula para um ponto do título (em segundos do título inteiro); `tocar`: e sai da pausa. */
+  const irPara = useCallback((alvo: number, tocar = false) => {
     const v = videoRef.current;
     if (!v) return;
+    const seguir = () => { if (tocar && v.paused) void v.play().catch(() => undefined); };
+    /** A conversão recomeça no quadro-chave mais perto, e a fonte nova já entra tocando. */
+    const converterDe = (quer: number) => {
+      const k = quer > 0 ? chaveDoSalto(indice.current, position(), quer) : 0;
+      setTranscodeStart(k);
+      setAtual(k);
+      // Do mesmo ponto de antes ("Do início"), o endereço não muda: é preciso carregar de novo.
+      if (k === transcodeStart) { if (usaHls) setTentativaHls((n) => n + 1); else setRecarga((n) => n + 1); }
+    };
     const d = duration();
     const t = Math.max(0, d ? Math.min(alvo, d - 1) : alvo);
     recuo.current?.ctrl.abort();
@@ -1432,7 +1472,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
         const rel = t - transcodeStart;
         if (rel >= 0 && rel < v.seekable.end(v.seekable.length - 1) - 1) {
           setAtual(t);
-          if (rel >= v.currentTime || temNoBuffer(v, rel)) { v.currentTime = rel; return; }
+          if (rel >= v.currentTime || temNoBuffer(v, rel)) { v.currentTime = rel; seguir(); return; }
           // Para trás: o servidor guarda só os últimos minutos (na memória). Se
           // o trecho já saiu de lá, a conversão recomeça do ponto pedido.
           const ctrl = new AbortController();
@@ -1442,7 +1482,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
             clearTimeout(limite);
             if (recuo.current?.ctrl !== ctrl) return; // outro salto passou na frente
             recuo.current = null;
-            if (daqui) v.currentTime = rel; else setTranscodeStart(t);
+            if (daqui) { v.currentTime = rel; seguir(); } else converterDe(t);
           };
           fetch(mediaUrl(sessao.playlist), { signal: ctrl.signal, cache: "no-store" })
             .then(async (r) => ir(r.ok && rel >= inicioGuardado(await r.text())))
@@ -1450,13 +1490,13 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           return;
         }
       }
-      // Transcodificado: o servidor recomeça do ponto pedido.
-      setTranscodeStart(t);
+      converterDe(t);
     } else {
       v.currentTime = t;
+      setAtual(t);
+      seguir();
     }
-    setAtual(t);
-  }, [duration, mode, usaHls, sessao, transcodeStart]);
+  }, [duration, position, mode, usaHls, sessao, transcodeStart]);
   // A sessão mudou (ou a página fechou): o recuo que esperava não vale mais.
   useEffect(() => () => { const r = recuo.current; recuo.current = null; r?.ctrl.abort(); }, [sessao]);
 
@@ -1714,7 +1754,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     // Safari não abre MKV/AVI: sem miniatura (o tempo continua aparecendo).
     if (apple && !pb.webReady) return null;
     const src = mediaUrl(base) + (pb.kind === "torrent" ? "&preview=1" : "");
-    return { src, tipo: "progressivo", cors: isApiUrl(src), indice: pb.probeUrl ? pb.probeUrl + "&keyframes=1" : undefined, poupar: pb.kind === "torrent" };
+    return { src, tipo: "progressivo", cors: isApiUrl(src), sonda: pb.probeUrl, poupar: pb.kind === "torrent" };
   }, [aoVivo, pb, viaServidor, apple, ControlesTv]);
 
   const textoCarregando = (() => {
@@ -1908,7 +1948,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           )}
 
           {LegendaTv && legendaNaTela && !aoVivo && (
-            <LegendaTv video={videoRef} endereco={mediaUrl(legendaNaTela.s.vttUrl)} atraso={atrasoLegenda} estilo={prefs.legenda} escala={subtitleSize / 100} sobe={controles && !ajustes} aoLado={!!ajustes} />
+            <LegendaTv video={videoRef} endereco={mediaUrl(legendaNaTela.s.vttUrl)} atraso={atrasoLegenda} estilo={prefs.legenda} escala={subtitleSize / 100} sobe={controles && !ajustes} aoLado={!!ajustes} oculta={procurandoPonto} />
           )}
           {ControlesTv && (
             <ControlesTv
@@ -1917,6 +1957,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
               ocupado={!!ajustes || !!sugestoes || perguntando || (ended && !!proximo && !settings.data?.autoplayNextEpisode)}
               tocando={tocando} aoVivo={aoVivo} atual={mostrado} total={total} carregado={mode === "direct" ? carregado : 0} velocidade={velocidadeVideo} passo={pulo}
               irPara={irPara} alternar={() => { ligarSom(); alternarPlay(); }} mudo={semSom} ligarSom={tirarDoMudo}
+              sonda={aoVivo ? undefined : pb.probeUrl} poupar={pb.kind === "torrent"} aoProcurar={procurarNaTv}
               proximo={rotuloProximo} aoProximo={() => void playNext()}
               audio={!aoVivo && (idiomas.length > 1 || faixasDoPainel.length > 1) ? (faixasDoPainel.length > 1 ? faixasDoPainel.find((f) => f.id === faixaDoPainel)?.titulo : undefined) ?? idiomas.find((x) => x.id === idiomaAgora)?.titulo : undefined}
               legenda={subtitle ? legendaNaTela?.titulo ?? "Ligadas" : legendas.length ? "Desligadas" : undefined}

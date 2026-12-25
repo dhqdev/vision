@@ -18,7 +18,7 @@
  * mesmo de outro site sem CORS.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { get } from "../../api";
+import { chaveAte, chavePerto, indiceDoVideo } from "../../lib/quadrosChave";
 import { ehSafariApple } from "../../lib/safari";
 
 export interface FontePrevia {
@@ -27,8 +27,8 @@ export interface FontePrevia {
   tipo: "hls" | "progressivo";
   /** Pedir com CORS (a fonte é a API do Vision). */
   cors: boolean;
-  /** Onde o servidor conta os quadros-chave do arquivo ({keyframes: segundos[]}). */
-  indice?: string;
+  /** A sonda da fonte no servidor, que conta onde estão os quadros-chave (lib/quadrosChave). */
+  sonda?: string;
   /** Cada quadro sai caro (torrent): adianta só os vizinhos mais próximos. */
   poupar?: boolean;
 }
@@ -56,16 +56,6 @@ interface HlsMin { destroy(): void; loadSource(s: string): void; attachMedia(v: 
 
 /** Segundos por quadro guardado: 4 num episódio curto, 10 num filme (e nunca mais de 3000 pontos). */
 const passoDe = (total: number) => Math.max(4, Math.min(10, total / 400), total / 3000);
-
-/** O maior i com lista[i] <= t (0 quando nenhum). */
-function ate(lista: number[], t: number): number {
-  let a = 0, b = lista.length - 1;
-  while (a < b) {
-    const m = (a + b + 1) >> 1;
-    if (lista[m] <= t) a = m; else b = m - 1;
-  }
-  return a;
-}
 
 /** 1/2, 1/4, 3/4, 1/8…: cada ponto novo cai no meio do maior buraco. */
 function espalhado(n: number): number {
@@ -121,9 +111,8 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
     return lista;
   }, [chaves, total]);
   const pontoDe = (t: number): number | null => {
-    if (!pontos.length) return null;
-    const i = ate(pontos, t);
-    return pontos[i + 1] !== undefined && pontos[i + 1] - t < t - pontos[i] ? pontos[i + 1] : pontos[i];
+    const i = chavePerto(pontos, t);
+    return i < 0 ? null : pontos[i];
   };
   const jeito: keyof typeof GRADE = fonte.poupar || internetMedida() ? "poupar" : toque ? "toque" : "mouse";
   const agora = useRef({ pontos, pontoDe, total, ativa, jeito, folga, semCanvas, temChaves: false });
@@ -152,9 +141,7 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
     e.quadro = -1;
     let hls: HlsMin | null = null;
     let vivo = true;
-    if (fonte.indice) {
-      get<{ keyframes?: number[] }>(fonte.indice).then((r) => { if (vivo) setChaves(r.keyframes ?? []); }).catch(() => undefined);
-    }
+    if (fonte.sonda) indiceDoVideo(fonte.sonda).then((r) => { if (vivo) setChaves(r.chaves); }).catch(() => undefined);
     if (fonte.tipo === "hls") {
       import("hls.js").then(({ default: Hls }) => {
         if (!vivo) return;
@@ -264,7 +251,7 @@ export function PreviaQuadro({ fonte, tempo, total, ativa, aquecida, toque, folg
   const paraAdiantar = (): number | null => {
     const { pontos, pontoDe, total, ativa, jeito } = agora.current;
     const g = guardados.current;
-    const aqui = ativa && e.quer !== null ? ate(pontos, e.quer) : -1;
+    const aqui = ativa && e.quer !== null ? chaveAte(pontos, e.quer) : -1;
     const vizinho = (alcance: number): number | null => {
       if (aqui < 0) return null;
       for (let d = 1; d <= alcance; d++) {

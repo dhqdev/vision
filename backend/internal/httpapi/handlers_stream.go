@@ -79,12 +79,16 @@ func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if q.Get("keyframes") == "1" {
-		times, err := s.Transcoder.Keyframes(r.Context(), q.Get("src"))
+		times, pictures, err := s.Transcoder.Keyframes(r.Context(), q.Get("src"))
 		if err != nil {
 			writeError(w, r, http.StatusBadGateway, "probe_failed", err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"keyframes": times})
+		writeJSON(w, http.StatusOK, map[string]any{"keyframes": times, "frames": pictures})
+		return
+	}
+	if q.Has("frame") {
+		s.handleFrame(w, r)
 		return
 	}
 	res, err := s.Transcoder.Probe(r.Context(), q.Get("src"))
@@ -95,6 +99,31 @@ func (s *Server) handleProbe(w http.ResponseWriter, r *http.Request) {
 	out := *res // the cached result is shared
 	out.Picked = streaming.PickAudio(res, q.Get("lang"), q.Get("orig"))
 	writeJSON(w, http.StatusOK, out)
+}
+
+// handleFrame answers with a small picture of the film at a point, for the box
+// over the time bar of the TV.
+func (s *Server) handleFrame(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	at, err := strconv.ParseFloat(q.Get("frame"), 64)
+	if err != nil || math.IsNaN(at) || math.IsInf(at, 0) {
+		badRequest(w, r, "frame must be a number of seconds")
+		return
+	}
+	b, err := s.Transcoder.Frame(r.Context(), q.Get("src"), at, q.Get("near") == "1")
+	switch {
+	case err == nil:
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		_, _ = w.Write(b)
+	case errors.Is(err, streaming.ErrNoFrame):
+		writeError(w, r, http.StatusNotFound, "no_frame", err.Error())
+	case r.Context().Err() != nil:
+		// the box is already at another point
+	default:
+		writeError(w, r, http.StatusBadGateway, "frame_failed", err.Error())
+	}
 }
 
 // handleHLSStart starts an HLS session (fragmented MP4 segments written by

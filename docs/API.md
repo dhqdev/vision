@@ -1741,7 +1741,7 @@ Respostas:
 Mídia: ffprobe (codecs, faixas, duração) (URL assinada)  
 Acesso: **URL assinada**
 
-`picked` é o índice da faixa de áudio escolhida para `lang`/`orig`. Com `keyframes=1`, responde só `{keyframes: [segundos…]}`: os quadros-chave do vídeo, lidos do índice do arquivo (lista vazia quando ele não tem).
+`picked` é o índice da faixa de áudio escolhida para `lang`/`orig`. Com `keyframes=1`, responde só `{keyframes: [segundos…], frames}`: os quadros-chave do vídeo, lidos do índice do arquivo (lista vazia quando ele não tem), e se há imagens deles. Com `frame=<segundos>`, responde um JPEG de 448×252 do quadro-chave mais perto daquele ponto, lendo só aquele quadro do arquivo (a prévia da barra de tempo na TV).
 
 Parâmetros:
 
@@ -1749,12 +1749,15 @@ Parâmetros:
 - `lang` (string, na query): idioma do áudio (ex.: pt-BR, en, original); vale quando `audio` não vem (não assinado)
 - `orig` (string, na query): idioma original do título, para `lang=original` (não assinado)
 - `keyframes` (string, na query): `1`: a lista de quadros-chave, para a miniatura da barra de tempo (não assinado)
+- `frame` (number, na query): a imagem deste ponto do vídeo, em segundos (não assinado)
+- `near` (string, na query): com `frame`, `1`: só se for fácil; de um torrent, só o que já está na memória (não assinado)
 - `exp` (integer, na query, obrigatório): expiração (unix)
 - `sig` (string, na query, obrigatório): assinatura HMAC
 
 Respostas:
 
-- `200`: OK
+- `200`: JSON ou, com `frame`, a imagem
+- `404`: Com `frame`: não há imagem deste ponto
 
 ### `GET /api/stream/telegram/{id}`
 

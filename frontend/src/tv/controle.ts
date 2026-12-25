@@ -90,12 +90,19 @@ let editando: HTMLElement | null = null;
 
 interface OpcoesDeFoco { rolar?: boolean; suave?: boolean }
 
+/** O React reescreve a classe de quem muda de estado (a pílula que o OK acabou de escolher) e levava a marca do foco junto: ela volta na hora. */
+const guardaDaMarca = new MutationObserver(() => {
+  if (foco && !foco.classList.contains("dpad-focused")) foco.classList.add("dpad-focused");
+});
+
 /** Leva o foco do controle para um elemento e traz ele para a vista. */
 export function focar(el: HTMLElement | null, { rolar = true, suave = true }: OpcoesDeFoco = {}) {
   if (foco && foco !== el) foco.classList.remove("dpad-focused");
   foco = el;
+  guardaDaMarca.disconnect();
   if (!el) return;
   el.classList.add("dpad-focused");
+  guardaDaMarca.observe(el, { attributes: true, attributeFilter: ["class"] });
   // A fileira guarda onde parou: voltando a ela, o foco volta ao mesmo cartão.
   lembrar(el);
   if (ehCampo(el) && editando !== el) {
@@ -451,9 +458,10 @@ function aoApertar(e: KeyboardEvent) {
 
   if (d) {
     // Quem usa as setas dos lados para si (barra de tempo, volume): elas não mudam o foco.
-    if ((d === "esquerda" || d === "direita") && foco && naPagina(foco) && document.activeElement === foco
-      && (foco.hasAttribute("data-tv-setas") || (foco.tagName === "INPUT" && (foco as HTMLInputElement).type === "range"))) return;
-    andar(d);
+    const lados = (d === "esquerda" || d === "direita") && foco && naPagina(foco) && document.activeElement === foco;
+    if (lados && foco?.hasAttribute("data-tv-setas")) return;
+    if (lados && foco?.tagName === "INPUT" && (foco as HTMLInputElement).type === "range") deslizar(foco as HTMLInputElement, d === "direita" ? 1 : -1);
+    else andar(d);
     // Seta que o app não usou não pode cair na página (rolar) nem no vídeo da TV (pular sozinho).
     e.preventDefault();
     e.stopPropagation();
@@ -474,6 +482,24 @@ function aoApertar(e: KeyboardEvent) {
     return;
   }
   foco.click();
+}
+
+/**
+ * Troca o valor de um campo como se a pessoa tivesse mexido nele. O React só vê a mudança pelo
+ * setter do navegador; antes do Chrome 43 (LG até 2016) ele não fica no protótipo, e a troca direta basta.
+ */
+function porValor(el: HTMLInputElement | HTMLSelectElement, valor: string, evento: "input" | "change") {
+  const doNavegador = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")?.set;
+  if (doNavegador) doNavegador.call(el, valor);
+  else el.value = valor;
+  el.dispatchEvent(new Event(evento, { bubbles: true }));
+}
+
+/** Um passo na barra deslizante (volume, brilho): a tecla traduzida (tv.ts) não mexe na do navegador, e na TV antiga todas são traduzidas. */
+function deslizar(barra: HTMLInputElement, lado: 1 | -1) {
+  const min = Number(barra.min || 0), max = Number(barra.max || 100);
+  const v = String(Math.max(min, Math.min(max, Number(barra.value) + lado * (Number(barra.step) || 1))));
+  if (v !== barra.value) porValor(barra, v, "input");
 }
 
 let apertado: { el: HTMLElement; relogio: number } | null = null;
@@ -508,10 +534,7 @@ function abrirEscolha(sel: HTMLSelectElement) {
     if (i === sel.selectedIndex) { b.setAttribute("aria-checked", "true"); b.setAttribute("data-tv-inicio", ""); }
     b.addEventListener("click", () => {
       fechar();
-      if (sel.value === o.value) return;
-      // Pelo setter do navegador: o React só vê a mudança assim.
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(sel, o.value);
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
+      if (sel.value !== o.value) porValor(sel, o.value, "change");
     });
     lista.appendChild(b);
   });

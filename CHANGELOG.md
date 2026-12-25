@@ -10,6 +10,22 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-25
+
+### Novidades
+
+- passar o filme do celular para a TV com um toque, e o celular vira o controle (7333ae0)
+
+### Correções
+
+- **tv:** o 10 do Top 10 cabe no cartão (8fd8e03)
+- **tv:** o 10 do Top 10 aparece inteiro na TV (44bb234)
+
+### Outras mudanças
+
+- **torrent:** o teste de quem segue o espectador aguenta uma máquina ocupada (7a3902a)
+- **tv:** trocar de tela no app da TV ficou de duas a três vezes mais rápido (2327e81)
+
 ## [0.36.0] - 2026-12-25
 
 ### Novidades
@@ -614,7 +630,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.36.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.37.0...HEAD
+[0.37.0]: https://github.com/dhqdev/vision/releases/tag/v0.37.0
 [0.36.0]: https://github.com/dhqdev/vision/releases/tag/v0.36.0
 [0.35.0]: https://github.com/dhqdev/vision/releases/tag/v0.35.0
 [0.34.0]: https://github.com/dhqdev/vision/releases/tag/v0.34.0

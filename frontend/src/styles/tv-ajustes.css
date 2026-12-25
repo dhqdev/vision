@@ -60,12 +60,32 @@
 .modo-tv .av-aba { flex: none; height: 56px; margin: 0 12px 12px 0; padding: 0 24px; border-radius: 28px; font-size: 22px; }
 .modo-tv .av-aba.dpad-focused { outline: none; box-shadow: 0 0 0 4px #fff !important; }
 
-/* "Surpreenda-me" (components/Sorteio): a mesma janela, no tamanho da TV. */
-.modo-tv .sorteio-fundo { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(6, 7, 12, 0.92); }
-.modo-tv .sorteio { zoom: 1.7; backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* "Surpreenda-me" (components/Sorteio), no desenho da TV: tudo em px, para a capa sorteada parar no meio em qualquer motor. */
+.modo-tv .sorteio-fundo { display: block; padding: 0; backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(6, 7, 12, 0.92); }
+.modo-tv .sorteio { position: absolute; top: 100px; left: 178px; width: 1564px; height: 880px; padding: 48px 0 0; border-radius: 48px; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.modo-tv .sorteio-fechar { top: 24px; right: 24px; width: 68px; height: 68px; border-radius: 34px; }
+.modo-tv .sorteio-fechar svg { width: 30px; height: 30px; }
+.modo-tv .sorteio-topo { padding: 0 110px 34px; }
+.modo-tv .sorteio-topo h2 { font-size: 46px; line-height: 56px; }
+.modo-tv .sorteio-topo p { margin: 8px 0 0; font-size: 26px; line-height: 34px; }
+.modo-tv .sorteio-janela { height: 434px; }
+.modo-tv .sorteio-faixa { top: 25px; gap: 0; }
+.modo-tv .sorteio-capa { width: 256px; height: 384px; margin: 0 24px 0 0; border-radius: 22px; box-shadow: none; }
+.modo-tv .sorteio-capa img { border-radius: 22px; }
+.modo-tv .sorteio-mira::before, .modo-tv .sorteio-mira::after { left: -12px; border-width: 12px; }
+.modo-tv .sorteio-resultado { display: block; min-height: 0; padding: 28px 60px 0; }
+.modo-tv .sorteio-resultado strong { display: block; height: 42px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 34px; line-height: 42px; }
+.modo-tv .sorteio-resultado small { display: block; height: 34px; margin-top: 4px; font-size: 25px; line-height: 34px; }
+.modo-tv .sorteio-acoes { gap: 0; margin: 24px 0 0; }
+.modo-tv .sorteio-acoes button { height: 78px; margin: 0 9px; padding: 0 38px; gap: 0; border-radius: 39px; font-size: 26px; }
+.modo-tv .sorteio-acoes svg { width: 30px; height: 30px; margin-right: 14px; }
 /* Só o botão em foco é branco: dois brancos confundiam qual estava escolhido. */
 .modo-tv .sorteio-play { color: #fff; background: rgba(255, 255, 255, 0.1); }
 .modo-tv .sorteio button.dpad-focused { background: #fff; color: #12121a; outline: none; }
+
+/* Sem internet (components/shell/Conexao). */
+.modo-tv .vs-conexao { position: fixed; top: 48px; left: 50%; gap: 0; max-width: 1200px; padding: 20px 36px; border: 0; border-radius: 40px; background: #262a3d; font-size: 26px; line-height: 34px; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; animation: none; }
+.modo-tv .vs-conexao-ponto { width: 14px; height: 14px; margin-right: 20px; border-radius: 7px; }
 
 /* O aviso rápido ("Adicionado à Minha lista"), num tamanho que se lê do sofá. */
 .modo-tv .toast { right: 56px; bottom: 56px; gap: 0; max-width: 900px; padding: 22px 34px; border: 0; border-radius: 20px; background: #262a3d; backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }

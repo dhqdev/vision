@@ -42,9 +42,9 @@
 .tvv-vazio { padding: 40px 20px; font-size: 26px; line-height: 1.45; color: rgba(255, 255, 255, 0.72); }
 .tvv-vazio p { margin: 0 0 28px; }
 
-.tvv-guia { position: absolute; top: 48px; left: 1310px; width: 550px; }
+.tvv-guia { position: absolute; top: 48px; left: 1310px; width: 550px; height: 988px; }
 .tvv-guia-canal { display: flex; align-items: center; margin-bottom: 26px; font-size: 26px; }
-.tvv-guia-canal b { margin-left: 20px; }
+.tvv-guia-canal > b { margin-left: 20px; }
 .tvv-guia h3 { margin: 0 0 8px; font-size: 38px; line-height: 46px; font-weight: 800; max-height: 138px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .tvv-guia-hora { margin: 0 0 16px; font-size: 24px; color: rgba(255, 255, 255, 0.7); }
 .tvv-guia-texto { margin: 0 0 24px; font-size: 23px; line-height: 1.45; color: rgba(255, 255, 255, 0.76); max-height: 168px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; }
@@ -52,7 +52,7 @@
 .tvv-guia li { display: flex; margin: 0 0 16px; font-size: 23px; line-height: 30px; }
 .tvv-guia time { flex: none; width: 92px; font-weight: 700; color: rgba(255, 255, 255, 0.6); }
 .tvv-guia li span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tvv-dica { position: fixed; right: 60px; bottom: 44px; margin: 0; font-size: 21px; color: rgba(255, 255, 255, 0.5); }
+.tvv-dica { position: absolute; right: 0; bottom: 0; margin: 0; font-size: 21px; color: rgba(255, 255, 255, 0.5); }
 
 .tvv-tela { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 3; }
 .modo-tv .tvv-tela.dpad-focused { outline: none; box-shadow: none; }

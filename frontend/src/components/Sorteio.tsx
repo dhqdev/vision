@@ -47,30 +47,23 @@ export function Sorteio({ titulos, descricao, aoFechar }: {
     return { capas, escolhida };
   }, [pool, rodada]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Gira: a faixa anda rápido e freia até a sorteada ficar no meio.
+  // Gira: a faixa anda rápido e freia até a sorteada ficar no meio. Com transition, e não com
+  // element.animate: as TVs de antes de 2022 não têm `animation.finished`, e a tela caía.
   useLayoutEffect(() => {
     const f = faixa.current;
     const j = janela.current;
     if (!f || !j || !capas.length) return;
     setParou(false);
-    const capa = f.children[0] as HTMLElement | undefined;
-    if (!capa) return;
-    const passo = capa.offsetWidth + parseFloat(getComputedStyle(f).columnGap || "0");
-    const meio = j.clientWidth / 2 - capa.offsetWidth / 2;
-    const de = meio - passo * 2;
-    const ate = meio - passo * ANTES + (Math.random() - 0.5) * capa.offsetWidth * 0.3;
-    const calmo = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const anim = f.animate(
-      [{ transform: `translateX(${de}px)` }, { transform: `translateX(${ate}px)` }],
-      { duration: calmo ? 1 : 3400, easing: "cubic-bezier(0.08, 0.6, 0.14, 1)", fill: "forwards" },
-    );
+    const noMeio = (i: number) => { const c = f.children[i] as HTMLElement; return j.clientWidth / 2 - c.offsetLeft - c.offsetWidth / 2; };
+    const ir = (x: number, como: string) => { f.style.transition = como; f.style.transform = `translateX(${x}px)`; };
+    const dura = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? 0 : 3400;
+    const fim = noMeio(ANTES);
+    ir(noMeio(2), "none");
+    void f.offsetWidth; // o navegador assume o começo: daqui em diante ela anda
+    ir(fim + (Math.random() - 0.5) * 40, `transform ${dura}ms cubic-bezier(0.08, 0.6, 0.14, 1)`);
     // Depois de parar, ajeita a sorteada bem no meio.
-    anim.finished.then(() => {
-      f.animate([{ transform: `translateX(${ate}px)` }, { transform: `translateX(${meio - passo * ANTES}px)` }],
-        { duration: 260, easing: "ease-out", fill: "forwards" });
-      setParou(true);
-    }).catch(() => undefined);
-    return () => anim.cancel();
+    const t = window.setTimeout(() => { ir(fim, "transform 260ms ease-out"); setParou(true); }, dura);
+    return () => window.clearTimeout(t);
   }, [capas]);
 
   // Na TV, o controle vai direto para o Assistir quando a roleta para.

@@ -10,12 +10,12 @@
 .tvf-fundo .so-capa { opacity: 0.35; }
 .tvf-fundo i { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(90deg, rgba(10, 11, 18, 0.96) 0%, rgba(10, 11, 18, 0.82) 32%, rgba(10, 11, 18, 0.24) 66%, rgba(10, 11, 18, 0.1) 100%), linear-gradient(0deg, #0a0b12 0%, rgba(10, 11, 18, 0.72) 22%, rgba(10, 11, 18, 0) 55%); }
 
-.tv-secoes { position: absolute; top: 0; left: 0; width: 1920px; padding: 0 0 120px 110px; box-sizing: border-box; transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
+.tv-secoes { position: absolute; top: 0; left: 0; width: 1920px; padding: 0 0 56px 110px; box-sizing: border-box; transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
 .tv-lenta .tv-secoes, .tv-lenta .tv-fila > div { transition: none; }
 
 .tvf-alto { position: relative; height: 760px; padding-top: 90px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; }
 .tvf-alto { transition: opacity 0.2s; }
-.desceu .tvf-alto { opacity: 0; }
+.sem-alto .tvf-alto { opacity: 0; }
 .tvf-alto h1 { margin: 0 0 10px; max-width: 1050px; font-size: 76px; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .tvf-alto .tvf-logo { display: flex; align-items: flex-end; height: 220px; }
 .tvf-logo img { max-width: 700px; max-height: 220px; object-fit: contain; object-position: left bottom; }
@@ -30,26 +30,27 @@
 .tvf-barra i { display: block; height: 100%; background: #8b5cf6; }
 
 .tvf-bloco { padding-top: 34px; }
-.tvf-bloco h2 { margin: 0 0 22px; font-size: 32px; line-height: 40px; font-weight: 700; }
+.tvf-bloco h2 { margin: 0 0 22px; font-size: 34px; line-height: 42px; font-weight: 700; }
 .tvf-cabeca { display: flex; align-items: baseline; }
 .tvf-cabeca small { margin-left: 24px; font-size: 21px; color: rgba(255, 255, 255, 0.5); }
 .tvf-aviso { margin: 0 0 20px; font-size: 25px; color: rgba(255, 255, 255, 0.7); }
 
-.tv-fila { width: 1810px; margin-left: -10px; padding: 10px 0 10px 10px; overflow: hidden; }
+/* A folga em volta é a do cartão em foco, que cresce e ganha o contorno. */
+.tv-fila { width: 1826px; margin: -8px 0 -8px -16px; padding: 18px 0 18px 16px; box-sizing: border-box; overflow: hidden; }
 .tv-fila > div { position: relative; display: flex; width: max-content; transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
 .tvf-temporadas { margin-bottom: 14px; }
 
-.tvf-ep { flex: none; width: 400px; margin-right: 26px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; transition: transform 0.16s ease-out; }
-.tvf-ep-img { display: block; position: relative; width: 400px; height: 225px; margin-bottom: 14px; border-radius: 14px; overflow: hidden; background: var(--tv-cartao); }
+.tvf-ep { flex: none; width: 480px; margin-right: 30px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; transition: transform 0.16s ease-out; }
+.tvf-ep-img { display: block; position: relative; width: 480px; height: 270px; margin-bottom: 16px; border-radius: 18px; overflow: hidden; background: var(--tv-cartao); }
 .tvf-ep-img img { width: 100%; height: 100%; object-fit: cover; }
 .tvf-ep-img .fraca { opacity: 0.3; }
 .tvf-ep-img em { position: absolute; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 74px; font-weight: 800; opacity: 0.8; }
 .tvf-ep-selo { position: absolute; top: 12px; left: 12px; padding: 4px 14px; border-radius: 18px; background: rgba(8, 9, 15, 0.85); font-size: 20px; font-weight: 700; }
 .tvf-ep-selo.vez { background: #fff; color: #12121a; }
 .tvf-ep.visto .tvf-ep-img img { opacity: 0.5; }
-.tvf-ep strong { display: block; font-size: 24px; line-height: 30px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tvf-ep small { display: block; min-height: 28px; font-size: 20px; line-height: 28px; color: rgba(255, 255, 255, 0.58); }
-.tvf-ep-sinopse { margin-top: 4px; height: 84px; font-size: 20px; line-height: 28px; color: rgba(255, 255, 255, 0.66); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.tvf-ep strong { display: block; font-size: 28px; line-height: 35px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvf-ep small { display: block; min-height: 31px; font-size: 22px; line-height: 31px; color: rgba(255, 255, 255, 0.58); }
+.tvf-ep-sinopse { margin-top: 4px; height: 93px; font-size: 22px; line-height: 31px; color: rgba(255, 255, 255, 0.66); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .modo-tv .tvf-ep.dpad-focused { outline: none; transform: scale(1.03); }
 .modo-tv .tvf-ep.dpad-focused .tvf-ep-img { box-shadow: 0 0 0 4px #fff; }
 
@@ -62,12 +63,12 @@
 .modo-tv .tvf-opcao.dpad-focused { background: #fff; color: #12121a; outline: none; }
 .modo-tv .tvf-opcao.dpad-focused small { color: rgba(18, 18, 26, 0.65); }
 
-.tvf-pessoa { flex: none; width: 176px; margin-right: 26px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: center; }
+.tvf-pessoa { flex: none; width: 222px; margin-right: 26px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: center; }
 /* "relative": o botão das TVs antigas corta o que passa da borda dele, e o anel do foco saía sem o alto. */
-.tvf-foto { position: relative; display: flex; align-items: center; justify-content: center; width: 152px; height: 152px; margin: 0 auto 12px; border-radius: 76px; overflow: hidden; background: var(--tv-cartao); font-size: 54px; font-weight: 700; }
+.tvf-foto { position: relative; display: flex; align-items: center; justify-content: center; width: 190px; height: 190px; margin: 0 auto 14px; border-radius: 95px; overflow: hidden; background: var(--tv-cartao); font-size: 66px; font-weight: 700; }
 .tvf-foto img { width: 100%; height: 100%; object-fit: cover; }
-.tvf-pessoa b { display: block; font-size: 21px; line-height: 27px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tvf-pessoa small { display: block; font-size: 20px; line-height: 26px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvf-pessoa b { display: block; font-size: 25px; line-height: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvf-pessoa small { display: block; font-size: 22px; line-height: 29px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modo-tv .tvf-pessoa.dpad-focused { outline: none; }
 .modo-tv .tvf-pessoa.dpad-focused .tvf-foto { box-shadow: 0 0 0 5px #fff; }
 

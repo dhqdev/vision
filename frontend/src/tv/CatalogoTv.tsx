@@ -22,7 +22,7 @@ import { navigate, replaceRoute, withQuery, type Route } from "../router";
 import type { CatalogInfo, CatalogRow, MetaPreview } from "../types";
 import { boardDaSecao, destaqueDa, FRESCO, paginaDoCatalogo } from "./adiantar";
 import { MonteTv } from "./ClimaTv";
-import { Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
+import { BASE, BASE_NO_ALTO, Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
 import { useFicha } from "./ficha";
 import { GradeTv } from "./GradeTv";
 import { BotoesDoDestaque, cartaoDe, linhaDoCatalogo, useAquecerParado } from "./InicioTv";
@@ -113,7 +113,7 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
       {!noAlto && (meta
         ? <Vitrine item={{ meta }} ficha={ficha} />
         : <section className="tv-vitrine"><div key={emFoco?.chave} className="tv-vitrine-texto"><span className="tv-vitrine-selo">{NOME[secao]}</span><h1>{emFoco?.nome}</h1></div></section>)}
-      <Fileiras lugar={`secao/${secao}`} linhas={linhas} base={548} baseAlto={destaque ? 760 : 548} noAlto={noAlto && !!destaque} acima={destaque ? ".tv-heroi .tv-vitrine-acoes" : undefined} aoFocar={focou} />
+      <Fileiras lugar={`secao/${secao}`} linhas={linhas} base={BASE} baseAlto={destaque ? BASE_NO_ALTO : BASE} noAlto={noAlto && !!destaque} acima={destaque ? ".tv-heroi .tv-vitrine-acoes" : undefined} aoFocar={focou} />
       {painel}
       {sorteando && <Sorteio titulos={sortear} descricao={NOME[secao]?.toLowerCase() ?? "títulos"} aoFechar={() => setSorteando(false)} />}
     </div>

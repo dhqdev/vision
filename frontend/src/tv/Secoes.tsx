@@ -2,25 +2,42 @@
  * Uma tela da TV feita de blocos, um embaixo do outro (a ficha): o bloco do
  * foco para sempre no mesmo lugar e os outros andam com ele.
  */
-import { useCallback, useRef, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useRef, type FocusEvent, type ReactNode } from "react";
+
+/** A altura da tela. */
+const ALTO = 1080;
+/** Do destaque, o que cabe os botões com folga: com menos do que isto à vista, ele some. */
+const RESTO_DO_ALTO = 210;
 
 /** `folga`: quanto do alto fica livre acima do bloco. O primeiro (o destaque) fica encostado no topo. */
 export function Secoes({ children, folga = 90, className = "" }: { children: ReactNode; folga?: number; className?: string }) {
   const pilha = useRef<HTMLDivElement>(null);
-  const focou = useCallback((e: FocusEvent<HTMLElement>) => {
+  const noFoco = useRef<HTMLElement | null>(null);
+  const alinhar = useRef(() => {
+    const p = pilha.current, el = noFoco.current;
+    let bloco = el;
+    while (bloco && bloco.parentElement !== p) bloco = bloco.parentElement;
+    if (!p || !el || !bloco) return;
+    const alto = p.firstElementChild as HTMLElement, primeiro = bloco === alto;
+    // Um bloco mais alto que a tela (a lista de fontes) anda junto com a linha do foco.
+    const dentro = bloco.offsetHeight > 900 ? Math.max(0, (el.closest<HTMLElement>("[data-tv-linha]") ?? el).offsetTop - 300) : 0;
+    // O fim da tela é o fim: os últimos blocos (o elenco) ficam embaixo, com os de antes à vista, em vez de
+    // subirem deixando um vazio.
+    const y = primeiro ? 0 : Math.max(0, Math.min(p.offsetHeight - ALTO, bloco.offsetTop + dentro - folga));
+    p.style.transform = `translate3d(0,${-y}px,0)`;
+    const tela = p.parentElement?.classList;
+    tela?.toggle("desceu", !primeiro);
+    tela?.toggle("sem-alto", !primeiro && alto.offsetHeight - y < RESTO_DO_ALTO);
+  }).current;
+  // Um bloco que chega depois (os parecidos, entre as fontes e o elenco) muda o lugar dos outros: o do foco continua à vista.
+  useEffect(() => {
     const p = pilha.current;
     if (!p) return;
-    let bloco: HTMLElement | null = e.target as HTMLElement;
-    while (bloco && bloco.parentElement !== p) bloco = bloco.parentElement;
-    if (!bloco) return;
-    const primeiro = bloco === p.firstElementChild;
-    // Um bloco mais alto que a tela (a lista de fontes) anda junto com a linha do foco.
-    const alvo = (e.target as HTMLElement).closest<HTMLElement>("[data-tv-linha]") ?? (e.target as HTMLElement);
-    const dentro = bloco.offsetHeight > 900 ? Math.max(0, alvo.offsetTop - 300) : 0;
-    const y = primeiro ? 0 : Math.max(0, bloco.offsetTop + dentro - folga);
-    p.style.transform = `translate3d(0,${-y}px,0)`;
-    p.parentElement?.classList.toggle("desceu", !primeiro);
-  }, [folga]);
+    const vigia = new MutationObserver(() => { if (noFoco.current && !p.firstElementChild?.contains(noFoco.current)) alinhar(); });
+    vigia.observe(p, { childList: true, subtree: true });
+    return () => vigia.disconnect();
+  }, [alinhar]);
+  const focou = (e: FocusEvent<HTMLElement>) => { noFoco.current = e.target as HTMLElement; alinhar(); };
   return <div ref={pilha} className={`tv-secoes ${className}`.trim()} data-tv-pilha="" data-tv-parado="" onFocus={focou}>{children}</div>;
 }
 

@@ -48,21 +48,23 @@ export interface LinhaTv {
 
 /** Largura, altura e espaço entre os cartões; `embaixo`: o que vem depois do cartão (o nome, na grade). */
 const MEDIDAS: Record<FormatoTv, { w: number; h: number; vao: number; embaixo: number }> = {
-  deitado: { w: 372, h: 209, vao: 20, embaixo: 48 },
-  capa: { w: 214, h: 321, vao: 24, embaixo: 48 },
-  ranking: { w: 322, h: 300, vao: 18, embaixo: 52 },
-  servico: { w: 236, h: 150, vao: 22, embaixo: 48 },
-  genero: { w: 270, h: 128, vao: 20, embaixo: 26 },
-  grade: { w: 214, h: 321, vao: 30, embaixo: 96 },
+  deitado: { w: 464, h: 261, vao: 24, embaixo: 50 },
+  capa: { w: 272, h: 408, vao: 26, embaixo: 50 },
+  ranking: { w: 412, h: 384, vao: 20, embaixo: 56 },
+  servico: { w: 300, h: 190, vao: 24, embaixo: 50 },
+  genero: { w: 344, h: 164, vao: 22, embaixo: 28 },
+  grade: { w: 254, h: 381, vao: 34, embaixo: 106 },
 };
-const TITULO = 58;
+const TITULO = 64;
 /** A altura da tela. */
 const ALTO = 1080;
 /** Fileiras acima do foco que continuam montadas: voltando a elas, o foco cai onde estava. */
 const ACIMA = 3;
 /** Do menu até a margem da direita. */
 const VISIVEL = 1920 - 168 - 56;
-export const POR_LINHA = 7;
+export const POR_LINHA = 6;
+/** Onde a fileira em foco para, nas telas com a vitrine em cima; e onde fica a primeira, com o destaque na tela. */
+export const BASE = 510, BASE_NO_ALTO = 742;
 
 const altura = (l: LinhaTv) => MEDIDAS[l.formato].h + MEDIDAS[l.formato].embaixo + (l.titulo ? TITULO : 0);
 

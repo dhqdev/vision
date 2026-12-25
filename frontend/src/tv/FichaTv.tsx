@@ -155,7 +155,7 @@ export function FichaTv(p: DadosDaFicha) {
   );
 }
 
-/** Quantos episódios já estão na página além do que está em foco (cabem 4 e meio na tela). */
+/** Quantos episódios já estão na página além do que está em foco (cabem 3 e meio na tela). */
 const EPISODIOS_ALEM = 8;
 
 function Episodios({ temporadas, temporada, aoTemporada, episodios, aoEpisodio, aoMarcarEpisodio, fundo }: DadosDaFicha) {
@@ -227,7 +227,7 @@ function Parecidos({ type, id }: { type: string; id: string }) {
       <h2>Títulos parecidos</h2>
       <Fila>
         {itens.map((m) => (
-          <button key={`${m.type}/${m.id}`} type="button" className="tvc tvc-capa" style={{ width: 214, height: 321, marginRight: 24 }} onClick={() => abrirTitulo(m)} aria-label={m.name}>
+          <button key={`${m.type}/${m.id}`} type="button" className="tvc tvc-capa" style={{ width: 272, height: 408, marginRight: 26 }} onClick={() => abrirTitulo(m)} aria-label={m.name}>
             <span className="tvc-img">{m.poster ? <img src={imagemPara(m.poster, "capa") ?? m.poster} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <em>{m.name}</em>}</span>
           </button>
         ))}

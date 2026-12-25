@@ -332,17 +332,20 @@ export function ClimaTv({ coberto }: { coberto?: boolean }) {
 
 /* ───────────── O que fica dentro das telas ───────────── */
 
-/** A marca com o enfeite da data em cima (gorro, coroa, chapéu de palha...), do tamanho que ela tiver. */
-export function MarcaTv({ tamanho }: { tamanho: number }) {
+/** O enfeite da data (gorro, coroa, chapéu de palha...) em cima do que vier dentro: a foto do perfil no menu, a marca. */
+export function EnfeitadoTv({ tamanho, classe = "avatar-tv", children }: { tamanho: number; classe?: string; children: ReactNode }) {
   const { clima } = useEnfeitesTv();
   return (
-    <div className="marca-tv">
-      <MarcaVision tamanho={tamanho} />
+    <span className={`enfeitado-tv ${classe}`} style={{ width: tamanho, height: tamanho }}>
+      {children}
       {/* O lugar de cada enfeite é medido na marca do site, de 38 px (styles/epoca.css). */}
-      {clima && <div className="marca-tv-enfeite" style={{ transform: `scale(${(tamanho / 38).toFixed(3)})` }}><EnfeiteDaMarca clima={clima} /></div>}
-    </div>
+      {clima && <span className="enfeitado-tv-enfeite" style={{ transform: `scale(${(tamanho / 38).toFixed(3)})` }}><EnfeiteDaMarca clima={clima} /></span>}
+    </span>
   );
 }
+
+/** A marca, com o enfeite da data. */
+export const MarcaTv = ({ tamanho }: { tamanho: number }) => <EnfeitadoTv tamanho={tamanho} classe="marca-tv"><MarcaVision tamanho={tamanho} /></EnfeitadoTv>;
 
 /** A neve, as pétalas ou o confete que já juntaram em cima de um botão grande. */
 export function MonteTv() {

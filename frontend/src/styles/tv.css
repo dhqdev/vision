@@ -43,12 +43,12 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 
 /* ───────────── O destaque e a vitrine ───────────── */
 
-.tv-heroi { position: absolute; top: 0; left: 0; right: 0; height: 760px; opacity: 0; pointer-events: none; transition: opacity 0.22s; }
+.tv-heroi { position: absolute; top: 0; left: 0; right: 0; height: 742px; opacity: 0; pointer-events: none; transition: opacity 0.22s; }
 /* Escondido, os botões continuam no lugar: subindo da primeira fileira, o foco volta para eles. */
 .tv-heroi .tv-vitrine-acoes { pointer-events: auto; }
 .no-alto .tv-heroi { opacity: 1; pointer-events: auto; }
-.tv-vitrine { position: absolute; top: 0; left: var(--tv-margem); width: 860px; height: 514px; display: flex; flex-direction: column; justify-content: flex-end; }
-.tv-vitrine.grande { height: 712px; width: 900px; }
+.tv-vitrine { position: absolute; top: 0; left: var(--tv-margem); width: 860px; height: 476px; display: flex; flex-direction: column; justify-content: flex-end; }
+.tv-vitrine.grande { height: 694px; width: 900px; }
 .tv-vitrine-texto { animation: tv-sobe 0.32s ease-out both; }
 @keyframes tv-sobe { from { opacity: 0; transform: translate3d(0, 12px, 0); } to { opacity: 1; transform: none; } }
 .tv-vitrine h1 { font-size: 58px; line-height: 1.2; font-weight: 800; letter-spacing: -0.02em; margin: 0 0 9px; max-height: 140px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -84,39 +84,39 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 .tv-lista { position: absolute; top: 0; left: var(--tv-margem); width: 1752px; transition: transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
 .tv-fileira { position: relative; transition: opacity 0.2s; }
 .tv-fileira.passou { opacity: 0; }
-.tv-fileira h2 { margin: 0; height: 58px; line-height: 40px; font-size: 29px; font-weight: 700; color: rgba(255, 255, 255, 0.92); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-fileira h2 { margin: 0; height: 64px; line-height: 44px; font-size: 33px; font-weight: 700; color: rgba(255, 255, 255, 0.92); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .no-alto .tv-fileira h2 { color: rgba(255, 255, 255, 0.75); }
 .tv-trilho { position: relative; display: flex; width: max-content; transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
-.tvc { position: relative; flex: none; padding: 0; border: 0; border-radius: 14px; background: none; color: #fff; font: inherit; text-align: left; transition: transform 0.16s ease-out; }
-.tvc-img { display: block; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 14px; overflow: hidden; background: var(--tv-cartao); }
+.tvc { position: relative; flex: none; padding: 0; border: 0; border-radius: 18px; background: none; color: #fff; font: inherit; text-align: left; transition: transform 0.16s ease-out; }
+.tvc-img { display: block; position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 18px; overflow: hidden; background: var(--tv-cartao); }
 .tvc-img img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
 .tvc-img .so-capa { object-position: center 18%; }
-.tvc-img em { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 18px 14px; font-style: normal; font-size: 23px; line-height: 1.2; font-weight: 700; background: linear-gradient(0deg, rgba(6, 7, 12, 0.92), rgba(6, 7, 12, 0)); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvc-img em { position: absolute; left: 0; right: 0; bottom: 0; padding: 74px 22px 18px; font-style: normal; font-size: 28px; line-height: 1.2; font-weight: 700; background: linear-gradient(0deg, rgba(6, 7, 12, 0.92), rgba(6, 7, 12, 0)); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modo-tv .tvc.dpad-focused { outline: none; transform: scale(1.05); z-index: 2; }
 .modo-tv .tvc.dpad-focused .tvc-img { box-shadow: 0 0 0 4px #fff; }
 
 .tvc-capa .tvc-img em, .tvc-grade .tvc-img em, .tvc-ranking .tvc-img em { background: none; top: 0; bottom: 0; padding: 20px; white-space: normal; display: flex; align-items: center; justify-content: center; text-align: center; }
-.tvc-genero .tvc-img em { background: none; top: 0; padding: 0 20px 16px; display: flex; align-items: flex-end; font-size: 26px; line-height: 1.15; white-space: normal; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
+.tvc-genero .tvc-img em { background: none; top: 0; padding: 0 24px 20px; display: flex; align-items: flex-end; font-size: 33px; line-height: 1.15; white-space: normal; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); }
 .tvc-servico .tvc-img { background: #161925; }
-.tvc-servico .tvc-img img { top: 18px; left: 50%; width: 82px; height: 82px; margin-left: -41px; border-radius: 18px; }
-.tvc-servico .tvc-img em { background: none; padding: 0 8px 12px; text-align: center; font-size: 21px; }
+.tvc-servico .tvc-img img { top: 22px; left: 50%; width: 104px; height: 104px; margin-left: -52px; border-radius: 23px; }
+.tvc-servico .tvc-img em { background: none; padding: 0 10px 16px; text-align: center; font-size: 26px; }
 
-.tvc-ranking .tvc-numero { position: absolute; left: 0; bottom: -26px; width: 150px; text-align: right; font-size: 270px; line-height: 1; font-weight: 900; letter-spacing: -0.09em; color: #0a0b12; -webkit-text-stroke: 5px rgba(255, 255, 255, 0.5); }
+.tvc-ranking .tvc-numero { position: absolute; left: 0; bottom: -33px; width: 192px; text-align: right; font-size: 346px; line-height: 1; font-weight: 900; letter-spacing: -0.09em; color: #0a0b12; -webkit-text-stroke: 6px rgba(255, 255, 255, 0.5); }
 /* O "10" no mesmo espaço: maior, a capa cobria o zero e ele virava "1". */
-.tvc-ranking .tvc-dez { left: -3px; bottom: -8px; font-size: 164px; letter-spacing: -0.2em; -webkit-text-stroke-width: 4px; }
-.tvc-ranking .tvc-img { left: 118px; width: 200px; }
+.tvc-ranking .tvc-dez { left: -4px; bottom: -10px; font-size: 210px; letter-spacing: -0.2em; -webkit-text-stroke-width: 5px; }
+.tvc-ranking .tvc-img { left: 151px; width: 256px; }
 .modo-tv .tvc-ranking.dpad-focused .tvc-numero { -webkit-text-stroke-color: #fff; }
 
-.tvc-progresso { position: absolute; left: 14px; right: 14px; bottom: 8px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.32); overflow: hidden; }
+.tvc-progresso { position: absolute; left: 18px; right: 18px; bottom: 10px; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.32); overflow: hidden; }
 .tvc-progresso b { display: block; height: 100%; background: var(--tv-roxo); }
 .tvc-deitado .tvc-progresso ~ em, .tvc-img em + .tvc-progresso { z-index: 1; }
 
-.tvc-nome { position: absolute; top: 100%; left: 2px; right: -14px; padding-top: 12px; }
-.tvc-nome strong { display: block; font-size: 22px; line-height: 28px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255, 255, 255, 0.86); }
-.tvc-nome small { display: block; font-size: 20px; line-height: 26px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvc-nome { position: absolute; top: 100%; left: 2px; right: -14px; padding-top: 14px; }
+.tvc-nome strong { display: block; font-size: 26px; line-height: 33px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: rgba(255, 255, 255, 0.86); }
+.tvc-nome small { display: block; font-size: 22px; line-height: 29px; color: rgba(255, 255, 255, 0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modo-tv .tvc.dpad-focused .tvc-nome strong { color: #fff; }
 
-.tv-esqueleto span { border-radius: 14px; background: #171a28; animation: tv-pulsa 1.6s ease-in-out infinite; }
+.tv-esqueleto span { border-radius: 18px; background: #171a28; animation: tv-pulsa 1.6s ease-in-out infinite; }
 @keyframes tv-pulsa { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
 
 /* ───────────── Grades, busca e filtros ───────────── */
@@ -159,23 +159,23 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 /* ───────────── O menu lateral ───────────── */
 
 /* O fundo próprio cobre o cartão que sai pela esquerda quando a fileira anda. */
-.menu-tv { position: fixed; top: 0; left: 0; z-index: 60; width: 160px; height: 1080px; overflow: hidden; color: rgba(255, 255, 255, 0.72); background: linear-gradient(90deg, #0a0b12 0, #0a0b12 100px, rgba(10, 11, 18, 0) 156px) no-repeat; }
-.menu-tv::before { content: ""; position: absolute; top: 0; left: 0; width: 1100px; height: 100%; opacity: 0; background: linear-gradient(90deg, #08090f 0%, #08090f 36%, rgba(8, 9, 15, 0.94) 55%, rgba(8, 9, 15, 0) 100%); transition: opacity 0.2s; }
+.menu-tv { position: fixed; top: 0; left: 0; z-index: 60; width: 164px; height: 1080px; overflow: hidden; color: rgba(255, 255, 255, 0.76); background: linear-gradient(90deg, #0a0b12 0, #0a0b12 116px, rgba(10, 11, 18, 0) 162px) no-repeat; }
+.menu-tv::before { content: ""; position: absolute; top: 0; left: 0; width: 1100px; height: 100%; opacity: 0; background: linear-gradient(90deg, #08090f 0%, #08090f 42%, rgba(8, 9, 15, 0.94) 60%, rgba(8, 9, 15, 0) 100%); transition: opacity 0.2s; }
 .menu-tv.aberto { width: 1100px; }
 .menu-tv.aberto::before { opacity: 1; }
-.menu-tv-marca { position: absolute; top: 40px; left: 28px; display: flex; align-items: center; height: 48px; }
-.menu-tv-marca span { margin-left: 18px; font-size: 30px; font-weight: 800; letter-spacing: -0.01em; color: #fff; opacity: 0; transition: opacity 0.2s; }
-.menu-tv nav { position: absolute; top: 128px; left: 20px; width: 380px; }
-.menu-tv button { position: relative; display: flex; align-items: center; width: 100%; height: 76px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 38px; background: none; color: inherit; font: inherit; font-size: 28px; font-weight: 600; text-align: left; }
-.menu-tv .menu-tv-perfil { height: 84px; margin-bottom: 22px; border-radius: 42px; }
-.menu-tv-icone { flex: none; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; }
-.menu-tv-icone > svg { width: 34px; height: 34px; }
-.menu-tv-nome { opacity: 0; white-space: nowrap; margin-left: 10px; transition: opacity 0.16s; }
-.menu-tv-nome b { display: block; font-size: 27px; line-height: 32px; }
-.menu-tv-nome small { display: block; font-size: 20px; line-height: 26px; opacity: 0.65; }
-.menu-tv.aberto .menu-tv-nome, .menu-tv.aberto .menu-tv-marca span { opacity: 1; }
+/* Os botões, grandes, no meio da altura: com menos seções, continuam no meio. */
+.menu-tv nav { position: absolute; top: 0; left: 14px; width: 470px; height: 1080px; display: flex; flex-direction: column; justify-content: center; }
+.menu-tv button { position: relative; flex: none; display: flex; align-items: center; width: 100%; height: 94px; margin: 0 0 9px; padding: 0; border: 0; border-radius: 47px; background: none; color: inherit; font: inherit; font-size: 35px; font-weight: 600; text-align: left; }
+.menu-tv button:last-child { margin-bottom: 0; }
+.menu-tv .menu-tv-perfil { height: 106px; margin-bottom: 18px; border-radius: 53px; }
+.menu-tv-icone { flex: none; width: 96px; height: 94px; display: flex; align-items: center; justify-content: center; }
+.menu-tv-icone > svg { width: 46px; height: 46px; }
+.menu-tv-nome { opacity: 0; white-space: nowrap; margin-left: 12px; transition: opacity 0.16s; }
+.menu-tv-nome b { display: block; font-size: 34px; line-height: 40px; }
+.menu-tv-nome small { display: block; font-size: 23px; line-height: 30px; font-weight: 500; opacity: 0.65; }
+.menu-tv.aberto .menu-tv-nome { opacity: 1; }
 .menu-tv .aceso { color: #fff; }
-.menu-tv .aceso .menu-tv-icone::after { content: ""; position: absolute; left: 24px; bottom: 8px; width: 24px; height: 4px; border-radius: 2px; background: var(--tv-roxo); }
+.menu-tv .aceso .menu-tv-icone::after { content: ""; position: absolute; left: 32px; bottom: 9px; width: 32px; height: 5px; border-radius: 3px; background: var(--tv-roxo); }
 .modo-tv .menu-tv .dpad-focused { background: #fff; color: #12121a; outline: none; }
 
 /* ───────────── Painéis da TV ───────────── */

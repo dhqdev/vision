@@ -11,7 +11,7 @@ import { temSecao, useSecoes } from "../lib/secoes";
 import { abrirPerfis, ativo } from "../perfis/perfis";
 import type { Route } from "../router";
 import type { User } from "../types";
-import { MarcaTv } from "./ClimaTv";
+import { EnfeitadoTv } from "./ClimaTv";
 import { irPara } from "./controle";
 
 const IconeAnime = () => (
@@ -52,10 +52,9 @@ export function MenuTv({ rota, user }: { rota: Route | null; user: User }) {
   return (
     <aside className={`menu-tv${aberto ? " aberto" : ""}`} aria-label="Menu"
       onFocus={() => setAberto(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setAberto(false); }}>
-      <div className="menu-tv-marca" aria-hidden="true"><MarcaTv tamanho={56} /><span>Vision</span></div>
       <nav data-tv-coluna="" data-tv-baixo="" data-tv-cima="">
         <button type="button" className="menu-tv-perfil" onClick={() => abrirPerfis("escolher")} aria-label={`Perfil ${perfil.name}. Trocar de perfil`}>
-          <span className="menu-tv-icone"><Avatar user={user} tamanho={48} /></span>
+          <span className="menu-tv-icone"><EnfeitadoTv tamanho={66}><Avatar user={user} tamanho={66} /></EnfeitadoTv></span>
           <span className="menu-tv-nome"><b>{perfil.name || user.name || "Perfil"}</b><small>Trocar de perfil</small></span>
         </button>
         {ITENS.filter((i) => !i.precisa || temSecao(secoes, i.precisa)).map((i) => (

@@ -100,12 +100,12 @@
 
 /* ───────────── Dentro das telas ───────────── */
 
-.marca-tv { position: relative; display: block; }
-.marca-tv > svg { display: block; }
-.marca-tv-enfeite { position: absolute; top: 0; left: 0; width: 38px; height: 38px; transform-origin: 0 0; }
+.enfeitado-tv { position: relative; display: block; flex: none; }
+.enfeitado-tv > svg, .enfeitado-tv > img { display: block; }
+.enfeitado-tv-enfeite { position: absolute; top: 0; left: 0; width: 38px; height: 38px; transform-origin: 0 0; }
 /* Parado e sem sombra borrada: mexer no desenho por dentro faz a TV pintar o menu inteiro de novo. */
-.modo-tv .marca-tv-enfeite svg { filter: none; animation: none; }
-.modo-tv .marca-tv-enfeite svg * { animation: none; }
+.modo-tv .enfeitado-tv-enfeite svg { filter: none; animation: none; }
+.modo-tv .enfeitado-tv-enfeite svg * { animation: none; }
 
 .monte-tv { position: absolute; left: 0; pointer-events: none; }
 

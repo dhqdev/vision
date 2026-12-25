@@ -6,6 +6,7 @@ import folhas from "./marca/folhas.json";
 const ENTRE_GESTOS_MS = 20_000;
 const ENTRADA_MS = 1900;
 const ACENO_MS = 2300;
+const naTv = () => typeof document !== "undefined" && document.documentElement.classList.contains("modo-tv");
 
 /**
  * A marca do Vision: oito folhas de luz empilhadas em espiral, cada uma menor e mais girada que a
@@ -21,8 +22,8 @@ const ACENO_MS = 2300;
  *   na rolagem do celular;
  * - com o mouse em cima (dentro de um link ou botão), a íris se abre, a luz cresce e solta outra
  *   onda; ao clicar, a marca afunda.
- * Quem pede menos movimento, e a TV fraca, veem a marca parada. `quieta` é a repetida (o avatar em
- * cada mensagem do chat): uma imagem só, sem nada disso.
+ * Quem pede menos movimento vê a marca parada. `quieta` é a repetida (o avatar em cada mensagem do
+ * chat): uma imagem só, sem nada disso. Na TV também: lá quem se mexe é a marca da abertura.
  */
 export const MarcaVision = memo(function MarcaVision({ tamanho = 32, className = "", quieta = false }: { tamanho?: number; className?: string; quieta?: boolean }) {
   // Um id por desenho: com o mesmo id, o degradê some quando o primeiro desenho está escondido.
@@ -30,7 +31,7 @@ export const MarcaVision = memo(function MarcaVision({ tamanho = 32, className =
   const svg = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const el = svg.current;
-    if (!el || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("tv-lenta")) return;
+    if (!el || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     let fim = window.setTimeout(() => el.removeAttribute("data-gesto"), ENTRADA_MS);
     const vez = window.setInterval(() => {
       // Escondida (a barra do computador no celular), em outra aba ou com a página rolando: fica para a próxima.
@@ -41,7 +42,7 @@ export const MarcaVision = memo(function MarcaVision({ tamanho = 32, className =
     }, ENTRE_GESTOS_MS);
     return () => { window.clearInterval(vez); window.clearTimeout(fim); };
   }, []);
-  if (quieta) return <img className={`marca-vision ${className}`.trim()} src="/icons/marca.svg" width={tamanho} height={tamanho} alt="" />;
+  if (quieta || naTv()) return <img className={`marca-vision ${className}`.trim()} src="/icons/marca.svg" width={tamanho} height={tamanho} alt="" />;
   const cor = (nome: string | number) => `url(#${id}-${nome})`;
   const linha = ([x1, y1, x2, y2]: number[]) => ({ x1, y1, x2, y2, gradientUnits: "userSpaceOnUse" as const });
   return (

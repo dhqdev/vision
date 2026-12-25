@@ -8,7 +8,7 @@
  *   data-tv-aberta    chegando ao fim daqui, o foco segue para o que vem depois
  *   data-tv-memoria   voltando à linha (ou coluna), o foco volta onde parou
  *   data-tv-cima, -baixo, -esquerda, -direita="seletor"
- *                     para onde ir quando se sai daqui naquele lado (vazio: fica)
+ *                     para onde ir quando se sai daqui naquele lado, da ponta (vazio: fica)
  *   data-tv-inicio    onde o foco começa quando a tela (ou a janela) abre
  *   data-tv-fora      o controle não entra aqui
  *   data-tv-parado    a tela se mexe sozinha: nada de rolar até o foco
@@ -259,6 +259,9 @@ function distancia(a: DOMRect, b: DOMRect, d: Direcao): number {
   // Para os lados, só o que está na mesma altura: a seta não pula para outra linha.
   const sobra = vertical ? Math.min(a.right, b.right) - Math.max(a.left, b.left) : Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
   if (!vertical && sobra <= 0) return Infinity;
+  // E ao lado de verdade: os botões do destaque ficam escondidos embaixo da fileira em foco, e a seta para a
+  // esquerda, no primeiro cartão, subia para eles em vez de abrir o menu.
+  if (!vertical && Math.min(a.right, b.right) - Math.max(a.left, b.left) > Math.min(a.width, b.width) / 2) return Infinity;
   const reto = vertical ? (d === "cima" ? a.top - b.bottom : b.top - a.bottom) : (d === "esquerda" ? a.left - b.right : b.left - a.right);
   const lado = sobra > 0 ? 0 : -sobra;
   return Math.max(0, reto) * 1 + lado * 2.2 + (vertical ? Math.abs(bx - ax) * 0.02 : Math.abs(by - ay) * 0.4);
@@ -314,6 +317,9 @@ function proximo(de: HTMLElement, d: Direcao, raiz: HTMLElement): HTMLElement | 
     }
     const saida = p.getAttribute(`data-tv-${d}`);
     if (saida !== null) {
+      // Só sai quem está na ponta: antes, o que há ao lado aqui dentro (as letras do teclado da busca).
+      const aqui = porPosicao(de, d, p, noMenu);
+      if (aqui) return aqui;
       if (!saida) return de;
       const destino = raiz.querySelector(saida);
       const alvo = destino && entrar(destino, de.getBoundingClientRect(), d);

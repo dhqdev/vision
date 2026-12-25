@@ -19,7 +19,7 @@ import { navigate } from "../router";
 import type { CatalogRow, LibraryItem, MetaPreview } from "../types";
 import { FRESCO, titulosDoServico } from "./adiantar";
 import { CenaTv, MonteTv } from "./ClimaTv";
-import { Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
+import { BASE, BASE_NO_ALTO, Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
 import { abrirNaTv, comFicha, useFicha } from "./ficha";
 import { guardarLugar } from "./lugares";
 import { useOpcoes, type Opcoes } from "./OpcoesTv";
@@ -141,7 +141,7 @@ export function InicioTv() {
       {!noAlto && (meta
         ? <Vitrine item={daVitrine} ficha={ficha} dica={emFoco?.progresso !== undefined ? <>Segure <b>OK</b> para mais opções</> : undefined} />
         : <section className="tv-vitrine"><div key={emFoco?.chave} className="tv-vitrine-texto"><h1>{emFoco?.nome}</h1><p className="tv-vitrine-sinopse">Os mais vistos no Brasil agora.</p></div></section>)}
-      <Fileiras lugar="inicio" linhas={linhas} base={548} baseAlto={destaque ? 760 : 548} noAlto={noAlto && !!destaque} acima={destaque ? ".tv-heroi .tv-vitrine-acoes" : undefined} aoFocar={focouCartao} />
+      <Fileiras lugar="inicio" linhas={linhas} base={BASE} baseAlto={destaque ? BASE_NO_ALTO : BASE} noAlto={noAlto && !!destaque} acima={destaque ? ".tv-heroi .tv-vitrine-acoes" : undefined} aoFocar={focouCartao} />
       {painel}
     </div>
   );

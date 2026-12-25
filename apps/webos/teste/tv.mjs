@@ -361,7 +361,7 @@ const EXAME = `
     e = l[i]; r = e.getBoundingClientRect();
     if (some(e) || r.top >= 1080 || r.left >= 1920 || r.bottom <= 0 || r.right <= 0) continue;
     medidas.push([caminho(e), Math.round(r.width), Math.round(r.height)]);
-    if (r.width < 4 || r.height < 4 || (e.tagName !== 'IMG' && r.width > 700)) ruins.push('sem tamanho: ' + caminho(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    if (r.width < 4 || r.height < 4 || (e.tagName !== 'IMG' && r.width > (/varal-tv/.test(caminho(e)) ? 1920 : 700))) ruins.push('sem tamanho: ' + caminho(e) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
     g = getComputedStyle(e);
     if (!e.naturalWidth || (g.objectFit || 'fill') !== 'fill') continue;
     var larg = e.clientWidth - parseFloat(g.paddingLeft) - parseFloat(g.paddingRight), alt = e.clientHeight - parseFloat(g.paddingTop) - parseFloat(g.paddingBottom);
@@ -379,6 +379,7 @@ const EXAME = `
     if (some(e) || !r.width || !e.firstChild || r.top >= 1080 || r.left >= 1920 || r.bottom <= 0 || r.right <= 0) continue;
     var g = getComputedStyle(e), faixa = document.createRange(), flex = /flex/.test(g.display), vertical = flex && /column/.test(g.flexDirection || g.webkitFlexDirection);
     faixa.selectNodeContents(e);
+    if (/monte-tv/.test(e.lastChild.className)) faixa.setEndBefore(e.lastChild); // a neve em cima do botão
     var c = faixa.getBoundingClientRect(), ao = /center/.test(g.justifyContent || g.webkitJustifyContent), cruz = /center/.test(g.alignItems || g.webkitAlignItems);
     var lado = (flex ? (vertical ? cruz : ao) : g.textAlign === 'center') && Math.round(((c.left - r.left - parseFloat(g.paddingLeft)) - (r.right - c.right - parseFloat(g.paddingRight))) / 2);
     var alto = flex && (vertical ? ao : cruz) && Math.round(((c.top - r.top - parseFloat(g.paddingTop)) - (r.bottom - c.bottom - parseFloat(g.paddingBottom))) / 2);
@@ -475,6 +476,21 @@ async function todasAsTelas(tela) {
     await clicar('.tvc-servico'); await espera(4000); await olhar('streaming');
   } else console.log('  sem internet: a tela de um streaming ficou de fora');
 
+  // Na ponta esquerda de qualquer fileira, a seta abre o menu (os botões do destaque ficam escondidos embaixo dela), e a volta cai no mesmo cartão.
+  await ir('/'); await parar('.tv-heroi .tv-vitrine-acoes button');
+  const lugar = () => tela.vision(`var e = document.activeElement, f = e.closest('.tv-fileira'); return { menu: !!e.closest('.menu-tv'), fila: f ? f.getAttribute('aria-label') || '-' : '', nome: e.getAttribute('aria-label') || e.textContent }`), daPonta = [];
+  for (let l = 0; l < 6; l++) {
+    await tela.tecla(T.BAIXO); await espera(400);
+    const antes = await lugar();
+    if (!antes.fila || daPonta.some((x) => x.fila === antes.fila)) break;
+    await tela.tecla(T.ESQ); const abriu = await ate(async () => (await lugar()).menu, 2000);
+    await tela.tecla(T.DIR); await ate(async () => !(await lugar()).menu, 2000); const volta = await lugar();
+    daPonta.push({ fila: antes.fila, abriu, volta: volta.fila === antes.fila && volta.nome === antes.nome });
+  }
+  confere(`na ponta de ${daPonta.length} fileiras, a esquerda abre o menu e a direita volta ao cartão`, daPonta.length > 2 && daPonta.every((x) => x.abriu && x.volta), daPonta);
+  await tela.tecla(T.ESQ); await espera(400); await olhar('menu');
+  confere('o menu não tem a marca, e os botões são grandes', await tela.vision(`var b = document.querySelector('.menu-tv .menu-tv-item'); return !document.querySelector('.menu-tv .marca-vision') && b.getBoundingClientRect().height >= 90`)); await tela.tecla(T.DIR);
+
   await ir('/discover/movie'); await olhar('filmes');
   await existe('Surpreenda-me', '.tv-botao', 'Surpreenda-me'); await espera(4500); await olhar('sorteio');
   const sorteio = await tela.vision(`var j = document.querySelector('.sorteio-janela').getBoundingClientRect(), s = document.querySelector('.sorteada'), c = s.getBoundingClientRect(), i = s.querySelector('img'), f = document.activeElement; return { fora: Math.round((c.left + c.right - j.left - j.right) / 2), capa: i.naturalWidth, foco: f.textContent.trim() }`);
@@ -515,6 +531,8 @@ async function todasAsTelas(tela) {
 
   await ir('/detail/movie/tt9990012'); await olhar('ficha');
   confere('o elenco tem foto', await parar('.tvf-pessoa') && await ate(() => tela.vision(`var f = document.querySelector('.tvf-foto img'); return !!f && f.naturalWidth > 0`), 8000)); await olhar('ficha-elenco');
+  const vazio = await tela.vision(`var b = document.querySelector('.tvf-elenco').getBoundingClientRect(), f = document.activeElement.getBoundingClientRect(); return { embaixo: Math.round(1080 - b.bottom), inteiro: f.top >= 0 && f.bottom <= 1080 }`);
+  confere('no elenco, a tela vai até o fim, sem um vazio embaixo', vazio && vazio.inteiro && vazio.embaixo >= 0 && vazio.embaixo < 110, vazio);
   // O player do YouTube só abre do Chrome 71 em diante. Antes dele, o app do YouTube da TV; sem o app, o celular.
   const trailer = () => tela.vision(`var q = document.querySelector('.tv-trailer'); return !q ? '' : q.querySelector('iframe') ? 'aqui' : q.querySelector('.tv-entrar-qr svg') ? 'celular' : 'vazio'`);
   const pedirTrailer = () => existe('Trailer', '.tv-botao', 'Trailer'), fechou = async () => { await tela.tecla(T.VOLTAR); confere('Voltar fecha o trailer', await ate(async () => !(await trailer()), 3000)); };
@@ -533,6 +551,12 @@ async function todasAsTelas(tela) {
   await tela.vision(`window.dispatchEvent(new Event('online')); return 1`);
 
   await ir('/search'); await olhar('busca');
+  // As setas andam de letra em letra; só na ponta da linha a da direita vai para os resultados.
+  const naBusca = () => tela.vision(`var e = document.activeElement; return e.closest('.tv-busca-resultados') ? 'resultados' : e.textContent.trim()`), letras = [];
+  await parar('.tv-teclado button');
+  for (const t of [T.DIR, T.DIR, T.ESQ, T.BAIXO, T.DIR]) { await tela.tecla(t); await espera(200); letras.push(await naBusca()); }
+  for (let i = 0; i < 6 && letras[letras.length - 1] !== 'resultados'; i++) { await tela.tecla(T.DIR); await espera(200); letras.push(await naBusca()); }
+  confere('no teclado da busca, a seta anda de letra em letra', letras.slice(0, 5).join('') === 'bcbhi' && letras[letras.length - 1] === 'resultados' && letras.length < 11, letras);
   for (const letra of 'faro') await tocar(tela, '.tv-teclado button', letra);
   await espera(1500);
   confere('a busca acha', await ate(() => tela.vision(`return document.body.innerText.indexOf('O Farol de Vidro') >= 0`), 8000)); await olhar('busca-achou');

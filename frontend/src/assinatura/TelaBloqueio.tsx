@@ -2,10 +2,11 @@
  * A conta sem assinatura em dia: em vez do app, o porquê, os planos e o Pix. Pagou, o app abre
  * sozinho (aqui e nos outros aparelhos da conta). A mesma tela serve a TV.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { contaDoAdmin, logout } from "../api";
 import { abrirChat } from "../chat/estado";
 import { CuboCarregando } from "../components/Carregando";
+import { confirmar } from "../components/Dialogo";
 import { MarcaVision } from "../components/Marca";
 import { ehTv } from "../tv/tv";
 import type { User } from "../types";
@@ -34,6 +35,14 @@ export function TelaBloqueio({ user, assinatura: a }: { user: User; assinatura: 
   // O super admin vendo a conta da pessoa vê os cartões, mas não gera cobrança no nome dela.
   const previa = !!contaDoAdmin();
   const cartoes = paga && planos.length > 0 && escolhido === null && (previa || planos.length > 1);
+  // TV lenta: os planos chegam depois. O foco, que esperava no rodapé, vai para eles.
+  const pagar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tv && !carregando && document.activeElement?.closest(".asb-rodape")) pagar.current?.querySelector<HTMLElement>("button")?.focus();
+  }, [tv, carregando]);
+  const sair = async () => {
+    if (!tv || await confirmar({ titulo: "Sair do Vision nesta TV?", texto: "Os outros aparelhos continuam conectados.", ok: "Sair" })) void logout();
+  };
   const conferir = async () => {
     setConferindo(true);
     await conferirAssinatura();
@@ -48,7 +57,7 @@ export function TelaBloqueio({ user, assinatura: a }: { user: User; assinatura: 
           <p>{texto}</p>
         </div>
         {paga && (
-          <div className="asb-pagar">
+          <div ref={pagar} className="asb-pagar" data-tv-esquerda=".asb-rodape">
             {carregando ? <CuboCarregando texto="Buscando os planos" />
               : cartoes ? (
                 <>
@@ -64,9 +73,9 @@ export function TelaBloqueio({ user, assinatura: a }: { user: User; assinatura: 
           {tv ? <p>Dúvidas? Abra o Vision no celular, com esta mesma conta, e fale com o suporte.</p>
             : <button type="button" className="px-zap" onClick={abrirChat}>Falar com o suporte</button>}
           <p>Conectado como <strong>{user.email}</strong></p>
-          <div data-tv-linha="">
+          <div data-tv-coluna="" data-tv-direita=".asb-pagar">
             <button type="button" className="px-link" disabled={conferindo} onClick={() => void conferir()}>{conferindo ? "Conferindo…" : "Já paguei: conferir de novo"}</button>
-            <button type="button" className="px-link" onClick={() => void logout()}>Sair da conta</button>
+            <button type="button" className="px-link" onClick={() => void sair()}>Sair da conta</button>
           </div>
         </div>
       </div>

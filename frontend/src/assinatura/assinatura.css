@@ -250,31 +250,52 @@
 }
 
 /* ═══════════ TV (1920 x 1080, vista de longe) ═══════════ */
-.modo-tv .asb { height: 1080px; min-height: 0; padding: 40px; }
-.modo-tv .asb-cartao { display: grid; grid-template-columns: 620px 700px; grid-template-rows: auto auto; gap: 30px 72px; width: auto; max-width: none; padding: 56px 64px; text-align: left; }
-.modo-tv .asb.com-planos .asb-cartao { max-width: none; grid-template-columns: 480px 1080px; gap: 30px 56px; }
-.modo-tv .asb-info { grid-column: 1; grid-row: 1; align-items: flex-start; align-self: end; gap: 18px; }
-.modo-tv .asb-info h1 { font-size: 48px; line-height: 1.12; }
-.modo-tv .asb-info p { font-size: 27px; }
-.modo-tv .asb-pagar { grid-column: 2; grid-row: 1 / 3; align-self: center; }
-.modo-tv .asb-rodape { grid-column: 1; grid-row: 2; align-items: flex-start; align-self: start; gap: 14px; }
-.modo-tv .asb-rodape p { font-size: 22px; }
-.modo-tv .asb-rodape > div { justify-content: flex-start; }
-.modo-tv .px { gap: 20px; }
-.modo-tv .px-texto { font-size: 26px; }
-.modo-tv .px-qr { width: 420px; padding: 0; }
-.modo-tv .px-valor strong { font-size: 46px; }
-.modo-tv .px-valor span, .modo-tv .px-trocar, .modo-tv .px-estado { font-size: 24px; }
-.modo-tv .px-link, .modo-tv .px-botao { min-height: 60px; padding: 0 24px; border-radius: 30px; font-size: 24px; }
-.modo-tv .px-planos { grid-template-columns: repeat(3, 1fr); gap: 16px; }
-.modo-tv .px-planos button { padding: 16px; font-size: 22px; }
-.modo-tv .px-planos button strong { font-size: 28px; }
-.modo-tv .pl { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
-.modo-tv .pl-cartao { padding: 30px 26px; gap: 16px; }
-.modo-tv .pl-selo { font-size: 18px; top: -14px; padding: 4px 14px; }
-.modo-tv .pl-nome { font-size: 30px; }
-.modo-tv .pl-dur, .modo-tv .pl-preco small, .modo-tv .pl-desc { font-size: 21px; }
-.modo-tv .pl-preco strong { font-size: 44px; }
-.modo-tv .pl-botao { min-height: 68px; font-size: 25px; }
-.modo-tv .asb .dpad-focused, .modo-tv .tva-pix .dpad-focused { outline: 4px solid #fff; outline-offset: 4px; }
-.modo-tv .tva-pix { width: 900px; }
+/* Sem grid, gap nem proporção: nas TVs de antes de 2021 eles não existem, e aqui está o QR Code que a pessoa precisa ler. */
+.modo-tv .asb { display: block; height: 1080px; min-height: 0; padding: 0; overflow: hidden; }
+.modo-tv .asb-cartao, .modo-tv .asb.com-planos .asb-cartao { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; width: 1660px; max-width: none; height: 1080px; margin: 0 auto; padding: 0 940px 0 0; border: 0; border-radius: 0; background: none; box-shadow: none; text-align: left; }
+.modo-tv .asb.com-planos .asb-cartao { width: 1760px; padding-right: 1210px; }
+.modo-tv .asb-info, .modo-tv .asb-rodape { display: block; width: 100%; }
+.modo-tv .asb-info h1 { margin: 30px 0 18px; font-size: 50px; line-height: 60px; }
+.modo-tv .asb-info p { font-size: 27px; line-height: 40px; }
+.modo-tv .asb-pagar { position: absolute; top: 0; right: 0; display: flex; flex-direction: column; justify-content: center; gap: 0; width: 820px; height: 1080px; }
+.modo-tv .asb.com-planos .asb-pagar { width: 1130px; }
+.modo-tv .asb-rodape { margin-top: 46px; }
+.modo-tv .asb-rodape p { margin: 0 0 12px; font-size: 23px; line-height: 33px; }
+.modo-tv .asb-rodape > div { display: block; margin: 20px 0 0; }
+.modo-tv .asb-rodape .px-link { display: block; }
+
+.modo-tv .px { display: block; gap: 0; }
+.modo-tv .px-texto { font-size: 26px; line-height: 38px; }
+.modo-tv .px-qr { width: 460px; height: 460px; margin: 0 auto 26px; border-radius: 26px; }
+.modo-tv .px-qr svg { width: 460px; height: 460px; }
+.modo-tv .px-valor { display: block; margin: 0 0 18px; }
+.modo-tv .px-valor strong { display: block; font-size: 48px; line-height: 58px; }
+.modo-tv .px-valor span { display: block; font-size: 25px; line-height: 34px; }
+.modo-tv .px-trocar { gap: 0; margin: 0 0 26px; font-size: 26px; }
+.modo-tv .px-estado { display: block; margin: 0 0 26px; padding: 22px 28px; border-radius: 20px; font-size: 25px; line-height: 35px; }
+.modo-tv .px-estado strong, .modo-tv .px-estado span { display: block; }
+.modo-tv .px-link, .modo-tv .px-botao { width: auto; height: 68px; min-height: 0; margin: 0 14px 14px 0; padding: 0 30px; border: 0; border-radius: 34px; background: rgba(255, 255, 255, 0.1); color: #fff; font-size: 25px; font-weight: 600; }
+.modo-tv .px-trocar .px-link { margin: 0; }
+.modo-tv .px > .px-botao { display: block; margin: 28px auto 0; }
+.modo-tv .px-planos { display: flex; gap: 0; margin: 0 -8px 30px; }
+.modo-tv .px-planos button { display: block; flex: 1; margin: 0 8px; padding: 18px 12px; border: 0; border-radius: 20px; background: rgba(255, 255, 255, 0.08); font-size: 23px; line-height: 30px; text-align: center; }
+.modo-tv .px-planos button span, .modo-tv .px-planos button strong { display: block; }
+.modo-tv .px-planos button strong { font-size: 30px; line-height: 38px; }
+.modo-tv .px-planos button.ativo { background: #5b3fc4; }
+
+.modo-tv .pl { display: flex; flex-wrap: wrap; gap: 0; width: auto; margin: 0 -13px; }
+.modo-tv .pl-cartao { display: flex; flex-direction: column; gap: 0; width: 350px; margin: 16px 13px; padding: 34px 28px 28px; box-sizing: border-box; border: 2px solid rgba(255, 255, 255, 0.14); border-radius: 26px; animation: none; }
+.modo-tv .pl-cartao.destaque { border-color: #a78bfa; }
+.modo-tv .pl-selo { top: -20px; right: 24px; padding: 0 18px; border-radius: 19px; font-size: 20px; line-height: 38px; }
+.modo-tv .pl-selo.atual { left: 24px; right: auto; }
+.modo-tv .pl-topo, .modo-tv .pl-preco { display: block; }
+.modo-tv .pl-nome { display: block; font-size: 32px; line-height: 40px; }
+.modo-tv .pl-dur { display: block; font-size: 23px; line-height: 32px; }
+.modo-tv .pl-preco { margin: 20px 0 16px; }
+.modo-tv .pl-preco strong { display: block; font-size: 46px; line-height: 56px; }
+.modo-tv .pl-preco small { display: block; font-size: 22px; line-height: 30px; }
+.modo-tv .pl-desc { flex: 1 0 auto; margin: 0 0 24px; font-size: 22px; line-height: 31px; }
+.modo-tv .pl-botao { flex: none; width: 100%; height: 72px; min-height: 0; border: 0; border-radius: 36px; background: rgba(255, 255, 255, 0.12); font-size: 26px; }
+.modo-tv .asb .dpad-focused, .modo-tv .tva-pix .dpad-focused { outline: none; background: #fff; color: #12121a; }
+.modo-tv .px-planos button.dpad-focused strong { color: #12121a; }
+.modo-tv .tva-pix { width: 1000px; }

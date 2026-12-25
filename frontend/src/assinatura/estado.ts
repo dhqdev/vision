@@ -80,7 +80,8 @@ const planosAVenda = () => get<{ plans: Plano[] }>("/api/billing/plans").then((r
 export const DIAS_PARA_RENOVAR = 2;
 export const DIA = 86_400_000;
 
-export const reais = (c: number) => (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+/** "R$ 1.234,50". À mão: nas TVs de 2016 o navegador escrevia "R$1234,5". */
+export const reais = (c: number) => { const [inteiro, centavos] = (Math.abs(c) / 100).toFixed(2).split("."); return `${c < 0 ? "-" : ""}R$\u00a0${inteiro.replace(/\B(?=(\d{3})+$)/g, ".")},${centavos}`; };
 export const dataBr = (ms: number) => new Date(ms).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 export const dataHoraBr = (ms: number) => `${dataBr(ms)} às ${new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
 

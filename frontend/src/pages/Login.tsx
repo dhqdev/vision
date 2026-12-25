@@ -50,10 +50,10 @@ export default function Login() {
     <div className="lm vs-login">
       <ParedeLogin />
       <a href="#/" className="vs-login-voltar" onClick={(e) => { e.preventDefault(); navigate("/"); }} aria-label="Voltar à apresentação">
-        <MarcaVision tamanho={34} /> <span>Vision</span>
+        <MarcaVision tamanho={42} /> <span>Vision</span>
       </a>
       <form className="vs-login-cartao lm-entra" onSubmit={submit}>
-        <MarcaVision tamanho={56} className="vs-login-marca" />
+        <MarcaVision tamanho={84} className="vs-login-marca" />
         <h1>{setup ? "Bem-vindo ao Vision" : effectiveMode === "register" ? "Criar sua conta" : "Entrar no Vision"}</h1>
         <p className="vs-login-sub">
           {setup

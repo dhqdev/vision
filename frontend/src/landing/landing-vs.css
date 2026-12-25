@@ -1,5 +1,5 @@
 /* Ajustes da apresentação para o Vision (a marca é um SVG, não a imagem do ícone). */
-.landing .marca svg { flex: none; border-radius: 9px; }
+.landing .marca svg { flex: none; }
 .landing .marca span { color: #fff; }
 .lm .lm-servico { cursor: default; }
 .fx-brilho { background-repeat: repeat-x !important; }

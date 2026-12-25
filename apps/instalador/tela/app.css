@@ -12,7 +12,7 @@ body {
 
 header { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 22px 36px 8px; }
 .marca { display: inline-flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
-.marca svg { width: 32px; height: 32px; }
+.marca svg { width: 44px; height: 44px; margin: -6px 0; }
 .marca small { font-size: 15px; font-weight: 500; color: var(--fraco); letter-spacing: 0; }
 #trilha { display: flex; gap: 8px; list-style: none; padding: 0; font-size: 13.5px; color: var(--fraco); }
 #trilha li { display: flex; align-items: center; gap: 8px; padding: 5px 13px 5px 6px; border-radius: 99px; border: 1px solid transparent; }

@@ -59,7 +59,7 @@ export default function ConectarTv() {
   return (
     <main className="ctv">
       <header className="ctv-topo">
-        <button type="button" onClick={() => navigate("/")} aria-label="Ir para o Vision"><MarcaVision tamanho={30} /> <span>Vision</span></button>
+        <button type="button" onClick={() => navigate("/")} aria-label="Ir para o Vision"><MarcaVision tamanho={38} /> <span>Vision</span></button>
       </header>
       <section className="ctv-cartao" aria-live="polite">
         <div className={`ctv-icone${fim === "conectada" ? " pronto" : ""}`}>{TV}{fim === "conectada" && <i>{OK}</i>}</div>

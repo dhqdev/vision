@@ -50,7 +50,7 @@ function irPara(e: MouseEvent, id: string) {
 function Marca() {
   return (
     <a href="#/" className="marca" aria-label="Vision, página inicial" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-      <MarcaVision tamanho={34} />
+      <MarcaVision tamanho={42} />
       <span>Vision</span>
     </a>
   );

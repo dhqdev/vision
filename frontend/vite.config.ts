@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import legacy from "@vitejs/plugin-legacy";
 import react from "@vitejs/plugin-react";
 import { readFileSync } from "node:fs";
@@ -17,6 +17,12 @@ const target = process.env.VISION_API_PROXY ?? "http://localhost:8080";
 
 const aqui = (caminho: string) => fileURLToPath(new URL(caminho, import.meta.url));
 
+/** A marca da abertura vai dentro do index.html, para aparecer antes de qualquer outro arquivo (o desenho sai de scripts/marca). */
+const marcaNaAbertura = (): Plugin => ({
+  name: "vision-abertura",
+  transformIndexHtml: (html) => html.replace("<!--marca-->", () => readFileSync(aqui("./src/components/marca/abertura.svg"), "utf-8").trim()),
+});
+
 /**
  * TVs: as LG (webOS 3 em diante) e Samsung (Tizen 3 em diante) têm navegadores
  * de 2014 a 2018, que não leem o pacote moderno. O plugin-legacy monta um
@@ -27,6 +33,7 @@ const aqui = (caminho: string) => fileURLToPath(new URL(caminho, import.meta.url
 export default defineConfig({
   plugins: [
     react(),
+    marcaNaAbertura(),
     legacy({
       // Os outros entram pelo CSS, que é um só para todos: sem eles o iPhone perderia os prefixos do vidro.
       targets: ["chrome >= 38", "firefox >= 78", "safari >= 14", "ios >= 14"],

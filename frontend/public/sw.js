@@ -12,7 +12,9 @@
  * (é como a TV se atualiza, em src/tv/atualizar.ts): aí a rede tem mais tempo.
  */
 const CACHE = 'vision-casca-v1';
-const CASCA = ['/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png'];
+/** Os ícones ficam à parte e têm sempre o mesmo nome: quando a marca muda (scripts/marca), o número daqui aumenta e os antigos saem. */
+const ICONES = 'vision-icones-2';
+const CASCA = { [CACHE]: ['/manifest.webmanifest'], [ICONES]: ['/icons/icon-192.png', '/icons/marca.svg'] };
 const PAGINA = '/index.html';
 /** Quanto a abertura espera pela rede antes de usar a página guardada. */
 const ESPERA_DA_PAGINA_MS = 600;
@@ -22,9 +24,8 @@ const SO_QUEM_USA = /\/(Admin|telas)-/;
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
-    const c = await caches.open(CACHE);
     await Promise.allSettled([
-      ...CASCA.map((u) => c.add(new Request(u, { cache: 'reload' }))),
+      ...Object.keys(CASCA).map((n) => caches.open(n).then((c) => Promise.allSettled(CASCA[n].map((u) => c.add(new Request(u, { cache: 'reload' })))))),
       fetch(new Request(PAGINA, { cache: 'reload' })).then(guardarPagina),
     ]);
     await self.skipWaiting();
@@ -33,7 +34,10 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const n of await caches.keys()) if (n !== CACHE) await caches.delete(n);
+    for (const n of await caches.keys()) if (!CASCA[n]) await caches.delete(n);
+    // Os ícones de antes de terem o lugar deles.
+    const c = await caches.open(CACHE);
+    for (const r of await c.keys()) if (new URL(r.url).pathname.startsWith('/icons/')) await c.delete(r);
     // A página já vai sendo pedida enquanto o service worker acorda.
     if (self.registration.navigationPreload) await self.registration.navigationPreload.enable().catch(() => {});
     await self.clients.claim();
@@ -125,10 +129,11 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Arquivos do build têm o hash no nome: o guardado vale para sempre.
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/') || url.pathname.startsWith('/img/')) {
-    e.respondWith(caches.match(req).then((achado) => achado || fetch(req).then((r) => {
-      if (r.ok && r.type === 'basic') { const copia = r.clone(); e.waitUntil(caches.open(CACHE).then((c) => c.put(req, copia)).catch(() => {})); }
+  // Arquivos do build têm o hash no nome: o guardado vale para sempre. Os ícones, até a marca mudar.
+  const onde = url.pathname.startsWith('/icons/') ? ICONES : /^\/(assets|img)\//.test(url.pathname) ? CACHE : '';
+  if (onde) {
+    e.respondWith(caches.match(req, { cacheName: onde }).then((achado) => achado || fetch(req).then((r) => {
+      if (r.ok && r.type === 'basic') { const copia = r.clone(); e.waitUntil(caches.open(onde).then((c) => c.put(req, copia)).catch(() => {})); }
       return r;
     })));
   }

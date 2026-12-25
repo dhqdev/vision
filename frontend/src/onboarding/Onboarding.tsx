@@ -112,7 +112,7 @@ function Fluxo({ user, nomeInicial }: { user: User; nomeInicial: string }) {
         <header className="onb-topo">
           {i > 0 && passo !== 'pronto'
             ? <button type="button" className="onb-voltar" onClick={voltar} aria-label="Voltar" data-focusable="true"><IconeVoltar /></button>
-            : <span className="onb-marca"><MarcaVision tamanho={30} /><span>VISION</span></span>}
+            : <span className="onb-marca"><MarcaVision tamanho={38} /><span>VISION</span></span>}
           {passo !== 'boas' && passo !== 'pronto' && (
             <ol className="onb-pontos" aria-label={`Passo ${i} de ${NUMERADOS}`}>
               {Array.from({ length: NUMERADOS }, (_, k) => k + 1).map((n) => <li key={n} className={n < i ? 'feito' : n === i ? 'atual' : ''} />)}
@@ -168,7 +168,7 @@ function PassoBoas({ nome, aoSeguir }: { nome: string; aoSeguir: () => void }) {
   useEffect(() => { botao.current?.focus({ preventScroll: true }); }, []);
   return (
     <section className="onb-boas">
-      <MarcaVision tamanho={88} className="onb-marca-grande" />
+      <MarcaVision tamanho={128} className="onb-marca-grande" />
       <h1>{primeiro ? <>Oi, <span className="onb-grad">{primeiro}</span></> : <>Bem-vindo ao <span className="onb-grad">Vision</span></>}</h1>
       <p>Vamos deixar tudo com a sua cara.</p>
       <Rodape>

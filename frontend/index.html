@@ -13,8 +13,8 @@
     <!-- As capas e os fundos vêm daqui: a conexão já fica pronta antes da primeira imagem. -->
     <link rel="preconnect" href="https://image.tmdb.org" />
     <link rel="preconnect" href="https://images.metahub.space" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Vision</title>
     <!-- Fundo escuro desde o primeiro quadro: na TV não pisca branco enquanto o Vision abre. -->
@@ -39,7 +39,10 @@
           if (getComputedStyle(t.firstChild).minHeight !== 'auto') c.push('sem-min');
           h.removeChild(t);
         } catch (e) { c.push('sem-gap'); }
-        if (c.length) h.className += (h.className ? ' ' : '') + c.join(' ') + ' legado';
+        if (c.length) c.push('legado');
+        // Na TV, o app abrindo ocupa o aparelho inteiro: a marca da abertura entra sem mexer por dentro (styles/marca.css).
+        if (/[?&]tv=[^0]|Web0S|webOS|NetCast|Tizen|SMART-?TV|VisionTV|Android ?TV/i.test(location.search + navigator.userAgent)) c.push('abre-tv');
+        if (c.length) h.className += (h.className ? ' ' : '') + c.join(' ');
       })();
     </script>
     <!-- Se o Vision não chegar a desenhar (a internet falhou no meio), tenta de novo sozinho e,
@@ -54,7 +57,8 @@
           try { vezes = +(sessionStorage.getItem('vision.tentativas') || 0); sessionStorage.setItem('vision.tentativas', vezes + 1); } catch (e) { /* segue */ }
           if (vezes < 2) { location.reload(); return; }
           try { sessionStorage.removeItem('vision.tentativas'); } catch (e) { /* segue */ }
-          var d = document.createElement('div');
+          var d = document.createElement('div'), marca = document.getElementById('abertura');
+          if (marca) marca.parentNode.removeChild(marca);
           d.id = 'nao-abriu';
           d.style.cssText = 'position:fixed;top:32%;left:0;right:0;padding:0 24px;text-align:center;color:#fff;font:400 20px/1.5 system-ui,sans-serif';
           d.innerHTML = '<p style="font-size:28px;font-weight:700;margin:0 0 8px">O Vision não abriu</p><p style="margin:0 0 28px;opacity:.75">Confira a internet e tente de novo.</p><button type="button" style="padding:16px 34px;border:0;border-radius:30px;background:#fff;color:#12121a;font:700 20px system-ui,sans-serif">Tentar de novo</button>';
@@ -78,6 +82,9 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- A marca no meio da tela enquanto o Vision carrega. O desenho entra no build (vite.config.ts), o movimento
+         está em src/styles/marca.css, e quem tira é o src/main.tsx, assim que o app monta. -->
+    <div id="abertura" aria-hidden="true"><!--marca--></div>
     <script>
       /* A barra de baixo do celular já na primeira pintura: a foto dela, guardada
          na visita passada (src/components/shell/fotoDaBarra.ts), até o app montar

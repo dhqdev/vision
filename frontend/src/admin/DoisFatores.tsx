@@ -29,7 +29,7 @@ export function CodigosDeRecuperacao({ codigos, aoTerminar, botao = "Já guardei
   };
   return (
     <TelaDoPortao>
-      <MarcaVision tamanho={48} />
+      <MarcaVision tamanho={66} />
       <h1>Guarde estes códigos</h1>
       <p className="adm-portao-sub">Se perder o celular, cada código abaixo abre o painel uma vez no lugar do app. Eles não aparecem de novo.</p>
       <ol className="adm-2fa-codigos">
@@ -78,7 +78,7 @@ function CampoCodigo({ titulo, texto, botao, aoMandar, extra, lembrarDias = 0 }:
   };
   return (
     <form className="adm-portao-cartao adm-2fa" onSubmit={enviar}>
-      <MarcaVision tamanho={48} />
+      <MarcaVision tamanho={66} />
       <h1>{titulo}</h1>
       <p className="adm-portao-sub">{texto}</p>
       {extra}
@@ -122,7 +122,7 @@ export function Ativar({ aoAtivar, lembrarDias, obrigatorio }: { aoAtivar: (e: E
   if (erro && !qr) {
     return (
       <TelaDoPortao>
-        <MarcaVision tamanho={48} />
+        <MarcaVision tamanho={66} />
         <h1>Não deu certo</h1>
         <p className="adm-portao-sub">{erro}</p>
       </TelaDoPortao>
@@ -163,7 +163,7 @@ export function PortaoDoisFatores({ children }: { children: (estado: Estado2fa, 
   if (estado === null) {
     return (
       <TelaDoPortao>
-        <MarcaVision tamanho={48} />
+        <MarcaVision tamanho={66} />
         <h1>Não deu certo</h1>
         <p className="adm-portao-sub">{erro}</p>
         <button type="button" className="adm-portao-botao" onClick={() => location.reload()}>

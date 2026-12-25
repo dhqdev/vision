@@ -65,7 +65,7 @@ export default function NaTv() {
   const aviso = baixou || (meu === "celular" ? "" : meu);
   return (
     <main className="ntv">
-      <header className="ntv-topo"><button type="button" onClick={() => navigate("/")} aria-label="Ir para o Vision"><MarcaVision tamanho={30} /> <span>Vision</span></button></header>
+      <header className="ntv-topo"><button type="button" onClick={() => navigate("/")} aria-label="Ir para o Vision"><MarcaVision tamanho={38} /> <span>Vision</span></button></header>
       <div className="ntv-meio">
         <section className="ntv-heroi">
           <div>
@@ -84,7 +84,7 @@ export default function NaTv() {
               </>
             )}
           </div>
-          <div className="ntv-tv" aria-hidden="true"><div><MarcaVision tamanho={92} /><span>Vision</span></div></div>
+          <div className="ntv-tv" aria-hidden="true"><div><MarcaVision tamanho={130} /><span>Vision</span></div></div>
         </section>
 
         {aviso && aviso !== "linux" && (

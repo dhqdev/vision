@@ -148,15 +148,14 @@
   30% { opacity: 0.15; }
 }
 
-/* O enfeite da data em cima da marca. Padrão: torto no canto, como um gorro. */
+/* O enfeite da data em cima da marca (38 x 38, com o olho no meio dela). Padrão: um gorro, torto
+   no canto, deitado na curva do olho. */
 .enfeite-epoca {
   position: absolute;
-  left: -7px;
-  bottom: calc(100% - 6px);
-  width: var(--largura, 22px);
-  height: auto;
+  left: 0;
+  bottom: calc(100% - 13px);
   pointer-events: none;
-  transform: rotate(-22deg);
+  transform: rotate(-30deg);
   transform-origin: 50% 100%;
   overflow: visible;
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4));
@@ -164,12 +163,12 @@
 }
 @keyframes enfeite-entra { from { opacity: 0; translate: 0 -6px; } }
 /* De pé, no meio: coroa, plumas, orelhas de coelho, louros. */
-.enfeite-epoca.em-pe { left: 50%; bottom: calc(100% - 5px); transform: translateX(-50%); }
+.enfeite-epoca.em-pe { left: 57%; bottom: calc(100% - 8px); transform: translateX(-50%); }
 /* Largo, no meio: chapéu de palha, capacete, capelo. */
-.enfeite-epoca.largo { left: 50%; bottom: calc(100% - 8px); transform: translateX(-50%) rotate(-8deg); }
+.enfeite-epoca.largo { left: 53%; bottom: calc(100% - 12px); transform: translateX(-50%) rotate(-12deg); }
 /* No canto de cima, à direita: a flor e o coração. */
 .enfeite-epoca.flor,
-.enfeite-epoca.pulsa { left: auto; right: -7px; bottom: auto; top: -7px; transform: rotate(14deg); transform-origin: 50% 50%; }
+.enfeite-epoca.pulsa { left: auto; right: -8px; bottom: auto; top: -5px; transform: rotate(14deg); transform-origin: 50% 50%; }
 .enfeite-epoca.pulsa { animation: enfeite-entra 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both, enfeite-pulsa 1.8s ease-in-out 0.6s infinite; }
 @keyframes enfeite-pulsa {
   0%, 100% { scale: 1; }
@@ -179,14 +178,14 @@
   56% { scale: 1; }
 }
 /* A bandeirinha fincada no canto da marca, tremulando. */
-.enfeite-epoca.bandeira { left: auto; right: -17px; bottom: calc(100% - 7px); transform: rotate(8deg); transform-origin: 0 100%; }
+.enfeite-epoca.bandeira { left: auto; right: -14px; bottom: calc(100% - 11px); transform: rotate(8deg); transform-origin: 0 100%; }
 .enf-tremula { transform-box: fill-box; transform-origin: 0 50%; animation: enf-tremula 2.6s ease-in-out infinite; }
 @keyframes enf-tremula {
   0%, 100% { transform: skewY(-3deg) scaleX(1); }
   50% { transform: skewY(4deg) scaleX(0.94); }
 }
 /* O boné do Dia dos Pais: virado para o lado, com a aba passando da marca. */
-.enfeite-epoca.enf-bone { left: -3px; bottom: calc(100% - 8px); transform: rotate(-10deg); }
+.enfeite-epoca.enf-bone { left: 3px; bottom: calc(100% - 13px); transform: rotate(-19deg); }
 /* Cada enfeite se mexe do seu jeito, de leve. */
 .enf-estrela, .enf-pisca { transform-box: fill-box; transform-origin: 50% 50%; animation: enf-pisca 2.4s ease-in-out infinite; }
 @keyframes enf-pisca {

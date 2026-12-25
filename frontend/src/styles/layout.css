@@ -157,8 +157,6 @@ body { background: #0a0a0f; }
 .barra-logo { gap: 10px; padding: 4px 6px; font-size: 1.14rem; font-weight: 800; letter-spacing: -0.02em; }
 .barra-logo:hover { background: none; opacity: 0.85; }
 .barra-logo-marca { position: relative; display: grid; place-items: center; }
-/* O enfeite da data tem o tamanho dele (o da marca é 26 × 26). */
-.barra-logo-marca .enfeite-epoca { width: var(--largura, 24px); height: auto; }
 
 .barra-lado { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 1; }
 .barra-pilula {
@@ -309,8 +307,6 @@ body { background: #0a0a0f; }
   .inicio-topo-marca { gap: 9px; }
   .inicio-topo-marca strong { font-size: 1.2rem; font-weight: 800; letter-spacing: -0.02em; }
   .inicio-topo-logo { position: relative; display: grid; place-items: center; }
-  /* O enfeite da data não é a marca: fica no tamanho dele (o svg da marca tem 30 px). */
-  .inicio-topo-marca .enfeite-epoca { width: var(--largura, 22px); height: auto; }
   /* O chapéu passa por cima da marca: a barra desce um pouco para ele caber inteiro. */
   .inicio-topo:has(.enfeite-epoca) { padding-top: calc(env(safe-area-inset-top, 0px) + 21px); }
   .inicio-topo-botoes { gap: 8px; }

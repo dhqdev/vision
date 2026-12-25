@@ -52,7 +52,7 @@ export function TelaBloqueio({ user, assinatura: a }: { user: User; assinatura: 
     <main className={`asb${cartoes ? " com-planos" : ""}`}>
       <div className="asb-cartao">
         <div className="asb-info">
-          <MarcaVision tamanho={56} />
+          <MarcaVision tamanho={84} />
           <h1>{titulo}</h1>
           <p>{texto}</p>
         </div>

@@ -193,7 +193,7 @@ export const BarraTopo = memo(function BarraTopo({ secao, user }: { secao: Secao
       <header ref={barra} className={`barra-topo${aperto ? ` aperto-${aperto}` : ""}`} role="banner">
         <button className="barra-logo" onClick={(e) => { e.currentTarget.blur(); navigate("/"); }} aria-label="Vision — início">
           <span className="barra-logo-marca">
-            <MarcaVision tamanho={30} />
+            <MarcaVision tamanho={38} />
             {clima && <EnfeiteDaMarca clima={clima} />}
           </span>
           <span>Vision</span>

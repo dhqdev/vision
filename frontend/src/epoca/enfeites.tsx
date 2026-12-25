@@ -23,6 +23,12 @@ const Pluma = ({ id, giro, alt = 25, base = '26 31' }: { id: string; giro: numbe
   </g>
 );
 
+/** A largura e a altura do enfeite na tela, pela proporção do desenho (em px mesmo: a TV antiga não calcula a altura sozinha). */
+export function noTamanho(caixa: string, largura: number): CSSProperties {
+  const [, , l, a] = caixa.split(' ').map(Number);
+  return { width: largura, height: Math.round((largura * a / l) * 10) / 10 };
+}
+
 interface Enfeite {
   /** viewBox e largura na tela (px). */
   caixa: string; largura: number;
@@ -319,7 +325,7 @@ export function GorroNatal({ className = '', ref }: { className?: string; ref?: 
   // Cada gorro com os seus degradês: há dois na página (barra do topo e topo do celular).
   const id = useId().replace(/:/g, '');
   return (
-    <svg ref={ref} className={`enfeite-epoca enfeite-natal gorro-natal ${className}`.trim()} viewBox="0 0 44 36" style={{ '--largura': '30px' } as CSSProperties} aria-hidden="true">
+    <svg ref={ref} className={`enfeite-epoca enfeite-natal gorro-natal ${className}`.trim()} viewBox="0 0 44 36" style={noTamanho('0 0 44 36', 30)} aria-hidden="true">
       <defs>
         <linearGradient id={`${id}v`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#ff4b55" />

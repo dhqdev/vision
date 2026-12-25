@@ -43,7 +43,7 @@ function TopoCelular({ user }: { user: User }) {
       <div className="inicio-topo-linha">
         <div className="inicio-topo-marca">
           <span className="inicio-topo-logo">
-            <MarcaVision tamanho={30} />
+            <MarcaVision tamanho={38} />
             {clima && <EnfeiteDaMarca clima={clima} />}
           </span>
           <strong>Vision</strong>

@@ -10,7 +10,7 @@
   }
   .inicio-topo-linha { display: flex; align-items: center; justify-content: space-between; height: 40px; }
   .inicio-topo-marca { display: flex; align-items: center; gap: 10px; }
-  .inicio-topo-marca svg { width: 30px; height: 30px; }
+  .inicio-topo-marca svg { width: 38px; height: 38px; }
   .inicio-topo-marca h1 { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.02em; }
   .inicio-topo-botoes { display: flex; align-items: center; gap: 6px; }
   .inicio-topo-botoes button {

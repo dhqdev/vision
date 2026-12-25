@@ -12,6 +12,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { currentUser, errorMessage } from '../api';
 import { MarcaVision } from '../components/Marca';
 import { ehTv } from '../epoca/aparelho';
+import { pausarClima } from '../epoca/efeitos';
 import { enderecoDaImagem } from '../tv/ponte';
 import { pedirParaSair } from '../tv/tv';
 import { veioDoAviso } from '../lib/avisos';
@@ -117,6 +118,9 @@ export function EscolhaPerfil() {
     return () => window.removeEventListener('keydown', tecla, true);
   }, [aberto, modo, obrigatoria, fechar]);
 
+  // Esta tela cobre tudo: os enfeites da data, atrás dela, esperam.
+  useEffect(() => (aberto ? pausarClima() : undefined), [aberto]);
+
   // Trava a rolagem da página por baixo.
   useEffect(() => {
     if (!aberto) return;
@@ -170,9 +174,9 @@ export function EscolhaPerfil() {
     return (
       <div className="perfis-fundo perfis-vitrine" role="dialog" aria-modal="true" aria-labelledby="perfis-titulo">
         {ehTv() ? <FundoVitrine /> : <FundoVitrine comInfo girar />}
-        <div className="perfis-topo-marca" aria-hidden="true"><MarcaVision tamanho={28} /><span>VISION</span></div>
+        <div className="perfis-topo-marca" aria-hidden="true"><MarcaVision tamanho={36} /><span>VISION</span></div>
         <aside className="perfis-lado">
-          <div className="perfis-lado-marca"><MarcaVision tamanho={30} /><span>VISION</span></div>
+          <div className="perfis-lado-marca"><MarcaVision tamanho={38} /><span>VISION</span></div>
           <h1 id="perfis-titulo" className="perfis-lado-titulo">Escolha um perfil</h1>
           <ul className="perfis-lista">
             {mostrar.map((p, i) => (

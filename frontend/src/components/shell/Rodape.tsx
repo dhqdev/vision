@@ -39,7 +39,7 @@ export function Rodape() {
       {clima && <Cena key={clima} clima={clima} />}
       <div className="rodape-miolo">
         <div className="rodape-marca">
-          <MarcaVision tamanho={26} /> <span>Vision</span>
+          <MarcaVision tamanho={34} /> <span>Vision</span>
           {clima && <em className="rodape-saudacao" style={{ "--cor": TEMAS[clima].varal.cores[0] } as CSSProperties}>{TEMAS[clima].saudacao}</em>}
         </div>
         <p>

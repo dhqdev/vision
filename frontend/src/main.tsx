@@ -1,5 +1,5 @@
 import "./legado/faltantes";
-import { lazy, StrictMode, Suspense, type ReactNode } from "react";
+import { lazy, StrictMode, Suspense, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { NO_DEDO } from "./components/tela";
@@ -20,6 +20,7 @@ import "./styles/transicao.css";
 import "./styles/telas-vs.css";
 import "./styles/layout.css";
 import "./styles/efeitos.css";
+import "./styles/marca.css";
 import "./styles/vidro.css";
 import "./styles/deitado.css";
 
@@ -54,7 +55,19 @@ if (!noPainel && !naTv) {
   window.setTimeout(() => void confirmarNotificacoes(), 6000);
 }
 
-const montar = (app: ReactNode) => createRoot(document.getElementById("root")!).render(<StrictMode>{app}</StrictMode>);
+/** O app montou: a marca da abertura (index.html, styles/marca.css) sai de cena. Quem abriu rápido nem chegou a ver. */
+function FimDaAbertura() {
+  useEffect(() => {
+    const el = document.getElementById("abertura");
+    if (!el) return;
+    if (Number(getComputedStyle(el).opacity) < 0.1) { el.remove(); return; }
+    el.className = "sai";
+    window.setTimeout(() => el.remove(), 480);
+  }, []);
+  return null;
+}
+
+const montar = (app: ReactNode) => createRoot(document.getElementById("root")!).render(<StrictMode>{app}<FimDaAbertura /></StrictMode>);
 if (noPainel) {
   montar(<Suspense fallback={<div className="adm-portao" aria-busy="true" />}><Admin /></Suspense>);
 } else if (naTv) {

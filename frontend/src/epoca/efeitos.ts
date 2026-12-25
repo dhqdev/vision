@@ -25,21 +25,36 @@ export function efeitosLigados(): boolean {
 export function ligarEfeitos(sim: boolean) {
   ligado = sim;
   try { localStorage.setItem(CHAVE, sim ? '1' : '0'); } catch { /* aba anônima */ }
-  ouvintes.forEach((f) => f());
+  avisar();
 }
+
+/** De quanto em quanto tempo se olha se o dia virou: a TV e o app do celular passam dias abertos. */
+const OLHAR_O_DIA_MS = 10 * 60_000;
+let relogioDoDia = 0;
+const avisar = () => ouvintes.forEach((f) => f());
+const deOutraAba = (e: StorageEvent) => { if (e.key === CHAVE) { ligado = lerLigado(); avisar(); } };
 
 function assinar(f: () => void) {
   ouvintes.add(f);
-  const deOutraAba = (e: StorageEvent) => { if (e.key === CHAVE) { ligado = lerLigado(); f(); } };
-  window.addEventListener('storage', deOutraAba);
-  return () => { ouvintes.delete(f); window.removeEventListener('storage', deOutraAba); };
+  if (ouvintes.size === 1) {
+    window.addEventListener('storage', deOutraAba);
+    document.addEventListener('visibilitychange', avisar);
+    relogioDoDia = window.setInterval(avisar, OLHAR_O_DIA_MS);
+  }
+  return () => {
+    ouvintes.delete(f);
+    if (ouvintes.size) return;
+    window.removeEventListener('storage', deOutraAba);
+    document.removeEventListener('visibilitychange', avisar);
+    window.clearInterval(relogioDoDia);
+  };
 }
 
-// Vídeo passando numa tela (a TV ao vivo): o que cai para enquanto ele toca.
+// Vídeo passando numa tela (a TV ao vivo), ou a escolha de perfil por cima de tudo: o que cai para enquanto isso.
 let videosTocando = 0;
 const ouvintesDoVideo = new Set<() => void>();
 const avisarVideo = () => ouvintesDoVideo.forEach((f) => f());
-/** Para o clima enquanto um vídeo toca; devolve a função que solta a pausa. */
+/** Para o clima (um vídeo tocando, uma tela cobrindo tudo); devolve a função que solta a pausa. */
 export function pausarClima(): () => void {
   videosTocando++;
   avisarVideo();
@@ -52,21 +67,26 @@ export function pausarClima(): () => void {
   };
 }
 const assinarVideo = (f: () => void) => { ouvintesDoVideo.add(f); return () => { ouvintesDoVideo.delete(f); }; };
-/** Algum vídeo está tocando na tela (o clima fica parado). */
+/** O clima está parado por um vídeo ou por uma tela que cobre tudo. */
 export function useClimaPausado(): boolean {
   return useSyncExternalStore(assinarVideo, () => videosTocando > 0, () => false);
 }
 
+let hoje: { minuto: number; clima: Clima | null } | null = null;
 /** O clima de hoje: a data comemorativa da vez (uns dias antes dela até o dia). */
 export function climaDaEpoca(): Clima | null {
-  const e = epocaAtual();
-  return e === 'padrao' ? null : e;
+  const minuto = Math.floor(Date.now() / 60_000);
+  if (hoje?.minuto !== minuto) {
+    const e = epocaAtual();
+    hoje = { minuto, clima: e === 'padrao' ? null : e };
+  }
+  return hoje!.clima;
 }
 
-/** O clima que o app mostra agora (nada fora das datas ou com os efeitos desligados). */
+const climaAgora = () => (ligado ? climaDaEpoca() : null);
+/** O clima que o app mostra agora (nada fora das datas ou com os efeitos desligados). Muda sozinho quando a data vira. */
 export function useClima(): Clima | null {
-  const sim = useSyncExternalStore(assinar, efeitosLigados, () => true);
-  return sim ? climaDaEpoca() : null;
+  return useSyncExternalStore(assinar, climaAgora, () => null);
 }
 
 /** Os efeitos estão ligados (mesmo fora das datas): para o interruptor dos Ajustes. */

@@ -111,7 +111,7 @@
 /* ── boas-vindas e pronto ── */
 .onb-boas, .onb-pronto { text-align: center; }
 .onb-boas p, .onb-pronto > p { max-width: 440px; margin: 16px auto 0; color: rgba(255, 255, 255, 0.75); font-size: 18px; line-height: 1.5; }
-.onb-marca-grande { filter: drop-shadow(0 10px 40px rgba(79, 227, 208, 0.45)); animation: onb-marca 1.1s cubic-bezier(0.2, 0.9, 0.2, 1.2) both; }
+.onb-marca-grande { margin-bottom: -14px; filter: drop-shadow(0 10px 40px rgba(124, 58, 237, 0.6)); }
 @keyframes onb-marca { from { opacity: 0; transform: scale(0.4) rotate(-90deg); } to { opacity: 1; transform: none; } }
 .onb-boas h1 { animation: onb-sobe-texto 0.7s 0.25s ease both; }
 .onb-boas p { animation: onb-sobe-texto 0.7s 0.4s ease both; }

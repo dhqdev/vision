@@ -17,20 +17,14 @@
  * parado, mas todo mundo sente a página engasgar.
  */
 import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react';
-import { ehTv } from './aparelho';
-import { ENFEITES, GorroNatal, PECAS_VARAL } from './enfeites';
-import { PROPORCAO, VARIANTES, figura, tom, type Figura } from './figuras';
-import { TEMAS, type Clima, type Desenho, type EspecParticula, type Tema } from './temas';
+import { ENFEITES, GorroNatal, PECAS_VARAL, noTamanho } from './enfeites';
+import { PROPORCAO, VARIANTES, figura, type Figura } from './figuras';
+import { ACIMA, CELULA, MONTE_MAX, brasa, cristalDesenhado, curva, desenharMonte, flocoMacio, monteDe, preparar, type Monte, type Preparo } from './pincel';
+import { TEMAS, type Clima, type Desenho, type EspecParticula } from './temas';
 import { NO_DEDO } from '../components/tela';
 import { aoMudarRolagem, estaRolando } from '../lib/rolagem';
 import '../styles/epoca.css';
 
-/** Largura de cada coluna do que se acumula, em px da tela. */
-const CELULA = 3;
-/** Altura máxima do montinho, em colunas empilhadas. */
-const MONTE_MAX = 3;
-/** Quanto o canvas do montinho sobe acima da borda da peça, em px. */
-const ACIMA = MONTE_MAX * CELULA + 3;
 /** O descanso entre um quadro e o próximo: com a espera pela tela, dá uns 30 por segundo. */
 const DESCANSO_MS = 24;
 /** De quanto em quanto tempo a posição das peças é medida: elas quase não se mexem. */
@@ -56,117 +50,6 @@ export function DesenhoPixel({ d, celula, className, style }: { d: Desenho; celu
   );
 }
 
-/**
- * A neve do Natal: floco redondo e macio (borda esfumada), em
- * três profundidades, e de vez em quando um cristal de seis pontas girando.
- * As imagens ficam prontas uma vez só, já na densidade da tela.
- */
-const flocos = new Map<number, HTMLCanvasElement>();
-function flocoMacio(diam: number): HTMLCanvasElement {
-  const chave = Math.round(diam * 2);
-  const pronto = flocos.get(chave);
-  if (pronto) return pronto;
-  const esc = 3;
-  const lado = Math.ceil(diam * esc) + 2;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = lado;
-  const c = cv.getContext('2d');
-  if (c) {
-    const r = lado / 2;
-    const g = c.createRadialGradient(r, r, 0, r, r, r);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.45, 'rgba(255,255,255,0.92)');
-    g.addColorStop(1, 'rgba(235,244,255,0)');
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(r, r, r, 0, Math.PI * 2);
-    c.fill();
-  }
-  flocos.set(chave, cv);
-  return cv;
-}
-let cristalPronto: HTMLCanvasElement | null = null;
-function cristalDesenhado(): HTMLCanvasElement {
-  if (cristalPronto) return cristalPronto;
-  const lado = 60;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = lado;
-  const c = cv.getContext('2d');
-  if (c) {
-    c.translate(lado / 2, lado / 2);
-    c.strokeStyle = '#ffffff';
-    c.lineCap = 'round';
-    c.shadowColor = 'rgba(200, 225, 255, 0.9)';
-    c.shadowBlur = 4;
-    for (let k = 0; k < 6; k++) {
-      c.save();
-      c.rotate((k * Math.PI) / 3);
-      c.lineWidth = 3;
-      c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -24); c.stroke();
-      c.lineWidth = 2.4;
-      c.beginPath(); c.moveTo(0, -10); c.lineTo(-6, -16); c.moveTo(0, -10); c.lineTo(6, -16); c.stroke();
-      c.beginPath(); c.moveTo(0, -17); c.lineTo(-4, -21); c.moveTo(0, -17); c.lineTo(4, -21); c.stroke();
-      c.restore();
-    }
-    c.beginPath(); c.arc(0, 0, 3.2, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
-  }
-  cristalPronto = cv;
-  return cv;
-}
-
-/** A faísca da fogueira: um ponto de brasa com o brilho em volta. */
-const brasas = new Map<string, HTMLCanvasElement>();
-function brasa(cor: string): HTMLCanvasElement {
-  const pronta = brasas.get(cor);
-  if (pronta) return pronta;
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 32;
-  const c = cv.getContext('2d');
-  if (c) {
-    const g = c.createRadialGradient(16, 16, 0, 16, 16, 16);
-    g.addColorStop(0, '#ffffff');
-    g.addColorStop(0.18, tom(cor, 0.5));
-    g.addColorStop(0.36, cor);
-    g.addColorStop(1, 'rgba(255, 120, 0, 0)');
-    c.fillStyle = g;
-    c.fillRect(0, 0, 32, 32);
-  }
-  brasas.set(cor, cv);
-  return cv;
-}
-
-/* ───────────── montinhos ───────────── */
-
-interface Monte { h: Float32Array; cor: Uint8Array }
-
-/** Os montinhos ficam guardados enquanto o app está aberto (trocar de tela não derrete nada). */
-const montes = new Map<string, Monte>();
-
-function monteDe(chave: string, largura: number, paleta: number): Monte {
-  const cols = Math.max(1, Math.ceil(largura / CELULA));
-  const antes = montes.get(chave);
-  if (antes && antes.h.length === cols) return antes;
-  const h = new Float32Array(cols);
-  const cor = new Uint8Array(cols * MONTE_MAX);
-  if (antes) {
-    // A peça mudou de largura (busca aberta, janela): estica o que já tinha.
-    for (let i = 0; i < cols; i++) {
-      const j = Math.min(antes.h.length - 1, Math.floor((i / cols) * antes.h.length));
-      h[i] = antes.h[j];
-      for (let k = 0; k < MONTE_MAX; k++) cor[i * MONTE_MAX + k] = antes.cor[j * MONTE_MAX + k];
-    }
-  } else {
-    // Já começa com uma camada fina e irregular, como se tivesse caído antes.
-    for (let i = 0; i < cols; i++) {
-      h[i] = 0.5 + 0.6 * Math.abs(Math.sin(i * 0.37) + Math.sin(i * 0.11 + 1.3)) * 0.5 + Math.random() * 0.35;
-      for (let k = 0; k < MONTE_MAX; k++) cor[i * MONTE_MAX + k] = Math.floor(Math.random() * paleta);
-    }
-  }
-  const m = { h, cor };
-  montes.set(chave, m);
-  return m;
-}
-
 /* ───────────── o que cai (ou sobe) ───────────── */
 
 interface Particula {
@@ -187,29 +70,6 @@ interface Particula {
   rot: number; vrot: number;
   /** Faísca: segundos de vida que restam e o total. */
   vida: number; total: number;
-}
-
-/** Como é cada pedacinho do montinho: papel picado, pétala/folha, ou redondo. */
-type Pedaco = 'papel' | 'petala' | 'redondo';
-const PEDACO: Partial<Record<Figura, Pedaco>> = {
-  petala: 'petala', folha: 'petala', 'folha-seca': 'petala', ipe: 'petala', flor: 'petala', pena: 'petala', coracao: 'redondo', sorriso: 'redondo', estrela: 'redondo',
-};
-
-interface Preparo { tema: Tema; paleta: string[]; indice: Map<string, number>; pesoTotal: number; pedaco: Pedaco }
-
-function preparar(tema: Tema): Preparo {
-  const paleta: string[] = [];
-  const indice = new Map<string, number>();
-  const guardar = (c: string) => { if (!indice.has(c)) { indice.set(c, paleta.length); paleta.push(c); } };
-  for (const e of tema.particulas) {
-    if (e.sobe || e.voa) continue; // o que sobe ou voa nunca pousa
-    if (e.tipo === 'neve') guardar('#ffffff');
-    e.cores?.forEach(guardar);
-  }
-  if (!paleta.length) guardar('#ffffff');
-  const maior = [...tema.particulas].filter((e) => !e.sobe && !e.voa).sort((a, b) => b.peso - a.peso)[0];
-  const pedaco = (maior?.figura && PEDACO[maior.figura]) || 'papel';
-  return { tema, paleta, indice, pesoTotal: tema.particulas.reduce((s, e) => s + e.peso, 0), pedaco };
 }
 
 function sortearEspec(p: Preparo): EspecParticula {
@@ -351,16 +211,6 @@ interface Elemento {
   fora: boolean;
 }
 
-/** Quanto a borda arredondada abaixa o alto da peça na coluna i. */
-function curva(p: Peca, i: number): number {
-  if (p.raio <= 0) return 0;
-  const centro = i * CELULA + CELULA / 2;
-  const d = Math.min(centro, p.w - centro);
-  if (d >= p.raio) return 0;
-  const r = p.raio;
-  return r - Math.sqrt(Math.max(0, r * r - (r - d) * (r - d)));
-}
-
 export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: boolean }) {
   const tela = useRef<HTMLCanvasElement>(null);
   // Pausado (um vídeo tocando na tela): nada cai, o montinho fica parado nas barras.
@@ -376,8 +226,7 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
     const ctx = cv?.getContext('2d');
     if (!cv || !ctx) return;
     const prep = preparar(TEMAS[clima]);
-    const { tema, paleta, pedaco } = prep;
-    const sombras = paleta.map((c) => tom(c, -0.28));
+    const { tema, paleta } = prep;
     const calmo = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let w = 0, h = 0, dpr = 1, dprMonte = 1, ox = 0, oy = 0;
     /** Devolve se o tamanho mudou de verdade (o canvas só é refeito, e apagado, nesse caso). */
@@ -402,7 +251,7 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
 
     const quantos = () => {
       const n = Math.round((w * h) / tema.densidade);
-      return Math.max(18, Math.min(ehTv() ? Math.min(40, tema.max) : tema.max, n));
+      return Math.max(18, Math.min(tema.max, n));
     };
     let parts: Particula[] = calmo ? [] : Array.from({ length: quantos() }, () => nova(prep, w, h, false));
     const fagulhas: Fagulha[] = [];
@@ -501,82 +350,8 @@ export function Ambiente({ clima, pausado = false }: { clima: Clima; pausado?: b
         const c = e.ctx;
         c.setTransform(dprMonte, 0, 0, dprMonte, 0, 0);
         c.clearRect(0, 0, e.larg, e.alt);
-        if (tema.neveMacia) neveFofa(c, p);
-        else pedacinhos(c, p);
+        desenharMonte(c, p, prep);
       }
-    };
-
-    /** Papel picado, pétalas ou corações amontoados: cada um virado para um lado, de baixo para cima. */
-    const pedacinhos = (c: CanvasRenderingContext2D, p: Peca) => {
-      const m = p.monte.h;
-      for (let k = 0; k < MONTE_MAX; k++) {
-        for (let i = k % 2; i < m.length; i += pedaco === 'papel' ? 1 : 2) {
-          if (Math.round(m[i]) <= k) continue;
-          // Sorteio fixo por posição: o montinho não treme de um quadro para o outro.
-          const s = Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1;
-          const tinta = p.monte.cor[i * MONTE_MAX + k];
-          const cor = paleta[tinta] ?? paleta[0];
-          const x = i * CELULA + CELULA / 2 + (s - 0.5) * 2;
-          if (x < 1 || x > p.w - 1) continue;
-          c.save();
-          c.translate(x, ACIMA + curva(p, i) - k * CELULA * 0.86 - 0.6);
-          c.rotate((s - 0.5) * (pedaco === 'papel' ? 2.2 : 1.5));
-          c.fillStyle = s > 0.62 ? sombras[tinta] ?? cor : cor;
-          if (pedaco === 'papel') c.fillRect(-2, -1.4, 4, 2.6);
-          else {
-            c.beginPath();
-            if (pedaco === 'petala') c.ellipse(0, 0, 4.2, 1.9, 0, 0, Math.PI * 2);
-            else c.arc(0, 0, 2.5, 0, Math.PI * 2);
-            c.fill();
-            c.fillStyle = 'rgba(255, 255, 255, 0.3)';
-            c.beginPath();
-            c.ellipse(-0.6, -0.8, pedaco === 'petala' ? 2.2 : 1, 0.6, 0, 0, Math.PI * 2);
-            c.fill();
-          }
-          c.restore();
-        }
-      }
-    };
-
-    /** O montinho do Natal: uma camada de neve lisa e fofa, com brilho em cima e sombra azulada embaixo. */
-    const neveFofa = (c: CanvasRenderingContext2D, p: Peca) => {
-      const m = p.monte.h;
-      const n = m.length;
-      const base = (i: number) => ACIMA + curva(p, Math.max(0, Math.min(n - 1, i))) + 1;
-      const topo = (i: number) => base(i) - Math.min(MONTE_MAX, m[Math.max(0, Math.min(n - 1, i))]) * CELULA;
-      const px = (i: number) => Math.min(p.w, i * CELULA + CELULA / 2);
-      c.beginPath();
-      c.moveTo(0, base(0));
-      c.lineTo(0, topo(0));
-      for (let i = 0; i < n - 1; i++) {
-        const xm = (px(i) + px(i + 1)) / 2;
-        c.quadraticCurveTo(px(i), topo(i), xm, (topo(i) + topo(i + 1)) / 2);
-      }
-      c.lineTo(p.w, topo(n - 1));
-      c.lineTo(p.w, base(n - 1));
-      for (let i = n - 1; i >= 0; i--) c.lineTo(px(i), base(i));
-      c.closePath();
-      const g = c.createLinearGradient(0, ACIMA - MONTE_MAX * CELULA, 0, ACIMA + 2);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(0.7, '#eef4fc');
-      g.addColorStop(1, '#bccbe0');
-      c.save();
-      c.shadowColor = 'rgba(0, 0, 0, 0.28)';
-      c.shadowBlur = 3;
-      c.shadowOffsetY = 1;
-      c.fillStyle = g;
-      c.fill();
-      c.restore();
-      // O brilho da neve em cima.
-      c.beginPath();
-      c.moveTo(px(0), topo(0) + 0.6);
-      for (let i = 0; i < n - 1; i++) {
-        const xm = (px(i) + px(i + 1)) / 2;
-        c.quadraticCurveTo(px(i), topo(i) + 0.6, xm, (topo(i) + topo(i + 1)) / 2 + 0.6);
-      }
-      c.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-      c.lineWidth = 1;
-      c.stroke();
     };
 
     /** A figura no lugar dela: gira, achata (folha, pétala) ou bate as asas (borboleta, morcego). */
@@ -829,7 +604,7 @@ export function EnfeiteDaMarca({ clima, className = '' }: { clima: Clima; classN
   const e = ENFEITES[clima];
   return (
     <svg ref={peca} className={`enfeite-epoca enfeite-${clima}${e.classe ? ` ${e.classe}` : ''} ${className}`.trim()} viewBox={e.caixa}
-      style={{ '--largura': `${e.largura}px` } as CSSProperties} aria-hidden="true">
+      style={noTamanho(e.caixa, e.largura)} aria-hidden="true">
       {e.desenho(id)}
     </svg>
   );

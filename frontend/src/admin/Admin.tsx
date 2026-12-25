@@ -84,7 +84,7 @@ export default function Admin() {
   if (!user) {
     return (
       <div className="adm-entrar-tela">
-        <p className="adm-entrar-aviso"><MarcaVision tamanho={20} /> Painel do super admin</p>
+        <p className="adm-entrar-aviso"><MarcaVision tamanho={26} /> Painel do super admin</p>
         <Login />
       </div>
     );
@@ -93,7 +93,7 @@ export default function Admin() {
   if (!user.superAdmin) {
     return (
       <TelaDoPortao>
-        <MarcaVision tamanho={56} />
+        <MarcaVision tamanho={80} />
         <h1>Sem permissão</h1>
         <p className="adm-portao-sub">{user.email} não é o super admin. O painel abre só com a conta definida na stack (VISION_SUPERADMIN_EMAIL).</p>
         <a className="adm-portao-botao" href="/#/">Ir para o app</a>
@@ -267,7 +267,7 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
       <RaizDialogos />
       <aside className="adm-lateral" aria-label="Menu do painel">
         <div className="adm-marca">
-          <MarcaVision tamanho={28} />
+          <MarcaVision tamanho={36} />
           <div className="adm-marca-texto"><strong>VISION</strong><small>Super admin</small></div>
           <button type="button" className="adm-recolher" onClick={alternarMenu} aria-expanded={!recolhido}
             aria-label={recolhido ? "Expandir menu" : "Recolher menu"} data-dica={recolhido ? "Expandir menu (Ctrl+B)" : undefined}
@@ -319,7 +319,7 @@ function PainelAdmin({ eu, estado2fa, aoMudar2fa }: { eu: User; estado2fa: Estad
       </aside>
       <main className="adm-principal">
         <header className="adm-topo">
-          <MarcaVision tamanho={28} className="adm-topo-marca" />
+          <MarcaVision tamanho={36} className="adm-topo-marca" />
           <h1>{titulo}</h1>
           {(atualizacao?.available || atualizando) && rota.aba !== "atualizacoes" && (
             <button className="adm-atualizar" onClick={() => irPara({ aba: "atualizacoes" })} title="Ver o que mudou e atualizar">

@@ -31,7 +31,7 @@ export function RaizChat() {
       {c.aberto && !c.suporte && <Suspense fallback={null}><PainelChat /></Suspense>}
       {m && !c.aberto && (
         <button type="button" className="ch-chegou" onClick={abrirChat}>
-          <span className="ch-chegou-marca"><MarcaVision tamanho={26} /></span>
+          <span className="ch-chegou-marca"><MarcaVision tamanho={31} /></span>
           <span className="ch-chegou-texto"><strong>{m.de === "sistema" ? "Vision" : "Suporte Vision"}</strong><span>{previa}</span></span>
           <span className="ch-chegou-x" role="button" aria-label="Dispensar" onClick={(e) => { e.stopPropagation(); dispensarAviso(); }}>×</span>
         </button>

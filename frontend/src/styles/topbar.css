@@ -47,7 +47,7 @@ html.rolou-pagina .barra-topo-veu:not(.oculta) { opacity: 1; }
   transition: background 0.15s;
 }
 .barra-logo:hover { background: rgba(255, 255, 255, 0.08); }
-.barra-logo svg { width: 26px; height: 26px; }
+.barra-logo svg { width: 38px; height: 38px; }
 .barra-logo b { color: var(--ovion-acento, #a78bfa); font-weight: 800; margin-left: 1px; }
 .barra-logo .adult-badge {
   font-style: normal; font-size: 0.65rem; font-weight: 800; color: #fff;

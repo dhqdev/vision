@@ -19,7 +19,6 @@
   position: absolute; top: calc(18px + env(safe-area-inset-top, 0px)); left: 22px; z-index: 3;
   display: inline-flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 800; font-size: 20px; letter-spacing: -0.02em;
 }
-.vs-login-voltar svg { border-radius: 9px; }
 
 .vs-login-cartao {
   position: relative; z-index: 2; width: min(420px, 100%);
@@ -30,7 +29,7 @@
   backdrop-filter: blur(26px) saturate(160%); -webkit-backdrop-filter: blur(26px) saturate(160%);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
-.vs-login-marca { align-self: center; border-radius: 16px; box-shadow: 0 12px 34px rgba(124, 58, 237, 0.45); }
+.vs-login-marca { align-self: center; margin: -6px 0 -10px; filter: drop-shadow(0 10px 26px rgba(124, 58, 237, 0.55)); }
 .vs-login-cartao h1 { margin: 4px 0 0; text-align: center; font-size: 1.7rem; font-weight: 800; letter-spacing: -0.03em; }
 .vs-login-sub { margin: -6px 0 6px; text-align: center; font-size: 0.95rem; color: rgba(255, 255, 255, 0.6); line-height: 1.45; }
 

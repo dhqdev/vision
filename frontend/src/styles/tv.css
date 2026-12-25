@@ -71,7 +71,7 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 .tv-vitrine-acoes { display: flex; margin-top: 30px; }
 
 .tv-botao {
-  display: inline-flex; flex: none; align-items: center; justify-content: center; height: 72px; padding: 0 34px; margin-right: 18px; border: 0; border-radius: 36px;
+  position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; height: 72px; padding: 0 34px; margin-right: 18px; border: 0; border-radius: 36px;
   background: rgba(255, 255, 255, 0.16); color: #fff; font: inherit; font-size: 27px; font-weight: 700; white-space: nowrap; transition: transform 0.16s ease-out;
 }
 .tv-botao svg { flex: none; margin-right: 14px; }
@@ -163,7 +163,7 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 .menu-tv::before { content: ""; position: absolute; top: 0; left: 0; width: 1100px; height: 100%; opacity: 0; background: linear-gradient(90deg, #08090f 0%, #08090f 36%, rgba(8, 9, 15, 0.94) 55%, rgba(8, 9, 15, 0) 100%); transition: opacity 0.2s; }
 .menu-tv.aberto { width: 1100px; }
 .menu-tv.aberto::before { opacity: 1; }
-.menu-tv-marca { position: absolute; top: 40px; left: 34px; display: flex; align-items: center; height: 48px; }
+.menu-tv-marca { position: absolute; top: 40px; left: 28px; display: flex; align-items: center; height: 48px; }
 .menu-tv-marca span { margin-left: 18px; font-size: 30px; font-weight: 800; letter-spacing: -0.01em; color: #fff; opacity: 0; transition: opacity 0.2s; }
 .menu-tv nav { position: absolute; top: 128px; left: 20px; width: 380px; }
 .menu-tv button { position: relative; display: flex; align-items: center; width: 100%; height: 76px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 38px; background: none; color: inherit; font: inherit; font-size: 28px; font-weight: 600; text-align: left; }

@@ -28,8 +28,43 @@ const luz = (c: C, cor: string, de: [number, number], ate: [number, number]) => 
   g.addColorStop(1, tom(cor, -0.3));
   return g;
 };
-const encher = (c: C, d: string, estilo: string | CanvasGradient) => { c.fillStyle = estilo; c.fill(new Path2D(d)); };
-const riscar = (c: C, d: string, cor: string, larg: number) => { c.strokeStyle = cor; c.lineWidth = larg; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(new Path2D(d)); };
+/**
+ * Um caminho de SVG no canvas (letras maiúsculas; o arco, só de círculo). O
+ * Path2D faria isto, mas a TV da LG de 2014 não tem.
+ */
+function tracar(c: C, d: string) {
+  let x = 0, y = 0, cx = 0, cy = 0;
+  c.beginPath();
+  d.replace(/([A-Z])([^A-Z]*)/g, (_, letra: string, resto: string) => {
+    const v = (resto.match(/-?(\d+\.?\d*|\.\d+)/g) ?? []).map(Number);
+    if (letra === 'Z') c.closePath();
+    for (let i = 0; i < v.length;) {
+      const de = [x, y];
+      if (letra === 'A') {
+        const [r, , , maior, horario] = v.slice(i, i + 5);
+        x = v[i + 5]; y = v[i + 6]; i += 7;
+        const dx = (x - de[0]) / 2, dy = (y - de[1]) / 2, corda = Math.sqrt(dx * dx + dy * dy);
+        const k = Math.sqrt(Math.max(0, r * r - corda * corda)) / corda * (maior === horario ? -1 : 1);
+        const mx = de[0] + dx - dy * k, my = de[1] + dy + dx * k;
+        c.arc(mx, my, r, Math.atan2(de[1] - my, de[0] - mx), Math.atan2(y - my, x - mx), !horario);
+      } else if (letra === 'C' || letra === 'S') {
+        // O S segue a curva de antes: o primeiro ponto dele é o espelho do último dela.
+        const [px, py] = letra === 'S' ? [2 * x - cx, 2 * y - cy] : [v[i++], v[i++]];
+        cx = v[i++]; cy = v[i++]; x = v[i++]; y = v[i++];
+        c.bezierCurveTo(px, py, cx, cy, x, y);
+        continue;
+      } else {
+        if (letra !== 'V') x = v[i++];
+        if (letra !== 'H') y = v[i++];
+        if (letra === 'M') c.moveTo(x, y); else c.lineTo(x, y);
+      }
+      cx = x; cy = y;
+    }
+    return '';
+  });
+}
+const encher = (c: C, d: string, estilo: string | CanvasGradient, regra: CanvasFillRule = 'nonzero') => { c.fillStyle = estilo; tracar(c, d); c.fill(regra); };
+const riscar = (c: C, d: string, cor: string, larg: number) => { c.strokeStyle = cor; c.lineWidth = larg; c.lineCap = 'round'; c.lineJoin = 'round'; tracar(c, d); c.stroke(); };
 const bola = (c: C, x: number, y: number, r: number, estilo: string | CanvasGradient) => { c.fillStyle = estilo; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
 
 const LETRAS = ['A', 'B', 'C', '1', '2', '3', '+', '=', '?', 'x'];
@@ -148,8 +183,7 @@ const DESENHOS: Record<Figura, (c: C, cor: string, n: number) => void> = {
       const p = (r: number, k: number) => `${(Math.cos(a + k) * r).toFixed(2)} ${(Math.sin(a + k) * r).toFixed(2)}`;
       d += `${i ? 'L' : 'M'}${p(8, -0.24)}L${p(11, -0.15)}L${p(11, 0.15)}L${p(8, 0.24)}`;
     }
-    c.fillStyle = luz(c, cor, [-8, -9], [8, 9]);
-    c.fill(new Path2D(d + 'ZM3.8 0A3.8 3.8 0 1 0-3.8 0A3.8 3.8 0 1 0 3.8 0Z'), 'evenodd');
+    encher(c, d + 'ZM3.8 0A3.8 3.8 0 1 0-3.8 0A3.8 3.8 0 1 0 3.8 0Z', luz(c, cor, [-8, -9], [8, 9]), 'evenodd');
     c.beginPath(); c.arc(0, 0, 5.8, 0, Math.PI * 2); c.strokeStyle = tom(cor, 0.4); c.lineWidth = 0.8; c.stroke();
   },
   sorriso(c, cor) {

@@ -126,6 +126,17 @@ func TestSlowCatalogLandsInTheCache(t *testing.T) {
 	}
 }
 
+func TestRatingHasOneDecimal(t *testing.T) {
+	for in, want := range map[string]Rating{
+		`8.518`: "8.5", `"8.518"`: "8.5", `"7.97"`: "8.0", `8.1`: "8.1", `"9.3"`: "9.3", `8`: "8", `"8"`: "8", `""`: "", `null`: "", `"N/A"`: "N/A", `"1.2.3"`: "1.2.3",
+	} {
+		var m MetaPreview
+		if err := json.Unmarshal([]byte(`{"imdbRating":`+in+`}`), &m); err != nil || m.IMDBRating != want {
+			t.Errorf("%s: got %q (%v), want %q", in, m.IMDBRating, err, want)
+		}
+	}
+}
+
 func TestCompactCatalogDropsEpisodes(t *testing.T) {
 	eps := strings.Repeat(`{"id":"tt1:1:1","title":"Episode"},`, 5000)
 	body := []byte(`{"metas":[{"id":"tt1","type":"series","name":"X","poster":"p","imdbRating":8.1,"links":[{"name":"a","category":"Genres","url":"u"}],"videos":[` + strings.TrimSuffix(eps, ",") + `]}]}`)

@@ -302,7 +302,7 @@ func searchPreviews(list []tmdb.SearchItem, typ, section string) []stremio.MetaP
 		}
 		m := stremio.MetaPreview{ID: x.ID, Type: x.Type, Name: x.Name, Poster: x.Poster, Background: x.Background, Description: x.Description, ReleaseInfo: stremio.FlexString(x.ReleaseInfo), Genres: x.Genres}
 		if x.Rating > 0 {
-			m.IMDBRating = stremio.FlexString(strconv.FormatFloat(x.Rating, 'f', 1, 64))
+			m.IMDBRating = stremio.Rating(strconv.FormatFloat(x.Rating, 'f', 1, 64))
 		}
 		out = append(out, m)
 	}

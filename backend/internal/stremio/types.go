@@ -217,7 +217,7 @@ type MetaPreview struct {
 	Logo          string            `json:"logo,omitempty"`
 	Description   string            `json:"description,omitempty"`
 	ReleaseInfo   FlexString        `json:"releaseInfo,omitempty"`
-	IMDBRating    FlexString        `json:"imdbRating,omitempty"`
+	IMDBRating    Rating            `json:"imdbRating,omitempty"`
 	Genres        []string          `json:"genres,omitempty"`
 	Links         []MetaLink        `json:"links,omitempty"`
 	Trailers      []Trailer         `json:"trailers,omitempty"`
@@ -434,6 +434,24 @@ func (f *FlexString) UnmarshalJSON(b []byte) error {
 		return nil
 	}
 	*f = FlexString(strings.Trim(string(b), `"`))
+	return nil
+}
+
+// Rating is a score with one decimal place, as the screens show it. Add-ons send "8.5", 8.5 and 8.518.
+type Rating string
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (r *Rating) UnmarshalJSON(b []byte) error {
+	var s FlexString
+	if err := s.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	*r = Rating(s)
+	if _, decimals, _ := strings.Cut(string(s), "."); len(decimals) > 1 {
+		if n, err := strconv.ParseFloat(string(s), 64); err == nil {
+			*r = Rating(strconv.FormatFloat(n, 'f', 1, 64))
+		}
+	}
 	return nil
 }
 

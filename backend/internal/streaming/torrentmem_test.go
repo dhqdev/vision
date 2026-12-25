@@ -288,10 +288,11 @@ func TestMemoryFollowsWhoWatches(t *testing.T) {
 // it stays a little ahead, and goes on by itself when the viewer rests.
 func TestArchiveFollowsTheViewer(t *testing.T) {
 	const size, piece = 48 << 20, 256 << 10
-	defer func(a, j, s int64, w, r time.Duration) {
-		followAhead, followJump, followStep, followWait, viewerRest = a, j, s, w, r
-	}(followAhead, followJump, followStep, followWait, viewerRest)
-	followAhead, followJump, followStep, followWait, viewerRest = 4<<20, 1<<20, 512<<10, time.Minute, 700*time.Millisecond
+	// Put back after the test server is closed: its requests read these.
+	a, j, s, w, r := followAhead, followJump, followStep, followWait, viewerRest
+	t.Cleanup(func() { followAhead, followJump, followStep, followWait, viewerRest = a, j, s, w, r })
+	// The viewer below reads every 50 ms; a busy machine may hold it for a second.
+	followAhead, followJump, followStep, followWait, viewerRest = 4<<20, 1<<20, 512<<10, time.Minute, 3*time.Second
 	e, ih, data := localTorrent(t, size, piece, 24<<20)
 	srv := e.testServer(t, ih)
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)

@@ -23,7 +23,7 @@ const naTv = () => typeof document !== "undefined" && document.documentElement.c
  * - com o mouse em cima (dentro de um link ou botão), a íris se abre, a luz cresce e solta outra
  *   onda; ao clicar, a marca afunda.
  * Quem pede menos movimento vê a marca parada. `quieta` é a repetida (o avatar em cada mensagem do
- * chat): uma imagem só, sem nada disso. Na TV também: lá quem se mexe é a marca da abertura.
+ * chat): uma imagem só, sem nada disso. Na TV também, e já pronta (PNG): lá quem se mexe é a marca da abertura.
  */
 export const MarcaVision = memo(function MarcaVision({ tamanho = 32, className = "", quieta = false }: { tamanho?: number; className?: string; quieta?: boolean }) {
   // Um id por desenho: com o mesmo id, o degradê some quando o primeiro desenho está escondido.
@@ -42,7 +42,7 @@ export const MarcaVision = memo(function MarcaVision({ tamanho = 32, className =
     }, ENTRE_GESTOS_MS);
     return () => { window.clearInterval(vez); window.clearTimeout(fim); };
   }, []);
-  if (quieta || naTv()) return <img className={`marca-vision ${className}`.trim()} src="/icons/marca.svg" width={tamanho} height={tamanho} alt="" />;
+  if (quieta || naTv()) return <img className={`marca-vision ${className}`.trim()} src={naTv() ? "/icons/marca-tv.png" : "/icons/marca.svg"} width={tamanho} height={tamanho} alt="" />;
   const cor = (nome: string | number) => `url(#${id}-${nome})`;
   const linha = ([x1, y1, x2, y2]: number[]) => ({ x1, y1, x2, y2, gradientUnits: "userSpaceOnUse" as const });
   return (

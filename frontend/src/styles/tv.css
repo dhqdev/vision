@@ -103,7 +103,7 @@ html.sem-min svg, html.sem-min img { min-width: 0 !important; }
 
 .tvc-ranking .tvc-numero { position: absolute; left: 0; bottom: -26px; width: 150px; text-align: right; font-size: 270px; line-height: 1; font-weight: 900; letter-spacing: -0.09em; color: #0a0b12; -webkit-text-stroke: 5px rgba(255, 255, 255, 0.5); }
 /* O "10" no mesmo espaço: maior, a capa cobria o zero e ele virava "1". */
-.tvc-ranking .tvc-dez { left: -22px; bottom: -12px; font-size: 184px; letter-spacing: -0.17em; -webkit-text-stroke-width: 4px; }
+.tvc-ranking .tvc-dez { left: -3px; bottom: -8px; font-size: 164px; letter-spacing: -0.2em; -webkit-text-stroke-width: 4px; }
 .tvc-ranking .tvc-img { left: 118px; width: 200px; }
 .modo-tv .tvc-ranking.dpad-focused .tvc-numero { -webkit-text-stroke-color: #fff; }
 

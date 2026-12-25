@@ -1,6 +1,7 @@
 /** Abas do painel: assistindo agora, monitoramento, acessos e segurança, erros e Telegram. */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { ApiError, errorMessage, mediaUrl } from "../api";
+import { nomeIdioma } from "../lib/idiomas";
 import {
   adminApi, dataHora, duracao, haQuanto, somar, tamanho,
   type Acesso, type ArquivoTelegram, type Contagem, type ErroApp, type Estado2fa, type Monitoramento,
@@ -362,6 +363,8 @@ export function Erros({ abrirUsuario }: { abrirUsuario: (id: string) => void }) 
 /* ───────────── Telegram ───────────── */
 
 const rotuloTg = (x: ArquivoTelegram) => x.title;
+/** Os idiomas que o vídeo guardado leva: "Português e Inglês". */
+const audioDaCopia = (l: string[]) => l.map((c) => (c === "original" ? "Áudio original" : nomeIdioma(c))).join(" e ");
 const FASE: Record<string, string> = { preparando: "Preparando o vídeo…", convertendo: "Convertendo…", enviando: "Enviando…", miniatura: "Gerando a capa…" };
 
 /** Um cartão por situação (no canal, na fila, enviando, com erro) com o nome dos títulos de cada uma. */
@@ -655,7 +658,7 @@ export function TelegramAdmin() {
                         <td data-rotulo="Título">
                           <div className="adm-pessoa">
                             {x.poster && <img className="adm-capa-mini" src={mediaUrl(x.poster)} alt="" loading="lazy" />}
-                            <div><strong>{rotuloTg(x)}</strong><small className="adm-fraco">{nomeTipo(x.type)}{x.duration ? ` · ${duracao(x.duration)}` : ""}</small></div>
+                            <div><strong>{rotuloTg(x)}</strong><small className="adm-fraco">{nomeTipo(x.type)}{x.duration ? ` · ${duracao(x.duration)}` : ""}{x.audio?.length ? ` · ${audioDaCopia(x.audio)}` : ""}</small></div>
                           </div>
                         </td>
                         <td data-rotulo="Categoria">{x.category || "—"}</td>

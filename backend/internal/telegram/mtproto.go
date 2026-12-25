@@ -284,6 +284,9 @@ func (m *MTProto) Upload(ctx context.Context, v Video) (Uploaded, error) {
 		Message:  caption,
 		RandomID: randomID(),
 	})
+	if tgerr.Is(err, partMissing) {
+		err = errPartsGone
+	}
 	if err != nil {
 		return out, fmt.Errorf("publicar no canal: %w", err)
 	}
@@ -466,52 +469,107 @@ func (m *MTProto) Read(ctx context.Context, msgID, offset, length int64, w io.Wr
 	if client == nil {
 		return errors.New("sem conexão com o Telegram")
 	}
-	renewed := false
-	doc, err := m.document(ctx, api, msgID, false)
+	first, err := m.document(ctx, api, msgID, false)
 	if err != nil {
 		return err
 	}
-	inv, err := client.FileDC(ctx, doc.DCID)
+	inv, err := client.FileDC(ctx, first.DCID)
 	if err != nil {
 		return err
 	}
 	files := tg.NewClient(inv)
-	pos, end := offset, offset+length
-	for pos < end {
-		aligned := pos - pos%chunk
-		res, err := files.UploadGetFile(ctx, &tg.UploadGetFileRequest{
-			Location: &tg.InputDocumentFileLocation{ID: doc.ID, AccessHash: doc.AccessHash, FileReference: doc.FileReference},
-			Offset:   aligned,
-			Limit:    chunk,
-			Precise:  true,
-		})
-		if err != nil {
-			if tgerr.Is(err, "FILE_REFERENCE_EXPIRED", "FILE_REFERENCE_INVALID") && !renewed {
-				renewed = true
-				if doc, err = m.document(ctx, api, msgID, true); err != nil {
-					return err
+	var mu sync.Mutex // guards doc: renewed once for all the pieces being read
+	doc := first
+	return inOrder(ctx, offset, length, w, func(ctx context.Context, at int64) ([]byte, error) {
+		for {
+			mu.Lock()
+			d := doc
+			mu.Unlock()
+			res, err := files.UploadGetFile(ctx, &tg.UploadGetFileRequest{
+				Location: &tg.InputDocumentFileLocation{ID: d.ID, AccessHash: d.AccessHash, FileReference: d.FileReference},
+				Offset:   at,
+				Limit:    chunk,
+				Precise:  true,
+			})
+			if err != nil && d == first && tgerr.Is(err, "FILE_REFERENCE_EXPIRED", "FILE_REFERENCE_INVALID") {
+				mu.Lock()
+				if doc == first {
+					doc, err = m.document(ctx, api, msgID, true)
+				} else {
+					err = nil
+				}
+				mu.Unlock()
+				if err != nil {
+					return nil, err
 				}
 				continue
 			}
-			return err
+			if flood, err := tgerr.FloodWait(ctx, err); err != nil {
+				if flood {
+					continue // it waited what Telegram asked for
+				}
+				return nil, err
+			}
+			f, ok := res.(*tg.UploadFile)
+			if !ok {
+				return nil, errors.New("o Telegram mandou o arquivo por CDN, que não é aceito aqui")
+			}
+			return f.Bytes, nil
 		}
-		f, ok := res.(*tg.UploadFile)
-		if !ok {
-			return errors.New("o Telegram mandou o arquivo por CDN, que não é aceito aqui")
+	})
+}
+
+// readAhead is how many pieces are asked for at a time: Telegram answers each
+// one after a round trip, and one by one a film in 4K would not keep up.
+const readAhead = 4
+
+// inOrder writes bytes [offset, offset+length) of a file to w out of pieces of
+// chunk bytes (get reads the one that starts at a position), asking for the
+// next ones while one is written. It starts with one and goes up to readAhead:
+// most requests of a player are for a little, right after a seek.
+func inOrder(ctx context.Context, offset, length int64, w io.Writer, get func(ctx context.Context, at int64) ([]byte, error)) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type piece struct {
+		b   []byte
+		err error
+	}
+	var asked []chan piece
+	end := offset + length
+	next := offset - offset%chunk
+	ahead := 1
+	for pos := offset; pos < end; {
+		for ; len(asked) < ahead && next < end; next += chunk {
+			at, got := next, make(chan piece, 1)
+			go func() {
+				b, err := get(ctx, at)
+				got <- piece{b, err}
+			}()
+			asked = append(asked, got)
 		}
-		data := f.Bytes
-		skip := pos - aligned
-		if skip >= int64(len(data)) {
+		var p piece
+		select {
+		case p = <-asked[0]:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		asked = asked[1:]
+		if p.err != nil {
+			return p.err
+		}
+		skip := pos % chunk
+		if skip >= int64(len(p.b)) {
 			return io.ErrUnexpectedEOF
 		}
-		data = data[skip:]
-		if rest := end - pos; int64(len(data)) > rest {
-			data = data[:rest]
-		}
-		if _, err := w.Write(data); err != nil {
+		b := p.b[skip:min(int64(len(p.b)), skip+end-pos)]
+		if _, err := w.Write(b); err != nil {
 			return err
 		}
-		pos += int64(len(data))
+		pos += int64(len(b))
+		if pos < end && pos%chunk != 0 {
+			return io.ErrUnexpectedEOF // a piece came short in the middle of the file
+		}
+		ahead = min(ahead*2, readAhead)
 	}
 	return nil
 }

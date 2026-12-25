@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -255,22 +254,11 @@ const routingState = "routing_stats"
 // variables only fill them in until the panel saves its own.
 func startTelegram(cfg *config.Config, st *store.Store, signer *streaming.Signer, torrents *streaming.TorrentEngine, tc *streaming.Transcoder, log *slog.Logger) *telegram.Service {
 	tcfg := telegram.Config{MaxBytes: cfg.TelegramMaxBytes}
-	prepare := func(ctx context.Context, f *store.TelegramFile, o telegram.PrepareOptions) (*telegram.Prepared, error) {
-		if tc == nil {
-			return nil, errors.New("o ffmpeg não está instalado no servidor")
-		}
-		opts := streaming.ArchiveOptions{MaxPart: o.MaxPart, Convert: o.Convert, Try: o.Try}
-		// A video in the old parts (pieces of one MP4) is redone from the
-		// channel itself: the original source is not downloaded again.
-		if f.LegacyParts() && !o.Original {
-			pb := signer.Describe(stremio.Stream{URL: streaming.TelegramPrefix + strconv.FormatInt(f.ID, 10)}, streaming.DescribeOptions{})
-			if strings.HasPrefix(pb.URL, "/api/stream/telegram/") {
-				return archivePrepared(tc.OpenArchive(ctx, pb.URL, opts))
-			}
-		}
+	// The link the original source of a row is read from, and what its name says.
+	source := func(f *store.TelegramFile) (string, streaming.Info, error) {
 		var stream stremio.Stream
 		if err := json.Unmarshal([]byte(f.Source), &stream); err != nil {
-			return nil, fmt.Errorf("fonte inválida: %w", err)
+			return "", streaming.Info{}, fmt.Errorf("fonte inválida: %w", err)
 		}
 		pb := signer.Describe(stream, streaming.DescribeOptions{VideoID: f.VideoID, TorrentEnabled: torrents != nil, TranscodeEnabled: true})
 		src := pb.URL
@@ -278,16 +266,56 @@ func startTelegram(cfg *config.Config, st *store.Store, signer *streaming.Signer
 			src = pb.ProxyURL
 		}
 		if pb.Kind == streaming.KindHLS {
-			return nil, errors.New("transmissões ao vivo (HLS) não são arquivadas")
+			return "", streaming.Info{}, errors.New("transmissões ao vivo (HLS) não são arquivadas")
 		}
 		if !strings.HasPrefix(src, "/api/stream/") || strings.HasPrefix(src, "/api/stream/telegram/") {
-			return nil, fmt.Errorf("esta fonte não pode ser arquivada (%s)", pb.Kind)
+			return "", streaming.Info{}, fmt.Errorf("esta fonte não pode ser arquivada (%s)", pb.Kind)
 		}
+		return src, streaming.ParseInfo(stream), nil
+	}
+	prepare := func(ctx context.Context, f *store.TelegramFile, o telegram.PrepareOptions) (*telegram.Prepared, error) {
+		if tc == nil {
+			return nil, errors.New("o ffmpeg não está instalado no servidor")
+		}
+		opts := streaming.ArchiveOptions{MaxPart: o.MaxPart, Convert: o.Convert, Try: o.Try, Original: f.Original, Alone: o.Alone}
+		// A video in the old parts (pieces of one MP4) is redone from the
+		// channel itself: the original source is not downloaded again.
+		if f.LegacyParts() && !o.Original {
+			pb := signer.Describe(stremio.Stream{URL: streaming.TelegramURL(f.ID, 0)}, streaming.DescribeOptions{})
+			return archivePrepared(tc.OpenArchive(ctx, pb.URL, opts))
+		}
+		src, info, err := source(f)
+		if err != nil {
+			return nil, err
+		}
+		opts.Dubbed = info.Dubbed()
 		return archivePrepared(tc.OpenArchive(ctx, src, opts))
 	}
 	svc := telegram.New(tcfg, st, nil, prepare, log)
 	svc.SetFactory(func(c telegram.Credentials) (telegram.Client, error) {
 		return telegram.NewMTProto(c.APIID, c.APIHash, c.BotToken, c.ChannelID, st, log)
+	})
+	// The videos sent before the archive kept their language have the first
+	// audio track of the source: its name says which, or the file does.
+	svc.SetLinguist(func(ctx context.Context, f *store.TelegramFile) ([]string, error) {
+		src, info, err := source(f)
+		if err != nil {
+			return nil, err
+		}
+		if l := info.FirstAudio(); l != "" {
+			return []string{l}, nil
+		}
+		if tc == nil {
+			return nil, errors.New("o ffmpeg não está instalado no servidor")
+		}
+		probe, err := tc.Probe(ctx, src)
+		if err != nil {
+			return nil, err
+		}
+		if l := probe.FirstAudio(); l != "" {
+			return []string{l}, nil
+		}
+		return nil, errors.New("a fonte não tem áudio")
 	})
 	// Credentials saved in the panel win; the stack variables are only the start.
 	stack := telegram.Credentials{BotToken: cfg.TelegramBotToken, ChannelID: cfg.TelegramChannelID, APIID: cfg.TelegramAPIID, APIHash: cfg.TelegramAPIHash}
@@ -305,7 +333,7 @@ func archivePrepared(a *streaming.Archive, err error) (*telegram.Prepared, error
 	if err != nil {
 		return nil, err
 	}
-	return &telegram.Prepared{Count: a.Count, Size: a.Size, Width: a.Width, Height: a.Height, Duration: a.Duration,
+	return &telegram.Prepared{Count: a.Count, Size: a.Size, Audio: a.Audio, Width: a.Width, Height: a.Height, Duration: a.Duration,
 		Next: func(ctx context.Context) (*telegram.PreparedPart, error) {
 			p, err := a.Next(ctx)
 			if err != nil {

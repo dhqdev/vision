@@ -315,6 +315,138 @@ func TestArchiveClose(t *testing.T) {
 	}
 }
 
+// The archive keeps the dub and the original audio, in this order, each one
+// saying its language: the copy serves who watches either.
+func TestArchiveAudio(t *testing.T) {
+	file := func(tracks ...ProbeStream) *ProbeResult {
+		p := &ProbeResult{Streams: []ProbeStream{{Type: "video"}}}
+		for _, s := range tracks {
+			s.Type = "audio"
+			s.Language = trackLanguage("audio", s.Language, s.Title)
+			p.Streams = append(p.Streams, s)
+		}
+		return p
+	}
+	aac := func(s ProbeStream) ProbeStream { s.Codec = "aac"; return s }
+	cases := []struct {
+		name     string
+		probe    *ProbeResult
+		original string
+		dubbed   bool
+		want     string // track:code/tag, * when copied
+	}{
+		{"dual audio, English first", file(ProbeStream{Language: "eng", Default: true}, ProbeStream{Language: "por"}), "en", true, "1:pt/por 0:en/eng"},
+		{"only the original", file(ProbeStream{Language: "eng"}), "en", false, "0:en/eng"},
+		{"of each language the default one", file(ProbeStream{Language: "eng"}, aac(ProbeStream{Language: "eng", Default: true}), ProbeStream{Language: "por"}), "en", true, "2:pt/por 1:en/eng*"},
+		{"never commentary", file(aac(ProbeStream{Language: "eng", Title: "Commentary", Default: true}), ProbeStream{Language: "eng"}), "en", false, "1:en/eng"},
+		{"commentary is better than silence", file(ProbeStream{Language: "eng", Title: "Commentary"}), "en", false, "0:en/eng"},
+		{"many languages: the title's own is not lost", file(ProbeStream{Language: "eng", Default: true}, ProbeStream{Language: "spa"}, ProbeStream{Language: "fre"}, ProbeStream{Language: "jpn"}, ProbeStream{Language: "por"}), "ja", true, "4:pt/por 3:ja/jpn 0:en/eng"},
+		{"original not known: the default track", file(ProbeStream{Language: "por"}, ProbeStream{Language: "eng"}, ProbeStream{Language: "jpn", Default: true}), "", true, "0:pt/por 2:ja/jpn 1:en/eng"},
+		{"original not known, dubbed by default: English", file(ProbeStream{Language: "por", Default: true}, ProbeStream{Language: "rus"}, ProbeStream{Language: "eng"}), "", true, "0:pt/por 2:en/eng 1:ru/rus"},
+		{"one track that does not say, dubbed release", file(ProbeStream{}), "en", true, "0:pt/por"},
+		{"one track that does not say", file(ProbeStream{Language: "und"}), "en", false, "0:en/eng"},
+		{"one track that does not say, original not known", file(ProbeStream{}), "", false, "0:original/und"},
+		{"two tracks that do not say, dubbed release", file(ProbeStream{}, ProbeStream{}, ProbeStream{}), "en", true, "0:pt/und 1:en/und"},
+		{"a dub that does not say next to English", file(ProbeStream{Language: "eng"}, ProbeStream{}), "en", true, "1:pt/und 0:en/eng"},
+		{"Brazilian film", file(ProbeStream{}), "pt", false, "0:pt/por"},
+		{"a language without a short code", file(ProbeStream{Language: "fil"}), "tl", false, "0:fil/fil"},
+		{"silent film", file(), "en", false, ""},
+	}
+	for _, c := range cases {
+		var got []string
+		for _, a := range archiveAudio(c.probe, c.original, c.dubbed) {
+			s := fmt.Sprintf("%d:%s/%s", a.n, a.code, a.tag)
+			if a.copy {
+				s += "*"
+			}
+			got = append(got, s)
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: %v, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// The same with a real file, whole and in parts: English AC-3 first, the dub
+// in AAC, commentary. The parts join back with every track in place.
+func TestArchiveTwoLanguages(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	mkv := filepath.Join(t.TempDir(), "dual.mkv")
+	if out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=d=12:s=320x240:r=24",
+		"-f", "lavfi", "-i", "sine=f=300:d=12", "-f", "lavfi", "-i", "sine=f=900:d=12", "-f", "lavfi", "-i", "sine=f=2000:d=12", "-map", "0:v", "-map", "1:a", "-map", "3:a", "-map", "2:a",
+		"-c:v", "libx264", "-preset", "ultrafast", "-g", "24", "-c:a:0", "ac3", "-c:a:1", "ac3", "-c:a:2", "aac",
+		"-metadata:s:a:0", "language=eng", "-disposition:a:0", "default", "-metadata:s:a:1", "language=eng", "-metadata:s:a:1", "title=Commentary", "-metadata:s:a:2", "language=por", "-disposition:a:2", "0",
+		"-y", mkv).CombinedOutput(); err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	tr := testTranscoderFor(t, mkv)
+	for _, try := range []int{0, 1} { // one MP4, then two parts
+		a := openArchive(t, tr, "/api/stream/test.mkv", ArchiveOptions{Original: "en", Dubbed: true, Try: try})
+		if !slices.Equal(a.Audio, []string{"pt", "en"}) {
+			t.Fatalf("audio = %v", a.Audio)
+		}
+		parts, joined, err := readArchive(t, a)
+		if err != nil || len(parts) != try+1 {
+			t.Fatalf("%d parts, %v", len(parts), err)
+		}
+		files := []string{}
+		var made []mp4join.Part
+		for _, p := range parts {
+			files = append(files, p.path)
+			f, err := os.Open(p.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			made = append(made, mp4join.Part{R: f, Size: p.size})
+		}
+		if joined != nil {
+			whole := filepath.Join(t.TempDir(), "whole.mp4")
+			w, _ := os.Create(whole)
+			if err := joined.ReadAt(0, joined.Size, w, func(i int, off, n int64, w io.Writer) error {
+				_, err := io.Copy(w, io.NewSectionReader(made[i].R, off, n))
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			w.Close()
+			files = append(files, whole)
+		}
+		for _, f := range files {
+			out, err := exec.Command("ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_name:stream_tags=language:stream_disposition=default", "-of", "csv=p=0", f).Output()
+			if want := "aac,1,por\naac,0,eng\n"; err != nil || string(out) != want {
+				t.Fatalf("%s: audio tracks %q, want %q (%v)", filepath.Base(f), out, want, err)
+			}
+			// Each language with its own sound.
+			for n, hz := range []int{900, 300} {
+				if got := pitch(t, f, n); got < hz-30 || got > hz+30 {
+					t.Fatalf("%s: track %d sounds at %d Hz, want %d", filepath.Base(f), n, got, hz)
+				}
+			}
+		}
+	}
+}
+
+// pitch counts how often the sound of an audio track crosses zero.
+func pitch(t *testing.T, file string, track int) int {
+	t.Helper()
+	out, err := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", "2", "-i", file, "-map", fmt.Sprintf("0:a:%d", track), "-t", "1", "-ac", "1", "-ar", "48000", "-f", "s16le", "-").Output()
+	if err != nil || len(out) < 2 {
+		t.Fatalf("%s: %v", file, err)
+	}
+	n, last := 0, int16(0)
+	for i := 0; i+1 < len(out); i += 2 {
+		v := int16(uint16(out[i]) | uint16(out[i+1])<<8)
+		if last < 0 && v >= 0 {
+			n++
+		}
+		last = v
+	}
+	return n
+}
+
 // Video in a format that would need encoding again is refused unless allowed.
 func TestArchiveRefusesHeavyConvert(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {

@@ -25,20 +25,11 @@ const telegramKey = "vision-telegram"
 // when nothing points to another pair of languages (Hindi/English releases
 // also say "dual"), or when the add-on itself is Brazilian.
 func audioOf(info streaming.Info, addonID string) string {
-	if slices.Contains(info.Languages, "pt-BR") {
+	if info.Dubbed() {
 		return audioDubbed
 	}
 	if info.Dual {
 		if e, ok := addons.CuratedByID(addonID); ok && slices.Contains(e.Languages, "pt-BR") {
-			return audioDubbed
-		}
-		foreign := false
-		for _, l := range info.Languages {
-			if l != "en" && l != "pt" && l != "pt-BR-sub" && l != "multi" {
-				foreign = true
-			}
-		}
-		if !foreign {
 			return audioDubbed
 		}
 	}

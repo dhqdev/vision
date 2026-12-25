@@ -36,7 +36,7 @@ interface tem exemplos prontos de cada tópico.
 | [Mensagens](#mensagens) | 18 | Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte. |
 | [Super Admin](#super-admin) | 12 | Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD). |
 | [Painel](#painel) | 43 | Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado). |
-| [Telegram](#telegram) | 7 | Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição. |
+| [Telegram](#telegram) | 7 | Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título, uma vez para cada versão que tem (dublada, original), e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição. |
 
 ## Sistema
 
@@ -1463,7 +1463,7 @@ Respostas:
 Aviso do player enquanto toca (a cada ~30 s); alimenta o painel  
 Acesso: **usuário logado**
 
-Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático do Telegram ligado, o stream enviado entra na fila quando a pessoa chega a 20 s tocados (o maior entre `watched` e o tempo somado nos avisos); o envio segue até o fim mesmo que ela pare de assistir.
+Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático do Telegram ligado, o stream enviado entra na fila quando a pessoa chega a 20 s tocados (o maior entre `watched` e o tempo somado nos avisos); o envio segue até o fim mesmo que ela pare de assistir. Um título que já toca do canal na versão ouvida (dublada, original) não é enviado de novo.
 
 Corpo (JSON):
 
@@ -1480,6 +1480,8 @@ Corpo (JSON):
 - `watched` (number): Segundos realmente tocados nesta reprodução (contagem do player)
 - `ended` (boolean)
 - `stream` (object): Stream Stremio em uso (opcional)
+- `audio` (string): A versão que se está ouvindo (`pt-BR`, `original`, `es`...): a cópia do Telegram precisa ter esse áudio
+- `original` (string): A língua original do título (TMDB: `en`, `ja`...), quando se sabe
 
 Respostas:
 
@@ -1762,6 +1764,7 @@ Acesso: **URL assinada**
 Parâmetros:
 
 - `id` (integer, na rota, obrigatório)
+- `audio` (integer, na query): a faixa de áudio que toca (0, sem nada, é a primeira: a dublada, quando há); sai como a primeira do arquivo, sem converter (não assinado)
 - `exp` (integer, na query, obrigatório): expiração (unix)
 - `sig` (string, na query, obrigatório): assinatura HMAC
 
@@ -1780,6 +1783,7 @@ Acesso: **URL assinada**
 Parâmetros:
 
 - `id` (integer, na rota, obrigatório)
+- `audio` (integer, na query): a faixa de áudio que toca (0, sem nada, é a primeira: a dublada, quando há); sai como a primeira do arquivo, sem converter (não assinado)
 - `exp` (integer, na query, obrigatório): expiração (unix)
 - `sig` (string, na query, obrigatório): assinatura HMAC
 
@@ -2991,7 +2995,7 @@ Respostas:
 
 ## Telegram
 
-Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição.
+Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título, uma vez para cada versão que tem (dublada, original), e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição.
 
 | Método | Rota | Acesso | O que faz |
 |---|---|---|---|
@@ -3073,6 +3077,7 @@ Corpo (JSON):
 - `title` (string)
 - `category` (string)
 - `poster` (string)
+- `original` (string): A língua original do título (TMDB: `en`, `ja`...), quando se sabe
 - `stream` (object)
 
 Respostas:

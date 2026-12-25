@@ -63,7 +63,7 @@ tags:
       Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado).
   - name: Telegram
     description: |
-      Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição.
+      Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título, uma vez para cada versão que tem (dublada, original), e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição.
 
 paths:
   /healthz:
@@ -1136,7 +1136,8 @@ paths:
         Soma o tempo assistido (no máximo 75 s por aviso, só com playing=true) na sessão de reprodução e
         no total do dia. Com ended=true a sessão sai de "assistindo agora". Com o arquivamento automático
         do Telegram ligado, o stream enviado entra na fila quando a pessoa chega a 20 s tocados (o maior entre
-        `watched` e o tempo somado nos avisos); o envio segue até o fim mesmo que ela pare de assistir.
+        `watched` e o tempo somado nos avisos); o envio segue até o fim mesmo que ela pare de assistir. Um título
+        que já toca do canal na versão ouvida (dublada, original) não é enviado de novo.
       requestBody:
         content:
           application/json:
@@ -1157,6 +1158,8 @@ paths:
                 watched: { type: number, description: "Segundos realmente tocados nesta reprodução (contagem do player)" }
                 ended: { type: boolean }
                 stream: { type: object, description: "Stream Stremio em uso (opcional)" }
+                audio: { type: string, description: "A versão que se está ouvindo (`pt-BR`, `original`, `es`...): a cópia do Telegram precisa ter esse áudio" }
+                original: { type: string, description: "A língua original do título (TMDB: `en`, `ja`...), quando se sabe" }
       responses:
         "204": { description: OK }
   /api/errors:
@@ -1352,6 +1355,7 @@ paths:
   /api/stream/telegram/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: integer } }
+      - { name: audio, in: query, description: "a faixa de áudio que toca (0, sem nada, é a primeira: a dublada, quando há); sai como a primeira do arquivo, sem converter (não assinado)", schema: { type: integer } }
       - $ref: "#/components/parameters/exp"
       - $ref: "#/components/parameters/sig"
     get:
@@ -2248,6 +2252,7 @@ paths:
                 title: { type: string }
                 category: { type: string }
                 poster: { type: string }
+                original: { type: string, description: "A língua original do título (TMDB: `en`, `ja`...), quando se sabe" }
                 stream: { type: object }
       responses:
         "202": { description: "Na fila" }

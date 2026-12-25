@@ -298,6 +298,8 @@ export interface ArquivoTelegram {
   error?: string;
   sizeBytes: number;
   messageId?: number;
+  /** Os idiomas do áudio que o vídeo leva, na ordem ("pt", "en"…, ou "original"). */
+  audio?: string[];
   /** Partes no canal; com duration, cada uma é um vídeo que toca sozinho. */
   parts?: { messageId: number; size: number; duration?: number }[];
   width?: number;

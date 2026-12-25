@@ -644,12 +644,8 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sortStreams(items, sortBy, settings.PreferredQuality)
-	// The copy in Vision's Telegram archive comes first (it starts at once).
-	if tg := s.telegramStream(r, typ, id, opts); tg != nil {
-		order++
-		tg.order = order
-		items = append([]StreamItem{*tg}, items...)
-	}
+	// The copies in Vision's Telegram archive come first (they start at once).
+	items = append(s.telegramStreams(r, typ, id, opts), items...)
 	nFallbacks := 0
 	if fallbacks != nil {
 		// With an original source that plays, the fallbacks get a short wait
@@ -678,7 +674,7 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		if k := items[i].Playback.Kind; items[i].Audio == "" && !live && k != streaming.KindYouTube && k != streaming.KindExternal {
 			items[i].Audio = audioOf(items[i].Info, items[i].Addon.ID)
 		}
-		if items[i].Audio != "" {
+		if items[i].Audio != "" && items[i].Lang == "" { // the archive knows its own
 			items[i].Lang = langOf(items[i])
 			items[i].Langs = audioLangs(items[i])
 		}
@@ -756,7 +752,7 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		// Languages only a multi-audio release carries (the player switches
 		// to that track of the file).
 		for i := range items {
-			if items[i].Playable {
+			if items[i].Playable && len(items[i].Langs) > 1 {
 				for _, l := range items[i].Langs {
 					if knownLang(l) {
 						add(l)

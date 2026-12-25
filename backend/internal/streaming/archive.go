@@ -51,11 +51,13 @@ type Archive struct {
 	Width    int
 	Height   int
 	Duration float64
-	Size     int64 // about how many bytes in all (0: unknown)
-	Count    int   // planned number of parts
+	Size     int64    // about how many bytes in all (0: unknown)
+	Count    int      // planned number of parts
+	Audio    []string // languages of the audio tracks, in order ("pt", "en"... or AudioOriginal)
 
 	t       *Transcoder
 	src     string
+	pace    string // value of the "archive" option of the source
 	maxPart int64
 	every   float64
 	parts   []*ArchivePart
@@ -80,6 +82,14 @@ type ArchiveOptions struct {
 	// Try is how many times it was made already and a part came out too big
 	// (ErrPartTooBig): each time it is cut in more parts.
 	Try int
+	// Original is the title's own language (ISO 639-1), when it is known, and
+	// Dubbed says the source promises Portuguese audio: they tell which audio
+	// tracks to keep.
+	Original string
+	Dubbed   bool
+	// Alone makes it read a torrent at its own speed even while somebody
+	// watches the same file (it follows them otherwise, see torrentwatch.go).
+	Alone bool
 }
 
 // Errors of the archive.
@@ -100,14 +110,16 @@ const (
 	archiveSlack = 2
 )
 
-// archiveAhead is how much may wait in memory to be sent.
-var archiveAhead = ramShare(100, 16<<20, 64<<20)
+// archiveAhead is how much may wait in memory to be sent: a few seconds of
+// sending at full speed.
+var archiveAhead int64 = 16 << 20
 
 // OpenArchive starts making src (a signed Vision stream path) into MP4 with
 // the index at the start (Telegram plays it without downloading it all).
 // H.264 and HEVC are copied, never compressed again; other video is encoded
-// to H.264 only when o.Convert allows. The audio is copied when it is AAC or
-// MP3 and becomes stereo AAC otherwise (light).
+// to H.264 only when o.Convert allows. The dub and the original audio go in
+// (see archiveAudio), so one copy serves who watches either: each is copied
+// when it is AAC or MP3 and becomes stereo AAC otherwise (light).
 //
 // A video bigger than o.MaxPart comes in parts cut by time, each a complete
 // MP4 that plays alone, in the same single pass of ffmpeg.
@@ -122,25 +134,28 @@ func (t *Transcoder) OpenArchive(ctx context.Context, src string, o ArchiveOptio
 	if err != nil {
 		return nil, err
 	}
-	probe, err := t.probe(ctx, src)
+	probe, err := t.probe(ctx, withParam(src, "archive", archiveAlone))
 	if err != nil {
 		return nil, err
 	}
 	var video *ProbeStream
-	audioCopy := false
 	for i := range probe.Streams {
-		s := &probe.Streams[i]
-		if s.Type == "video" && video == nil && s.Codec != "mjpeg" && s.Codec != "png" {
+		if s := &probe.Streams[i]; s.Type == "video" && s.Codec != "mjpeg" && s.Codec != "png" {
 			video = s
-		}
-		if s.Type == "audio" && !audioCopy && (s.Codec == "aac" || s.Codec == "mp3") {
-			audioCopy = true
+			break
 		}
 	}
 	if video == nil {
 		return nil, errors.New("a fonte não tem faixa de vídeo")
 	}
-	codec := []string{}
+	codec := []string{"-map", "0:v:0"}
+	tracks := archiveAudio(probe, o.Original, o.Dubbed)
+	langs := make([]string, len(tracks))
+	for i, a := range tracks {
+		langs[i] = a.code
+		codec = append(codec, "-map", fmt.Sprintf("0:a:%d", a.n))
+	}
+	codec = append(codec, "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
 	switch video.Codec {
 	case "h264":
 		codec = append(codec, "-c:v", "copy")
@@ -152,24 +167,39 @@ func (t *Transcoder) OpenArchive(ctx context.Context, src string, o ArchiveOptio
 		}
 		codec = append(codec, "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p", "-threads", "1")
 	}
-	if audioCopy {
-		codec = append(codec, "-c:a", "copy")
-	} else {
-		codec = append(codec, "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+	for i, a := range tracks {
+		opt := func(name, value string) { codec = append(codec, fmt.Sprintf("%s:a:%d", name, i), value) }
+		if a.copy {
+			opt("-c", "copy")
+		} else {
+			opt("-c", "aac")
+			opt("-b", "192k")
+			opt("-ac", "2")
+			opt("-aac_coder", aacCoder)
+		}
+		opt("-metadata:s", "language="+a.tag)
+		opt("-disposition", map[bool]string{true: "default", false: "0"}[i == 0])
 	}
-	// The MP4 is about the size of the source.
+	// The MP4 is about the size of the source, plus the room for the index.
 	est := int64(probe.Duration * float64(probe.BitRate) / 8)
-	n := partsFor(est, o.MaxPart)
+	n := 1
+	if est > 0 {
+		n = partsFor(est+indexRoom(probe.Duration, probe.frameRate, probe.sampleRate, len(tracks)), o.MaxPart)
+	}
 	for range o.Try {
 		n = max(n+1, n*3/2)
 	}
 	if probe.Duration <= 0 {
 		n = 1 // no telling where to cut
 	}
-	a := &Archive{Width: video.Width, Height: video.Height, Duration: probe.Duration, Size: est, Count: n,
-		t: t, src: u, maxPart: o.MaxPart, every: probe.Duration / float64(n), done: make(chan struct{})}
+	pace := archiveFollow
+	if o.Alone {
+		pace = archiveAlone
+	}
+	a := &Archive{Width: video.Width, Height: video.Height, Duration: probe.Duration, Size: est, Count: n, Audio: langs,
+		t: t, src: u, pace: pace, maxPart: o.MaxPart, every: probe.Duration / float64(n), done: make(chan struct{})}
 	a.ctx, a.cancel = context.WithCancel(ctx)
-	if err := a.start(codec, indexRoom(a.every, probe.frameRate, probe.sampleRate)); err != nil {
+	if err := a.start(codec, indexRoom(a.every, probe.frameRate, probe.sampleRate, len(tracks))); err != nil {
 		a.cancel()
 		a.free()
 		return nil, err
@@ -178,9 +208,10 @@ func (t *Transcoder) OpenArchive(ctx context.Context, src string, o ArchiveOptio
 }
 
 // indexRoom is the room left at the start of an MP4 of about seconds for its
-// index: at most some 44 bytes for each video frame and 32 for each audio
-// frame. Generous: what is left over is padding, but too little is an error.
-func indexRoom(seconds, frameRate, sampleRate float64) int64 {
+// index: at most some 44 bytes for each video frame and 32 for each frame of
+// each audio track. Generous: what is left over is padding (skipped when it
+// plays, see package mp4join), but too little is an error.
+func indexRoom(seconds, frameRate, sampleRate float64, tracks int) int64 {
 	if frameRate <= 0 || frameRate > 240 {
 		frameRate = 60
 	}
@@ -188,13 +219,13 @@ func indexRoom(seconds, frameRate, sampleRate float64) int64 {
 		seconds = 4 * 3600
 	}
 	audio := max(sampleRate, 48000) / 1000 // AAC and MP3 frames have 1024 samples or more
-	return int64((seconds*1.2+30)*(frameRate*44+audio*32)) + 64<<10
+	return int64((seconds*1.2+30)*(frameRate*44+audio*32*float64(max(tracks, 1)))) + 64<<10
 }
 
 // start runs ffmpeg writing the parts to files in memory.
 func (a *Archive) start(codec []string, room int64) error {
 	args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin", "-y"}, reconnect...)
-	args = append(args, "-i", a.src, "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1")
+	args = append(args, "-i", withParam(a.src, "archive", a.pace))
 	args = append(args, codec...)
 
 	files := 1
@@ -431,7 +462,7 @@ func (a *Archive) takeThumb(i int) {
 		scale = "scale=-2:320"
 	}
 	args := append([]string{"-hide_banner", "-loglevel", "error", "-nostdin"}, reconnect...)
-	args = append(args, "-ss", strconv.FormatFloat(at, 'f', 2, 64), "-i", a.src, "-frames:v", "1", "-vf", scale, "-q:v", "5", "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1")
+	args = append(args, "-ss", strconv.FormatFloat(at, 'f', 2, 64), "-i", withParam(a.src, "preview", "1"), "-frames:v", "1", "-vf", scale, "-q:v", "5", "-c:v", "mjpeg", "-f", "image2pipe", "pipe:1")
 	ctx, cancel := context.WithTimeout(a.ctx, time.Minute)
 	defer cancel()
 	b, err := lowPriority(ctx, a.t.ffmpeg, args...).Output()
@@ -439,6 +470,15 @@ func (a *Archive) takeThumb(i int) {
 		b = nil
 	}
 	a.parts[i].thumb <- b
+}
+
+// withParam sets an option of a stream link (see UnsignedParams).
+func withParam(link, name, value string) string {
+	sep := "?"
+	if strings.Contains(link, "?") {
+		sep = "&"
+	}
+	return link + sep + name + "=" + value
 }
 
 func lastLine(s string, err error) string {

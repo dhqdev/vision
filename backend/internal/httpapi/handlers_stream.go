@@ -293,8 +293,13 @@ func (s *Server) handleOpenSubHash(w http.ResponseWriter, r *http.Request) {
 // prewarm starts fetching the recommended torrent as soon as its title's
 // streams are listed: the page of the title asks for them as it opens, so
 // the metadata and the first megabytes are on the server before the viewer
-// presses play (Stremio's server does the same when a title is opened).
+// presses play (Stremio's server does the same when a title is opened). Of a
+// copy in the Telegram archive, the index of the video.
 func (s *Server) prewarm(it StreamItem, videoID string) {
+	if id, audio, ok := streaming.ParseTelegramURL(it.Stream.URL); ok && s.Telegram != nil {
+		s.Telegram.Prewarm(id, audio)
+		return
+	}
 	pb := it.Playback
 	if s.Torrents == nil || pb.Kind != streaming.KindTorrent || pb.InfoHash == "" || pb.URL == "" {
 		return

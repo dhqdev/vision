@@ -21,7 +21,7 @@ import { AjustesDoPlayer, FiltrosDeNitidez, type Escolha, type Pagina, type Time
 import { canais, codigoIdioma, ehPortugues, faixaDoIdioma, faixaEhDoIdioma, idiomaDaFaixa, lembrarIdioma, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
 import { aoMudarAjustes, aplicarCssDaLegenda, filtroDaImagem, gravarAjustes, lerAjustes, linhaDaLegenda, type AjustesPlayer } from "../lib/ajustesPlayer";
 import { somMelhor } from "../lib/somMelhor";
-import { alternativesFor, episodioSeguinte, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, noPlayer, trocarNoPlayer, EVENTO_PLAY, type PlayState } from "./Detail";
+import { alternativesFor, doArquivo, episodioSeguinte, fonteTemIdioma, idiomaDaFonte, idiomasDasFontes, noPlayer, trocarNoPlayer, EVENTO_PLAY, type PlayState } from "./Detail";
 import { BarraDeTempo, formatarTempo } from "../components/player/BarraDeTempo";
 import type { FontePrevia } from "../components/player/PreviaQuadro";
 import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
@@ -696,8 +696,9 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   // Avisa o servidor a cada 30 s que esta reprodução continua (painel do super admin:
   // "assistindo agora", tempo assistido e o arquivo automático no Telegram).
   const sessaoAviso = useMemo(() => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`).replace(/-/g, ""), []);
-  const avisoRef = useRef({ position, duration });
-  avisoRef.current = { position, duration };
+  // Vai junto o idioma que se está ouvindo: a cópia guardada precisa ter esse.
+  const avisoRef = useRef({ position, duration, audio: "", original: "" });
+  avisoRef.current = { ...avisoRef.current, position, duration };
   // Segundos realmente tocados nesta reprodução: aos 20 s o servidor já manda o
   // título para o canal do Telegram (e o envio continua mesmo se a pessoa sair).
   const tocados = useRef({ total: 0, ultimo: -1, avisou: false });
@@ -714,7 +715,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   };
   useEffect(() => {
     tocados.current = { total: 0, ultimo: -1, avisou: false };
-    const fonte = state.item.addon?.key === "vision-telegram" ? "telegram" : pb.kind;
+    const fonte = doArquivo(state.item) ? "telegram" : pb.kind;
     const corpo = (extra: Record<string, unknown>) => ({
       sessionId: sessaoAviso, type: state.type, id: state.id, videoId: state.videoId,
       name: state.name, poster: state.poster, source: fonte, ...extra,
@@ -725,6 +726,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       void post("/api/playback/heartbeat", corpo({
         position: Math.floor(avisoRef.current.position()), duration: Math.floor(avisoRef.current.duration()),
         playing: !v.paused && !v.ended, watched: Math.floor(tocados.current.total), stream: state.item.stream, ref: state.item.ref,
+        audio: avisoRef.current.audio, original: avisoRef.current.original,
       })).catch(() => undefined);
     };
     avisarAgora.current = avisar;
@@ -964,11 +966,13 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
       const playable = r.streams.filter((s) => ["http", "hls"].includes(s.playback.kind) || (s.playback.kind === "torrent" && s.playback.url));
       const audio = state.item.audio;
       // O idioma que está tocando agora (trocado no painel ou não) segue no próximo:
-      // na mesma fonte, na melhor desse idioma ou, se ele só existe dentro do
-      // arquivo, na mesma fonte de novo (o player põe a faixa certa).
+      // na cópia já guardada no Telegram (começa na hora), na mesma fonte, na melhor
+      // desse idioma ou, se ele só existe dentro do arquivo, na mesma fonte de novo
+      // (o player põe a faixa certa).
       const l = idiomaAgora;
       const mesmaFonte = playable.filter((s) => !!binge && s.stream.behaviorHints?.bingeGroup === binge);
-      const pick = mesmaFonte.find((s) => !l || fonteTemIdioma(s, l))
+      const pick = playable.find((s) => doArquivo(s) && !!l && fonteTemIdioma(s, l))
+        || mesmaFonte.find((s) => !l || fonteTemIdioma(s, l))
         || idiomasDasFontes(r).find((x) => x.lang === l && playable.includes(x.item))?.item
         || mesmaFonte.find((s) => !audio || s.audio === audio)
         || (audio && r.audio && r.audio[audio] >= 0 ? r.streams[r.audio[audio]] : null)
@@ -1230,6 +1234,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   const escolherFaixaDoPainel = (id: string) => {
     if (!usaFaixasDoArquivo) { escolherFaixa(id); return; }
     const n = Number(id.slice(1));
+    const outra = idiomaDaFaixa(faixasArquivo[n]?.lingua, linguaOriginal);
+    if (outra && outra !== idiomaAgora && versaoGuardada(outra)) { escolherIdioma(outra); return; }
     if (trocarFaixaDoArquivo(n, `Áudio: ${tituloDaFaixa(faixasArquivo[n] ?? { lingua: "" }, n)}`)) {
       const l = idiomaDaFaixa(faixasArquivo[n]?.lingua, linguaOriginal);
       if (l) { setIdiomaAgora(l); lembrarIdioma(state.id, l); }
@@ -1255,6 +1261,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
 
   // O idioma do áudio que está tocando: o pedido; muda com a troca de faixa ou de idioma.
   const [idiomaAgora, setIdiomaAgora] = useState(idiomaPedido);
+  avisoRef.current.audio = idiomaDaFaixa(faixasArquivo[faixaTocando]?.lingua, linguaOriginal) || idiomaAgora;
+  avisoRef.current.original = linguaOriginal ?? "";
   // Conferir o áudio (uma vez por fonte): o arquivo diz o idioma de cada faixa.
   // Uma multiáudio começa na faixa padrão, que muitas vezes é outro idioma: aqui
   // ela passa sozinha para a pedida. E uma fonte que não tem o idioma pedido em
@@ -1322,6 +1330,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     const r = rotuloDoIdioma(lang);
     return { id: lang, titulo: r.titulo, detalhe: r.detalhe === "Áudio" ? undefined : r.detalhe, lingua: lang === "original" ? "" : lang };
   });
+  /** A cópia do Telegram toca cada idioma sem converter nada: é outra fonte, do mesmo arquivo. */
+  const versaoGuardada = (l: string) => listaDeIdiomas.some((x) => x.lang === l && x.item !== state.item && doArquivo(x.item));
   const escolherIdioma = (l: string) => {
     if (l === idiomaAgora) return;
     const achado = listaDeIdiomas.find((x) => x.lang === l);
@@ -1334,7 +1344,7 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     const nome = rotuloDoIdioma(l).titulo;
     setAjustes(false);
     // O arquivo já tem esse idioma (dual, multiáudio): troca só a faixa, na hora.
-    if (porFaixaDoIdioma(l, `Áudio: ${nome}`)) return;
+    if (!versaoGuardada(l) && porFaixaDoIdioma(l, `Áudio: ${nome}`)) return;
     // Outra fonte: responde na hora (fecha o painel, avisa) e troca do mesmo
     // ponto. Se o outro idioma não abrir logo, o player volta para este (voltarPara).
     const p = position();

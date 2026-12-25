@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -69,7 +70,7 @@ func (s *Signer) Describe(st stremio.Stream, o DescribeOptions) Playback {
 	case st.InfoHash != "":
 		return s.describeTorrent(strings.ToLower(st.InfoHash), st.FileIdx, st.Sources, st, o)
 	case strings.HasPrefix(st.URL, TelegramPrefix):
-		return s.describeTelegram(strings.TrimPrefix(st.URL, TelegramPrefix), o)
+		return s.describeTelegram(st.URL, o)
 	case strings.HasPrefix(strings.ToLower(st.URL), "magnet:"):
 		ih, trackers := ParseMagnet(st.URL)
 		if ih == "" {
@@ -91,14 +92,43 @@ func (s *Signer) Describe(st stremio.Stream, o DescribeOptions) Playback {
 }
 
 // TelegramPrefix marks a stream archived in Vision's Telegram channel
-// ("vision-telegram:<id>"): it plays from /api/stream/telegram/<id>.
+// ("vision-telegram:<id>", or "<id>:<n>" for its audio track n first): it
+// plays from /api/stream/telegram/<id>.
 const TelegramPrefix = "vision-telegram:"
 
-func (s *Signer) describeTelegram(id string, o DescribeOptions) Playback {
-	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+// TelegramURL names an archived video and which of its audio tracks plays.
+func TelegramURL(id int64, audio int) string {
+	u := TelegramPrefix + strconv.FormatInt(id, 10)
+	if audio > 0 {
+		u += ":" + strconv.Itoa(audio)
+	}
+	return u
+}
+
+// ParseTelegramURL reads what TelegramURL writes.
+func ParseTelegramURL(u string) (id int64, audio int, ok bool) {
+	rest, ok := strings.CutPrefix(u, TelegramPrefix)
+	if !ok {
+		return 0, 0, false
+	}
+	rest, track, has := strings.Cut(rest, ":")
+	id, err := strconv.ParseInt(rest, 10, 64)
+	if err == nil && has {
+		audio, err = strconv.Atoi(track)
+	}
+	return id, audio, err == nil && id > 0 && audio >= 0
+}
+
+func (s *Signer) describeTelegram(link string, o DescribeOptions) Playback {
+	id, audio, ok := ParseTelegramURL(link)
+	if !ok {
 		return Playback{Kind: KindUnsupported, Reason: "invalid archive id"}
 	}
-	u := s.Sign("/api/stream/telegram/"+id, url.Values{})
+	q := url.Values{}
+	if audio > 0 {
+		q.Set("audio", strconv.Itoa(audio))
+	}
+	u := s.Sign("/api/stream/telegram/"+strconv.FormatInt(id, 10), q)
 	pb := Playback{Kind: KindHTTP, URL: u, ProxyURL: u, DirectURL: u, WebReady: true}
 	if o.TranscodeEnabled {
 		pb.TranscodeURL = s.Sign("/api/stream/transcode", url.Values{"src": {u}})
@@ -352,6 +382,33 @@ func ParseInfo(st stremio.Stream) Info {
 	in.Dual = reDual.MatchString(text)
 	in.Filename = st.BehaviorHints.Filename
 	return in
+}
+
+// Dubbed tells whether the release has Portuguese audio: it says so, or it is
+// "dual áudio" and nothing points to another pair of languages (Hindi/English
+// releases also say "dual").
+func (in Info) Dubbed() bool {
+	if slices.Contains(in.Languages, "pt-BR") {
+		return true
+	}
+	return in.Dual && !slices.ContainsFunc(in.Languages, func(l string) bool {
+		return l != "en" && l != "pt" && l != "pt-BR-sub" && l != "multi"
+	})
+}
+
+// FirstAudio guesses the language of the first audio track of a release by its
+// name: "pt" for one only in Portuguese, AudioOriginal for one that names no
+// language. "" when it takes opening the file (dual and multi-audio, dubs in
+// other languages).
+func (in Info) FirstAudio() string {
+	other := slices.ContainsFunc(in.Languages, func(l string) bool { return l != "pt-BR" && l != "pt-BR-sub" })
+	switch {
+	case in.Dual || other:
+		return ""
+	case in.Dubbed():
+		return "pt"
+	}
+	return AudioOriginal
 }
 
 func parseSize(num, unit string) int64 {

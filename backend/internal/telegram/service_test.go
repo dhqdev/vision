@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/gotd/td/tg"
+	"github.com/gotd/td/tgerr"
 
 	"github.com/dhqdev/vision/backend/internal/mp4join"
 	"github.com/dhqdev/vision/backend/internal/ramfile"
@@ -36,6 +38,7 @@ type fakeClient struct {
 	block   chan struct{} // when set, Upload waits on it (or on ctx)
 	uploads []sentVideo
 	failAt  int // when > 0, that upload (1st, 2nd...) fails
+	failErr error
 }
 
 func newFake() *fakeClient { return &fakeClient{msgs: map[int64][]byte{}, next: 100} }
@@ -73,7 +76,7 @@ func (f *fakeClient) Upload(ctx context.Context, v Video) (Uploaded, error) {
 	defer f.mu.Unlock()
 	f.uploads = append(f.uploads, sentVideo{v, d, string(thumb)})
 	if f.failAt > 0 && len(f.uploads) == f.failAt {
-		return Uploaded{}, errors.New("upload refused")
+		return Uploaded{}, cmp.Or(f.failErr, errors.New("upload refused"))
 	}
 	f.next++
 	f.msgs[f.next] = b
@@ -283,9 +286,8 @@ func TestArchiveAndPlay(t *testing.T) {
 	if u := fc.uploads[len(fc.uploads)-1]; u.Width != 1920 || u.Height != 800 || u.Name != "Série T2E5.mp4" || u.thumb != "jpg" {
 		t.Fatalf("uploaded = %+v", u)
 	}
-	a, ok := s.Archived(ctx, "series", "tt9:2:5")
-	if !ok || a.MessageID != 101 || a.SizeBytes != int64(len(video)) {
-		t.Fatalf("archived = %+v %v", a, ok)
+	if l := s.Copies(ctx, "series", "tt9:2:5"); len(l) != 1 || l[0].MessageID != 101 || l[0].SizeBytes != int64(len(video)) {
+		t.Fatalf("copies = %+v", l)
 	}
 
 	// Playback with Range.
@@ -324,7 +326,6 @@ func TestArchiveAndPlay(t *testing.T) {
 
 	// Deleted from the channel: it goes back to the queue and is sent again.
 	_ = fc.Delete(ctx, 101)
-	_ = st.SetTelegramFileSize(ctx, f.ID, 0)
 	resp, _ = http.Get(srv.URL)
 	resp.Body.Close()
 	if resp.StatusCode != 404 {
@@ -343,8 +344,8 @@ func TestArchiveAndPlay(t *testing.T) {
 	if resp.StatusCode != 503 {
 		t.Fatalf("off = %d", resp.StatusCode)
 	}
-	if _, ok := s.Archived(ctx, "series", "tt9:2:5"); ok {
-		t.Fatal("archived while off")
+	if l := s.Copies(ctx, "series", "tt9:2:5"); len(l) != 0 {
+		t.Fatal("offered while off")
 	}
 
 	sum, err := s.Summary(ctx)
@@ -403,7 +404,7 @@ func TestBotMenu(t *testing.T) {
 	s, st := newService(t, fc)
 	ctx := context.Background()
 	f, _, _ := st.QueueTelegramFile(ctx, &store.TelegramFile{ContentID: "movie:tt3", ItemType: "movie", ItemID: "tt3", VideoID: "tt3", Title: "Filme 3", Category: "Filmes", Source: "{}"})
-	_ = st.FinishTelegramFile(ctx, f.ID, []store.TelegramPart{{MessageID: 55, Size: 10}}, 1, 1, 1)
+	_ = st.FinishTelegramFile(ctx, f.ID, store.TelegramUpload{Parts: []store.TelegramPart{{MessageID: 55, Size: 10}}, Width: 1, Height: 1, Duration: 1})
 
 	var mu sync.Mutex
 	calls := []string{}
@@ -676,7 +677,7 @@ func TestOldPartsPlayAndAreRedone(t *testing.T) {
 	if _, err := st.ClaimNextTelegramFile(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.FinishTelegramFile(ctx, f.ID, parts, 1920, 800, 5400); err != nil {
+	if err := st.FinishTelegramFile(ctx, f.ID, store.TelegramUpload{Parts: parts, Width: 1920, Height: 800, Duration: 5400}); err != nil {
 		t.Fatal(err)
 	}
 	old, _ := st.GetTelegramFile(ctx, f.ID)
@@ -809,5 +810,29 @@ func TestTooBigIsMadeAgain(t *testing.T) {
 	defer fc.mu.Unlock()
 	if !slices.Equal(tries, []int{0, 1, 2}) || len(got.Parts) != 4 || len(fc.msgs) != 4 || len(fc.deleted) != 2 {
 		t.Fatalf("tries %v, %d parts, %d in the channel, deleted %v", tries, len(got.Parts), len(fc.msgs), fc.deleted)
+	}
+}
+
+// Following who watches, the upload may take so long that Telegram forgets the
+// first pieces: the video goes again at once, without waiting for anybody.
+func TestForgottenPiecesAreSentAgain(t *testing.T) {
+	if !tgerr.Is(tgerr.New(400, "FILE_PART_7_MISSING"), partMissing) {
+		t.Fatal("this is not how Telegram says it")
+	}
+	fc := newFake()
+	fc.failAt, fc.failErr = 1, fmt.Errorf("publicar no canal: %w", errPartsGone)
+	s, st := newService(t, fc)
+	var alone []bool
+	made := s.prepare
+	s.prepare = func(ctx context.Context, f *store.TelegramFile, o PrepareOptions) (*Prepared, error) {
+		alone = append(alone, o.Alone)
+		return made(ctx, f, o)
+	}
+	s.Start()
+	ctx := context.Background()
+	f, _, _ := s.Enqueue(ctx, Request{ItemType: "movie", ItemID: "tt12", Title: "Devagar", Source: json.RawMessage(`{"url":"x"}`)})
+	waitFor(t, "upload", func() bool { return statusOf(st, f.ID) == store.TelegramDone })
+	if !slices.Equal(alone, []bool{false, true}) {
+		t.Fatalf("made with Alone = %v", alone)
 	}
 }

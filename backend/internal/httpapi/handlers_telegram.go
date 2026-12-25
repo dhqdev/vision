@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 
 	"github.com/dhqdev/vision/backend/internal/aggregator"
@@ -100,6 +101,7 @@ func (s *Server) handleTelegramArchive(w http.ResponseWriter, r *http.Request) {
 		Title    string          `json:"title"`
 		Category string          `json:"category"`
 		Poster   string          `json:"poster"`
+		Original string          `json:"original"` // the title's own language, when known
 		Stream   json.RawMessage `json:"stream"`
 	}
 	if err := readJSON(r, &in); err != nil {
@@ -108,7 +110,7 @@ func (s *Server) handleTelegramArchive(w http.ResponseWriter, r *http.Request) {
 	}
 	f, queued, err := s.Telegram.Enqueue(r.Context(), telegram.Request{
 		ItemType: in.Type, ItemID: in.ID, VideoID: in.VideoID, Title: in.Title, Category: in.Category,
-		Poster: in.Poster, Source: in.Stream, CreatedBy: principal(r).Email,
+		Poster: in.Poster, Original: languageCode(in.Original), Source: in.Stream, CreatedBy: principal(r).Email,
 	})
 	if errors.Is(err, telegram.ErrDisabled) {
 		writeError(w, r, http.StatusServiceUnavailable, "telegram_off", err.Error())
@@ -123,6 +125,16 @@ func (s *Server) handleTelegramArchive(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusAccepted
 	}
 	writeJSON(w, status, map[string]any{"file": f, "queued": queued})
+}
+
+var reLanguage = regexp.MustCompile(`^[a-z]{2,3}$`)
+
+// languageCode keeps a language as TMDB writes it ("en", "ja"...), or "".
+func languageCode(l string) string {
+	if !reLanguage.MatchString(l) {
+		return ""
+	}
+	return l
 }
 
 func telegramID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -175,15 +187,49 @@ func (s *Server) handleTelegramStream(w http.ResponseWriter, r *http.Request) {
 	s.Telegram.ServeFile(w, r, id)
 }
 
-// telegramStream is the archived copy offered first in the list of sources.
-func (s *Server) telegramStream(r *http.Request, typ, videoID string, opts streaming.DescribeOptions) *StreamItem {
+// telegramStreams are the archived copies of a video, offered first in the
+// list of sources: one item for each audio version a copy plays (the dub, the
+// original audio), so the viewer's own is chosen and starts without converting.
+func (s *Server) telegramStreams(r *http.Request, typ, videoID string, opts streaming.DescribeOptions) []StreamItem {
 	if s.Telegram == nil {
 		return nil
 	}
-	f, ok := s.Telegram.Archived(r.Context(), typ, videoID)
-	if !ok {
-		return nil
+	var out []StreamItem
+	for _, f := range s.Telegram.Copies(r.Context(), typ, videoID) {
+		if len(f.Audio) == 0 {
+			// Sent before the language was kept and not learnt yet: the last choice.
+			it := s.telegramItem(&f, 0, opts)
+			it.Score = 1
+			out = append(out, it)
+			continue
+		}
+		original := f.AudioTrack(store.AudioOriginal)
+		for n, code := range f.Audio {
+			it := s.telegramItem(&f, n, opts)
+			it.Score = float64(1000 - len(out))
+			if code != store.AudioOriginal {
+				it.Info.Languages = []string{code}
+			}
+			if code == "pt" {
+				it.Info.Languages = []string{"pt-BR"}
+				it.Audio, it.Lang, it.Langs = audioDubbed, "pt-BR", []string{"pt-BR"}
+				out = append(out, it)
+				if n != original {
+					continue
+				}
+			}
+			it.Audio, it.Lang, it.Langs = audioSubbed, code, it.Info.Languages
+			if n == original {
+				it.Lang = "original"
+			}
+			out = append(out, it)
+		}
 	}
+	return out
+}
+
+// telegramItem is an archived copy playing its audio track n.
+func (s *Server) telegramItem(f *store.TelegramFile, n int, opts streaming.DescribeOptions) StreamItem {
 	quality := ""
 	switch h := max(f.Height, f.Width*9/16); {
 	case h >= 2000:
@@ -202,16 +248,33 @@ func (s *Server) telegramStream(r *http.Request, typ, videoID string, opts strea
 	if f.SizeBytes > 0 {
 		title += fmt.Sprintf(" · %.1f GB", float64(f.SizeBytes)/(1<<30))
 	}
-	st := stremio.Stream{Name: "Vision\nArquivo", Title: title, URL: streaming.TelegramPrefix + strconv.FormatInt(f.ID, 10)}
+	st := stremio.Stream{Name: "Vision\nArquivo", Title: title, URL: streaming.TelegramURL(f.ID, n)}
 	st.BehaviorHints.Filename = "video.mp4"
-	pb := s.Signer.Describe(st, opts)
 	info := streaming.ParseInfo(st)
-	info.Size, info.Provider = f.SizeBytes, "Telegram"
+	info.Size, info.Provider, info.Languages, info.Dual = f.SizeBytes, "Telegram", nil, false
 	if quality != "" {
 		info.Quality = quality
 	}
-	return &StreamItem{
-		Addon:  aggregator.AddonRef{Key: "vision-telegram", ID: "vision.telegram", Name: "Arquivo do Vision"},
-		Stream: st, Playback: pb, Info: info, Playable: true, Score: 1000,
+	return StreamItem{
+		Addon:  aggregator.AddonRef{Key: telegramKey, ID: "vision.telegram", Name: "Arquivo do Vision"},
+		Stream: st, Playback: s.Signer.Describe(st, opts), Info: info, Playable: true,
 	}
+}
+
+// watchedVersion is the audio version of a title being watched, as the archive
+// names it: what the player says, else what the source says of itself.
+func watchedVersion(reported string, stream json.RawMessage) string {
+	if reported == "pt" {
+		return "pt-BR"
+	}
+	if reported == "pt-BR" || reported == store.AudioOriginal || knownLang(reported) {
+		return reported
+	}
+	var st stremio.Stream
+	if json.Unmarshal(stream, &st) != nil {
+		return store.AudioOriginal
+	}
+	it := StreamItem{Info: streaming.ParseInfo(st)}
+	it.Audio = audioOf(it.Info, "")
+	return langOf(it)
 }

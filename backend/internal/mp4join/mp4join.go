@@ -1005,6 +1005,112 @@ func writeElst(es []elstEntry) []byte {
 	return b
 }
 
+// AudioFirst is the same film with audio track n (0 is the first one) before
+// the other audio tracks and marked as the one to play. Browsers and TVs play
+// the first audio track, or the marked one, and do not let the viewer choose:
+// this way each version (the dub, the original audio) plays as it is, without
+// converting anything. Only the header changes, never its size.
+func (l *Layout) AudioFirst(n int) (*Layout, error) {
+	if n <= 0 {
+		return l, nil
+	}
+	kids, start, err := moovKids(l.Header)
+	if err != nil {
+		return nil, err
+	}
+	var audio []int // which of kids are audio tracks
+	for i, k := range kids {
+		if string(k[4:8]) != "trak" {
+			continue
+		}
+		b, err := parseBoxes(k)
+		if err != nil {
+			return nil, err
+		}
+		if h := b[0].path("mdia", "hdlr"); h != nil && len(h.data) >= 12 && string(h.data[8:12]) == "soun" {
+			audio = append(audio, i)
+		}
+	}
+	if n >= len(audio) {
+		return nil, bad("não há a faixa de áudio %d", n+1)
+	}
+	order := append([]int{audio[n]}, append(append([]int{}, audio[:n]...), audio[n+1:]...)...)
+	header := append(make([]byte, 0, len(l.Header)), l.Header[:start]...)
+	next := 0
+	for i, k := range kids {
+		if next == len(audio) || i != audio[next] {
+			header = append(header, k...)
+			continue
+		}
+		at := len(header)
+		header = append(header, kids[order[next]]...)
+		if err := markTrack(header[at:], next == 0); err != nil {
+			return nil, err
+		}
+		next++
+	}
+	out := *l
+	out.Header = append(header, l.Header[len(header):]...)
+	return &out, nil
+}
+
+// moovKids cuts the boxes inside the moov of a header, each one whole, and
+// says where the first starts.
+func moovKids(header []byte) (kids [][]byte, start int, err error) {
+	next := func(b []byte) (size, hdr int, err error) {
+		if len(b) < 8 {
+			return 0, 0, bad("caixa cortada")
+		}
+		size, hdr = int(binary.BigEndian.Uint32(b)), 8
+		if size == 1 && len(b) >= 16 {
+			size, hdr = int(binary.BigEndian.Uint64(b[8:])), 16
+		}
+		if size < hdr || size > len(b) {
+			return 0, 0, bad("caixa %q com tamanho inválido", b[4:8])
+		}
+		return size, hdr, nil
+	}
+	for off := 0; off < len(header); {
+		size, hdr, err := next(header[off:])
+		if err != nil {
+			return nil, 0, err
+		}
+		if string(header[off+4:off+8]) != "moov" {
+			off += size
+			continue
+		}
+		start = off + hdr
+		for b := header[start : off+size]; len(b) > 0; {
+			n, _, err := next(b)
+			if err != nil {
+				return nil, 0, err
+			}
+			kids, b = append(kids, b[:n]), b[n:]
+		}
+		return kids, start, nil
+	}
+	return nil, 0, bad("cabeçalho sem moov")
+}
+
+// markTrack turns on or off the "enabled" flag of a trak: among tracks that
+// replace each other, players that look at it play the enabled one.
+func markTrack(trak []byte, on bool) error {
+	b, err := parseBoxes(trak)
+	if err != nil {
+		return err
+	}
+	tkhd := b[0].child("tkhd")
+	if tkhd == nil || len(tkhd.data) < 4 {
+		return bad("trilha sem tkhd")
+	}
+	if on {
+		tkhd.data[3] |= 1
+	} else {
+		tkhd.data[3] &^= 1
+	}
+	return nil
+}
+
 // ReadAt writes bytes [off, off+n) of the joined file to w; part reads
 // a stretch of one part.
 func (l *Layout) ReadAt(off, n int64, w io.Writer, part func(index int, off, n int64, w io.Writer) error) error {

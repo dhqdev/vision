@@ -1,10 +1,13 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -15,8 +18,12 @@ const (
 	TelegramDone     = "concluido"
 	TelegramFailed   = "falhou"
 	telegramFileCols = `id, content_id, item_type, item_id, video_id, title, category, season, episode, poster, source, status, error,
-		size_bytes, message_id, width, height, duration, created_by, created_at, updated_at, parts`
+		size_bytes, message_id, width, height, duration, created_by, created_at, updated_at, parts, audio, all_audio, original, tries`
 )
+
+// AudioOriginal stands for the title's own audio in TelegramFile.Audio when
+// the file does not say which language it is.
+const AudioOriginal = "original"
 
 // TelegramFile is a video archived (or queued) in the Telegram channel.
 type TelegramFile struct {
@@ -44,6 +51,38 @@ type TelegramFile struct {
 	// Parts of a video bigger than the Telegram limit, in order (empty: one
 	// message, MessageID with SizeBytes). MessageID is then the first part.
 	Parts []TelegramPart `json:"parts,omitempty"`
+	// Audio languages of the tracks, in order: "pt", "en"... or AudioOriginal.
+	// Empty in the videos sent before it was kept (one track, language unknown).
+	Audio []string `json:"audio,omitempty"`
+	// AllAudio: it has the dub and the original audio its source had. The old
+	// ones only have the first track.
+	AllAudio bool `json:"-"`
+	// Original language of the title (ISO 639-1), when it is known.
+	Original string `json:"original,omitempty"`
+	// Tries is how many times in a row it could not be sent.
+	Tries int `json:"-"`
+}
+
+// AudioTrack is the audio track that plays a version of the title: "pt-BR"
+// (dubbed), "original" or another language ("es"...). -1: it has none.
+func (f *TelegramFile) AudioTrack(version string) int {
+	want := version
+	switch version {
+	case "pt-BR":
+		want = "pt"
+	case AudioOriginal:
+		if i := slices.Index(f.Audio, AudioOriginal); i >= 0 {
+			return i
+		}
+		if want = f.Original; want == "" {
+			// Not known: English, or whatever is not the dub.
+			if i := slices.Index(f.Audio, "en"); i >= 0 {
+				return i
+			}
+			return slices.IndexFunc(f.Audio, func(l string) bool { return l != "pt" })
+		}
+	}
+	return slices.Index(f.Audio, want)
 }
 
 // TelegramPart is one message of a video sent in parts.
@@ -81,9 +120,9 @@ func (f *TelegramFile) Pieces() []TelegramPart {
 func scanTelegramFile(row interface{ Scan(...any) error }) (*TelegramFile, error) {
 	var f TelegramFile
 	var c, u int64
-	var parts string
+	var parts, audio string
 	err := row.Scan(&f.ID, &f.ContentID, &f.ItemType, &f.ItemID, &f.VideoID, &f.Title, &f.Category, &f.Season, &f.Episode, &f.Poster, &f.Source,
-		&f.Status, &f.Error, &f.SizeBytes, &f.MessageID, &f.Width, &f.Height, &f.Duration, &f.CreatedBy, &c, &u, &parts)
+		&f.Status, &f.Error, &f.SizeBytes, &f.MessageID, &f.Width, &f.Height, &f.Duration, &f.CreatedBy, &c, &u, &parts, &audio, &f.AllAudio, &f.Original, &f.Tries)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -93,6 +132,9 @@ func scanTelegramFile(row interface{ Scan(...any) error }) (*TelegramFile, error
 	f.CreatedAt, f.UpdatedAt = msToTime(c), msToTime(u)
 	if parts != "" {
 		_ = json.Unmarshal([]byte(parts), &f.Parts)
+	}
+	if audio != "" {
+		f.Audio = strings.Split(audio, ",")
 	}
 	return &f, nil
 }
@@ -110,9 +152,9 @@ func (s *Store) QueueTelegramFile(ctx context.Context, f *TelegramFile) (*Telegr
 	now := nowMs()
 	switch {
 	case errors.Is(err, ErrNotFound):
-		res, err := tx.ExecContext(ctx, `INSERT INTO telegram_files (content_id, item_type, item_id, video_id, title, category, season, episode, poster, source, status, created_by, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			f.ContentID, f.ItemType, f.ItemID, f.VideoID, f.Title, f.Category, f.Season, f.Episode, f.Poster, f.Source, TelegramPending, f.CreatedBy, now, now)
+		res, err := tx.ExecContext(ctx, `INSERT INTO telegram_files (content_id, item_type, item_id, video_id, title, category, season, episode, poster, source, status, created_by, created_at, updated_at, original)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			f.ContentID, f.ItemType, f.ItemID, f.VideoID, f.Title, f.Category, f.Season, f.Episode, f.Poster, f.Source, TelegramPending, f.CreatedBy, now, now, f.Original)
 		if err != nil {
 			return nil, false, err
 		}
@@ -127,8 +169,8 @@ func (s *Store) QueueTelegramFile(ctx context.Context, f *TelegramFile) (*Telegr
 	case old.Status == TelegramDone || old.Status == TelegramSending || old.Status == TelegramPending:
 		return old, false, nil
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE telegram_files SET source = ?, title = ?, category = ?, poster = ?, status = ?, error = '', updated_at = ? WHERE id = ?`,
-		f.Source, f.Title, f.Category, f.Poster, TelegramPending, now, old.ID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE telegram_files SET source = ?, title = ?, category = ?, poster = ?, original = ?, status = ?, error = '', updated_at = ? WHERE id = ?`,
+		f.Source, f.Title, f.Category, f.Poster, cmp.Or(f.Original, old.Original), TelegramPending, now, old.ID); err != nil {
 		return nil, false, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -138,22 +180,39 @@ func (s *Store) QueueTelegramFile(ctx context.Context, f *TelegramFile) (*Telegr
 	return got, err == nil, err
 }
 
-// HasTelegramFile reports whether a video already has a row (any status).
-func (s *Store) HasTelegramFile(ctx context.Context, contentID string) bool {
-	var n int
-	err := s.ro.QueryRowContext(ctx, `SELECT 1 FROM telegram_files WHERE content_id = ? LIMIT 1`, contentID).Scan(&n)
-	return err == nil
-}
-
 // GetTelegramFile loads one row.
 func (s *Store) GetTelegramFile(ctx context.Context, id int64) (*TelegramFile, error) {
 	return scanTelegramFile(s.ro.QueryRowContext(ctx, `SELECT `+telegramFileCols+` FROM telegram_files WHERE id = ?`, id))
 }
 
-// ArchivedFor returns the archived copy of a video (ErrNotFound when none).
-func (s *Store) ArchivedFor(ctx context.Context, itemType, videoID string) (*TelegramFile, error) {
-	return scanTelegramFile(s.ro.QueryRowContext(ctx, `SELECT `+telegramFileCols+` FROM telegram_files
-		WHERE item_type = ? AND video_id = ? AND status = ? AND message_id > 0 ORDER BY updated_at DESC LIMIT 1`, itemType, videoID, TelegramDone))
+// TelegramCopies returns the rows of a video, whatever their status, the best
+// picture first: a title may have a dubbed copy and one in the original audio.
+func (s *Store) TelegramCopies(ctx context.Context, itemType, videoID string) ([]TelegramFile, error) {
+	return s.queryTelegramFiles(ctx, `SELECT `+telegramFileCols+` FROM telegram_files
+		WHERE item_type = ? AND video_id = ? ORDER BY height DESC, updated_at DESC, id DESC LIMIT 20`, itemType, videoID)
+}
+
+// TelegramWithoutAudio returns the archived videos whose audio language is not
+// known, most recent first, and was looked for less than tries times.
+func (s *Store) TelegramWithoutAudio(ctx context.Context, tries int) ([]TelegramFile, error) {
+	return s.queryTelegramFiles(ctx, `SELECT `+telegramFileCols+` FROM telegram_files
+		WHERE status = ? AND message_id > 0 AND audio = '' AND tries < ? ORDER BY updated_at DESC, id DESC`, TelegramDone, tries)
+}
+
+// SetTelegramAudio records the audio languages of an archived video, or one
+// more try when they could not be found (none). Its place in the lists stays.
+func (s *Store) SetTelegramAudio(ctx context.Context, id int64, audio []string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET audio = ?, tries = CASE WHEN ? = '' THEN tries + 1 ELSE 0 END WHERE id = ?`,
+		strings.Join(audio, ","), strings.Join(audio, ","), id)
+	return err
+}
+
+// TelegramDuplicates returns the archived videos of the titles that have more
+// than one copy, the copies of a title together.
+func (s *Store) TelegramDuplicates(ctx context.Context) ([]TelegramFile, error) {
+	return s.queryTelegramFiles(ctx, `SELECT `+telegramFileCols+` FROM telegram_files WHERE status = ? AND message_id > 0
+		AND (item_type, video_id) IN (SELECT item_type, video_id FROM telegram_files WHERE status = ? AND message_id > 0 GROUP BY item_type, video_id HAVING COUNT(1) > 1)
+		ORDER BY item_type, video_id, id`, TelegramDone, TelegramDone)
 }
 
 // ListTelegramFiles returns rows with one of the statuses, most recently changed first.
@@ -278,23 +337,75 @@ func (s *Store) ResetSendingTelegramFiles(ctx context.Context) error {
 	return err
 }
 
-// FinishTelegramFile records a successful upload: the messages of the video
-// in order (more than one when it went in parts).
-func (s *Store) FinishTelegramFile(ctx context.Context, id int64, parts []TelegramPart, width, height, duration int) error {
-	if len(parts) == 0 {
+// TelegramUpload is a video that was sent: its messages in order (more than
+// one when it went in parts) and what is in it.
+type TelegramUpload struct {
+	Parts    []TelegramPart
+	Audio    []string // see TelegramFile
+	AllAudio bool
+	Width    int
+	Height   int
+	Duration int
+}
+
+// FinishTelegramFile records a successful upload.
+func (s *Store) FinishTelegramFile(ctx context.Context, id int64, u TelegramUpload) error {
+	if len(u.Parts) == 0 {
 		return errors.New("upload without messages")
 	}
 	var size int64
-	for _, p := range parts {
+	for _, p := range u.Parts {
 		size += p.Size
 	}
 	list := ""
-	if len(parts) > 1 {
-		b, _ := json.Marshal(parts)
+	if len(u.Parts) > 1 {
+		b, _ := json.Marshal(u.Parts)
 		list = string(b)
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET status = ?, error = '', message_id = ?, size_bytes = ?, parts = ?, width = ?, height = ?, duration = ?, updated_at = ? WHERE id = ?`,
-		TelegramDone, parts[0].MessageID, size, list, width, height, duration, nowMs(), id)
+	res, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET status = ?, error = '', message_id = ?, size_bytes = ?, parts = ?, audio = ?, all_audio = ?, width = ?, height = ?, duration = ?, tries = 0, updated_at = ? WHERE id = ?`,
+		TelegramDone, u.Parts[0].MessageID, size, list, strings.Join(u.Audio, ","), u.AllAudio, u.Width, u.Height, u.Duration, nowMs(), id)
+	return affected(res, err)
+}
+
+// ReplaceTelegramFile removes the row of a copy that id made useless and, when
+// that was the first copy of the title, gives id its content id and name.
+func (s *Store) ReplaceTelegramFile(ctx context.Context, id int64, old *TelegramFile) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM telegram_files WHERE id = ?`, old.ID); err != nil {
+		return err
+	}
+	if old.ContentID == old.ItemType+":"+old.VideoID {
+		if _, err := tx.ExecContext(ctx, `UPDATE telegram_files SET content_id = ?, title = ? WHERE id = ?`, old.ContentID, old.Title, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// RetryTelegramFile puts a row back in the queue, as if never tried.
+func (s *Store) RetryTelegramFile(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET status = ?, error = '', tries = 0, updated_at = ? WHERE id = ?`, TelegramPending, nowMs(), id)
+	return affected(res, err)
+}
+
+// FailTelegramFile records an upload that could not be done.
+func (s *Store) FailTelegramFile(ctx context.Context, id int64, errText string) error {
+	if err := s.SetTelegramFileStatus(ctx, id, TelegramFailed, errText); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET tries = tries + 1 WHERE id = ?`, id)
+	return err
+}
+
+// LostTelegramFile puts back in the queue a video whose messages are gone from
+// the channel: until it is there again, there is nothing to play.
+func (s *Store) LostTelegramFile(ctx context.Context, id int64, note string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET status = ?, error = ?, message_id = 0, size_bytes = 0, parts = '', updated_at = ? WHERE id = ?`,
+		TelegramPending, note, nowMs(), id)
 	return affected(res, err)
 }
 
@@ -305,12 +416,6 @@ func (s *Store) SetTelegramFileStatus(ctx context.Context, id int64, status, err
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET status = ?, error = ?, updated_at = ? WHERE id = ?`, status, errText, nowMs(), id)
 	return affected(res, err)
-}
-
-// SetTelegramFileSize records the size before the upload starts.
-func (s *Store) SetTelegramFileSize(ctx context.Context, id, size int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE telegram_files SET size_bytes = ?, updated_at = ? WHERE id = ?`, size, nowMs(), id)
-	return err
 }
 
 // DeleteTelegramFile removes a row.

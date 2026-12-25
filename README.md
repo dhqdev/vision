@@ -228,10 +228,15 @@ servidor; o painel só mostra uma pista (ex. `123456789:••••abcd`).
 
 Depois, o super admin toca em **Guardar no Telegram** numa fonte (ou o servidor
 guarda sozinho o que as pessoas assistem): o vídeo é baixado, preparado (MP4
-que começa rápido) e enviado ao canal. Ele aparece como a fonte "Vision ·
-Telegram" e toca direto do canal, com avanço e retrocesso. O bot também
-responde `/catalogo` no canal.
+que começa rápido) e enviado ao canal. Da próxima vez que alguém abrir o
+título, ele toca direto do canal, com avanço e retrocesso, sem baixar a fonte
+de novo. O bot também responde `/catalogo` no canal.
 
+- **Dublado e original na mesma cópia:** quando a fonte tem os dois áudios, os
+  dois vão no vídeo, cada um com o seu idioma, e cada pessoa ouve o que
+  prefere sem converter nada. Se a fonte só tinha um e alguém assiste ao outro,
+  esse ganha uma cópia também; quando chega uma que tem todos, as repetidas
+  saem do canal. As cópias antigas (uma faixa só) descobrem o idioma sozinhas.
 - **Fila de um por vez:** só um vídeo é preparado e enviado de cada vez; os
   outros esperam a vez, na ordem em que entraram (o painel mostra a posição).
 - **Vídeo maior que 2 GB:** vai em partes cortadas por tempo, na mesma
@@ -426,12 +431,16 @@ O Vision não grava filme, série ou pedaço de vídeo no disco do servidor em
 nenhum momento:
 
 - **Torrent**: os pedaços ficam na memória só enquanto servem para o que está
-  tocando (até `VISION_TORRENT_MEMORY` no total) e são trocados pelos próximos.
-  Voltar para bem antes baixa aquele trecho de novo.
+  tocando e são trocados pelos próximos. São uns 160 MB para um filme e mais
+  96 MB para cada outro assistido ao mesmo tempo (até `VISION_TORRENT_MEMORY`),
+  e a memória é devolvida quando a pessoa para de assistir. Voltar para bem
+  antes baixa aquele trecho de novo.
 - **iPhone, iPad e Safari**: a conversão (HLS) fica na memória, de 48 a 160 MB
   por pessoa assistindo, e o ffmpeg espera quando está adiantado.
 - **Telegram**: o vídeo vai para o canal enquanto é preparado, em pedaços de
-  512 KB; o que já foi enviado sai da memória na hora.
+  512 KB; o que já foi enviado sai da memória na hora. De um torrent, a cópia
+  acompanha quem está assistindo, um pouco à frente: cada trecho é baixado uma
+  vez só e serve para os dois.
 - **Sobras**: ao iniciar e a cada 10 minutos o servidor apaga os filmes que
   versões antigas (até a 0.33) deixaram no volume. O banco, a chave e qualquer
   outro arquivo da pasta ficam como estão. `VISION_TORRENT_MAX_CACHE` e
@@ -478,7 +487,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_ALLOW_LOOPBACK` | `false` | permite `127.0.0.1` (só para desenvolvimento) |
 | `VISION_TORRENT_ENABLED` | `true` | motor BitTorrent |
 | `VISION_TORRENT_PORT` | `42069` | porta TCP/UDP dos peers |
-| `VISION_TORRENT_MEMORY` | `auto` | memória para os pedaços do que está tocando (somando todos); `auto` usa 1/10 da memória, entre 128 MB e 1 GB |
+| `VISION_TORRENT_MEMORY` | `auto` | o máximo de memória para os pedaços do que está tocando (somando todos; um filme usa uns 160 MB); `auto` usa 1/16 da memória, entre 128 e 512 MB |
 | `VISION_TORRENT_IDLE_TIMEOUT` | `5m` | fecha torrents parados |
 | `VISION_TORRENT_META_TIMEOUT` | `60s` | espera pelos metadados de um magnet |
 | `VISION_TORRENT_MAX_CONNS` | `55` | conexões por torrent |

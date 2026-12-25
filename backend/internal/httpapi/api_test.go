@@ -115,7 +115,7 @@ type testAPI struct {
 	cfg    *config.Config
 }
 
-func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAPI {
+func newTestAPI(t *testing.T, defaults []string, allowRegistration bool, more ...func(*Deps)) *testAPI {
 	t.Helper()
 	// On disk, like in production: reads and writes use separate connections.
 	st, err := store.Open(filepath.Join(t.TempDir(), "vision.db"))
@@ -144,13 +144,17 @@ func newTestAPI(t *testing.T, defaults []string, allowRegistration bool) *testAP
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(Deps{
+	deps := Deps{
 		Config: cfg, Store: st, Auth: authSvc, Router: router, Push: notifier,
 		Addons: addonSvc, Agg: agg,
 		Library: library.New(st), Client: client, Signer: signer,
 		Proxy: streaming.NewProxy(netguard.NewClient(policy, 0), signer), Subtitles: streaming.NewSubtitleConverter(netguard.NewClient(policy, 10*time.Second)),
 		Log: log, StartedAt: time.Now(),
-	})
+	}
+	for _, f := range more {
+		f(&deps)
+	}
+	h := New(deps)
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return &testAPI{t: t, srv: srv, store: st, auth: authSvc, addons: addonSvc, router: router, agg: agg, cfg: cfg}

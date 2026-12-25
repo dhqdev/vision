@@ -14,6 +14,7 @@
 package telegram
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,6 +39,13 @@ var ErrGone = errors.New("o vídeo não está mais no canal do Telegram")
 
 // ErrDisabled is returned while the archive is off or not configured.
 var ErrDisabled = errors.New("arquivo do Telegram desligado")
+
+// errPartsGone means Telegram no longer had the first pieces of a video when
+// the last one arrived: it keeps them only for some time.
+var errPartsGone = errors.New("o envio demorou e o Telegram descartou o começo do vídeo")
+
+// partMissing is how Telegram says it (FILE_PART_7_MISSING: 7 is the argument).
+const partMissing = "FILE_PART_MISSING"
 
 // Video is an upload. The file may still be being made: it is read as it
 // comes, and Ready is asked about the rest once all of it was sent.
@@ -82,16 +90,17 @@ type PreparedPart struct {
 // one message (each part a video that plays alone, cut by time). It never
 // touches the disk.
 type Prepared struct {
-	Count    int   // parts, as planned
-	Size     int64 // about how many bytes in all (0: unknown)
+	Count    int      // parts, as planned
+	Size     int64    // about how many bytes in all (0: unknown)
+	Audio    []string // languages of its audio tracks (see store.TelegramFile)
 	Width    int
 	Height   int
 	Duration float64
 	// Next returns the parts in order, then io.EOF.
 	Next func(ctx context.Context) (*PreparedPart, error)
 	// Finish says whether the video is whole after the last part was sent. It
-	// returns the film as one MP4 over the parts (nil with one part): kept so
-	// the first play does not read the parts' headers from Telegram.
+	// returns the film as one MP4 over the parts: kept so the first play does
+	// not read their headers from Telegram (nil: it will).
 	Finish func(ctx context.Context) (*mp4join.Layout, error)
 	Close  func()
 }
@@ -104,6 +113,9 @@ type PrepareOptions struct {
 	// Original goes to the source of the row even when the video could be
 	// taken from the channel (old parts being redone).
 	Original bool
+	// Alone does not wait for who is watching the same source: it went too
+	// slowly and Telegram let go of what had been sent (errPartsGone).
+	Alone bool
 }
 
 // Preparer starts making the stream saved with the row into MP4.
@@ -135,7 +147,9 @@ type SettingsPatch struct {
 const settingsKey = "telegram_settings"
 
 func defaultSettings() Settings {
-	return Settings{Enabled: true, Auto: true, Bot: true, WatchLimitMbps: 20}
+	// With no cap at all, a film nobody is watching any more would go as fast
+	// as the network allows, which takes the whole CPU of a small server.
+	return Settings{Enabled: true, Auto: true, Bot: true, LimitMbps: 50, WatchLimitMbps: 20}
 }
 
 // Config of the service.
@@ -177,7 +191,9 @@ type Service struct {
 	wake        chan struct{}
 	pollEvery   time.Duration
 	watchingNow func(ctx context.Context) bool
-	joined      joinedCache
+	linguist    Linguist
+	reads       map[int64]*fileReads
+	layouts     layoutCache
 }
 
 type progress struct {
@@ -299,11 +315,30 @@ func (s *Service) startLocked() {
 	go func() {
 		defer close(s.done)
 		var wg sync.WaitGroup
-		wg.Add(2)
-		go func() { defer wg.Done(); s.queue(ctx) }()
-		go func() { defer wg.Done(); s.botLoop(ctx) }()
+		wg.Go(func() { s.queue(ctx) })
+		wg.Go(func() { s.botLoop(ctx) })
+		wg.Go(func() { s.learnAudio(ctx) })
+		wg.Go(func() { s.housekeeping(ctx) })
 		wg.Wait()
 	}()
+}
+
+// housekeeping frees what nobody uses any more.
+func (s *Service) housekeeping(ctx context.Context) {
+	t := time.NewTicker(time.Minute)
+	defer t.Stop()
+	for n := 1; ; n++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			s.layouts.trim()
+			s.forgetReads()
+			if n%10 == 0 && s.Active() {
+				s.tidy(ctx)
+			}
+		}
+	}
 }
 
 // Close stops the workers and disconnects.
@@ -339,6 +374,12 @@ type Request struct {
 	Poster    string
 	Source    json.RawMessage // the Stremio stream
 	CreatedBy string
+	// Version is the audio the source gives: "pt-BR", "original" or another
+	// language ("es"...). Original is the title's own language, when known.
+	Version  string
+	Original string
+
+	content string // when it is not the title's first copy
 }
 
 var reEpisode = regexp.MustCompile(`:(\d+):(\d+)$`)
@@ -369,7 +410,7 @@ func (s *Service) Enqueue(ctx context.Context, q Request) (*store.TelegramFile, 
 		title = fmt.Sprintf("%s · T%dE%d", title, q.Season, q.Episode)
 	}
 	f, queued, err := s.store.QueueTelegramFile(ctx, &store.TelegramFile{
-		ContentID: q.ItemType + ":" + q.VideoID, ItemType: q.ItemType, ItemID: q.ItemID, VideoID: q.VideoID,
+		ContentID: cmp.Or(q.content, contentID(q.ItemType, q.VideoID)), Original: q.Original, ItemType: q.ItemType, ItemID: q.ItemID, VideoID: q.VideoID,
 		Title: truncate(title, 300), Category: truncate(q.Category, 80), Season: q.Season, Episode: q.Episode,
 		Poster: truncate(q.Poster, 1000), Source: string(q.Source), CreatedBy: q.CreatedBy,
 	})
@@ -403,7 +444,7 @@ func (s *Service) Retry(ctx context.Context, id int64) error {
 	if f.Status == store.TelegramSending {
 		return errors.New("este vídeo está sendo enviado agora")
 	}
-	if err := s.store.SetTelegramFileStatus(ctx, id, store.TelegramPending, ""); err != nil {
+	if err := s.store.RetryTelegramFile(ctx, id); err != nil {
 		return err
 	}
 	s.poke()
@@ -488,7 +529,7 @@ func (s *Service) process(parent context.Context, f *store.TelegramFile) {
 	default:
 		msg := s.redact(err)
 		s.log.Warn("telegram: envio falhou", "id", f.ID, "title", f.Title, "err", msg)
-		_ = s.store.SetTelegramFileStatus(context.WithoutCancel(parent), f.ID, store.TelegramFailed, msg)
+		_ = s.store.FailTelegramFile(context.WithoutCancel(parent), f.ID, msg)
 	}
 }
 
@@ -505,6 +546,9 @@ func (s *Service) send(ctx context.Context, f *store.TelegramFile) error {
 		case errors.Is(err, ramfile.ErrTooBig) && o.Try < maxTries:
 			o.Try++
 			s.log.Info("telegram: a parte passou do limite; refazendo em mais partes", "id", f.ID, "title", f.Title)
+		case errors.Is(err, errPartsGone) && !o.Alone:
+			o.Alone = true
+			s.log.Info("telegram: o envio demorou e o Telegram descartou o começo; refazendo sem esperar quem assiste", "id", f.ID, "title", f.Title)
 		case f.LegacyParts() && !o.Original:
 			o.Original, o.Try = true, 0
 			s.log.Warn("telegram: não deu para refazer a partir do canal; usando a fonte original", "id", f.ID, "err", s.redact(err))
@@ -526,6 +570,18 @@ func (s *Service) sendOnce(ctx context.Context, f *store.TelegramFile, o Prepare
 	if p.Width <= 0 || p.Height <= 0 {
 		return errors.New("não deu para ler a largura e a altura do vídeo")
 	}
+	audio, allAudio := p.Audio, true
+	if f.LegacyParts() && !o.Original { // redone from the channel: the audio it had
+		audio, allAudio = f.Audio, f.AllAudio
+	}
+	about := f.Title
+	if len(audio) > 0 {
+		names := make([]string, len(audio))
+		for i, l := range audio {
+			names[i] = languageName(l)
+		}
+		about += " · " + strings.Join(names, " + ")
+	}
 	var parts []store.TelegramPart
 	var total int64
 	defer func() {
@@ -543,7 +599,7 @@ func (s *Service) sendOnce(ctx context.Context, f *store.TelegramFile, o Prepare
 		}
 		// Bigger than one message: each part is a video of its own in the
 		// channel ("parte 1 de 2"…), and the app plays them joined.
-		name, caption := fileName(f.Title), f.Title
+		name, caption := fileName(f.Title), about
 		if p.Count > 1 {
 			name = fileName(fmt.Sprintf("%s (parte %d de %d)", f.Title, len(parts)+1, p.Count))
 			caption += fmt.Sprintf(" · parte %d de %d", len(parts)+1, p.Count)
@@ -569,19 +625,21 @@ func (s *Service) sendOnce(ctx context.Context, f *store.TelegramFile, o Prepare
 	if len(parts) == 1 {
 		parts[0].Duration = 0 // one MP4: nothing to join
 	}
-	_ = s.store.SetTelegramFileSize(ctx, f.ID, total)
 	old := f.Pieces()
-	if err := s.store.FinishTelegramFile(context.WithoutCancel(ctx), f.ID, parts, p.Width, p.Height, int(p.Duration)); err != nil {
+	done := store.TelegramUpload{Parts: parts, Audio: audio, AllAudio: allAudio, Width: p.Width, Height: p.Height, Duration: int(p.Duration)}
+	if err := s.store.FinishTelegramFile(context.WithoutCancel(ctx), f.ID, done); err != nil {
 		return err
 	}
-	if len(parts) > 1 && joined != nil {
-		s.joined.put(joinedKey(f.ID, parts), joined)
+	s.layouts.drop(f.ID)
+	if joined != nil {
+		s.layouts.put(layoutKey(f.ID, parts, 0), joined)
 	}
 	// Re-sent: the old video stays until the new one is there, then goes.
 	if len(old) > 0 && old[0].MessageID != parts[0].MessageID {
 		s.deleteParts(context.WithoutCancel(ctx), old)
 	}
-	s.log.Info("telegram: vídeo arquivado", "id", f.ID, "title", f.Title, "bytes", total, "parts", len(parts))
+	s.log.Info("telegram: vídeo arquivado", "id", f.ID, "title", f.Title, "bytes", total, "parts", len(parts), "audio", audio)
+	s.tidy(context.WithoutCancel(ctx))
 	return nil
 }
 
@@ -684,89 +742,58 @@ func fileName(title string) string {
 	return truncate(n, 120) + ".mp4"
 }
 
-// Auto-archive -----------------------------------------------------------------
-
-// AutoAfter is how much of a title someone has to watch for it to be archived.
-const AutoAfter = 20 * time.Second
-
-// AutoArchive queues what people watch once they reach AutoAfter (when turned
-// on). From then on it does not matter whether they keep watching: the upload
-// goes on alone. A title already in the archive, in the queue or that failed
-// is left alone: a failure goes back to the queue only by hand ("Tentar de novo").
-func (s *Service) AutoArchive(ctx context.Context, q Request, watched time.Duration) {
-	if !s.Active() || len(q.Source) == 0 || !s.Settings().Auto || watched < AutoAfter {
-		return
-	}
-	if q.ItemType != "movie" && q.ItemType != "series" && q.ItemType != "anime" {
-		return // live channels are not archived
-	}
-	if q.VideoID == "" {
-		q.VideoID = q.ItemID
-	}
-	if s.store.HasTelegramFile(ctx, q.ItemType+":"+q.VideoID) {
-		return
-	}
-	if _, _, err := s.Enqueue(ctx, q); err != nil && !errors.Is(err, ErrDisabled) {
-		s.log.Debug("telegram: arquivar automático", "err", err)
-	}
-}
-
-// Archived returns the archived copy of a video, if playable now.
-func (s *Service) Archived(ctx context.Context, itemType, videoID string) (*store.TelegramFile, bool) {
-	if !s.Active() {
-		return nil, false
-	}
-	f, err := s.store.ArchivedFor(ctx, itemType, videoID)
-	return f, err == nil
-}
-
 // Playback ---------------------------------------------------------------------
 
 var reRange = regexp.MustCompile(`^bytes=(\d*)-(\d*)$`)
 
 // ServeFile plays an archived video, pulling from Telegram only the range the
-// player asked for (nothing is written to disk).
+// player asked for (nothing is written to disk). ?audio=N plays the audio
+// track N of the file instead of the first one.
 func (s *Service) ServeFile(w http.ResponseWriter, r *http.Request, id int64) {
 	if !s.Active() {
 		http.Error(w, "arquivo do Telegram desligado", http.StatusServiceUnavailable)
 		return
 	}
 	f, err := s.store.GetTelegramFile(r.Context(), id)
-	// A video in parts being sent again still plays from its old messages
-	// (that is how one in old-style parts is redone from the channel).
-	if err != nil || f.MessageID <= 0 || (f.Status != store.TelegramDone && len(f.Parts) == 0) {
+	// A video being sent again still plays from its old messages.
+	if err != nil || f.MessageID <= 0 {
 		http.Error(w, "vídeo não encontrado no arquivo do Telegram", http.StatusNotFound)
 		return
 	}
+	defer s.reading(f.ID)()
 	parts := f.Pieces()
-	var size int64
-	read := func(ctx context.Context, start, length int64, w io.Writer) error {
-		return s.readParts(ctx, parts, start, length, w)
-	}
-	if f.Joined() {
-		// Parts that are videos of their own: played as one MP4 (a header
-		// made here plus the media of each part, read as it is).
-		l, err := s.joinedLayout(r.Context(), f)
-		if err != nil {
+	if len(parts) == 1 && parts[0].Size <= 0 {
+		if parts[0].Size, err = s.cl().Size(r.Context(), f.MessageID); err != nil {
 			s.readFailed(w, r, f, err)
 			return
 		}
-		size = l.Size
-		read = func(ctx context.Context, start, length int64, w io.Writer) error {
-			return l.ReadAt(start, length, w, func(i int, off, n int64, w io.Writer) error {
-				return s.cl().Read(ctx, parts[i].MessageID, off, n, w)
-			})
+	}
+	var size int64
+	for _, p := range parts {
+		size += p.Size
+	}
+	read := func(ctx context.Context, start, length int64, w io.Writer) error {
+		return s.readParts(ctx, parts, start, length, w)
+	}
+	if !f.LegacyParts() {
+		audio, _ := strconv.Atoi(r.URL.Query().Get("audio"))
+		l, err := s.layout(r.Context(), f, audio)
+		if err != nil && audio > 0 && errors.Is(err, mp4join.ErrFormat) {
+			l, err = s.layout(r.Context(), f, 0)
 		}
-	} else {
-		if len(parts) == 1 && parts[0].Size <= 0 {
-			if parts[0].Size, err = s.cl().Size(r.Context(), f.MessageID); err != nil {
-				s.readFailed(w, r, f, err)
-				return
+		switch {
+		case err == nil:
+			size = l.Size
+			read = func(ctx context.Context, start, length int64, w io.Writer) error {
+				return l.ReadAt(start, length, w, func(i int, off, n int64, w io.Writer) error {
+					return s.cl().Read(ctx, parts[i].MessageID, off, n, w)
+				})
 			}
+		case f.Joined() || !errors.Is(err, mp4join.ErrFormat):
+			s.readFailed(w, r, f, err)
+			return
 		}
-		for _, p := range parts {
-			size += p.Size
-		}
+		// Otherwise it is not an MP4 this server can index: it goes as it is.
 	}
 	h := w.Header()
 	h.Set("Accept-Ranges", "bytes")
@@ -797,7 +824,9 @@ func (s *Service) ServeFile(w http.ResponseWriter, r *http.Request, id int64) {
 			s.readFailed(w, r, f, err)
 			return
 		}
-		if r.Context().Err() == nil {
+		if errors.Is(err, ErrGone) {
+			s.lost(r.Context(), f) // the next request gets a 404 and the player goes to another source
+		} else if r.Context().Err() == nil {
 			s.log.Warn("telegram: leitura parou no meio", "id", f.ID, "err", s.redact(err))
 		}
 	}
@@ -805,7 +834,7 @@ func (s *Service) ServeFile(w http.ResponseWriter, r *http.Request, id int64) {
 
 // readParts writes length bytes from offset start of the video, as if its
 // parts were one file: each part gives the stretch that falls in it (the old
-// parts, pieces of one MP4; parts that are videos go through joinedLayout).
+// parts, pieces of one MP4; the others go through layout).
 func (s *Service) readParts(ctx context.Context, parts []store.TelegramPart, start, length int64, w io.Writer) error {
 	var base int64
 	for _, p := range parts {
@@ -830,9 +859,7 @@ func (s *Service) readParts(ctx context.Context, parts []store.TelegramPart, sta
 
 func (s *Service) readFailed(w http.ResponseWriter, r *http.Request, f *store.TelegramFile, err error) {
 	if errors.Is(err, ErrGone) {
-		// Deleted from the channel: sent again from the original source.
-		_ = s.store.SetTelegramFileStatus(context.WithoutCancel(r.Context()), f.ID, store.TelegramPending, "O vídeo foi apagado do canal; enviando de novo.")
-		s.poke()
+		s.lost(r.Context(), f)
 		http.Error(w, ErrGone.Error(), http.StatusNotFound)
 		return
 	}
@@ -841,6 +868,14 @@ func (s *Service) readFailed(w http.ResponseWriter, r *http.Request, f *store.Te
 	}
 	s.log.Warn("telegram: não deu para abrir o vídeo", "id", f.ID, "err", s.redact(err))
 	http.Error(w, "não foi possível abrir o vídeo no Telegram", http.StatusBadGateway)
+}
+
+// lost is a video deleted from the channel by hand: it is sent again from the
+// original source and, until then, it is not offered.
+func (s *Service) lost(ctx context.Context, f *store.TelegramFile) {
+	s.layouts.drop(f.ID)
+	_ = s.store.LostTelegramFile(context.WithoutCancel(ctx), f.ID, "O vídeo foi apagado do canal; enviando de novo.")
+	s.poke()
 }
 
 type firstWrite struct {

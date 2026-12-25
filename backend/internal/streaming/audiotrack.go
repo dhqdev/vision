@@ -1,7 +1,9 @@
 package streaming
 
 import (
+	"cmp"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -119,4 +121,140 @@ func PickAudio(probe *ProbeResult, lang, original string) int {
 		}
 	}
 	return best
+}
+
+// Archive audio ---------------------------------------------------------------
+
+// AudioOriginal stands for the title's own audio when the file does not say
+// which language it is.
+const AudioOriginal = "original"
+
+// maxArchiveAudio is how many audio tracks a video keeps in the archive.
+const maxArchiveAudio = 3
+
+// archiveTrack is an audio track the archive keeps.
+type archiveTrack struct {
+	n    int    // index among the audio tracks of the source
+	code string // "pt", "en"... or AudioOriginal
+	tag  string // language written in the file (ISO 639-2)
+	copy bool   // goes as it is
+}
+
+// archiveAudio chooses the audio tracks the archive keeps, in the order they
+// go in the file (browsers and TVs play the first one): Portuguese, the
+// title's own, and one more. Of each language, the default track or the first
+// one, never commentary. original is the title's language, when known; dubbed
+// says the source has Portuguese audio, for the tracks that do not say.
+func archiveAudio(probe *ProbeResult, original string, dubbed bool) []archiveTrack {
+	original = langCode(original)
+	type found struct {
+		archiveTrack
+		def bool
+	}
+	var list, extra []found
+	n := -1
+	for _, s := range probe.Streams {
+		if s.Type != "audio" {
+			continue
+		}
+		n++
+		f := found{archiveTrack{n: n, code: langCode(s.Language), copy: s.Codec == "aac" || s.Codec == "mp3"}, s.Default}
+		f.tag = fileLang(f.code)
+		if reTitleExtra.MatchString(s.Title) {
+			extra = append(extra, f)
+		} else {
+			list = append(list, f)
+		}
+	}
+	if len(list) == 0 && len(extra) > 0 {
+		list = extra[:1]
+	}
+	pt, other := false, false // languages the tracks say
+	for _, f := range list {
+		pt = pt || f.code == "pt"
+		other = other || f.code != "" && f.code != "pt"
+	}
+	// The tracks that do not say: the dub first when the source promises one,
+	// then the original audio, as Brazilian releases have them. Only a single
+	// track is written down as such: with more, it is a good guess, no more.
+	var kept []found
+	for _, f := range list {
+		if f.code == "" {
+			switch {
+			case dubbed && !pt:
+				f.code, pt = "pt", true
+			case !other:
+				f.code, other = cmp.Or(original, AudioOriginal), true
+			default:
+				continue
+			}
+			if len(list) == 1 {
+				f.tag = fileLang(f.code)
+			}
+		}
+		if i := slices.IndexFunc(kept, func(k found) bool { return k.code == f.code }); i >= 0 {
+			if f.def && !kept[i].def {
+				kept[i] = f
+			}
+			continue
+		}
+		kept = append(kept, f)
+	}
+	if original == "" { // not known: not the dub, the default track before English
+		for _, want := range []func(f found) bool{
+			func(f found) bool { return f.def && f.code != "pt" },
+			func(f found) bool { return f.code == "en" },
+		} {
+			if i := slices.IndexFunc(kept, want); i >= 0 {
+				original = kept[i].code
+				break
+			}
+		}
+	}
+	rank := func(f found) int {
+		switch f.code {
+		case "pt":
+			return 0
+		case original, AudioOriginal:
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(kept, func(a, b found) int { return cmp.Compare(rank(a), rank(b)) })
+	var out []archiveTrack
+	for _, f := range kept[:min(len(kept), maxArchiveAudio)] {
+		out = append(out, f.archiveTrack)
+	}
+	return out
+}
+
+// FirstAudio is the language of the first audio track of a file: a short code,
+// AudioOriginal when the track does not say it, "" when there is no audio.
+func (p *ProbeResult) FirstAudio() string {
+	for _, s := range p.Streams {
+		if s.Type == "audio" {
+			return cmp.Or(langCode(s.Language), AudioOriginal)
+		}
+	}
+	return ""
+}
+
+// longLang are the codes MP4 files carry (ISO 639-2), by the short ones.
+var longLang = map[string]string{
+	"pt": "por", "en": "eng", "es": "spa", "fr": "fra", "de": "deu", "it": "ita", "ja": "jpn", "ko": "kor", "zh": "zho",
+	"ru": "rus", "ar": "ara", "hi": "hin", "tr": "tur", "pl": "pol", "nl": "nld", "sv": "swe", "da": "dan", "no": "nor",
+	"fi": "fin", "el": "ell", "he": "heb", "th": "tha", "uk": "ukr", "cs": "ces", "hu": "hun", "ro": "ron", "id": "ind",
+	"vi": "vie", "ta": "tam", "te": "tel", "fa": "fas",
+}
+
+var reLongLang = regexp.MustCompile(`^[a-z]{3}$`)
+
+func fileLang(code string) string {
+	if l, ok := longLang[code]; ok {
+		return l
+	}
+	if reLongLang.MatchString(code) {
+		return code
+	}
+	return "und"
 }

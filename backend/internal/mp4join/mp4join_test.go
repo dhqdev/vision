@@ -2,6 +2,7 @@ package mp4join
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"math"
 	"os"
@@ -186,6 +187,80 @@ func TestJoinOnePartIsThePart(t *testing.T) {
 	joined := filepath.Join(dir, "joined.mp4")
 	write(t, l, parts, joined)
 	samePackets(t, packets(t, joined), packets(t, f))
+}
+
+// A file made as the archive makes them, with a big room for the index that
+// was not needed and two audio tracks: the padding is gone, and each language
+// can be the first one, with nothing else changed.
+func TestAudioFirst(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	dir := t.TempDir()
+	f := filepath.Join(dir, "two.mp4")
+	ffmpeg(t, "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=25", "-f", "lavfi", "-i", "sine=f=900", "-f", "lavfi", "-i", "sine=f=300", "-f", "lavfi", "-i", "sine=f=100", "-t", "4",
+		"-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:a", "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-metadata:s:a:0", "language=por", "-metadata:s:a:1", "language=eng",
+		"-metadata:s:a:2", "language=spa", "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:a:2", "0", "-moov_size", "2000000", f)
+	parts := openParts(t, []string{f})
+	l, err := Join(parts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if room := parts[0].Size - l.Size; room < 1_900_000 {
+		t.Fatalf("only %d bytes of padding went away", room)
+	}
+	tracks := func(l *Layout, name string) (string, []packet) {
+		file := filepath.Join(dir, name)
+		write(t, l, parts, file)
+		out, err := exec.Command("ffprobe", "-v", "error", "-show_entries", "stream=codec_type:stream_tags=language:stream_disposition=default", "-of", "csv=p=0", file).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command("ffmpeg", "-v", "error", "-i", file, "-map", "0", "-f", "null", "-").CombinedOutput(); err != nil || len(bytes.TrimSpace(out)) > 0 {
+			t.Fatalf("%s: decode: %v %s", name, err, out)
+		}
+		return strings.ReplaceAll(strings.TrimSpace(string(out)), "\n", " "), packets(t, file)
+	}
+	order, plain := tracks(l, "por.mp4")
+	if order != "video,1,und audio,1,por audio,0,eng audio,0,spa" {
+		t.Fatalf("tracks = %s", order)
+	}
+	samePackets(t, plain, packets(t, f))
+	for n, want := range map[int]string{1: "video,1,und audio,1,eng audio,0,por audio,0,spa", 2: "video,1,und audio,1,spa audio,0,por audio,0,eng"} {
+		before := bytes.Clone(l.Header)
+		v, err := l.AudioFirst(n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(v.Header) != len(l.Header) || v.Size != l.Size || !bytes.Equal(before, l.Header) {
+			t.Fatalf("header of %d bytes, was %d; or the plain one changed", len(v.Header), len(l.Header))
+		}
+		got, list := tracks(v, "first.mp4")
+		if got != want {
+			t.Fatalf("track %d first: %s, want %s", n, got, want)
+		}
+		// The packets of the language are those of its track in the plain file.
+		var first, same []packet
+		for _, p := range list {
+			if p.stream == "1" {
+				p.stream = ""
+				first = append(first, p)
+			}
+		}
+		for _, p := range plain {
+			if p.stream == strconv.Itoa(1+n) {
+				p.stream = ""
+				same = append(same, p)
+			}
+		}
+		samePackets(t, first, same)
+	}
+	if v, err := l.AudioFirst(0); err != nil || v != l {
+		t.Fatalf("the first track first: %v", err)
+	}
+	if _, err := l.AudioFirst(3); !errors.Is(err, ErrFormat) {
+		t.Fatalf("a track that is not there: %v", err)
+	}
 }
 
 func TestJoinRejectsGarbage(t *testing.T) {

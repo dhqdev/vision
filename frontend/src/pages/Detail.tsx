@@ -328,7 +328,7 @@ export default function Detail({ route }: { route: Route }) {
     if (!m) return;
     try {
       const r = await post<{ queued: boolean; file: { status: string } }>("/api/superadmin/telegram/files", {
-        type, id, videoId, title: m.name, poster: m.poster, category: m.genres?.[0] ?? "", stream: item.stream,
+        type, id, videoId, title: m.name, poster: m.poster, category: m.genres?.[0] ?? "", original: d?.originalLanguage, stream: item.stream,
       });
       setToast(r.queued ? "Na fila do Telegram: acompanhe em /admin › Telegram" : r.file.status === "concluido" ? "Este já está no canal do Telegram" : "Este já está na fila do Telegram");
     } catch (e) {
@@ -790,6 +790,9 @@ export function idiomaDaFonte(s: StreamItem): string {
   return s.audio === "dublado" ? "pt-BR" : s.audio ? "original" : "";
 }
 
+/** A cópia do título guardada no canal do Telegram (começa na hora, em qualquer idioma que tenha). */
+export const doArquivo = (s: StreamItem) => s.addon?.key === "vision-telegram";
+
 /** A fonte toca neste idioma: o dela, ou uma das faixas de uma multiáudio (🇬🇧 / 🇪🇸 / 🇫🇷). */
 export function fonteTemIdioma(s: StreamItem, l: string): boolean {
   return idiomaDaFonte(s) === l || (l !== "original" && l !== "pt-BR" && !!s.langs?.includes(l));
@@ -1152,7 +1155,7 @@ function StreamCard({ item, best, onPlay, onToast, onArchive }: { item: StreamIt
         {pb.url && (
           <button className="vs-fonte-botao" onClick={async () => (await copyText(absoluteUrl(pb.url))) && onToast("Link copiado (VLC/mpv)")}>Copiar link</button>
         )}
-        {onArchive && (pb.kind === "http" || pb.kind === "torrent") && item.addon.key !== "vision-telegram" && (
+        {onArchive && (pb.kind === "http" || pb.kind === "torrent") && !doArquivo(item) && (
           <button className="vs-fonte-botao" title="Envia esta fonte para o canal do Telegram; depois o título toca de lá" onClick={() => onArchive(item)}>Guardar no Telegram</button>
         )}
       </div>

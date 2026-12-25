@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 )
@@ -89,12 +90,12 @@ func TestTelegramQueue(t *testing.T) {
 	if _, err := st.ClaimNextTelegramFile(ctx); err != ErrNotFound {
 		t.Fatalf("second claim = %v", err)
 	}
-	if err := st.FinishTelegramFile(ctx, c.ID, []TelegramPart{{MessageID: 77, Size: 1234}}, 1920, 800, 5400); err != nil {
+	if err := st.FinishTelegramFile(ctx, c.ID, TelegramUpload{Parts: []TelegramPart{{MessageID: 77, Size: 1234}}, Audio: []string{"pt", "en"}, AllAudio: true, Width: 1920, Height: 800, Duration: 5400}); err != nil {
 		t.Fatal(err)
 	}
-	a, err := st.ArchivedFor(ctx, "movie", "tt1")
-	if err != nil || a.MessageID != 77 || a.SizeBytes != 1234 {
-		t.Fatalf("archived = %+v %v", a, err)
+	list, err := st.TelegramCopies(ctx, "movie", "tt1")
+	if err != nil || len(list) != 1 || list[0].MessageID != 77 || list[0].SizeBytes != 1234 || !slices.Equal(list[0].Audio, []string{"pt", "en"}) || !list[0].AllAudio {
+		t.Fatalf("copies = %+v %v", list, err)
 	}
 	cats, _ := st.TelegramCategories(ctx)
 	if len(cats) != 1 || cats[0] != "Filmes" {
@@ -103,6 +104,114 @@ func TestTelegramQueue(t *testing.T) {
 	counts, bytes, _ := st.TelegramCounts(ctx)
 	if counts[TelegramDone] != 1 || bytes != 1234 {
 		t.Fatalf("counts = %v %d", counts, bytes)
+	}
+}
+
+// Which track of the file plays each version of the title.
+func TestTelegramAudioTrack(t *testing.T) {
+	for _, c := range []struct {
+		audio    []string
+		original string
+		version  string
+		want     int
+	}{
+		{[]string{"pt", "en"}, "en", "pt-BR", 0},
+		{[]string{"pt", "en"}, "en", "original", 1},
+		{[]string{"pt", "en"}, "en", "en", 1},
+		{[]string{"pt", "en"}, "en", "es", -1},
+		{[]string{"pt", "ja", "en"}, "ja", "original", 1},
+		{[]string{"pt", "ja", "en"}, "", "original", 2},   // not known: English
+		{[]string{"pt", "ja"}, "", "original", 1},         // or what is not the dub
+		{[]string{"pt", "ru"}, "en", "original", -1},      // a Russian dub is not the original audio
+		{[]string{"pt", "original"}, "en", "original", 1}, // the file does not say, the source did
+		{[]string{"pt"}, "en", "original", -1},
+		{[]string{"pt"}, "pt", "original", 0}, // a Brazilian film
+		{[]string{"en"}, "en", "pt-BR", -1},
+		{nil, "en", "pt-BR", -1},
+		{nil, "", "original", -1},
+	} {
+		f := TelegramFile{Audio: c.audio, Original: c.original}
+		if got := f.AudioTrack(c.version); got != c.want {
+			t.Errorf("%v (original %q), %s: track %d, want %d", c.audio, c.original, c.version, got, c.want)
+		}
+	}
+}
+
+// What the archive does with the rows of a title: the languages learnt
+// later, the tries in a row, a copy that takes the place of another.
+func TestTelegramCopies(t *testing.T) {
+	st, err := Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	add := func(content, title string, audio ...string) *TelegramFile {
+		t.Helper()
+		f, _, err := st.QueueTelegramFile(ctx, &TelegramFile{ContentID: content, ItemType: "movie", ItemID: "tt1", VideoID: "tt1", Title: title, Category: "Filmes", Source: "{}", Original: "en"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.FinishTelegramFile(ctx, f.ID, TelegramUpload{Parts: []TelegramPart{{MessageID: f.ID + 100, Size: 10}}, Audio: audio, Height: 1080}); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	get := func(id int64) *TelegramFile {
+		t.Helper()
+		f, err := st.GetTelegramFile(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	old := add("movie:tt1", "Filme")
+	if d, _ := st.TelegramDuplicates(ctx); len(d) != 0 {
+		t.Fatalf("one copy listed as repeated: %+v", d)
+	}
+	// The language could not be learnt: twice, and it is left alone.
+	for range 2 {
+		if l, _ := st.TelegramWithoutAudio(ctx, 2); len(l) != 1 || l[0].ID != old.ID {
+			t.Fatalf("without a language = %+v", l)
+		}
+		if err := st.SetTelegramAudio(ctx, old.ID, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l, _ := st.TelegramWithoutAudio(ctx, 2); len(l) != 0 {
+		t.Fatalf("still looked for = %+v", l)
+	}
+	if err := st.SetTelegramAudio(ctx, old.ID, []string{"en"}); err != nil {
+		t.Fatal(err)
+	}
+	if f := get(old.ID); !slices.Equal(f.Audio, []string{"en"}) || f.Tries != 0 || f.AllAudio {
+		t.Fatalf("learnt = %+v", f)
+	}
+	// A second copy of the title takes the place of the first one.
+	both := add("movie:tt1|pt-BR", "Filme (dublado)", "pt", "en")
+	if d, _ := st.TelegramDuplicates(ctx); len(d) != 2 {
+		t.Fatalf("repeated = %+v", d)
+	}
+	if err := st.ReplaceTelegramFile(ctx, both.ID, get(old.ID)); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := st.TelegramCopies(ctx, "movie", "tt1"); len(l) != 1 || l[0].ID != both.ID || l[0].ContentID != "movie:tt1" || l[0].Title != "Filme" {
+		t.Fatalf("after = %+v", l)
+	}
+	// Failures in a row are counted; by hand it starts again.
+	_ = st.FailTelegramFile(ctx, both.ID, "a")
+	_ = st.FailTelegramFile(ctx, both.ID, "b")
+	if f := get(both.ID); f.Status != TelegramFailed || f.Tries != 2 || f.Error != "b" || f.MessageID == 0 {
+		t.Fatalf("failed = %+v", f)
+	}
+	_ = st.RetryTelegramFile(ctx, both.ID)
+	if f := get(both.ID); f.Status != TelegramPending || f.Tries != 0 {
+		t.Fatalf("retried = %+v", f)
+	}
+	// Gone from the channel: nothing to play until it is sent again.
+	_ = st.LostTelegramFile(ctx, both.ID, "apagado")
+	if f := get(both.ID); f.Status != TelegramPending || len(f.Pieces()) != 0 || f.SizeBytes != 0 {
+		t.Fatalf("lost = %+v", f)
 	}
 }
 

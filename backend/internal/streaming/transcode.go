@@ -328,9 +328,14 @@ func (t *Transcoder) encodeArgs(u string, start float64, audio int, probe *Probe
 	} else {
 		args = append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p")
 	}
-	args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2")
+	args = append(args, "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-aac_coder", aacCoder)
 	return args, copyVideo
 }
+
+// aacCoder is ffmpeg's quick way of making AAC: at 192 kb/s it sounds the same
+// as the one it uses by itself and takes half the CPU, which is most of what a
+// film costs when only its sound has to be converted.
+const aacCoder = "fast"
 
 // reconnect makes ffmpeg go on from where it was when the source closes the
 // connection in the middle: it does so while ffmpeg waits for the viewer.

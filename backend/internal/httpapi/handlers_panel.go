@@ -40,6 +40,10 @@ type heartbeatInput struct {
 	Ended     bool            `json:"ended"`
 	Stream    json.RawMessage `json:"stream,omitempty"` // for the automatic Telegram archive
 	Ref       string          `json:"ref,omitempty"`    // the client's sealed stream (see StreamItem.Ref)
+	// Audio is the version being heard ("pt-BR", "original", "es"...) and
+	// Original the title's own language: which copy the archive should have.
+	Audio    string `json:"audio,omitempty"`
+	Original string `json:"original,omitempty"`
 }
 
 func cut(v string, n int) string {
@@ -88,6 +92,7 @@ func (s *Server) handleHeartbeat(w http.ResponseWriter, r *http.Request) {
 	if s.Telegram != nil && len(in.Stream) > 0 && len(in.Stream) < 64<<10 && in.Source != "telegram" {
 		s.Telegram.AutoArchive(context.WithoutCancel(ctx), telegram.Request{
 			ItemType: in.Type, ItemID: in.ID, VideoID: vid, Title: in.Name, Poster: in.Poster, Source: in.Stream, CreatedBy: "automático",
+			Version: watchedVersion(in.Audio, in.Stream), Original: languageCode(in.Original),
 		}, time.Duration(max(float64(seconds), in.Watched))*time.Second)
 	}
 	w.WriteHeader(http.StatusNoContent)

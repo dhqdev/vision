@@ -1,15 +1,18 @@
 /**
  * O rodapé das telas de catálogo: a marca, o aviso de que o Vision não hospeda
- * nada e, numa data comemorativa, a cena de pixel dela (pinheiros e boneco de
- * neve no Natal, abóboras no Halloween, fogueira na Festa Junina...) num chão
- * onde o que cai vai se juntando, com as colinas nas cores da data atrás e a
- * saudação embaixo.
+ * nada e, numa data comemorativa, a cena de pixel dela (abóboras no Halloween,
+ * fogueira na Festa Junina... e, no Natal, uma vila desenhada) num chão onde o
+ * que cai vai se juntando, com as colinas nas cores da data atrás e a saudação
+ * embaixo.
  */
 import type { CSSProperties } from "react";
 import { MarcaVision } from "../Marca";
 import { DesenhoPixel } from "../../epoca/Ambiente";
 import { useClima, type Clima } from "../../epoca/efeitos";
 import { TEMAS } from "../../epoca/temas";
+
+/** A do Natal: uma vila na neve (scripts/enfeites), com as luzes da árvore piscando por cima. */
+const Vila = () => <div className="rodape-cena rodape-vila" aria-hidden="true"><i /><div className="rodape-chao" data-neve="chao" /></div>;
 
 function Cena({ clima }: { clima: Clima }) {
   const { grupos, chao } = TEMAS[clima].cena;
@@ -36,7 +39,7 @@ export function Rodape() {
   const clima = useClima();
   return (
     <footer className={`rodape${clima ? " com-cena" : ""}`}>
-      {clima && <Cena key={clima} clima={clima} />}
+      {clima && (clima === "natal" ? <Vila /> : <Cena key={clima} clima={clima} />)}
       <div className="rodape-miolo">
         <div className="rodape-marca">
           <MarcaVision tamanho={34} /> <span>Vision</span>

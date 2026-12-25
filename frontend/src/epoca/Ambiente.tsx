@@ -570,6 +570,16 @@ function useSeguraRolando<T extends Element>() {
  * que balançam, ovos, penas, abóboras acesas..., conforme a data.
  */
 export function Luzinhas({ clima, quantas = 18, className = '' }: { clima: Clima; quantas?: number; className?: string }) {
+  return clima === 'natal' ? <Festao className={className} /> : <Varal clima={clima} quantas={quantas} className={className} />;
+}
+
+/** No Natal, em vez do varal, um festão de pinheiro com laços, bolas e luzinhas (scripts/enfeites): uma imagem que se repete e, por cima, três só com as luzes acesas, que se revezam. */
+function Festao({ className }: { className: string }) {
+  const fila = useSeguraRolando<HTMLSpanElement>();
+  return <span ref={fila} className={`luzinhas festao ${className}`.trim()} aria-hidden="true"><i /><i /><i /></span>;
+}
+
+function Varal({ clima, quantas, className }: { clima: Clima; quantas: number; className: string }) {
   const { tipo, cores, fio } = TEMAS[clima].varal;
   // As luzes pendem mais (o fio cai entre os ganchos); o resto fica esticado.
   const luzes = tipo === 'luzes';

@@ -449,6 +449,10 @@ body { background: #0a0a0f; }
   height: 3px;
   background: repeating-linear-gradient(90deg, var(--chao, #f2f6fb) 0 15px, transparent 15px 21px, var(--chao, #f2f6fb) 21px 27px, transparent 27px 39px, var(--chao, #f2f6fb) 39px 60px, transparent 60px 66px);
 }
+/* A do Natal: uma vila, encostada à direita (a casa e a árvore sempre aparecem), e as luzes da árvore no lugar delas. */
+.rodape-vila { height: 200px; background: url(../enfeites/natal/site/vila.webp) 100% 0 / auto 200px no-repeat; }
+.rodape-vila i { position: absolute; top: 0; right: 21.67px; width: 136.67px; height: 200px; background: url(../enfeites/natal/site/vila-luzes.webp) 0 0 / 100% 100%; opacity: 0.3; animation: vila-acende 4.8s ease-in-out infinite; }
+@keyframes vila-acende { 0%, 70%, 100% { opacity: 0.25; } 25%, 45% { opacity: 1; } }
 /* As peças da cena que se mexem: fogueira, abóbora, fantasma, pipa. */
 .rodape-sprite.fogo { animation: cena-fogo 0.5s steps(2, end) infinite alternate; transform-origin: 50% 100%; }
 @keyframes cena-fogo { to { transform: scaleY(1.07) scaleX(0.97); filter: brightness(1.15); } }
@@ -483,6 +487,8 @@ body { background: #0a0a0f; }
 @media (max-width: 768px) {
   .rodape { margin-top: 2.4rem; padding-bottom: 1.2rem; }
   .rodape-cena { height: 92px; padding: 0 12px; }
+  .rodape-vila { height: 150px; background-image: url(../enfeites/natal/site/vila-celular.webp); background-size: auto 150px; }
+  .rodape-vila i { right: 16.25px; width: 102.5px; height: 150px; }
   .rodape-grupo-meio, .rodape-sprite.atras { display: none; }
 }
 
@@ -543,7 +549,7 @@ html.busca-aberta .botao-topo { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .fundo-imagem { animation: none; }
-  .rodape-sprite { animation: none !important; }
+  .rodape-sprite, .rodape-vila i { animation: none !important; }
   .inicio-topo::before, .inicio-topo::after { transition: none; }
   .barra-topo .barra-abas button.on { animation: none; }
   .botao-topo { transition: none; }

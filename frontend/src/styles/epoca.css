@@ -148,6 +148,19 @@
   30% { opacity: 0.15; }
 }
 
+/* O festão do Natal: solto embaixo da barra, com as três camadas de luz se revezando (só opacity). */
+.luzinhas.festao { height: 56px; }
+/* Na barra do computador ele termina antes da ponta dela: as pontas somem aos poucos, sem corte reto. */
+.barra-luzinhas.festao { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
+.festao, .festao i { background: url(../enfeites/natal/site/festao.webp) 50% 0 / 240px 56px repeat-x; }
+.luzinhas.festao i { top: 0; left: 0; width: 100%; height: 100%; opacity: 0.4; background-image: url(../enfeites/natal/site/luzes-0.webp); animation: festao-luz 4.8s ease-in-out infinite; }
+.luzinhas.festao i + i { background-image: url(../enfeites/natal/site/luzes-1.webp); animation-delay: -1.6s; }
+.luzinhas.festao i + i + i { background-image: url(../enfeites/natal/site/luzes-2.webp); animation-delay: -3.2s; }
+@keyframes festao-luz {
+  0%, 60%, 100% { opacity: 0.25; }
+  18%, 34% { opacity: 1; }
+}
+
 /* O enfeite da data em cima da marca (38 x 38, com o olho no meio dela). Padrão: um gorro, torto
    no canto, deitado na curva do olho. */
 .enfeite-epoca {

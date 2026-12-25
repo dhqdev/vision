@@ -10,6 +10,29 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-25
+
+### Novidades
+
+- **lg:** o trailer abre no app do YouTube da TV nas LG de 2014 a 2019 (548f276)
+- **instalador:** instala nas LG antigas e explica quando algo não dá certo (3934580)
+- **tv:** a legenda é desenhada pelo Vision, igual em toda TV (e09732b)
+- **lg:** o app abre o Vision nas LG de 2014 a 2019 (8e1004a)
+
+### Correções
+
+- **tv:** o trailer não abre mais numa tela preta em TV antiga (80baf14)
+- **tv:** as proporções 16:9 e 4:3 do vídeo valem nas TVs até 2021 (37a5e68)
+- **lg:** logo, capa e foto do elenco sem deformar nas LG de 2014 e 2015 (d7ada21)
+- **catalogo:** nota com uma casa decimal em todas as telas (3f12cf3)
+- **painel:** TVs aparecem com o nome certo, de qualquer marca (ed6e063)
+- **assinatura:** planos e Pix legíveis na TV, com o QR Code inteiro (6fb79fc)
+- **tv:** "Não sabe o que ver?" não fecha mais o app nas TVs de antes de 2022 (829b5f4)
+
+### Outras mudanças
+
+- **tv:** as fotos do teste da LG saem no registro da execução (372938e)
+
 ## [0.34.0] - 2026-12-24
 
 ### Novidades
@@ -573,7 +596,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.34.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.35.0...HEAD
+[0.35.0]: https://github.com/dhqdev/vision/releases/tag/v0.35.0
 [0.34.0]: https://github.com/dhqdev/vision/releases/tag/v0.34.0
 [0.33.1]: https://github.com/dhqdev/vision/releases/tag/v0.33.1
 [0.33.0]: https://github.com/dhqdev/vision/releases/tag/v0.33.0

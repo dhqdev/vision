@@ -314,12 +314,24 @@ async function verFilme(tela) {
   await tela.vision(`document.querySelector('.movie-video').currentTime = 120; return 1`);
   confere('pular para a frente', await ate(async () => ((await video())?.t ?? 0) > 123, 30000), await video());
   await tela.foto('lg-07-depois');
+  // A barra de tempo: a seta para o filme e mostra a imagem de cada ponto; OK continua dali. O vídeo falso (2014) não tem imagem: só o tempo.
+  await ate(() => tela.vision(`return !document.querySelector('.tvp.visivel')`), 9000);
+  const p1 = (await video())?.t ?? 0;
+  let caixa = null;
+  for (let i = 0; i < 8 && !caixa; i++) {
+    await tela.tecla(i % 2 ? T.DIR : T.ESQ);
+    caixa = await ate(() => tela.vision(`var e = document.querySelector('.tvp-previa'), i = e && e.querySelector('img'); return e && (${!!process.env.WEBKIT} || (i && i.naturalWidth)) ? { larg: i ? i.naturalWidth : 0, tempo: e.querySelector('b').textContent, parado: document.querySelector('.movie-video').paused } : null`), 900);
+  }
+  confere(`a seta abre a caixinha com ${process.env.WEBKIT ? 'o tempo' : 'a imagem'} do ponto, e o filme espera`, !!caixa && caixa.larg === (process.env.WEBKIT ? 0 : 448) && /^\d+:\d\d/.test(caixa.tempo) && caixa.parado, caixa ?? await video());
+  await tela.tecla(T.ESQ); await tela.foto('lg-07-previa'); await tela.tecla(T.ESQ, T.OK);
+  confere('e OK continua dali', await ate(async () => { const v = await video(); return v && !v.parado && v.t < p1 && !(await tela.vision(`return !!document.querySelector('.tvp-previa')`)); }, 8000), [p1, await video()]);
   await tela.tecla(T.PAUSA); await espera(400);
   const pausou = (await video())?.parado;
   await tela.tecla(T.PLAY); await espera(400);
   const seguiu = (await video())?.parado === false, t1 = (await video())?.t ?? 0;
-  await tela.tecla(T.RETROCEDER); await espera(1500);
-  confere('as teclas de vídeo do controle (pausa, play, voltar)', pausou && seguiu && ((await video())?.t ?? 999) < t1, [pausou, seguiu, t1, await video()]);
+  await tela.tecla(T.RETROCEDER);
+  const recuou = await ate(async () => ((await video())?.t ?? 999) < t1, 5000);
+  confere('as teclas de vídeo do controle (pausa, play, voltar)', pausou && seguiu && recuou, [pausou, seguiu, t1, await video()]);
   await tela.tecla(T.VOLTAR); await espera(800);
   if (await video()) { await tela.tecla(T.VOLTAR); await espera(1500); }
   confere('Voltar sai do filme', !(await video()));

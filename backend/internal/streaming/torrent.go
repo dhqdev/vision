@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -41,8 +40,9 @@ type TorrentConfig struct {
 	MaxConns    int
 	IdleTimeout time.Duration
 	MetaTimeout time.Duration
-	// Memory is the budget shared by the pieces of every torrent. They stay
-	// in memory only: nothing of a film is ever written to disk.
+	// Memory is the most the pieces of every torrent may take together (what
+	// they do take follows how many are being watched, see pieceMemory). They
+	// stay in memory only: nothing of a film is ever written to disk.
 	Memory    int64
 	Readahead int64
 }
@@ -60,6 +60,7 @@ type torrentEntry struct {
 	added      time.Time
 	lastActive time.Time
 	readers    int
+	viewers    []*viewer
 	lastBytes  int64
 	lastSample time.Time
 	rate       float64
@@ -286,6 +287,7 @@ func selectFile(t *torrent.Torrent, fileIdx, season, episode int) (*torrent.File
 
 // ServeFile streams a torrent file with HTTP range support.
 func (e *TorrentEngine) ServeFile(w http.ResponseWriter, r *http.Request, ihHex string, fileIdx, season, episode int, trackers []string) {
+	ihHex = NormalizeInfoHash(ihHex)
 	en, err := e.add(r.Context(), ihHex, trackers)
 	if err != nil {
 		status := http.StatusBadGateway
@@ -305,18 +307,26 @@ func (e *TorrentEngine) ServeFile(w http.ResponseWriter, r *http.Request, ihHex 
 	e.acquire(ihHex)
 	defer e.release(ihHex)
 
-	e.fetchEdges(NormalizeInfoHash(ihHex), f)
+	e.fetchEdges(ihHex, f)
 	rd := f.NewReader()
 	defer rd.Close()
 	rd.SetContext(r.Context())
 	rd.SetResponsive()
-	// The seek-bar preview (?preview=1) reads one frame here and there: a
-	// small readahead keeps it from pulling megabytes away from the playback.
-	if r.URL.Query().Get("preview") == "1" {
-		rd.SetReadahead(1 << 20)
-	} else {
-		rd.SetReadahead(e.cfg.Readahead)
+	file := &torrentReader{ReadSeeker: rd, touch: func() { e.touch(ihHex) }}
+	ahead := e.cfg.Readahead
+	switch q := r.URL.Query(); {
+	case q.Get("preview") == "1":
+		// The seek-bar preview reads one frame here and there: a small
+		// readahead keeps it from pulling megabytes away from the playback.
+		ahead = 1 << 20
+	case q.Get("archive") == archiveFollow:
+		file.follow = func(pos int64) { e.follow(r.Context(), ihHex, idx, pos) }
+	case q.Get("archive") != "":
+	default:
+		file.viewer = e.watch(ihHex, idx)
+		defer e.unwatch(file.viewer)
 	}
+	rd.SetReadahead(ahead)
 
 	name := filepath.Base(f.DisplayPath())
 	w.Header().Set("Content-Type", ContentTypeFor(name))
@@ -324,7 +334,7 @@ func (e *TorrentEngine) ServeFile(w http.ResponseWriter, r *http.Request, ihHex 
 	w.Header().Set("X-Vision-File-Index", strconv.Itoa(idx))
 	w.Header().Set("X-Vision-File-Name", name)
 	w.Header().Set("transferMode.dlna.org", "Streaming")
-	http.ServeContent(w, r, name, time.Time{}, &activityReader{ReadSeeker: rd, touch: func() { e.touch(ihHex) }})
+	http.ServeContent(w, r, name, time.Time{}, file)
 }
 
 // fetchEdges downloads the first and last pieces of the file first: MP4
@@ -399,20 +409,6 @@ func (q quietReads) Handle(ctx context.Context, r slog.Record) error {
 
 func (q quietReads) WithAttrs(a []slog.Attr) slog.Handler { return quietReads{q.Handler.WithAttrs(a)} }
 func (q quietReads) WithGroup(n string) slog.Handler      { return quietReads{q.Handler.WithGroup(n)} }
-
-type activityReader struct {
-	io.ReadSeeker
-	touch func()
-	n     int
-}
-
-func (a *activityReader) Read(p []byte) (int, error) {
-	n, err := a.ReadSeeker.Read(p)
-	if a.n++; a.n%64 == 0 {
-		a.touch()
-	}
-	return n, err
-}
 
 // OpenSubtitlesHash computes the OpenSubtitles hash of a torrent file.
 func (e *TorrentEngine) OpenSubtitlesHash(ctx context.Context, ihHex string, fileIdx, season, episode int, trackers []string) (string, int64, string, error) {
@@ -583,6 +579,7 @@ func (e *TorrentEngine) janitor() {
 					e.dropLocked(ih, en)
 				}
 			}
+			e.countWatchedLocked()
 			e.mu.Unlock()
 		}
 	}

@@ -125,9 +125,12 @@ O hash do OpenSubtitles (`videoHash` + `videoSize`) é calculado lendo o
 início e o fim do arquivo do torrent, igual ao `server.js`, para que add-ons de
 legendas encontrem a legenda certa.
 
-Os pedaços ficam só na memória, com um limite para todos os torrents juntos
-(`VISION_TORRENT_MEMORY`): os que ninguém está lendo dão lugar aos próximos
-(`internal/streaming/torrentmem.go`). As sessões HLS (`hlsmem.go`) e o envio ao
+Os pedaços ficam só na memória, com um limite para todos os torrents juntos: os
+que ninguém está lendo dão lugar aos próximos (`internal/streaming/torrentmem.go`).
+O limite acompanha quantos torrents alguém está assistindo (64 MB + 96 MB para
+cada um, até `VISION_TORRENT_MEMORY`), e o envio ao Telegram anda no máximo
+48 MB à frente de quem assiste, para que cada trecho seja baixado uma vez só
+(`torrentwatch.go`). As sessões HLS (`hlsmem.go`) e o envio ao
 Telegram (`internal/ramfile`) também não passam pelo disco. Torrents sem leitura
 são fechados após `VISION_TORRENT_IDLE_TIMEOUT`.
 

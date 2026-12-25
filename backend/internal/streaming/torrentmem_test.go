@@ -242,6 +242,161 @@ func TestPieceMemoryForgets(t *testing.T) {
 	}
 }
 
+// The memory follows how many torrents are being watched, and shrinks at once.
+func TestMemoryFollowsWhoWatches(t *testing.T) {
+	m := newPieceMemory(400<<20, func(pieceEvent) {})
+	defer m.Close()
+	file := &memTorrent{m: m, length: 8 << 20, pieces: map[int]*memPiece{}}
+	m.open[file], m.biggest = true, file.length
+	fill := func() int64 {
+		for i := range 60 {
+			if _, err := (memPieceRef{file, i, file.length}).WriteAt(make([]byte, blockSize), 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		used, limit := m.Usage()
+		if used > limit || used < limit-file.length {
+			t.Fatalf("%d MB taken of %d MB", used>>20, limit>>20)
+		}
+		return used >> 20
+	}
+	for _, c := range []struct{ watched, mb int }{{0, 64}, {1, 160}, {2, 256}, {3, 352}, {9, 400}} {
+		m.setWatched(c.watched)
+		if got := fill(); got != int64(c.mb) {
+			t.Errorf("%d watched: %d MB, want %d MB", c.watched, got, c.mb)
+		}
+	}
+	m.setWatched(1)
+	if used, limit := m.Usage(); used != 160<<20 || limit != 160<<20 {
+		t.Errorf("after the others left: %d MB of %d MB", used>>20, limit>>20)
+	}
+	m.setWatched(0)
+	if used, _ := m.Usage(); used != 64<<20 {
+		t.Errorf("after everybody left: %d MB", used>>20)
+	}
+	// Pieces of 32 MB: what is needed to play always fits.
+	m.biggest = 32 << 20
+	for watched, want := range []int64{256, 256, 384, 400} {
+		m.setWatched(watched)
+		if _, limit := m.Usage(); limit != want<<20 {
+			t.Errorf("big pieces, %d watched: %d MB, want %d MB", watched, limit>>20, want)
+		}
+	}
+}
+
+// The archive reads the same film as the viewer without downloading it twice:
+// it stays a little ahead, and goes on by itself when the viewer rests.
+func TestArchiveFollowsTheViewer(t *testing.T) {
+	const size, piece = 48 << 20, 256 << 10
+	defer func(a, j, s int64, w, r time.Duration) {
+		followAhead, followJump, followStep, followWait, viewerRest = a, j, s, w, r
+	}(followAhead, followJump, followStep, followWait, viewerRest)
+	followAhead, followJump, followStep, followWait, viewerRest = 4<<20, 1<<20, 512<<10, time.Minute, 700*time.Millisecond
+	e, ih, data := localTorrent(t, size, piece, 24<<20)
+	srv := e.testServer(t, ih)
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	open := func(query string) io.Reader {
+		req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+query, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { resp.Body.Close() })
+		return resp.Body
+	}
+	player := open("")
+	see := func(n int64) {
+		if _, err := io.CopyN(io.Discard, player, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	see(4 << 20)
+	e.mu.Lock()
+	viewer, torr := e.entries[ih].viewers[0], e.entries[ih].t
+	e.mu.Unlock()
+	leaves := make(chan struct{})
+	go func() { // not resting: a player whose buffer is full reads again soon
+		for {
+			select {
+			case <-leaves:
+				return
+			case <-time.After(50 * time.Millisecond):
+				viewer.last.Store(time.Now().UnixNano())
+			}
+		}
+	}()
+	var sent atomic.Int64
+	whole := make(chan error, 1)
+	go func() {
+		h, src := sha256.New(), open("?archive=follow")
+		for b := make([]byte, 64<<10); ; {
+			n, err := src.Read(b)
+			h.Write(b[:n])
+			sent.Add(int64(n))
+			if err == nil {
+				continue
+			}
+			if want := sha256.Sum256(data); err == io.EOF && bytes.Equal(h.Sum(nil), want[:]) {
+				err = nil
+			}
+			whole <- err
+			return
+		}
+	}()
+	// still waits until neither of them moves (what the player has not taken
+	// yet waits in the sockets, a few MB) and returns where each one is.
+	still := func() (player, archive int64) {
+		for {
+			player, archive = viewer.pos.Load(), sent.Load()
+			select {
+			case <-time.After(400 * time.Millisecond):
+			case <-ctx.Done():
+				t.Fatalf("they never stopped: viewer at %d MB, archive at %d MB", player>>20, archive>>20)
+			}
+			if player == viewer.pos.Load() && archive == sent.Load() && archive > 0 {
+				return player, archive
+			}
+		}
+	}
+	for _, more := range []int64{0, 8 << 20, 8 << 20} {
+		see(more)
+		at, archive := still()
+		if ahead := archive - at; ahead < followAhead-1<<20 || ahead > followAhead+followStep {
+			t.Fatalf("viewer at %.1f MB, archive at %.1f MB", float64(at)/(1<<20), float64(archive)/(1<<20))
+		}
+	}
+	_, archive := still()
+	st := torr.Stats()
+	if n := st.BytesReadUsefulData.Int64(); n > archive+4<<20 { // the readahead and the end of the file
+		t.Errorf("downloaded %d MB for the %d MB both have read", n>>20, archive>>20)
+	}
+	close(leaves) // the viewer rests: the archive goes on to the end
+	if err := <-whole; err != nil {
+		t.Fatalf("archive: %v (%d MB)", err, sent.Load()>>20)
+	}
+}
+
+// A viewer who stays at the same place does not hold the archive for ever.
+func TestArchiveDoesNotWaitForEver(t *testing.T) {
+	defer func(a, j int64, w time.Duration) { followAhead, followJump, followWait = a, j, w }(followAhead, followJump, followWait)
+	followAhead, followJump, followWait = 1<<20, 1<<20, 80*time.Millisecond
+	e, ih, data := localTorrent(t, 16<<20, 256<<10, 12<<20)
+	srv := e.testServer(t, ih)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := getRange(ctx, srv.URL, 0, 1000); err != nil {
+		t.Fatal(err)
+	}
+	b, err := getRange(ctx, srv.URL+"?archive=follow", 0, len(data))
+	if err != nil || !bytes.Equal(b, data) {
+		t.Fatalf("%d bytes, %v", len(b), err)
+	}
+	if e.ahead(ih, 0, 10<<20) == 0 || e.ahead(ih, 1, 10<<20) != 0 {
+		t.Error("the viewer of this file, and only of this file, counts")
+	}
+}
+
 func TestRAMShare(t *testing.T) {
 	if n := ramShare(1, 5, 7); n != 7 && n != 5 {
 		t.Fatalf("share = %d", n)

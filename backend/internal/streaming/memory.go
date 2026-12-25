@@ -11,9 +11,10 @@ import (
 // much each part may take follows the machine: a small server (a Raspberry Pi)
 // keeps less and downloads again more often.
 
-// DefaultTorrentMemory is a tenth of the memory of the machine (or of what the
-// container may use), from 128 MB to 1 GB.
-func DefaultTorrentMemory() int64 { return ramShare(10, 128<<20, 1<<30) }
+// DefaultTorrentMemory is a sixteenth of the memory of the machine (or of what
+// the container may use), from 128 MB to 512 MB: the most the pieces take with
+// several torrents being watched at once (one takes much less, see pieceMemory).
+func DefaultTorrentMemory() int64 { return ramShare(16, 128<<20, 512<<20) }
 
 // ramShare is 1/part of the memory available to the process, within lo and hi
 // (and lo when it can't tell).

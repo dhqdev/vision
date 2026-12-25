@@ -12,15 +12,19 @@ import (
 )
 
 // pieceMemory keeps the pieces of every torrent in memory, never on disk. The
-// pieces of all torrents share one budget: when a new one does not fit, the
+// pieces of all torrents share one limit: when a new one does not fit, the
 // one nobody has used for the longest time goes (the part of the film already
 // watched, first of all). If it is needed again, a viewer going back, it is
 // downloaded again.
 //
-// The BitTorrent client knows the budget (Capacity) and only asks its peers
+// The limit follows how many torrents are being watched: what is around the
+// point where each viewer is, and no more. Without it a film took all the
+// memory it was given, only to keep what had been watched already.
+//
+// The BitTorrent client knows the limit (Capacity) and only asks its peers
 // for what fits: the pieces the players are at come before anything else.
 type pieceMemory struct {
-	budget int64
+	budget int64 // never more than this, however many are watching
 	// changed is told, from a goroutine of its own, about each piece that was
 	// completed or thrown away: the client keeps its own record of what it
 	// has and is not told otherwise. Never called with mu held.
@@ -29,6 +33,7 @@ type pieceMemory struct {
 	mu      sync.Mutex
 	lru     list.List // *memPiece, least recently used first
 	used    int64
+	watched int        // torrents somebody is watching
 	biggest int64      // longest piece of the open torrents
 	pretend pieceEvent // see pretendComplete
 	open    map[*memTorrent]bool
@@ -68,6 +73,15 @@ type memPiece struct {
 // blockSize is what peers send at a time.
 const blockSize = 16 << 10
 
+// What the pieces may take: a little for the archive or for a title being
+// prepared ahead of the play, and for each torrent being watched its readahead,
+// the archive going ahead of it and the last minute and a half of a film in
+// good quality (going back must not download it again).
+const (
+	memoryBase  = 64 << 20
+	memoryWatch = 96 << 20
+)
+
 // partialRest: a piece still being received is only thrown away after this
 // long without a new block, unless there is nothing else to throw away.
 var partialRest = 30 * time.Second
@@ -90,15 +104,30 @@ func newPieceMemory(budget int64, changed func(pieceEvent)) *pieceMemory {
 	return m
 }
 
-// limitLocked is the budget, or more when the pieces are so big that the
-// start, the end and what is playing would not fit in it.
-func (m *pieceMemory) limitLocked() int64 { return max(m.budget, 8*m.biggest) }
+// limitLocked is what the pieces may take now. Pieces can be so big (16 MB)
+// that the start, the end and what is playing would not fit: at least eight
+// always do, and four more for each other torrent being watched.
+func (m *pieceMemory) limitLocked() int64 {
+	want := max(memoryBase+memoryWatch*int64(m.watched), 4*m.biggest*int64(1+max(m.watched, 1)))
+	return max(min(want, m.budget), 8*m.biggest)
+}
 
-// Usage returns the memory taken now and its limit.
+// Usage returns the memory taken now and the most it may take.
 func (m *pieceMemory) Usage() (used, limit int64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.used, m.limitLocked()
+}
+
+// setWatched tells how many torrents are being watched. With fewer than
+// before, what no longer fits goes at once.
+func (m *pieceMemory) setWatched(n int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.watched != n {
+		m.watched = n
+		m.roomLocked(0)
+	}
 }
 
 // tell delivers the events, in order.

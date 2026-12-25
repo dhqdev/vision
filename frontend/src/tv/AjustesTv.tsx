@@ -19,6 +19,7 @@ import { definirGostos, useGostos } from "../perfis/gostos";
 import { abrirPerfis, ativo } from "../perfis/perfis";
 import type { Settings, User } from "../types";
 import "../assinatura/assinatura.css";
+import { NOMES_DA_TV, definirNomeDaTv, nomeDaTv } from "./remoto";
 import { avisarNaTv, noAppDaTv, versaoDoApp } from "./tv";
 
 const SECOES = [
@@ -96,6 +97,8 @@ export function AjustesTv({ user }: { user: User }) {
   };
   const legenda = (p: Partial<typeof local.legenda>) => setLocal(gravarAjustes({ legenda: { ...lerAjustes().legenda, ...p } }));
 
+  const [nomeTv, setNomeTv] = useState(nomeDaTv);
+
   const conteudo = (): ReactNode => {
     if (secao === "perfil") {
       return (
@@ -111,6 +114,8 @@ export function AjustesTv({ user }: { user: User }) {
               if (await confirmar({ titulo: "Sair do Vision nesta TV?", texto: "Os outros aparelhos continuam conectados.", ok: "Sair" })) void logout();
             }}><b>Sair desta conta</b><small>Só nesta TV; os outros aparelhos continuam conectados</small></button>
           </div>
+          <Escolha titulo="Nome desta TV" sobre="É assim que ela aparece no celular quando você joga um filme para ela." valor={nomeTv}
+            opcoes={NOMES_DA_TV.map((n) => [n, n || "Automático"] as const)} aoEscolher={(n) => { definirNomeDaTv(n); setNomeTv(n); }} />
         </>
       );
     }

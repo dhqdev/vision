@@ -212,7 +212,7 @@ func run() error {
 		Proxy:      streaming.NewProxy(mediaHTTP, signer),
 		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
 		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Telegram: tg, Updater: upd, Guide: guide, Push: notifier,
-		Log: log, StartedAt: time.Now(),
+		Log: log, StartedAt: time.Now(), Stopping: ctx.Done(),
 	})
 
 	go backgroundJobs(ctx, cfg, st, addonSvc, log)

@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 192 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 197 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -34,6 +34,7 @@ interface tem exemplos prontos de cada tópico.
 | [Streaming](#streaming) | 18 | Reprodução: torrent via HTTP, proxy HTTP/HLS, legendas em WebVTT, transcodificação e torrents ativos. |
 | [Admin](#admin) | 5 | Administração: estatísticas, usuários e cache. |
 | [Mensagens](#mensagens) | 18 | Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte. |
+| [Assistir na TV](#assistir-na-tv) | 5 | Jogar para a TV o que passa no celular e controlar a TV por ele. Com o Vision aberto na TV (mesma conta), ela mantém um pedido esperando em `POST /api/remote/tv`; o celular vê as TVs ligadas em `GET /api/remote/tvs` e manda comandos em `POST /api/remote/tvs/{id}`. Nada é guardado: tudo vive na memória enquanto a TV está ligada. |
 | [Super Admin](#super-admin) | 12 | Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD). |
 | [Painel](#painel) | 43 | Painel separado do super admin (`/admin`): números, gráficos, saúde do servidor, contas (com entrar como o cliente), acessos, sessões, reprodução, erros e atualização. Com a verificação em duas etapas ligada, estas rotas pedem o cabeçalho `X-Vision-2FA` (o `token` devolvido por `/api/superadmin/2fa/verify`); sem ele respondem 403 `2fa` (ou `2fa_setup` quando VISION_ADMIN_2FA_REQUIRED=true e o app ainda não foi ativado). |
 | [Telegram](#telegram) | 7 | Arquivo de vídeos num canal do Telegram (MTProto como bot): fila de envio, ajustes, reenviar e apagar. O vídeo arquivado aparece em primeiro lugar na lista de fontes do título, uma vez para cada versão que tem (dublada, original), e toca de `/api/stream/telegram/{id}`, puxando do Telegram só o trecho pedido. Exige VISION_TELEGRAM_BOT_TOKEN, VISION_TELEGRAM_CHANNEL_ID, VISION_TELEGRAM_API_ID e VISION_TELEGRAM_API_HASH. Arquive somente conteúdo próprio ou cujo contrato permita armazenamento e redistribuição. |
@@ -2190,6 +2191,102 @@ Parâmetros:
 Respostas:
 
 - `200`: OK
+
+## Assistir na TV
+
+Jogar para a TV o que passa no celular e controlar a TV por ele. Com o Vision aberto na TV (mesma conta), ela mantém um pedido esperando em `POST /api/remote/tv`; o celular vê as TVs ligadas em `GET /api/remote/tvs` e manda comandos em `POST /api/remote/tvs/{id}`. Nada é guardado: tudo vive na memória enquanto a TV está ligada.
+
+| Método | Rota | Acesso | O que faz |
+|---|---|---|---|
+| `POST` | `/api/remote/tv` | usuário logado | A TV diz que está ligada e espera comandos (até 25 s) |
+| `POST` | `/api/remote/tv/state` | usuário logado | A TV conta o que mudou no player (ou que saiu) |
+| `GET` | `/api/remote/tvs` | usuário logado | TVs da conta com o Vision aberto agora |
+| `GET` | `/api/remote/tvs/{id}` | usuário logado | Acompanha uma TV |
+| `POST` | `/api/remote/tvs/{id}` | usuário logado | Manda um comando para a TV |
+
+### `POST /api/remote/tv`
+
+A TV diz que está ligada e espera comandos (até 25 s)  
+Acesso: **usuário logado**
+
+Responde assim que há comandos ou quando alguém abre o controle. `after` é o número do último comando recebido: os que vierem depois dele chegam de novo até a TV confirmar. Quem fecha a conexão sai da lista na hora.
+
+Corpo (JSON):
+
+- `id` (string, obrigatório): Identificador que a TV guarda (8 a 64 letras, números, `-` ou `_`).
+- `name` (string): Nome escolhido na TV (até 24 letras); vazio usa a marca.
+- `after` (integer)
+- `state` (object): O que está passando, para o celular mostrar (até 8 KB).
+
+Respostas:
+
+- `200`: Comandos (ou uma lista vazia)
+- `400`: erro no formato padrão
+- `429`: erro no formato padrão
+
+### `POST /api/remote/tv/state`
+
+A TV conta o que mudou no player (ou que saiu)  
+Acesso: **usuário logado**
+
+Corpo (JSON):
+
+- `id` (string, obrigatório)
+- `state` (object)
+- `left` (boolean): O app fechou ou foi para o fundo: sai da lista.
+
+Respostas:
+
+- `200`: OK
+- `204`: Saiu da lista
+
+### `GET /api/remote/tvs`
+
+TVs da conta com o Vision aberto agora  
+Acesso: **usuário logado**
+
+Respostas:
+
+- `200`: OK
+
+### `GET /api/remote/tvs/{id}`
+
+Acompanha uma TV  
+Acesso: **usuário logado**
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+- `rev` (integer, na query): O `rev` da última resposta: espera (até 25 s) algo mudar.
+
+Respostas:
+
+- `200`: OK
+- `404`: erro no formato padrão
+
+### `POST /api/remote/tvs/{id}`
+
+Manda um comando para a TV  
+Acesso: **usuário logado**
+
+`play` abre um título do ponto `position` (`play` é o que o player do app abre, até 128 KB); os outros mexem no que está passando. O título continua no perfil de quem mandou. Espera até 6 s a TV receber: com `taken: false` o comando foi retirado e não acontece depois.
+
+Parâmetros:
+
+- `id` (string, na rota, obrigatório)
+
+Corpo (JSON):
+
+- `type` (string, obrigatório): valores: `play`, `pause`, `resume`, `seek`, `skip`, `next`, `stop`
+- `position` (number): Segundos (`play` e `seek`).
+- `seconds` (number): Quanto pular, para a frente ou para trás (`skip`).
+- `play` (object)
+
+Respostas:
+
+- `200`: OK
+- `400`: erro no formato padrão
+- `404`: erro no formato padrão
 
 ## Super Admin
 

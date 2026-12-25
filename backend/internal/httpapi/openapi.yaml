@@ -55,6 +55,9 @@ tags:
   - name: Mensagens
     description: |
       Chat de cada usuário com o suporte (os administradores): texto, fotos, áudios, vídeos curtos e documentos (até 15 MB), confirmação de leitura, "digitando…" e entrega na hora por Server-Sent Events (`GET /api/chat/events`). As rotas `/api/admin/chat/*` são a caixa de entrada do suporte.
+  - name: Assistir na TV
+    description: |
+      Jogar para a TV o que passa no celular e controlar a TV por ele. Com o Vision aberto na TV (mesma conta), ela mantém um pedido esperando em `POST /api/remote/tv`; o celular vê as TVs ligadas em `GET /api/remote/tvs` e manda comandos em `POST /api/remote/tvs/{id}`. Nada é guardado: tudo vive na memória enquanto a TV está ligada.
   - name: Super Admin
     description: |
       Add-ons do sistema (ativos para todos), status de cada um, ranking automático do melhor add-on por tipo de conteúdo e verificação do catálogo. Somente a conta definida na stack (VISION_SUPERADMIN_EMAIL / VISION_SUPERADMIN_PASSWORD).
@@ -1162,6 +1165,111 @@ paths:
                 original: { type: string, description: "A língua original do título (TMDB: `en`, `ja`...), quando se sabe" }
       responses:
         "204": { description: OK }
+  /api/remote/tv:
+    post:
+      tags: [Assistir na TV]
+      summary: A TV diz que está ligada e espera comandos (até 25 s)
+      description: |
+        Responde assim que há comandos ou quando alguém abre o controle. `after` é o número do último comando recebido: os que vierem depois dele chegam de novo até a TV confirmar. Quem fecha a conexão sai da lista na hora.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: "Identificador que a TV guarda (8 a 64 letras, números, `-` ou `_`)." }
+                name: { type: string, description: "Nome escolhido na TV (até 24 letras); vazio usa a marca." }
+                after: { type: integer, format: int64 }
+                state: { type: object, nullable: true, description: "O que está passando, para o celular mostrar (até 8 KB)." }
+      responses:
+        "200":
+          description: Comandos (ou uma lista vazia)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  commands: { type: array, items: { $ref: "#/components/schemas/RemoteCommand" } }
+                  followed: { type: boolean, description: "Há um controle aberto: a TV conta a posição a cada 10 s." }
+        "400": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /api/remote/tv/state:
+    post:
+      tags: [Assistir na TV]
+      summary: A TV conta o que mudou no player (ou que saiu)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string }
+                state: { type: object, nullable: true }
+                left: { type: boolean, description: "O app fechou ou foi para o fundo: sai da lista." }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { followed: { type: boolean } } }
+        "204": { description: Saiu da lista }
+  /api/remote/tvs:
+    get:
+      tags: [Assistir na TV]
+      summary: TVs da conta com o Vision aberto agora
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tvs: { type: array, items: { $ref: "#/components/schemas/RemoteTV" } }
+  /api/remote/tvs/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Assistir na TV]
+      summary: Acompanha uma TV
+      parameters:
+        - { name: rev, in: query, schema: { type: integer, format: int64 }, description: "O `rev` da última resposta: espera (até 25 s) algo mudar." }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RemoteTV" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Assistir na TV]
+      summary: Manda um comando para a TV
+      description: |
+        `play` abre um título do ponto `position` (`play` é o que o player do app abre, até 128 KB); os outros mexem no que está passando. O título continua no perfil de quem mandou. Espera até 6 s a TV receber: com `taken: false` o comando foi retirado e não acontece depois.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [play, pause, resume, seek, skip, next, stop] }
+                position: { type: number, description: "Segundos (`play` e `seek`)." }
+                seconds: { type: number, description: "Quanto pular, para a frente ou para trás (`skip`)." }
+                play: { type: object }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: object, properties: { taken: { type: boolean } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/errors:
     post:
       tags: [Sistema]
@@ -2302,6 +2410,24 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
   schemas:
+    RemoteTV:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, example: "Sala" }
+        state: { type: object, nullable: true, description: "O que a TV está passando; `null` com o player fechado." }
+        age: { type: integer, description: "Há quantos milissegundos a TV contou isso." }
+        rev: { type: integer, format: int64 }
+    RemoteCommand:
+      type: object
+      properties:
+        n: { type: integer, format: int64 }
+        type: { type: string }
+        position: { type: number }
+        seconds: { type: number }
+        play: { type: object }
+        profile: { type: string, description: "Perfil de quem mandou." }
+        from: { type: string, example: "Safari no iPhone" }
     ChatSend:
       type: object
       properties:

@@ -26,6 +26,9 @@ import { BarraDeTempo, formatarTempo } from "../components/player/BarraDeTempo";
 import type { FontePrevia } from "../components/player/PreviaQuadro";
 import { IconePulo, SaltoLateral, girarIcone, type Ponto, type Salto } from "../components/player/SaltoLateral";
 import { IconeMaisTitulos, SugestoesDoPlayer, useSugestoes } from "../components/player/Sugestoes";
+import { EscolherTv, IconeNaTv } from "../components/NaTv";
+import { controlar, daParaMandar, ligarPlayerDaTv, mandarParaTv, mudouNaTv, tvsLigadas, type PlayerDaTv, type TvLigada } from "../lib/naTv";
+import { devolverPerfil, emprestarPerfil } from "../perfis/perfis";
 import { AindaAssistindo } from "../components/player/AindaAssistindo";
 import { lembrarPrevia, rotaFicha } from "../lib/abrir";
 import { aquecer, esquecerAquecidos, urlDaFicha } from "../lib/aquecer";
@@ -186,6 +189,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
   mexeu: () => void;
 }) {
   const pb = state.item.playback;
+  // Veio do celular: as chamadas daqui vão no perfil de quem mandou.
+  const [emprestimo] = useState(() => emprestarPerfil(state.perfil));
   // Só o super admin vê de onde vem o vídeo (add-on, torrent, tipo de fonte).
   const fontes = !!currentUser()?.superAdmin;
   const raiz = useRef<HTMLDivElement>(null);
@@ -1685,6 +1690,59 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     goBack(voltarParaFicha(state));
   }, [state]);
 
+  // Na TV: o que o celular pede e o que ele mostra (tv/remoto.ts).
+  const naTv = useRef<PlayerDaTv | null>(null);
+  naTv.current = {
+    estado: () => ({
+      type: state.type, id: state.id, videoId: state.videoId, nome: state.name, episodio: rotuloEp, poster: state.poster, fundo: state.fundo,
+      tocando, carregando: (carregando || !started.current) && !message, posicao: started.current ? position() : state.resumeAt ?? 0, duracao: aoVivo ? 0 : duration(),
+      proximo: temProximo, aoVivo, erro: message ?? undefined,
+    }),
+    tocar: () => { mexeu(); ligarSom(); void videoRef.current?.play().catch(() => undefined); mostrarControles(); },
+    pausar: () => { videoRef.current?.pause(); mostrarControles(); },
+    pular: (s) => { mexeu(); pular(s); mostrarControles(); },
+    irPara: (t) => { mexeu(); irPara(t); mostrarControles(); },
+    proximo: () => { mexeu(); void playNext(); },
+    parar: sair,
+  };
+  useEffect(() => {
+    if (!ControlesTv) return;
+    const eu = () => naTv.current!;
+    return ligarPlayerDaTv({ estado: () => eu().estado(), tocar: () => eu().tocar(), pausar: () => eu().pausar(), pular: (s) => eu().pular(s), irPara: (t) => eu().irPara(t), proximo: () => eu().proximo(), parar: () => eu().parar() });
+  }, [ControlesTv]);
+  useEffect(() => { if (ControlesTv) mudouNaTv(); }, [ControlesTv, tocando, carregando, message, temProximo, durTotal, rotuloEp]);
+
+  // No celular, no tablet e no computador: um toque e o vídeo continua na TV.
+  const [tvs, setTvs] = useState<TvLigada[]>([]);
+  const [escolhendoTv, setEscolhendoTv] = useState(false);
+  const [enviando, setEnviando] = useState<string | null>(null);
+  const comTv = !ControlesTv && pb.kind !== "youtube" && daParaMandar(state);
+  useEffect(() => { if (comTv) void tvsLigadas().then(setTvs, () => undefined); }, [comTv]);
+  const enviarParaTv = async (tv: TvLigada) => {
+    if (enviando) return;
+    setEnviando(tv.id);
+    const p = started.current ? position() : resumeAt;
+    const play: PlayState = { ...state, idioma: idiomaAgora || state.idioma, linguaOriginal, next: proximo };
+    try {
+      await salvarPosicao(); // antes da TV: ela é quem conta daqui para a frente
+      if (!(await mandarParaTv(tv.id, play, p))) throw new Error("sem resposta");
+      videoRef.current?.pause();
+      controlar({ tv: { id: tv.id, name: tv.name }, play: { ...play, resumeAt: p }, aberto: true, desde: Date.now() });
+      sair();
+    } catch {
+      setEnviando(null);
+      setToast(`${tv.name} não respondeu. Confira se o Vision está aberto nela e tente de novo.`);
+    }
+  };
+  /** Uma TV só, e livre: vai na hora. Senão, a pessoa escolhe (ou lê como fazer). */
+  const verNaTv = async () => {
+    if (enviando) return;
+    const lista = await tvsLigadas().catch(() => tvs);
+    setTvs(lista);
+    if (lista.length === 1 && (!lista[0].state || lista[0].state.id === state.id)) void enviarParaTv(lista[0]);
+    else setEscolhendoTv(true);
+  };
+
   // Teclado (notebook): espaço/K, setas, M, F, Esc.
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -1703,6 +1761,9 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [alternarPlay, pular, pulo, alternarTelaCheia, sair, ajustes, mostrarControles]);
+
+  // Depois de tudo o que o player ainda conta ao sair (os efeitos se desfazem nesta ordem).
+  useEffect(() => () => devolverPerfil(emprestimo), [emprestimo]);
 
   const tirarDoMudo = () => {
     const v = videoRef.current;
@@ -2028,9 +2089,9 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="2" /><rect x="12" y="11.5" width="7" height="5.5" rx="1" fill="currentColor" stroke="none" /></svg>
                   </button>
                 )}
-                {transmitir && !ePlayerYoutube && (
-                  <button className="control-btn" onClick={(e) => { e.stopPropagation(); transmitirAgora(); }} title="Transmitir para a TV" aria-label="Transmitir para a TV">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17.5a3.5 3.5 0 0 1 3.5 3.5M3 13.6A7.4 7.4 0 0 1 10.4 21M3 9.7A11.3 11.3 0 0 1 14.3 21" /><path d="M6 5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-2.6" /></svg>
+                {(comTv || (transmitir && !ePlayerYoutube)) && (
+                  <button className={`control-btn${tvs.length ? " active" : ""}`} disabled={!!enviando} onClick={(e) => { e.stopPropagation(); if (comTv) void verNaTv(); else transmitirAgora(); }} title="Assistir na TV" aria-label="Assistir na TV">
+                    <IconeNaTv />
                   </button>
                 )}
               </div>
@@ -2202,7 +2263,8 @@ function PlayerView({ state, aviso, timer, setTimer, semMexer, mexeu }: {
           )}
         </div>
       </div>
-      <Toast message={toast} onDone={() => setToast(null)} />
+      {escolhendoTv && <EscolherTv tvs={tvs} enviando={enviando} aoEscolher={(t) => void enviarParaTv(t)} outros={transmitir ? () => { setEscolhendoTv(false); transmitirAgora(); } : undefined} aoFechar={() => setEscolhendoTv(false)} />}
+      <Toast message={enviando && !escolhendoTv ? "Passando para a TV…" : toast} onDone={() => setToast(null)} />
     </div>
   );
 }

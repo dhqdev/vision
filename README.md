@@ -389,6 +389,13 @@ e **Voltar** desiste. As imagens são os quadros-chave do próprio arquivo, tira
 na hora pelo servidor (uns 80 ms cada em Full HD) e guardados só na memória. Num
 arquivo sem índice, a caixinha mostra só o tempo.
 
+Com o Vision aberto na TV e no celular (tablet ou computador), na mesma conta, o
+botão **Assistir na TV** do player passa o filme para ela com um toque, do mesmo
+ponto, e o celular vira o controle: pausar, pular, próximo episódio, parar ou
+continuar de novo no aparelho. Com mais de uma TV ligada, ou com ela já passando
+outra coisa, o app pergunta antes. O que foi visto fica no perfil de quem mandou.
+O nome da TV ("Sala", "Quarto") muda em **Ajustes › Perfil e conta**, na própria TV.
+
 Para o cliente, tudo começa em `/instalar`: ele baixa o programa do notebook,
 abre e escolhe a TV.
 

@@ -60,6 +60,8 @@ export interface PlayState {
   idioma?: string;
   /** A língua original do título (TMDB: "en", "ja"…): qual faixa é a do "Original · Legendado". */
   linguaOriginal?: string;
+  /** Veio do celular para a TV: o perfil de quem mandou (o que foi visto fica com ele). */
+  perfil?: string;
   /** Um aviso para mostrar quando esta fonte abrir ("Esta versão veio sem áudio em Francês…"). */
   aviso?: string;
 }

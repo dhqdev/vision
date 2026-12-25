@@ -54,6 +54,8 @@ type Deps struct {
 	Push       *push.Service         // notifications on the phone (nil: off)
 	Log        *slog.Logger
 	StartedAt  time.Time
+	// Stopping closes when the server is going away; nil means never.
+	Stopping <-chan struct{}
 }
 
 // Server holds the router.
@@ -65,6 +67,7 @@ type Server struct {
 	pairLimit *rateLimiter
 	pairs     *pairBook
 	chat      *chatHub
+	remote    *remoteHub                   // the TVs with Vision open, for the phones
 	names     *titleNames                  // the Portuguese names, for the catalogs in English
 	charts    *cache.Cache[map[string]any] // charts of the panel, per period
 	chartsRun singleflight.Group
@@ -80,6 +83,7 @@ func New(d Deps) http.Handler {
 		pairLimit: newRateLimiter(d.Config.AuthRatePerMinute * 6), // a TV asks every 3 s
 		pairs:     newPairBook(),
 		chat:      newChatHub(),
+		remote:    newRemoteHub(d.Stopping),
 		names:     newTitleNames(d),
 		charts:    cache.New[map[string]any](8),
 	}
@@ -126,6 +130,13 @@ func (s *Server) routes() {
 	m.Handle("PATCH /api/profiles/{id}", s.authed(s.handlePatchProfile))
 	m.Handle("DELETE /api/profiles/{id}", s.authed(s.handleDeleteProfile))
 	m.Handle("POST /api/profiles/{id}/unlock", s.limited(s.authLimit, s.authed(s.handleUnlockProfile)))
+
+	// Watch on the TV: the phone sends what it plays and becomes the remote control
+	m.Handle("POST /api/remote/tv", s.authed(s.handleRemoteTVPoll))
+	m.Handle("POST /api/remote/tv/state", s.authed(s.handleRemoteTVState))
+	m.Handle("GET /api/remote/tvs", s.authed(s.handleRemoteTVs))
+	m.Handle("GET /api/remote/tvs/{id}", s.authed(s.handleRemoteTV))
+	m.Handle("POST /api/remote/tvs/{id}", s.authed(s.handleRemoteCommand))
 
 	// Subscription and payment by Pix (Mercado Pago)
 	m.Handle("GET /api/billing", s.authed(s.handleBilling))
@@ -420,7 +431,7 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		level := slog.LevelInfo
 		if rec.status >= 500 {
 			level = slog.LevelError
-		} else if strings.HasPrefix(r.URL.Path, "/api/stream/") {
+		} else if strings.HasPrefix(r.URL.Path, "/api/stream/") || strings.HasPrefix(r.URL.Path, "/api/remote/") {
 			level = slog.LevelDebug // media requests are very chatty (range requests)
 		}
 		s.Log.Log(r.Context(), level, "http",

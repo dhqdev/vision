@@ -4,6 +4,7 @@ import { useBloqueio } from "./assinatura/estado";
 import { TelaBloqueio } from "./assinatura/TelaBloqueio";
 import { RaizChat } from "./chat/RaizChat";
 import { CuboCarregando } from "./components/Carregando";
+import { RaizNaTv } from "./components/NaTv";
 import { RaizDialogos } from "./components/Dialogo";
 import { AvisoConexao } from "./components/shell/Conexao";
 import { BotaoTopo, FundoAmbiente } from "./components/shell/Fundo";
@@ -286,6 +287,7 @@ export default function App() {
         )}
         {!noPlayerAgora && <NavegacaoMobile secao={secao} route={fundo ?? route} />}
         <RaizChat />
+        <RaizNaTv />
         <Toast message={notice} onDone={() => setNotice(null)} />
         <RaizDialogos />
         <EscolhaPerfil key={user.id} />

@@ -493,9 +493,9 @@ async function todasAsTelas(tela) {
   };
   for (let i = 0; i < 6 && !(await onde()).nome; i++) { await tela.tecla(T.BAIXO); await espera(250); }
   await tela.tecla(T.DIR); await tela.tecla(T.DIR); await espera(300); await abreEVolta('grade');
-  // Uma fileira de títulos: na do "Continuar assistindo" o OK já toca, sem passar pela ficha.
+  // Uma fileira de títulos: o OK toca no "Continuar assistindo", e nos serviços e gêneros abre um catálogo.
   await ir('/'); await parar('.tv-heroi .tv-vitrine-acoes button');
-  const longe = () => tela.vision(`return document.activeElement.getAttribute('data-c') === '7'`);
+  const longe = () => tela.vision(`var e = document.activeElement; return e.getAttribute('data-c') === '7' && !/tvc-(servico|genero)/.test(e.className)`);
   for (let l = 0; l < 5 && !(await longe()); l++) { await tela.tecla(T.BAIXO); await espera(400); for (let i = 0; i < 7; i++) { await tela.tecla(T.DIR); await espera(120); } }
   await espera(500); await abreEVolta('fileira');
 
@@ -660,6 +660,25 @@ async function principal() {
   passo('Todas as telas');
   await todasAsTelas(tela);
 
+  passo('Um filme mandado pelo celular');
+  await tela.vision(`location.hash = '#/'; return 1`); await espera(1500);
+  const ligadas = async () => (await api('/api/remote/tvs', undefined, ficha)).tvs;
+  const minha = await ate(async () => { const l = await ligadas(); return l.length === 1 ? l[0] : null; }, 12000);
+  confere('o celular acha a TV', minha && /TV|LG/.test(minha.name), minha ?? await ligadas());
+  if (minha) {
+    const pedir = (corpo) => api(`/api/remote/tvs/${minha.id}`, corpo, ficha).then((r) => r.taken);
+    const noPlayer = () => tela.vision(`var v = document.querySelector('.movie-video'); return v ? { t: v.currentTime, parado: v.paused, pronto: v.readyState } : null`);
+    const f = pecas[4], fontes = await api(`/api/streams/movie/${f.id}`, undefined, ficha);
+    const recebeu = await pedir({ type: 'play', position: 40, play: { type: 'movie', id: f.id, videoId: f.id, name: f.name, item: fontes.recommended ?? fontes.streams[0] } });
+    confere('e o filme abre nela, do ponto pedido', recebeu && await ate(async () => { const v = await noPlayer(); return v && v.t > 39.5 && v.t < 60 && !v.parado; }, 20000), [recebeu, await noPlayer()]);
+    confere('o celular vê o que passa', await ate(async () => (await ligadas())[0]?.state?.nome === f.name, 5000), (await ligadas())[0]);
+    confere('pausa', await pedir({ type: 'pause' }) && await ate(async () => (await noPlayer())?.parado, 4000));
+    confere('continua', await pedir({ type: 'resume' }) && await ate(async () => (await noPlayer())?.parado === false, 6000));
+    confere('vai para outro ponto', await pedir({ type: 'seek', position: 90 }) && await ate(async () => (await noPlayer())?.t > 89, 8000), await noPlayer());
+    await tela.foto('lg-08-do-celular');
+    confere('e para', await pedir({ type: 'stop' }) && await ate(async () => !(await noPlayer()), 6000));
+  }
+
   passo('Sair do app');
   const saiu = () => tela[DIRETO ? 'vision' : 'porta']('return window.SAIU || 0');
   for (let i = 0; i < 6 && !(await saiu()); i++) await tela.tecla(T.VOLTAR);
@@ -668,6 +687,7 @@ async function principal() {
   passo('Fechar e abrir de novo');
   await tela.abrir('about:blank');
   await espera(3000);
+  confere('com o app fechado, a TV sai da lista do celular', await ate(async () => !(await ligadas()).length, 8000), await ligadas());
   if (!DIRETO) confere('o serviço espera um pouco depois que o app fecha', !!luna.filho);
   t0 = Date.now();
   await tela.abrir(porta);

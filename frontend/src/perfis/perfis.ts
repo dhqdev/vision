@@ -111,9 +111,21 @@ export function ativo(): Perfil {
 /** O perfil ativo é o principal (quem cuida da conta: só ele mexe em Kids e PIN dos outros). */
 export const ehPrincipal = () => ativo().main;
 
+/**
+ * Um título que veio do celular toca na TV no perfil de quem mandou, sem trocar
+ * o perfil da TV: só as chamadas do player, enquanto ele está aberto.
+ */
+let emprestado: { id: string } | null = null;
+export function emprestarPerfil(id?: string): object | null {
+  return (emprestado = id ? { id } : null);
+}
+export function devolverPerfil(e: object | null) {
+  if (emprestado === e) emprestado = null;
+}
+
 // Toda chamada à API leva o perfil deste aparelho.
 definirPerfilDasChamadas(() => {
-  const id = idAtivo();
+  const id = emprestado?.id ?? idAtivo();
   return id && id !== uid() ? id : null;
 });
 

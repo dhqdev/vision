@@ -29,6 +29,7 @@ import { EntrarTv } from "./EntrarTv";
 import { InicioTv } from "./InicioTv";
 import { ListaTv } from "./ListaTv";
 import { MenuTv } from "./MenuTv";
+import { ligarRemoto } from "./remoto";
 import { StreamingTv } from "./StreamingTv";
 
 function telaDa(route: Route, user: User): ReactNode {
@@ -66,6 +67,9 @@ export function AppTv() {
   // Com a tela parada, as outras do menu já vão chegando.
   useEffect(() => (user && !bloqueio ? adiantarTelas() : undefined), [user?.id, !!bloqueio]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // O celular da mesma conta acha esta TV e manda para ela o que está assistindo.
+  useEffect(() => (user && !bloqueio ? ligarRemoto() : undefined), [user?.id, !!bloqueio]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // A ficha e o player abrem por cima da tela de onde vieram, que fica como estava.
   const fundoRef = useRef<Route | null>(null);
   const porCima = sobrepoe(route.path);
@@ -97,7 +101,8 @@ export function AppTv() {
         {noPlayer && <div className="player-casca"><Player /></div>}
         <RaizChat />
         <RaizDialogos />
-        <EscolhaPerfil key={user.id} />
+        {/* Um filme mandado do celular abre mesmo com a escolha de perfil na tela; ela volta depois dele. */}
+        {!noPlayer && <EscolhaPerfil key={user.id} />}
         {!noPlayer && <AvisoConexao />}
       </div>
     </ContextoCasca.Provider>

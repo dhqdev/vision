@@ -220,6 +220,7 @@ const esperar = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Quanto esperar por uma resposta: as fontes e a busca consultam vários add-ons. */
 function prazoDe(path: string): number {
+  if (path.startsWith("/api/remote/")) return 40_000; // o servidor segura a resposta até haver novidade
   if (/^\/api\/(streams|search|board|catalog|meta|subtitles)/.test(path)) return 45_000;
   return 25_000;
 }

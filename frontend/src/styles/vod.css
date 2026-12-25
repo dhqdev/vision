@@ -1519,7 +1519,7 @@ body.barra-topo-oculta .vod-sub-barra,
 .vod-fileira-header h2 { font-size: 1.1rem; font-weight: 600; }
 
 /* Cartões minimalistas: capa limpa, sem moldura colorida, nome em uma linha. */
-.vod-card-poster { gap: 7px; min-width: 0; }
+.vod-card-poster { gap: 7px; min-width: 0; align-items: stretch; }
 .vod-card-poster-thumb {
   border-radius: 10px;
   border: none;
@@ -1866,7 +1866,7 @@ body.barra-topo-oculta .vod-sub-barra,
     align-items: stretch;
     justify-content: flex-start;
     gap: 12px;
-    margin-bottom: 0;
+    margin-bottom: 20px;
   }
   .vod-btn-assistir {
     width: auto;

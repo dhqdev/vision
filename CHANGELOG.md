@@ -10,6 +10,25 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-25
+
+### Novidades
+
+- cada gênero mostra um filme conhecido que o representa, na TV, no celular e no notebook (226c102)
+- festão e vila de Natal também no celular e no notebook (b50b205)
+- **tv:** Natal com festão, neve nos cartões, trenó e vila, sem pesar (507fbbe)
+- **tv:** enfeites das épocas também no app da TV, com a mesma regra de datas do site (d5f7abb)
+- **marca:** marca nova, abstrata, com animação, no site, na TV e nos aplicativos (34cd275)
+
+### Correções
+
+- **tv:** a logo da escolha de perfil não fica mais espremida (0a70412)
+- **tv:** a seta anda certo no Início e na busca, menu e cartões maiores, elenco sem vazio embaixo (edfd2f7)
+
+### Outras mudanças
+
+- **tv:** na ponta da fileira, o teste vai antes até o primeiro cartão (1ebdd38)
+
 ## [0.37.0] - 2026-12-25
 
 ### Novidades
@@ -630,7 +649,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.37.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.38.0...HEAD
+[0.38.0]: https://github.com/dhqdev/vision/releases/tag/v0.38.0
 [0.37.0]: https://github.com/dhqdev/vision/releases/tag/v0.37.0
 [0.36.0]: https://github.com/dhqdev/vision/releases/tag/v0.36.0
 [0.35.0]: https://github.com/dhqdev/vision/releases/tag/v0.35.0

@@ -25,6 +25,7 @@ import { adiantarTelas } from "./adiantar";
 import { AjustesTv } from "./AjustesTv";
 import { BuscaTv } from "./BuscaTv";
 import { CatalogoTv } from "./CatalogoTv";
+import { ClimaTv } from "./ClimaTv";
 import { EntrarTv } from "./EntrarTv";
 import { InicioTv } from "./InicioTv";
 import { ListaTv } from "./ListaTv";
@@ -79,7 +80,7 @@ export function AppTv() {
   const noPlayer = route.parts[0] === "player";
   useClasseDaPagina("player-aberto", noPlayer && !!user && !bloqueio);
 
-  if (!user) return <EntrarTv />;
+  if (!user) return <><EntrarTv /><ClimaTv /></>;
   if (route.parts[0] === "login") return null;
   if (bloqueio) {
     return (
@@ -99,6 +100,8 @@ export function AppTv() {
         {!porCima && <MenuTv rota={fundo} user={user} />}
         {route.parts[0] === "detail" && <Detail key={route.parts.join("/")} route={route} />}
         {noPlayer && <div className="player-casca"><Player /></div>}
+        {/* Nada se mexe por cima de um vídeo, nem atrás da ficha. */}
+        {!noPlayer && route.parts[0] !== "tv" && <ClimaTv coberto={route.parts[0] === "detail"} />}
         <RaizChat />
         <RaizDialogos />
         {/* Um filme mandado do celular abre mesmo com a escolha de perfil na tela; ela volta depois dele. */}

@@ -5,6 +5,7 @@
  */
 import { useMemo, useState, type ReactNode } from "react";
 import type { MetaPreview } from "../types";
+import { CenaTv } from "./ClimaTv";
 import { Fileiras, emLinhas, type CartaoTv, type LinhaTv } from "./Fileiras";
 import { useAquecerParado } from "./InicioTv";
 import { FundoTv } from "./Vitrine";
@@ -32,7 +33,7 @@ export function GradeTv({ topo, itens, antes, carregando, vazio, aoFim, fundo, b
       <FundoTv src={meta?.background ?? fundo} apagado />
       <header className="tv-grade-topo">{topo}</header>
       {!carregando && !itens.length && !antes?.length
-        ? <div className="tv-grade-vazia">{vazio}</div>
+        ? <><div className="tv-grade-vazia">{vazio}</div><CenaTv /></>
         : <div className="tv-grade-janela"><Fileiras linhas={linhas} base={base} acima=".tv-grade-topo" aoFocar={(c) => setMeta(c.meta ?? null)} aoFim={aoFim} /></div>}
     </div>
   );

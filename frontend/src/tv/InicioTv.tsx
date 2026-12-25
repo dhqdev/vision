@@ -18,6 +18,7 @@ import { nomeCatalogo } from "../lib/nomes";
 import { navigate } from "../router";
 import type { CatalogRow, LibraryItem, MetaPreview } from "../types";
 import { FRESCO, titulosDoServico } from "./adiantar";
+import { CenaTv, MonteTv } from "./ClimaTv";
 import { Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
 import { abrirNaTv, comFicha, useFicha } from "./ficha";
 import { guardarLugar } from "./lugares";
@@ -54,10 +55,10 @@ export function BotoesDoDestaque({ m, aoFocar }: { m: MetaPreview; aoFocar?: () 
   const guardado = naLista(m.type, m.id);
   return (
     <>
-      <button type="button" className="tv-botao principal" onFocus={aoFocar} onClick={() => { lembrarPrevia(comFicha(m)); assistir(m.type, m.id, undefined, m.releaseInfo); }}><IconePlay tamanho={30} /> Assistir</button>
-      <button type="button" className="tv-botao" onFocus={aoFocar} onClick={() => abrirNaTv(m)}><IconeInfo tamanho={30} /> Mais informações</button>
+      <button type="button" className="tv-botao principal" onFocus={aoFocar} onClick={() => { lembrarPrevia(comFicha(m)); assistir(m.type, m.id, undefined, m.releaseInfo); }}><IconePlay tamanho={30} /> Assistir<MonteTv /></button>
+      <button type="button" className="tv-botao" onFocus={aoFocar} onClick={() => abrirNaTv(m)}><IconeInfo tamanho={30} /> Mais informações<MonteTv /></button>
       <button type="button" className="tv-botao redondo" onFocus={aoFocar} aria-label={guardado ? "Tirar da Minha lista" : "Pôr na Minha lista"} aria-pressed={guardado}
-        onClick={() => { void alternarNaLista(m).catch(() => undefined); }}>{guardado ? <IconeOk tamanho={30} /> : <IconeMais tamanho={30} />}</button>
+        onClick={() => { void alternarNaLista(m).catch(() => undefined); }}>{guardado ? <IconeOk tamanho={30} /> : <IconeMais tamanho={30} />}<MonteTv /></button>
     </>
   );
 }
@@ -118,7 +119,7 @@ export function InicioTv() {
   const alto = useRef<HTMLDivElement>(null);
 
   if (semAddons) {
-    return <div className="tv-tela tv-vazia"><h1>O conteúdo está sendo preparado</h1><p>Volte em alguns instantes.</p><button type="button" className="tv-botao principal" onClick={() => location.reload()}>Tentar de novo</button></div>;
+    return <div className="tv-tela tv-vazia"><h1>O conteúdo está sendo preparado</h1><p>Volte em alguns instantes.</p><button type="button" className="tv-botao principal" onClick={() => location.reload()}>Tentar de novo</button><CenaTv /></div>;
   }
   if (board.error && !board.rows) {
     return <div className="tv-tela tv-vazia"><h1>Não deu para carregar o Início</h1><p>{board.error}</p><button type="button" className="tv-botao principal" onClick={board.reload}>Tentar de novo</button></div>;

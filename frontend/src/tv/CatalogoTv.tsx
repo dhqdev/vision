@@ -21,6 +21,7 @@ import { useGostos } from "../perfis/gostos";
 import { navigate, replaceRoute, withQuery, type Route } from "../router";
 import type { CatalogInfo, CatalogRow, MetaPreview } from "../types";
 import { boardDaSecao, destaqueDa, FRESCO, paginaDoCatalogo } from "./adiantar";
+import { MonteTv } from "./ClimaTv";
 import { Fileiras, type CartaoTv, type LinhaTv } from "./Fileiras";
 import { useFicha } from "./ficha";
 import { GradeTv } from "./GradeTv";
@@ -106,7 +107,7 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
       <div className="tv-heroi" onFocus={() => { setNoAlto(true); guardarLugar(`secao/${secao}`, null); }}>
         {destaque && (
           <Vitrine grande item={{ meta: destaque }} ficha={doDestaque} selo={NOME[secao]}
-            acoes={<><BotoesDoDestaque m={destaque} /><button type="button" className="tv-botao" onClick={() => setSorteando(true)}><IconeDado /> Surpreenda-me</button></>} />
+            acoes={<><BotoesDoDestaque m={destaque} /><button type="button" className="tv-botao" onClick={() => setSorteando(true)}><IconeDado /> Surpreenda-me<MonteTv /></button></>} />
         )}
       </div>
       {!noAlto && (meta

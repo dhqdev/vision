@@ -5,13 +5,13 @@
  */
 import { useState, type ReactNode } from "react";
 import { IconeAjustes, IconeAoVivo, IconeBusca, IconeFilmes, IconeInicio, IconeLista, IconeSeries } from "../components/Icones";
-import { MarcaVision } from "../components/Marca";
 import { Avatar } from "../components/shell/Navegacao";
 import { secaoDoDescobrir } from "../components/shell/secao";
 import { temSecao, useSecoes } from "../lib/secoes";
 import { abrirPerfis, ativo } from "../perfis/perfis";
 import type { Route } from "../router";
 import type { User } from "../types";
+import { MarcaTv } from "./ClimaTv";
 import { irPara } from "./controle";
 
 const IconeAnime = () => (
@@ -52,7 +52,7 @@ export function MenuTv({ rota, user }: { rota: Route | null; user: User }) {
   return (
     <aside className={`menu-tv${aberto ? " aberto" : ""}`} aria-label="Menu"
       onFocus={() => setAberto(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setAberto(false); }}>
-      <div className="menu-tv-marca" aria-hidden="true"><MarcaVision tamanho={44} /><span>Vision</span></div>
+      <div className="menu-tv-marca" aria-hidden="true"><MarcaTv tamanho={56} /><span>Vision</span></div>
       <nav data-tv-coluna="" data-tv-baixo="" data-tv-cima="">
         <button type="button" className="menu-tv-perfil" onClick={() => abrirPerfis("escolher")} aria-label={`Perfil ${perfil.name}. Trocar de perfil`}>
           <span className="menu-tv-icone"><Avatar user={user} tamanho={48} /></span>

@@ -12,6 +12,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent } from "react";
 import { imagemPara } from "../lib/imagens";
 import type { MetaPreview } from "../types";
+import { CenaTv } from "./ClimaTv";
 import { aoTeclar, focar } from "./controle";
 import { buscarFicha } from "./ficha";
 import { guardarLugar, lugarDe } from "./lugares";
@@ -227,12 +228,17 @@ export function Fileiras({ linhas, base, baseAlto, noAlto, acima, visivel = VISI
   let ultima = n + 1;
   while (ultima + 1 < linhas.length && topos[ultima + 1] + y < ALTO) ultima++;
   if (assentou) ultima++;
+  // Na última fileira sobra lugar embaixo dela: é onde fica a cena da data comemorativa.
+  const noFim = !noAlto && n === linhas.length - 1 && linhas.length > 0 && !linhas[n].pendente;
   return (
-    <div ref={raiz} className="tv-lista" data-tv-pilha="" data-tv-parado="" data-tv-cima={acima} style={{ transform: `translate3d(0,${y}px,0)` }}>
-      {linhas.slice(0, Math.max(ultima, aVoltar) + 1).map((l, i) => (
-        <Fileira key={l.chave} l={l} n={i} perto={(i >= n - ACIMA && i <= ultima) || i === aVoltar} passou={!noAlto && i < n} visivel={visivel}
-          aVoltar={i === aVoltar ? volta.current?.cartao : undefined} aoFocar={focou} />
-      ))}
-    </div>
+    <>
+      <div ref={raiz} className="tv-lista" data-tv-pilha="" data-tv-parado="" data-tv-cima={acima} style={{ transform: `translate3d(0,${y}px,0)` }}>
+        {linhas.slice(0, Math.max(ultima, aVoltar) + 1).map((l, i) => (
+          <Fileira key={l.chave} l={l} n={i} perto={(i >= n - ACIMA && i <= ultima) || i === aVoltar} passou={!noAlto && i < n} visivel={visivel}
+            aVoltar={i === aVoltar ? volta.current?.cartao : undefined} aoFocar={focou} />
+        ))}
+      </div>
+      {noFim && <CenaTv />}
+    </>
   );
 }

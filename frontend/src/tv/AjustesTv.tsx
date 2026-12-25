@@ -11,6 +11,9 @@ import { nomeDoPlano, renovacaoDa, resumoDa, seloDa } from "../assinatura/situac
 import { Bandeira } from "../components/Bandeira";
 import { confirmar } from "../components/Dialogo";
 import { Avatar } from "../components/shell/Navegacao";
+import { climaDaEpoca } from "../epoca/efeitos";
+import { EPOCAS } from "../epoca/epocas";
+import { TEMAS } from "../epoca/temas";
 import { OPCOES_LEGENDA, gravarAjustes, lerAjustes, tamanhoDaLegenda, visualDaLegenda } from "../lib/ajustesPlayer";
 import { esquecerAquecidos } from "../lib/aquecer";
 import { IDIOMAS_DE_AUDIO, codigoIdioma, idiomaPreferido, nomeIdioma } from "../lib/idiomas";
@@ -19,6 +22,8 @@ import { definirGostos, useGostos } from "../perfis/gostos";
 import { abrirPerfis, ativo } from "../perfis/perfis";
 import type { Settings, User } from "../types";
 import "../assinatura/assinatura.css";
+import { CenaTv } from "./ClimaTv";
+import { escolherModo, useEnfeitesTv, useModoDosEnfeites } from "./enfeites";
 import { NOMES_DA_TV, definirNomeDaTv, nomeDaTv } from "./remoto";
 import { avisarNaTv, noAppDaTv, versaoDoApp } from "./tv";
 
@@ -29,6 +34,7 @@ const SECOES = [
   { id: "audio", nome: "Idioma do áudio" },
   { id: "legendas", nome: "Legendas" },
   { id: "generos", nome: "Gêneros favoritos" },
+  { id: "aparencia", nome: "Aparência" },
   { id: "sobre", nome: "Sobre" },
 ] as const;
 type Secao = (typeof SECOES)[number]["id"];
@@ -61,6 +67,22 @@ function AssinaturaTv() {
     <>
       <p className="tva-nota"><b>{nomeDoPlano(a)}</b> · {seloDa(a).rotulo}<br />{resumoDa(a, r)}</p>
       {r.tipo === "livre" && !carregando && <div className="tva-pix"><PagarComPix planos={planos} planoId={a && !a.trial ? a.planId ?? undefined : undefined} /></div>}
+    </>
+  );
+}
+
+/** Os enfeites das datas comemorativas (ClimaTv.tsx), que valem para esta TV. */
+function AparenciaTv() {
+  const modo = useModoDosEnfeites();
+  const { folego } = useEnfeitesTv();
+  const hoje = climaDaEpoca();
+  return (
+    <>
+      <Escolha titulo="Efeitos da época" sobre="Os enfeites das datas comemorativas, como no celular e no computador. Vale só para esta TV." valor={modo}
+        opcoes={[["mexe", "Com movimento"], ["parado", "Parados"], ["nao", "Desligados"]]} aoEscolher={escolherModo} />
+      <p className="tva-nota">{hoje ? <><b>{TEMAS[hoje].nome}.</b> {TEMAS[hoje].descricao}.</> : `São ${EPOCAS.length} datas no ano, e os enfeites chegam sozinhos uns dias antes de cada uma: neve no Natal, confete no Carnaval, bandeirinhas no São João.`}</p>
+      {hoje && modo === "mexe" && folego === 0 && <p className="tva-nota">Esta TV ficou lenta com eles se mexendo, então o Vision os deixou parados. Para tentar de novo, escolha “Com movimento”.</p>}
+      <CenaTv />
     </>
   );
 }
@@ -136,6 +158,7 @@ export function AjustesTv({ user }: { user: User }) {
         </>
       );
     }
+    if (secao === "aparencia") return <AparenciaTv />;
     if (secao === "sobre") {
       const app = versaoDoApp();
       return (

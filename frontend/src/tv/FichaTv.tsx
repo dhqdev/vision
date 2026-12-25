@@ -9,6 +9,7 @@ import { LogoTitulo } from "../components/LogoTitulo";
 import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { IconeMais, IconeOk, IconePlay } from "../components/Icones";
+import { pausarClima } from "../epoca/efeitos";
 import { abrirTitulo } from "../lib/abrir";
 import { imagemPara } from "../lib/imagens";
 import { parecidosCom } from "../lib/porGenero";
@@ -239,6 +240,7 @@ function Parecidos({ type, id }: { type: string; id: string }) {
 function TrailerTv({ id, titulo, aoFechar }: { id: string; titulo: string; aoFechar: () => void }) {
   const quadro = useRef<HTMLIFrameElement>(null);
   const tocando = useRef(true);
+  useEffect(pausarClima, []);
   useEffect(() => aoVoltar(() => { aoFechar(); return true; }), [aoFechar]);
   useEffect(() => aoTeclar((tecla) => {
     if (tecla === "Enter") {

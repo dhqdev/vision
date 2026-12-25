@@ -1,0 +1,119 @@
+/*
+ * Os enfeites das datas comemorativas na TV (tv/ClimaTv.tsx). Cada peça já vem desenhada, e aqui
+ * só transform e opacity se mexem: quem move é a placa de vídeo da TV, sem desenhar nada de novo.
+ * As animações vão com o nome antigo (-webkit-): é o único que as LG de 2014 a 2016 conhecem, e
+ * os navegadores de hoje também aceitam. O 0.01px de profundidade não se vê: é o que prende cada
+ * peça na placa de vídeo da LG de 2014 (com zero, o minificador tira o 3d do nome).
+ */
+
+/* ───────────── O que cai ───────────── */
+
+.clima-tv { position: fixed; top: 0; left: 0; z-index: 70; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; opacity: 0; }
+.clima-tv.acesa { opacity: 1; transition: opacity 1.2s ease-out; }
+.enfeites-tv.dorme .clima-tv { opacity: 0; transition: opacity 3s; }
+.clima-tv i { position: absolute; top: 0; left: 0; will-change: transform; -webkit-animation: ct-cai 20s linear infinite paused; }
+.clima-tv b { display: block; will-change: transform; -webkit-animation: ct-vento 6s ease-in-out infinite alternate paused; }
+.clima-tv canvas, .clima-tv u { display: block; }
+
+/* O caminho: de cima a baixo, de baixo para cima ou de um lado ao outro. */
+.clima-tv .ct-cai { -webkit-animation-name: ct-cai; }
+@-webkit-keyframes ct-cai { from { transform: translate3d(0, -70px, 0.01px); } to { transform: translate3d(0, 1100px, 0.01px); } }
+.clima-tv .ct-neva { -webkit-animation-name: ct-neva; }
+@-webkit-keyframes ct-neva { from { transform: translate3d(0, -280px, 0.01px); } to { transform: translate3d(0, 1100px, 0.01px); } }
+.clima-tv .ct-sobe { -webkit-animation-name: ct-sobe; }
+@-webkit-keyframes ct-sobe { from { transform: translate3d(0, 1100px, 0.01px); } to { transform: translate3d(0, -140px, 0.01px); } }
+.clima-tv .ct-brasa { -webkit-animation-name: ct-brasa; }
+@-webkit-keyframes ct-brasa {
+  0% { opacity: 0; transform: translate3d(0, 1085px, 0.01px); }
+  10% { opacity: 1; transform: translate3d(0, 1030px, 0.01px); }
+  55% { opacity: 0.85; transform: translate3d(0, 780px, 0.01px); }
+  100% { opacity: 0; transform: translate3d(0, 530px, 0.01px); }
+}
+.clima-tv .ct-voa { -webkit-animation-name: ct-voa; }
+@-webkit-keyframes ct-voa {
+  0% { transform: translate3d(-90px, 0, 0.01px); }
+  12.5% { transform: translate3d(175px, 26px, 0.01px); }
+  25% { transform: translate3d(440px, 0, 0.01px); }
+  37.5% { transform: translate3d(705px, -26px, 0.01px); }
+  50% { transform: translate3d(970px, 0, 0.01px); }
+  62.5% { transform: translate3d(1235px, 26px, 0.01px); }
+  75% { transform: translate3d(1500px, 0, 0.01px); }
+  87.5% { transform: translate3d(1765px, -26px, 0.01px); }
+  100% { transform: translate3d(2010px, 0, 0.01px); }
+}
+
+/* O jeito de cada uma no ar. */
+@-webkit-keyframes ct-vento { from { transform: translate3d(-9px, 0, 0.01px); } to { transform: translate3d(9px, 0, 0.01px); } }
+.clima-tv .ct-vento-largo { -webkit-animation-name: ct-vento-largo; }
+@-webkit-keyframes ct-vento-largo { from { transform: translate3d(-24px, 0, 0.01px); } to { transform: translate3d(24px, 0, 0.01px); } }
+.clima-tv .ct-balanca { -webkit-animation-name: ct-balanca; }
+@-webkit-keyframes ct-balanca { from { transform: translate3d(-13px, 0, 0.01px) rotate(-14deg); } to { transform: translate3d(13px, 0, 0.01px) rotate(14deg); } }
+.clima-tv .ct-gira { -webkit-animation: ct-gira 14s linear infinite paused; }
+@-webkit-keyframes ct-gira { from { transform: translateZ(0.01px) rotate(0deg); } to { transform: translateZ(0.01px) rotate(360deg); } }
+/* A pétala e a folha descem varrendo o ar: viram, mostram o lado fino e viram de novo. */
+.clima-tv .ct-folha { -webkit-animation: ct-folha 9s ease-in-out infinite paused; }
+@-webkit-keyframes ct-folha {
+  0%, 100% { transform: translate3d(0, 0, 0.01px) rotate(-20deg) scale(1, 1); }
+  25% { transform: translate3d(26px, 6px, 0.01px) rotate(48deg) scale(1, 0.38); }
+  50% { transform: translate3d(0, 0, 0.01px) rotate(110deg) scale(1, 1); }
+  75% { transform: translate3d(-26px, 6px, 0.01px) rotate(48deg) scale(1, 0.38); }
+}
+/* O papel picado gira e vira ao mesmo tempo. */
+.clima-tv .ct-papel { -webkit-animation: ct-papel 3s linear infinite paused; }
+@-webkit-keyframes ct-papel {
+  0% { transform: translateZ(0.01px) rotate(0deg) scale(1, 1); }
+  25% { transform: translateZ(0.01px) rotate(80deg) scale(1, 0.12); }
+  50% { transform: translateZ(0.01px) rotate(170deg) scale(1, 1); }
+  75% { transform: translateZ(0.01px) rotate(270deg) scale(1, 0.12); }
+  100% { transform: translateZ(0.01px) rotate(360deg) scale(1, 1); }
+}
+.clima-tv .ct-bate { -webkit-animation-name: ct-bate; }
+@-webkit-keyframes ct-bate { from { transform: translateZ(0.01px) scale(1, 1); } to { transform: translateZ(0.01px) scale(0.35, 1); } }
+.clima-tv .ct-pisca { -webkit-animation-name: ct-pisca; }
+@-webkit-keyframes ct-pisca { from { opacity: 0.35; transform: translateZ(0.01px) scale(0.55, 0.55); } to { opacity: 1; transform: translateZ(0.01px) scale(1, 1); } }
+/* Os fogos: o estouro cresce de um ponto, cai um pouco e se apaga. */
+.clima-tv .ct-fogo { opacity: 0; -webkit-animation: ct-fogo 1.7s ease-out 1 both; }
+@-webkit-keyframes ct-fogo {
+  0% { opacity: 0; transform: translate3d(0, 0, 0.01px) scale(0.06, 0.06); }
+  6% { opacity: 1; transform: translate3d(0, 0, 0.01px) scale(0.16, 0.16); }
+  50% { opacity: 1; transform: translate3d(0, 0, 0.01px) scale(0.94, 0.94); }
+  100% { opacity: 0; transform: translate3d(0, 34px, 0.01px) scale(1.04, 1.04); }
+}
+
+/* ───────────── O varal ───────────── */
+
+/* Embaixo do menu (60): ele passa por trás da marca. */
+.varal-tv { position: fixed; top: 0; left: 0; z-index: 55; width: 1920px; height: 70px; pointer-events: none; }
+.varal-tv svg { position: absolute; top: 0; left: 0; }
+.varal-tv g { animation: none !important; }
+/* Preso em cima, cada grupo se inclina para um lado, como no vento. */
+.varal-tv-pecas { transform-origin: 50% 0; }
+.anda .varal-tv-pecas { will-change: transform; -webkit-animation: ct-varal 3.4s ease-in-out infinite alternate paused; }
+.anda .varal-tv-pecas-1 { -webkit-animation-duration: 4.1s; -webkit-animation-direction: alternate-reverse; }
+@-webkit-keyframes ct-varal { from { transform: translateZ(0.01px) skewX(5deg); } to { transform: translateZ(0.01px) skewX(-5deg); } }
+/* A onda de luz: cada terço das lâmpadas acende na sua vez. */
+.varal-tv-luz { opacity: 0.6; }
+.anda .varal-tv-luz { will-change: opacity; -webkit-animation: ct-luz 3.6s ease-in-out infinite paused; }
+.anda .varal-tv-luz-1 { -webkit-animation-delay: -2.4s; }
+.anda .varal-tv-luz-2 { -webkit-animation-delay: -1.2s; }
+@-webkit-keyframes ct-luz { 0%, 70%, 100% { opacity: 0.16; } 28% { opacity: 1; } }
+
+/* ───────────── Dentro das telas ───────────── */
+
+.marca-tv { position: relative; display: block; }
+.marca-tv > svg { display: block; }
+.marca-tv-enfeite { position: absolute; top: 0; left: 0; width: 38px; height: 38px; transform-origin: 0 0; }
+/* Parado e sem sombra borrada: mexer no desenho por dentro faz a TV pintar o menu inteiro de novo. */
+.modo-tv .marca-tv-enfeite svg { filter: none; animation: none; }
+.modo-tv .marca-tv-enfeite svg * { animation: none; }
+
+.monte-tv { position: absolute; left: 0; pointer-events: none; }
+
+/* A cena da data no pé da tela, e a saudação entre os desenhos. */
+.cena-tv { position: fixed; left: 0; bottom: 0; z-index: 4; width: 1920px; height: 160px; pointer-events: none; animation: tv-aparece 0.5s ease-out both; }
+.cena-tv canvas { display: block; }
+.cena-tv strong { position: absolute; left: 480px; bottom: 44px; width: 460px; font-size: 32px; line-height: 40px; font-weight: 800; letter-spacing: -0.01em; text-align: center; }
+.tv-lenta .cena-tv { animation: none; }
+
+/* Só com a classe `mexe` algo se move. Sem ela (o controle foi apertado agora há pouco), tudo espera onde está. */
+.enfeites-tv.mexe .clima-tv i, .enfeites-tv.mexe .clima-tv b, .enfeites-tv.mexe .varal-tv svg { -webkit-animation-play-state: running; }

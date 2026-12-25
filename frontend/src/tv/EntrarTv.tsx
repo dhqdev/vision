@@ -6,8 +6,8 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { buildQrSvg } from "../admin/qrCode";
 import { ApiError, errorMessage, post, setSession } from "../api";
-import { MarcaVision } from "../components/Marca";
 import type { TokenPair } from "../types";
+import { CenaTv, MarcaTv } from "./ClimaTv";
 import { siteDeVerdade } from "./ponte";
 
 interface Pedido { code: string; secret: string; expiresIn: number; interval: number }
@@ -67,7 +67,7 @@ export function EntrarTv() {
   const site = siteDeVerdade();
   return (
     <div className="tv-tela tv-entrar">
-      <div className="tv-entrar-marca"><MarcaVision tamanho={64} /><span>Vision</span></div>
+      <div className="tv-entrar-marca"><MarcaTv tamanho={84} /><span>Vision</span></div>
       {comSenha ? <ComSenha aoVoltar={() => setComSenha(false)} /> : (
         <div className="tv-entrar-codigo">
           <div className="tv-entrar-qr" aria-hidden="true"
@@ -83,6 +83,7 @@ export function EntrarTv() {
           </div>
         </div>
       )}
+      <CenaTv />
     </div>
   );
 }

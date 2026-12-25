@@ -9,7 +9,9 @@ for _ in $(seq 1 40); do grep -q "127.0.0.1:18222" saida.txt && break; sleep 0.5
 url="$(tr -d '\r' < saida.txt | grep -o 'http://127.0.0.1:18222/?t=[0-9a-f]*' | head -1)"
 [ -n "$url" ] || { cat saida.txt; exit 1; }
 senha="${url##*=}"
-curl -fsS "$url" | grep -q "Vision na TV"
+# Num arquivo: o grep que acha logo fecha a ponta dele, e o curl que ainda escrevia saía com erro.
+curl -fsS "$url" > pagina.txt
+grep -q "Vision na TV" pagina.txt
 # Sem a senha, ninguém entra.
 [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18222/)" = 403 ]
 [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' http://127.0.0.1:18222/procurar)" = 403 ]

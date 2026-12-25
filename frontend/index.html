@@ -85,6 +85,9 @@
     <!-- A marca no meio da tela enquanto o Vision carrega. O desenho entra no build (vite.config.ts), o movimento
          está em src/styles/marca.css, e quem tira é o src/main.tsx, assim que o app monta. -->
     <div id="abertura" aria-hidden="true"><!--marca--></div>
+    <!-- Na TV, a imagem pronta: o desenho, com dezesseis degradês, é trabalho demais para a placa de vídeo delas
+         (o Google TV do emulador chega a travar), e bem na hora em que o app está abrindo. -->
+    <script>if (/abre-tv/.test(document.documentElement.className)) document.getElementById('abertura').innerHTML = '<img class="marca-vision" src="/icons/marca-tv.png" alt="">';</script>
     <script>
       /* A barra de baixo do celular já na primeira pintura: a foto dela, guardada
          na visita passada (src/components/shell/fotoDaBarra.ts), até o app montar

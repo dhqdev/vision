@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { png } from "../png.mjs";
 import { FOLHAS, miolo, svg, umaCor } from "./desenho.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -60,6 +61,16 @@ const SAIDAS = [
   ["apps/instalador/mac/icone.png", 512, 512, `<div style="padding:50px">${quadrado(412, 0.8, FUNDO, 94)}</div>`],
 ];
 const navegador = await chromium.launch();
+/** A da TV (a abertura e as telas), leve: vai junto com o app na hora de abrir. */
+const DA_TV = 360, tela = await navegador.newPage();
+gravar(W + "marca-tv.png", png(DA_TV, DA_TV, Buffer.from(await tela.evaluate(async ([desenho, t]) => {
+  const img = new Image(); img.src = `data:image/svg+xml,${encodeURIComponent(desenho)}`; await img.decode();
+  const cv = document.createElement("canvas"); cv.width = cv.height = t;
+  const c = cv.getContext("2d"); c.drawImage(img, 0, 0, t, t);
+  const p = c.getImageData(0, 0, t, t).data; let s = "";
+  for (let i = 0; i < p.length; i += 32768) s += String.fromCharCode(...p.subarray(i, i + 32768));
+  return btoa(s);
+}, [svg({ tamanho: DA_TV }), DA_TV]), "base64")));
 await Promise.all(SAIDAS.map(async ([arq, w, h, html]) => {
   const p = await navegador.newPage({ viewport: { width: w, height: h } });
   await p.setContent(`<style>*{margin:0;box-sizing:border-box}svg{display:block}body{background:transparent}</style>${html}`);
@@ -67,4 +78,4 @@ await Promise.all(SAIDAS.map(async ([arq, w, h, html]) => {
   await p.close();
 }));
 await navegador.close();
-console.log(`${SAIDAS.length} imagens e 5 desenhos`);
+console.log(`${SAIDAS.length + 1} imagens e 5 desenhos`);

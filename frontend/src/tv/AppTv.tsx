@@ -80,7 +80,7 @@ export function AppTv() {
   const noPlayer = route.parts[0] === "player";
   useClasseDaPagina("player-aberto", noPlayer && !!user && !bloqueio);
 
-  if (!user) return <><EntrarTv /><ClimaTv /></>;
+  if (!user) return <EntrarTv />;
   if (route.parts[0] === "login") return null;
   if (bloqueio) {
     return (

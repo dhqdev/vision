@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { buildQrSvg } from "../admin/qrCode";
 import { ApiError, errorMessage, post, setSession } from "../api";
 import type { TokenPair } from "../types";
-import { CenaTv, MarcaTv } from "./ClimaTv";
+import { CenaTv, ClimaTv, MarcaTv } from "./ClimaTv";
 import { siteDeVerdade } from "./ponte";
 
 interface Pedido { code: string; secret: string; expiresIn: number; interval: number }
@@ -84,6 +84,8 @@ export function EntrarTv() {
         </div>
       )}
       <CenaTv />
+      {/* Aqui dentro, para o código ficar por cima do que cai (z-index, em styles/tv.css). */}
+      <ClimaTv />
     </div>
   );
 }

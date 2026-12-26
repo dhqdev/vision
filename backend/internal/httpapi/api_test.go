@@ -476,6 +476,13 @@ func TestAPIEndToEnd(t *testing.T) {
 	api.do("POST", "/api/registry/sync", user.AccessToken, nil, 403, nil)
 	api.do("GET", "/api/library/series/tt0944947", user.AccessToken, nil, 404, nil)
 
+	// Before the first sync the list is empty, not null: the admin page reads it as a list.
+	var registry map[string]any
+	api.do("GET", "/api/registry/sync", tok, nil, 200, &registry)
+	if last, ok := registry["lastSync"].([]any); !ok || len(last) != 0 {
+		t.Fatalf("lastSync = %#v", registry["lastSync"])
+	}
+
 	// Admin
 	var stats map[string]any
 	api.do("GET", "/api/admin/stats", tok, nil, 200, &stats)

@@ -664,7 +664,7 @@ function PainelCanais(p: PropsPainel) {
         {!p.conteudo && p.erro && <ErrorBox error={p.erro} onRetry={p.aoTentar} />}
         {!p.conteudo && p.carregando && totalNaTela === 0 && <EsqueletoLinhas linhas={8} rotulo="Carregando os canais" />}
         {!p.conteudo && !p.carregando && !p.erro && totalNaTela === 0 && <div className="tvo-painel-vazio">{p.vazio}</div>}
-        {visiveis.map((g) => (
+        {!p.conteudo && visiveis.map((g) => (
           <section key={g.id} className={`tvo-grupo${g.pais ? " do-pais" : ""}`} aria-label={g.nome}>
             <h3 className="tvo-grupo-titulo">
               {g.pais && <button type="button" className="tvo-grupo-volta" onClick={() => escolherPilula("paises")}><IconeVoltar />Países</button>}
@@ -683,7 +683,7 @@ function PainelCanais(p: PropsPainel) {
             )}
           </section>
         ))}
-        {(faltaDesenhar || p.temMaisNoServidor || p.buscandoMais) && totalNaTela > 0 && (
+        {!p.conteudo && (faltaDesenhar || p.temMaisNoServidor || p.buscandoMais) && totalNaTela > 0 && (
           <div ref={sentinela} className="tvo-painel-mais"><EsqueletoLinhas linhas={2} rotulo="Carregando mais canais" /></div>
         )}
       </div>

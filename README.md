@@ -159,13 +159,21 @@ No primeiro boot o Vision instala sozinho, para **todos os usuários**:
 | Torrentio, Comet, Peerflix, TorrentsDB, Brazuca Torrents | streams de filmes, séries e animes (P2P; com debrid se configurado) |
 | FenixFlix | filmes, séries e animes dublados, em HTTP direto (sem torrent) |
 | Public Domain Movies, Iracemaflix | filmes livres e nacionais |
-| Pluto TV, Tvvio, TVPlay, GuiRepo TV, NTC TV, IPTV (iptv-org), StremTV, All IPTV, Nuvio Live Sports | a seção **TV ao vivo** (canais brasileiros e do mundo, esportes) |
+| Pluto TV, Tvvio, TVPlay, GuiRepo TV, NTC TV, IPTV (iptv-org), StremTV, All IPTV, Nuvio Live Sports, **Canais do mundo** | a seção **TV ao vivo** (canais brasileiros e do mundo, esportes) |
 
 Cada catálogo cai numa seção do app — **Filmes, Séries, Anime e TV ao vivo**
 — pelo tipo e pelo add-on (`GET /api/sections`); o super admin pode fixar a
 seção de um add-on no painel. Rádio, música e podcasts ficam de fora (os
 catálogos desse tipo não aparecem em lugar nenhum). Na TV ao vivo, se um canal
 cair, o player procura **o mesmo canal em outro add-on** e troca sozinho.
+
+Em **TV ao vivo → Países** escolhe-se um país e aparecem os canais dele: mais de 6 mil canais de
+mais de 170 países. A lista é a que move o [famelack.com](https://famelack.com)
+([famelack/famelack-data](https://github.com/famelack/famelack-data)): o próprio Vision a lê do GitHub a cada
+6 horas (só baixa se mudou, e guarda só na memória), sem add-on de fora. Os canais brasileiros dela entram nas
+categorias e servem de fonte reserva para os que já existiam. Canais bloqueados fora do país de origem ficam de
+fora, e os que só transmitem pelo YouTube tocam no player do YouTube, dentro do Vision (nas TVs em que ele não
+funciona, eles não aparecem). Em perfis Kids não há países.
 
 Todos foram testados de ponta a ponta (manifesto → catálogo → detalhes →
 stream tocando) e cruzados com o status real do stremio-addons.net. Instalações
@@ -539,6 +547,7 @@ Tudo por variável de ambiente; nada é obrigatório.
 | `VISION_WARM_INTERVAL` | `10m` | pré-carrega os catálogos dos add-ons do sistema em segundo plano (`0` desliga) |
 | `VISION_TMDB_KEY` | — | chave(s) da API do TMDB, separadas por vírgula (ficha em português: sinopse, elenco, trailer, logo); `off` desliga o TMDB |
 | `VISION_TMDB_KEY_RESERVE` | chave do Ovion | chave reserva, usada quando as outras falham (limite, chave revogada) |
+| `VISION_WORLD_TV_URL` | `https://raw.githubusercontent.com/famelack/famelack-data/main/tv/` | lista de canais por país (**TV ao vivo → Países**); aceita uma cópia dela em outro endereço, `off` desliga |
 | `VISION_EPG_URL` | `https://canais-saimo.pages.dev/` | guia de programação da TV ao vivo (`guia.txt` + `epg.json`, o mesmo do Ovion); `off` desliga |
 | `VISION_STREAM_SOFT_TIMEOUT` | `4s` | espera máxima pelos streams antes de responder (sai 1,5 s após as primeiras fontes; `0` espera todos) |
 | `VISION_REGISTRY_SOURCES` | coleções do Stremio | listas da comunidade |
@@ -720,3 +729,11 @@ scripts/enfeites/        o desenho dos enfeites de Natal
 Código próprio, escrito do zero a partir do protocolo público de add-ons — nenhum
 código do stremio-web (GPL-2.0) foi copiado. Defina a licença do projeto
 adicionando um arquivo `LICENSE`.
+
+Listas de terceiros usadas pelo Vision:
+
+- Canais por país: *Data sourced from [Famelack](https://famelack.com)*
+  ([famelack/famelack-data](https://github.com/famelack/famelack-data), licença MIT, © 2026 Famelack LLC). A licença é
+  da lista: cada transmissão é da emissora dela.
+- Logos e tipos dos canais: [iptv-org/database](https://github.com/iptv-org/database) (domínio público).
+- Bandeiras: [country-flag-icons](https://www.npmjs.com/package/country-flag-icons) (licença MIT, © @catamphetamine).

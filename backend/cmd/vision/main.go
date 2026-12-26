@@ -40,6 +40,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/trailers"
 	"github.com/dhqdev/vision/backend/internal/updater"
 	"github.com/dhqdev/vision/backend/internal/version"
+	"github.com/dhqdev/vision/backend/internal/worldtv"
 )
 
 func main() {
@@ -127,6 +128,13 @@ func run() error {
 	mediaHTTP := netguard.NewClient(policy, 0) // long-lived media streams: contexts bound them
 	subsHTTP := netguard.NewClient(policy, 30*time.Second)
 
+	// The channels by country: Vision's own add-on, answered inside the process.
+	world := worldtv.New(cfg.WorldTVURL, worldtv.DefaultLogos, netguard.NewClient(policy, 90*time.Second), log.With("component", "worldtv"))
+	if world.Enabled() {
+		addonHTTP.Transport = world.Transport(addonHTTP.Transport)
+	}
+	go world.Run(ctx)
+
 	answers := cache.New[[]byte](cfg.CacheMaxEntries)
 	restoreCatalogs(answers, filepath.Join(cfg.DataDir, "catalogs.cache"), log)
 	client := stremio.NewClient(addonHTTP, answers, cfg.AddonTimeout)
@@ -212,7 +220,7 @@ func run() error {
 		Library: library.New(st), Client: client, Signer: signer, Torrents: torrents,
 		Proxy:      streaming.NewProxy(mediaHTTP, signer),
 		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
-		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Trailers: trailers.New(netguard.NewClient(policy, 15*time.Second)), Telegram: tg, Updater: upd, Guide: guide, Push: notifier,
+		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Trailers: trailers.New(netguard.NewClient(policy, 15*time.Second)), Telegram: tg, Updater: upd, Guide: guide, World: world, Push: notifier,
 		Log: log, StartedAt: time.Now(), Stopping: ctx.Done(),
 	})
 

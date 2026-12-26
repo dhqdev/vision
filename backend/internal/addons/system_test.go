@@ -12,6 +12,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/cache"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/stremio"
+	"github.com/dhqdev/vision/backend/internal/worldtv"
 )
 
 const (
@@ -110,4 +111,30 @@ func TestFenixIsTurnedOnOnce(t *testing.T) {
 			t.Fatal("installed although the stack chose its own list")
 		}
 	})
+}
+
+// The channels by country reach an existing install once: removed by the super
+// admin, they stay out; a stack with its own list of add-ons never gets them.
+func TestWorldTVIsAddedOnce(t *testing.T) {
+	ctx, entries := context.Background(), []string{"cinemeta", worldtv.AddonID}
+	installed := func(svc *Service) bool {
+		_, err := svc.store.GetSystemAddon(ctx, KeyFor(worldtv.URL))
+		return err == nil
+	}
+	svc, _ := fenixInstall(t, &web{})
+	svc.UpgradeSystem(ctx, []string{"cinemeta"})
+	if installed(svc) {
+		t.Fatal("installed although the stack chose its own list")
+	}
+	svc.UpgradeSystem(ctx, entries)
+	if !installed(svc) {
+		t.Fatal("not added to an existing install")
+	}
+	if err := svc.store.DeleteSystemAddon(ctx, KeyFor(worldtv.URL)); err != nil {
+		t.Fatal(err)
+	}
+	svc.UpgradeSystem(ctx, entries)
+	if installed(svc) {
+		t.Fatal("came back after being removed")
+	}
 }

@@ -185,6 +185,8 @@ export interface TmdbDetails {
   /** Pôster sem texto (para pôr o logo por cima). */
   posterClean?: string;
   backdrop?: string;
+  /** Outras imagens dele, sem texto. */
+  scenes?: string[];
   logo?: string;
   trailer?: string;
   seasons?: number;

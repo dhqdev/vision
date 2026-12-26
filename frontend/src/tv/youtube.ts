@@ -1,19 +1,43 @@
 /**
- * Um vídeo do YouTube na TV. O player que vai dentro de uma página usa queueMicrotask, que só existe do
- * Chrome 71 em diante: nas LG até 2020, e nas outras TVs da mesma época, ele nem começa. Nessas LG, o app
- * do Vision pede à TV que abra o vídeo no YouTube dela; onde não dá, o trailer vai para o celular (TrailerTv).
- * É o último recurso: antes vem o arquivo de vídeo, que toca em qualquer TV (trailer/trailer.ts).
+ * Um vídeo do YouTube na TV. O player que vai dentro de uma página é o mesmo do site, e as TVs antigas o
+ * abrem ou não conforme a idade: do Chrome 71 em diante (LG de 2020), sempre; antes do 47 (LG até 2017),
+ * nunca. No meio, só tentando: esta TV guarda o que aconteceu. Onde não toca, o app do Vision pede à LG que
+ * abra o vídeo no YouTube dela; sem isso, o trailer vai para o celular (TrailerTv).
  */
 import { pelaPonte } from "./ponte";
+import { ehTv } from "./tv";
 
-/** O player do YouTube abre neste navegador? Quem responde é uma página vazia: a nossa traz de casa o que falta. */
-export function tocaYoutube(): boolean {
+/** O player do YouTube toca aqui? */
+export type Youtube = "sim" | "talvez" | "nao";
+const CHAVE = "vision.youtube";
+/** O YouTube muda, e às vezes quem falhou foi a internet: depois disto a TV tenta outra vez. */
+const TENTAR_DE_NOVO = 3 * 86_400_000;
+
+let navegador: Youtube | undefined;
+/** Quem responde é uma página vazia: a nossa traz de casa o que falta nas TVs antigas. */
+function doNavegador(): Youtube {
+  if (!ehTv()) return "sim";
   const vazia = document.createElement("iframe");
   vazia.style.display = "none";
   document.body.appendChild(vazia);
-  const toca = !!vazia.contentWindow && "queueMicrotask" in vazia.contentWindow;
-  vazia.remove();
-  return toca;
+  const w = vazia.contentWindow as { queueMicrotask?: unknown; Array: ArrayConstructor } | null;
+  const r = !w ? "talvez" : w.queueMicrotask ? "sim" : "includes" in w.Array.prototype ? "talvez" : "nao";
+  document.body.removeChild(vazia);
+  return r;
+}
+export function youtubeAqui(): Youtube {
+  navegador ??= doNavegador();
+  if (navegador !== "talvez") return navegador;
+  try {
+    const [r, em] = (localStorage.getItem(CHAVE) ?? "").split(" ");
+    if (r === "sim" || (r === "nao" && Date.now() - Number(em) < TENTAR_DE_NOVO)) return r;
+  } catch { /* sem armazenamento: tenta sempre */ }
+  return "talvez";
+}
+/** O player tocou um vídeo, ou nem começou. Só interessa onde não dava para saber. */
+export function guardarYoutube(tocou: boolean) {
+  if (youtubeAqui() !== "talvez") return;
+  try { localStorage.setItem(CHAVE, `${tocou ? "sim" : "nao"} ${Date.now()}`); } catch { /* sem espaço: tenta de novo na próxima */ }
 }
 
 interface PonteDaLg { onservicecallback?: (resposta: string) => void; call: (servico: string, dados: string) => void }

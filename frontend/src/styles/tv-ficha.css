@@ -77,7 +77,7 @@
    O vídeo fica embaixo de tudo, e é a imagem que sai da frente dele: na LG e na Samsung ele passa num
    buraco da página, e mexer na transparência do próprio vídeo piscava a tela. */
 .tvf-video { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; overflow: hidden; }
-.tvf-video .trailer-video { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; object-fit: cover; pointer-events: none; }
+.tvf-video .trailer-video { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; pointer-events: none; }
 .desceu .tvf-video { visibility: hidden; }
 .com-trailer .tvf-imagem { opacity: 0; transition-duration: 0.9s; }
 /* Ninguém mexe no controle: sai o texto, o logo desce até os botões e o vídeo aparece inteiro. */
@@ -87,7 +87,6 @@
 .so-trailer .tvf-fundo i { opacity: 0.6; }
 /* O botão Trailer: só ele na tela. */
 .trailer-cheio .tv-secoes, .trailer-cheio .tvf-fundo i { opacity: 0; }
-.trailer-cheio .trailer-video { object-fit: contain; }
 
 .tv-trailer { position: fixed; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 1200; color: #fff; }
 .modo-tv .tv-trailer.dpad-focused { outline: none; }

@@ -3,7 +3,6 @@ package httpapi
 import (
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -12,8 +11,7 @@ import (
 )
 
 // TestTrailers: the Portuguese trailers of TMDB first, in the voice the
-// profile watches, then the file and what the page already knew; the file
-// also plays through this server.
+// profile watches, then the others and what the page already knew.
 func TestTrailers(t *testing.T) {
 	var site *httptest.Server
 	site = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -30,16 +28,14 @@ func TestTrailers(t *testing.T) {
 			if strings.HasSuffix(r.URL.Query().Get("url"), "=saiudoar111") {
 				w.WriteHeader(http.StatusNotFound)
 			}
-		case "/imdb":
-			_, _ = w.Write([]byte(`{"data":{"title":{"latestTrailer":{"runtime":{"value":90},"playbackURLs":[{"videoDefinition":"DEF_720p","videoMimeType":"MP4","url":"https://videos.example/720.mp4"}]}}}}`))
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer site.Close()
-	base, yt, imdb := tmdb.Base, trailers.YouTube, trailers.IMDb
-	tmdb.Base, trailers.YouTube, trailers.IMDb = site.URL+"/", site.URL, site.URL+"/imdb"
-	defer func() { tmdb.Base, trailers.YouTube, trailers.IMDb = base, yt, imdb }()
+	base, yt := tmdb.Base, trailers.YouTube
+	tmdb.Base, trailers.YouTube = site.URL+"/", site.URL
+	defer func() { tmdb.Base, trailers.YouTube = base, yt }()
 
 	api := newTestAPI(t, nil, true, func(d *Deps) {
 		d.TMDB, d.Trailers = tmdb.New(site.Client(), []string{"k"}), trailers.New(site.Client())
@@ -54,18 +50,14 @@ func TestTrailers(t *testing.T) {
 		api.do("GET", path, tok, nil, 200, &r)
 		var out []string
 		for _, v := range r.Trailers {
-			out = append(out, v.ID+v.URL)
+			out = append(out, v.ID)
 		}
 		return strings.Join(out, " "), r.Trailers
 	}
 	api.do("GET", "/api/trailers/movie/tt0133093", "", nil, 401, nil)
-	got, list := ask("/api/trailers/movie/tt0133093?youtube=saiudoar111,doaddon1111")
-	if want := "dublado1111 legendado11 https://videos.example/720.mp4 english1111 doaddon1111"; got != want {
+	got, _ := ask("/api/trailers/movie/tt0133093?youtube=saiudoar111,doaddon1111")
+	if want := "dublado1111 legendado11 english1111 doaddon1111"; got != want {
 		t.Fatalf("trailers = %s\nwant       %s", got, want)
-	}
-	relay, err := url.Parse(list[2].Relay)
-	if err != nil || relay.Path != "/api/stream/proxy" || relay.Query().Get("u") != "https://videos.example/720.mp4" || relay.Query().Get("sig") == "" {
-		t.Errorf("relay = %q", list[2].Relay)
 	}
 	// Who watches with subtitles gets that one first.
 	api.do("PATCH", "/api/settings", tok, map[string]string{"audioLanguage": "original"}, 200, nil)

@@ -1044,12 +1044,9 @@ Respostas:
 Trailers de um título, na ordem em que vale a pena tentar tocar  
 Acesso: **usuário logado**
 
-Só entram vídeos que tocam dentro de uma página: os do YouTube são conferidos um a um (vídeo que
-saiu do ar ou que o canal não deixa abrir em outros sites fica de fora), os em português primeiro e,
-entre eles, o dublado ou o legendado, conforme o idioma de áudio do perfil. `kind: file` é um arquivo
-de vídeo comum, para as telas cujo navegador não abre o player do YouTube (TV LG até 2020): `url` é o
-endereço no site de origem e `relay` o mesmo vídeo passando por este servidor, sem gravar nada, para
-as TVs que recusam o certificado do site de origem.
+São vídeos do YouTube, conferidos um a um: o que saiu do ar ou que o canal não deixa abrir em outros
+sites fica de fora. Os em português vêm primeiro e, entre eles, o dublado ou o legendado, conforme o
+idioma de áudio do perfil.
 
 Parâmetros:
 
@@ -1059,7 +1056,7 @@ Parâmetros:
 
 Respostas:
 
-- `200`: `{ trailers: [{ kind, id, url, relay, language, seconds }] }`, vazio quando não há nenhum
+- `200`: `{ trailers: [{ id, language }] }`, vazio quando não há nenhum
 - `401`: erro no formato padrão
 
 ### `GET /api/streams/{type}/{id}`

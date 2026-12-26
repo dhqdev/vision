@@ -1,46 +1,26 @@
 /**
- * O trailer de um título. Quem acha os vídeos é o servidor (GET /api/trailers), na ordem em que vale a
- * pena tentar: os em português, um arquivo de vídeo comum, os outros. Aqui fica o que este aparelho
- * consegue tocar deles e o que a pessoa escolheu nos ajustes.
+ * O trailer de um título. Quem confere os vídeos é o servidor (GET /api/trailers): só ficam os do YouTube
+ * que tocam fora de lá, os em português primeiro. Aqui fica o que a pessoa escolheu nos ajustes.
  */
 import { useSyncExternalStore } from "react";
 import { enc, get } from "../api";
 import { withQuery } from "../router";
-import { pelaPonte } from "../tv/ponte";
 import { ehTv } from "../tv/tv";
-import { tocaYoutube } from "../tv/youtube";
+import { youtubeAqui } from "../tv/youtube";
 
-/** Um vídeo para tentar: do YouTube (o código dele) ou um arquivo (o endereço). */
-export type Fonte = { youtube: string; arquivo?: undefined } | { arquivo: string; youtube?: undefined };
-interface DoServidor { kind: "youtube" | "file"; id?: string; url?: string; relay?: string }
+/** Um vídeo que saiu do ar há pouco ainda pode estar na lista: o player passa para o próximo. */
+const VALIDADE = 6 * 3600_000;
+const guardados = new Map<string, { em: number; p: Promise<string[]> }>();
 
-/** Os players do YouTube precisam de um navegador de 2019 em diante: nas TVs antigas eles nem começam. */
-let youtubeAqui: boolean | undefined;
-const temYoutube = () => (youtubeAqui ??= !ehTv() || tocaYoutube());
-
-/** O que este aparelho toca. O arquivo vem direto do site dele; pelo Vision, só onde a TV recusa o certificado de lá, ou se direto não abrir. */
-function paraEsteAparelho(lista: DoServidor[]): Fonte[] {
-  const fontes: Fonte[] = [];
-  for (const t of lista) {
-    if (t.kind === "youtube" && t.id) { if (temYoutube()) fontes.push({ youtube: t.id }); continue; }
-    if (t.url && !pelaPonte()) fontes.push({ arquivo: t.url });
-    if (t.relay) fontes.push({ arquivo: t.relay });
-  }
-  return fontes;
-}
-
-/** O endereço de um arquivo vale por pelo menos meia hora. */
-const VALIDADE = 20 * 60_000;
-const guardados = new Map<string, { em: number; p: Promise<Fonte[]> }>();
-
-/** Os vídeos para tentar, o melhor primeiro. `conhecidos`: os do YouTube que a página já trouxe. Nunca falha: sem servidor, ficam eles. */
-export function buscarTrailers(type: string, id: string, conhecidos: string[]): Promise<Fonte[]> {
+/** Os vídeos do YouTube para tentar, o melhor primeiro; nenhum, se o player dele não toca neste aparelho. `conhecidos`: os que a página já trouxe. Nunca falha: sem servidor, ficam eles. */
+export function buscarTrailers(type: string, id: string, conhecidos: string[]): Promise<string[]> {
+  if (youtubeAqui() === "nao") return Promise.resolve([]);
   const chave = `${type}/${id}`;
   const g = guardados.get(chave);
   if (g && Date.now() - g.em < VALIDADE) return g.p;
-  const p = get<{ trailers: DoServidor[] }>(withQuery(`/api/trailers/${enc(type)}/${enc(id)}`, { youtube: conhecidos.slice(0, 4).join(",") }))
-    .then((r) => paraEsteAparelho(r.trailers))
-    .catch(() => { guardados.delete(chave); return paraEsteAparelho(conhecidos.map((v) => ({ kind: "youtube", id: v }))); });
+  const p = get<{ trailers: { id: string }[] }>(withQuery(`/api/trailers/${enc(type)}/${enc(id)}`, { youtube: conhecidos.slice(0, 4).join(",") }))
+    .then((r) => r.trailers.map((v) => v.id))
+    .catch(() => { guardados.delete(chave); return conhecidos; });
   guardados.set(chave, { em: Date.now(), p });
   if (guardados.size > 60) guardados.delete(guardados.keys().next().value as string);
   return p;

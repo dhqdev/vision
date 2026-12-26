@@ -40,6 +40,8 @@ export interface DadosDaFicha {
   titulo: string;
   logo?: string | null;
   fundo?: string | null;
+  /** Outras imagens do título: elas se revezam onde o trailer não toca. */
+  cenas?: string[];
   capa?: string | null;
   sinopse?: string;
   generos: string[];
@@ -107,6 +109,8 @@ export function FichaTv(p: DadosDaFicha) {
   useLayoutEffect(() => { const el = raiz.current; return () => despedir(el); }, [!p.erro]); // eslint-disable-line react-hooks/exhaustive-deps
   const trailer = useRef<MandoDoTrailer | null>(null);
   const [temTrailer, setTemTrailer] = useState(false);
+  /** O título cujo trailer não toca nesta TV. */
+  const [semVideo, setSemVideo] = useState("");
   // O que está abaixo da dobra (o elenco, os parecidos) entra depois que a página apareceu, ou no primeiro toque do controle.
   const [resto, setResto] = useState(false);
   useEffect(() => {
@@ -127,9 +131,9 @@ export function FichaTv(p: DadosDaFicha) {
   }
   return (
     <div ref={raiz} className="tv-ficha" onScroll={(e) => { if (e.target === e.currentTarget) { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; } }}>
-      <TrailerDaFicha key={`${p.type}/${p.id}`} type={p.type} id={p.id} titulo={p.titulo} trailers={p.trailers} pronta={!p.carregando} abrindo={p.abrindo} assistir={p.assistir} mando={trailer} aoAchar={() => setTemTrailer(true)} />
+      <TrailerDaFicha key={`${p.type}/${p.id}`} type={p.type} id={p.id} titulo={p.titulo} trailers={p.trailers} pronta={!p.carregando} abrindo={p.abrindo} assistir={p.assistir} mando={trailer} aoAchar={() => setTemTrailer(true)} aoFicarSem={() => setSemVideo(`${p.type}/${p.id}`)} />
       <div className="tvf-fundo" aria-hidden="true">
-        <Imagem fundo={imagemPara(p.fundo, "tela")} capa={imagemPara(p.capa, "capa")} />
+        <Imagem fundo={imagemPara(p.fundo, "tela")} capa={imagemPara(p.capa, "capa")} cenas={semVideo === `${p.type}/${p.id}` ? p.cenas : undefined} />
         <i />
       </div>
       <Secoes aoMudar={(noAlto) => trailer.current?.noAlto(noAlto)}>
@@ -177,30 +181,54 @@ export function FichaTv(p: DadosDaFicha) {
   );
 }
 
+/** Cada cena fica na tela este tempo. */
+const CENA = 7000;
+/** Depois destas trocas sem ninguém fazer nada, a imagem fica parada. */
+const CENAS = 24;
+
 /**
  * A imagem do título. Abre com a que a tela de antes já mostrava; quando os dados trazem outra, a nova
- * aparece por cima depois de baixar, sem a tela piscar.
+ * aparece por cima depois de baixar, sem a tela piscar. Com `cenas`, elas se revezam no fundo.
  */
-function Imagem({ fundo, capa }: { fundo?: string; capa?: string }) {
+function Imagem({ fundo, capa, cenas }: { fundo?: string; capa?: string; cenas?: string[] }) {
   const url = fundo || capa || "";
-  const [camadas, setCamadas] = useState(() => (url ? [url] : []));
+  const caixa = useRef<HTMLDivElement>(null);
+  const [camadas, setCamadas] = useState<{ url: string; como?: string }[]>(() => (url ? [{ url }] : []));
   /** Veio da ficha de outro título: não há cartão de onde a imagem crescer. */
   const [deOutra] = useState(() => !!document.querySelector(".tv-ficha"));
   useEffect(() => {
-    if (!url || camadas[camadas.length - 1] === url) return;
-    if (!camadas.length) { setCamadas([url]); return; }
-    let vivo = true;
-    const img = new Image();
-    img.referrerPolicy = "no-referrer";
-    img.onload = () => { if (vivo) setCamadas((c) => [c[c.length - 1], url]); };
-    img.src = enderecoDaImagem(url);
-    return () => { vivo = false; };
+    if (!url || camadas[camadas.length - 1]?.url === url) return;
+    if (!camadas.length) { setCamadas([{ url }]); return; }
+    return baixar(url, () => setCamadas((c) => [c[c.length - 1], { url, como: "chegou-depois" }]));
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lista = cenas?.join(" ");
+  useEffect(() => {
+    if (!lista || !fundo || movimento() === "nenhum") return;
+    const todas = [fundo, ...lista.split(" ").map((c) => imagemPara(c, "tela") ?? c)];
+    let n = 0, parar: (() => void) | undefined;
+    const relogio = window.setInterval(() => {
+      if (document.hidden || /desceu|trailer/.test(caixa.current?.parentElement?.parentElement?.className ?? "")) return;
+      if (++n > CENAS) { window.clearInterval(relogio); return; }
+      const nova = todas[n % todas.length];
+      parar?.();
+      parar = baixar(nova, () => setCamadas((c) => (c[c.length - 1].url === nova ? c : [{ url: c[c.length - 1].url }, { url: nova, como: "nova-cena" }])));
+    }, CENA);
+    return () => { window.clearInterval(relogio); parar?.(); };
+  }, [lista, fundo]);
   return (
-    <div className={`tvf-imagem${deOutra ? " de-outra" : ""}`}>
-      {camadas.map((u, i) => <img key={u} className={`${u === capa && u !== fundo ? "so-capa" : ""}${i ? " chegou-depois" : ""}`.trim()} src={u} alt="" referrerPolicy="no-referrer" />)}
+    <div ref={caixa} className={`tvf-imagem${deOutra ? " de-outra" : ""}`}>
+      {camadas.map((c) => <img key={c.url} className={`${c.url === capa && c.url !== fundo ? "so-capa " : ""}${c.como ?? ""}`.trim()} src={c.url} alt="" referrerPolicy="no-referrer" />)}
     </div>
   );
+}
+
+/** Chama `f` com a imagem já na TV. Devolve como desistir. */
+function baixar(url: string, f: () => void): () => void {
+  const img = new Image();
+  img.referrerPolicy = "no-referrer";
+  img.onload = f;
+  img.src = enderecoDaImagem(url);
+  return () => { img.onload = null; };
 }
 
 /** Quantos episódios já estão na página além do que está em foco (cabem 3 e meio na tela). */

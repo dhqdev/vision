@@ -459,7 +459,7 @@ export default function Detail({ route }: { route: Route }) {
     const nTemporadas = seasons.filter((s) => s !== 0).length || (carregandoFicha ? dp?.seasons ?? 0 : 0);
     corpo = (
       <FichaTv
-        type={type} id={id} titulo={titulo || dp?.title || previa?.name || ""} logo={logo || dp?.logo || previa?.logo} fundo={fundo || dp?.backdrop || previa?.background} capa={capa || dp?.poster || previa?.poster}
+        type={type} id={id} titulo={titulo || dp?.title || previa?.name || ""} logo={logo || dp?.logo || previa?.logo} fundo={fundo || dp?.backdrop || previa?.background} cenas={dp?.scenes} capa={capa || dp?.poster || previa?.poster}
         carregando={carregandoFicha} erro={!carregandoFicha && !jaVeio ? meta.error || "Não conseguimos carregar este título agora. Tente de novo em instantes." : undefined} tentar={meta.reload}
         sinopse={sinopse || dp?.overview} generos={generos ?? (dp?.genres?.length ? dp.genres : previa?.genres) ?? []} ano={m?.releaseInfo || previa?.releaseInfo || (dp?.year ? String(dp.year) : "")}
         nota={Number(m?.imdbRating) > 0 ? m?.imdbRating : Number(previa?.imdbRating) > 0 ? previa?.imdbRating : dp?.rating ? dp.rating.toFixed(1) : undefined} idade={dp?.certification}

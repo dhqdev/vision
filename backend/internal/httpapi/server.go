@@ -31,6 +31,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/tmdb"
 	"github.com/dhqdev/vision/backend/internal/trailers"
 	"github.com/dhqdev/vision/backend/internal/updater"
+	"github.com/dhqdev/vision/backend/internal/worldtv"
 )
 
 // Deps are the services used by the handlers.
@@ -53,6 +54,7 @@ type Deps struct {
 	Telegram   *telegram.Service     // archive in a Telegram channel (nil: not configured)
 	Updater    *updater.Updater      // new versions from GitHub Packages (nil: off)
 	Guide      *epg.Guide            // TV program guide (nil: off)
+	World      *worldtv.List         // live channels by country (nil: off)
 	Push       *push.Service         // notifications on the phone (nil: off)
 	Log        *slog.Logger
 	StartedAt  time.Time

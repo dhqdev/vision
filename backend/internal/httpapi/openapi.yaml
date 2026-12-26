@@ -608,10 +608,16 @@ paths:
         (o mesmo do Ovion: `guia.txt` + `epg.json` de `VISION_EPG_URL`, renovado a cada 2 horas).
         `pending` > 0: algum add-on ainda está respondendo; peça de novo em alguns segundos.
         Cada categoria traz `count` (total) e até `limit` canais; com `category`, só ela, a partir de `skip`.
+        `countries` traz os países com canais (`code`, `name`, `count`), do Brasil em diante, tirados da lista
+        aberta do Famelack (`VISION_WORLD_TV_URL`); com `country`, a resposta é um grupo só, com os canais dele.
+        Os canais que só transmitem pelo YouTube ficam de fora, a não ser com `youtube=1` (a tela diz se o toca).
+        Em perfis Kids não há países.
       parameters:
+        - { name: country, in: query, description: "código do país (`pt`); usa `limit` e `skip`", schema: { type: string, minLength: 2, maxLength: 2 } }
+        - { name: youtube, in: query, description: "`1`: inclui os canais que só passam no YouTube", schema: { type: integer, enum: [1] } }
         - { name: category, in: query, schema: { type: string, enum: [abertos, esportes, noticias, filmes, series, infantil, documentarios, variedades, musica, religiosos, outros] } }
         - { name: limit, in: query, description: canais por categoria, schema: { type: integer, minimum: 1, maximum: 300, default: 24 } }
-        - { name: skip, in: query, description: "com `category`: a partir de qual canal", schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: skip, in: query, description: "com `category` ou `country`: a partir de qual canal", schema: { type: integer, minimum: 0, default: 0 } }
       responses:
         "200": { description: OK }
   /api/tv/guide:

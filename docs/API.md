@@ -774,12 +774,18 @@ Os brasileiros com programação vêm primeiro. `now`/`next` vêm do guia de pro
 (o mesmo do Ovion: `guia.txt` + `epg.json` de `VISION_EPG_URL`, renovado a cada 2 horas).
 `pending` > 0: algum add-on ainda está respondendo; peça de novo em alguns segundos.
 Cada categoria traz `count` (total) e até `limit` canais; com `category`, só ela, a partir de `skip`.
+`countries` traz os países com canais (`code`, `name`, `count`), do Brasil em diante, tirados da lista
+aberta do Famelack (`VISION_WORLD_TV_URL`); com `country`, a resposta é um grupo só, com os canais dele.
+Os canais que só transmitem pelo YouTube ficam de fora, a não ser com `youtube=1` (a tela diz se o toca).
+Em perfis Kids não há países.
 
 Parâmetros:
 
+- `country` (string, na query): código do país (`pt`); usa `limit` e `skip`
+- `youtube` (integer, na query): valores: `1`; `1`: inclui os canais que só passam no YouTube
 - `category` (string, na query): valores: `abertos`, `esportes`, `noticias`, `filmes`, `series`, `infantil`, `documentarios`, `variedades`, `musica`, `religiosos`, `outros`
 - `limit` (integer, na query): padrão `24`; canais por categoria
-- `skip` (integer, na query): padrão `0`; com `category`: a partir de qual canal
+- `skip` (integer, na query): padrão `0`; com `category` ou `country`: a partir de qual canal
 
 Respostas:
 

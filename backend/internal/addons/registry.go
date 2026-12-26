@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/dhqdev/vision/backend/internal/worldtv"
 )
 
 // RegistryEntry describes a well-known add-on that users can install with one
@@ -340,6 +342,15 @@ var Curated = []RegistryEntry{
 		TransportURL: "https://dev.nebulawp.org/stremio/pluto-tv-addon/manifest.json",
 		Categories:   []string{CatTV},
 		Types:        []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+	},
+	{
+		ID: worldtv.AddonID, Name: "Canais do mundo", Popularity: 34,
+		Description:  "Canais abertos do Brasil e de mais de 170 países, conferidos quase todo dia, com a escolha por país na TV ao vivo.",
+		TransportURL: worldtv.URL, Homepage: "https://famelack.com",
+		Categories: []string{CatTV, CatBrazil},
+		Types:      []string{"tv"}, Resources: []string{"catalog", "meta", "stream"},
+		Languages: []string{"pt-BR"},
+		Notes:     "Feito pelo próprio Vision com a lista pública do Famelack (github.com/famelack/famelack-data, licença MIT) e os logos da base da iptv-org.",
 	},
 	{
 		ID: "iptv-org", Name: "IPTV (iptv-org)", Popularity: 36,

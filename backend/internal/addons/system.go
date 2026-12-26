@@ -13,6 +13,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/stremio"
+	"github.com/dhqdev/vision/backend/internal/worldtv"
 )
 
 // System add-ons are managed by the super admin and active for every user,
@@ -662,6 +663,7 @@ func (s *Service) SeedSystem(ctx context.Context, entries []string) {
 	_ = s.store.SetState(ctx, stateRetiredV3, now)
 	_ = s.store.SetState(ctx, stateNoRadioV4, now)
 	_ = s.store.SetState(ctx, stateFenixV5, now)
+	_ = s.store.SetState(ctx, stateWorldTVV6, now)
 	s.log.Info("default system add-ons installed", "count", added)
 }
 
@@ -809,6 +811,27 @@ func (s *Service) turnOnFenix(ctx context.Context, rows []store.SystemAddon, ent
 	}
 }
 
+// stateWorldTVV6 marks Vision's own list of channels by country as added,
+// once, to an existing install.
+const stateWorldTVV6 = "system_addons_world_tv_v6"
+
+// addWorldTV installs the channels by country, unless the stack chose its own
+// list of add-ons without them. Removed or switched off by the super admin
+// later, they do not come back.
+func (s *Service) addWorldTV(ctx context.Context, entries []string) {
+	if _, err := s.store.GetState(ctx, stateWorldTVV6); err == nil || !slices.Contains(entries, worldtv.AddonID) {
+		return
+	}
+	if err := s.addDefault(ctx, worldtv.AddonID); err != nil {
+		s.log.Warn("channels by country not added (will retry next boot)", "err", err)
+		return
+	}
+	if err := s.store.SetState(ctx, stateWorldTVV6, time.Now().UTC().Format(time.RFC3339)); err != nil {
+		s.log.Warn("mark channels by country added", "err", err)
+	}
+	s.log.Info("channels by country added to the system add-ons")
+}
+
 // addDefault installs an add-on of the catalog as a system one. Offline right
 // now, it is added anyway: the next health check fetches its manifest.
 func (s *Service) addDefault(ctx context.Context, registryID string) error {
@@ -849,6 +872,7 @@ func (s *Service) UpgradeSystem(ctx context.Context, entries []string) {
 	s.retireBroken(ctx, rows)
 	s.removeRadio(ctx, rows)
 	s.turnOnFenix(ctx, rows, entries)
+	s.addWorldTV(ctx, entries)
 	if _, err := s.store.GetState(ctx, stateSeededV2); err == nil {
 		return
 	}

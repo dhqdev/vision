@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/dhqdev/vision/backend/internal/worldtv"
 )
 
 // Config holds every runtime option of the server.
@@ -85,6 +87,7 @@ type Config struct {
 	UpdateDir          string        // folder shared with the vision-updater service of the stack
 	UpdateAuto         bool          // applies new versions by itself
 	EPGURL             string        // folder with guia.txt + epg.json (TV program guide); "" = off
+	WorldTVURL         string        // folder with the Famelack dataset (channels by country); "" = off
 	UpdateWebhook      string        // optional: POSTed to update the stack (Portainer service/stack webhook)
 	PanelRetention     time.Duration // access logs, playback sessions and errors older than this are purged
 
@@ -127,6 +130,7 @@ var DefaultSystemAddons = []string{
 	"tvplay",
 	"guirepo-tv",
 	"ntc-tv",
+	worldtv.AddonID,
 	"iptv-org",
 	"stremtv-us",
 	"all-iptv",
@@ -275,6 +279,11 @@ func Load() (*Config, error) {
 	c.EPGURL = strings.TrimSpace(env("VISION_EPG_URL", "https://canais-saimo.pages.dev/"))
 	if strings.EqualFold(c.EPGURL, "off") {
 		c.EPGURL = ""
+	}
+	c.WorldTVURL = strings.TrimSpace(env("VISION_WORLD_TV_URL", worldtv.DefaultBase))
+	if strings.EqualFold(c.WorldTVURL, "off") {
+		c.WorldTVURL = ""
+		c.SystemAddons = slices.DeleteFunc(slices.Clone(c.SystemAddons), func(a string) bool { return a == worldtv.AddonID })
 	}
 	c.PanelRetention = time.Duration(envInt("VISION_PANEL_RETENTION_DAYS", 180)) * 24 * time.Hour
 	if c.PanelRetention < 7*24*time.Hour {

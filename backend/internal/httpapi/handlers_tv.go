@@ -12,6 +12,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/aggregator"
 	"github.com/dhqdev/vision/backend/internal/epg"
 	"github.com/dhqdev/vision/backend/internal/stremio"
+	"github.com/dhqdev/vision/backend/internal/worldtv"
 )
 
 // tvCategory is a group of channels on the live TV screen.
@@ -48,7 +49,7 @@ var tvCategories = []tvCategory{
 		genre: regexp.MustCompile(`(?i)(document|science|ci[eê]ncia|nature|natureza|hist[oó]ria|history)`)},
 	{ID: "variedades", Name: "Variedades",
 		name:  regexp.MustCompile(`(?i)\b(gnt|multishow|tlc|home|food|casa|cozinha|viagem|travel|fashion|lifestyle|bis|off|woohoo|arte ?1|reality)\b|^e!`),
-		genre: regexp.MustCompile(`(?i)(lifestyle|entertainment|entreten|variedad|reality|culin|food|travel|viagem|general|geral)`)},
+		genre: regexp.MustCompile(`(?i)(lifestyle|estilo de vida|entertainment|entreten|variedad|reality|culin|food|travel|viagem|general|geral|cultur|compras|shop|fam[ií]lia|family|educa|neg[oó]cios|business|carros|\bauto\b|ar livre|outdoor|relax|p[uú]blic|pol[ií]tic|legislat|previs[aã]o do tempo|weather)`)},
 	{ID: "musica", Name: "Música",
 		name:  regexp.MustCompile(`(?i)\b(mtv|vh1|music|m[uú]sica|hits|radio|r[aá]dio|clipes?|karaoke)\b`),
 		genre: regexp.MustCompile(`(?i)(music|m[uú]sica)`)},
@@ -133,7 +134,7 @@ func (s *Server) tvChannels(w http.ResponseWriter, r *http.Request) (channels []
 	if !ok {
 		return nil, 0, false
 	}
-	rows := s.Agg.Board(r.Context(), list, "", aggregator.SectionTV, 100)
+	rows := s.Agg.Board(r.Context(), list, "", aggregator.SectionTV, 200)
 	if p := principal(r); p.Kids {
 		rows = aggregator.KidsRows(rows, p.MaxAge)
 	}
@@ -143,6 +144,7 @@ func (s *Server) tvChannels(w http.ResponseWriter, r *http.Request) (channels []
 			brAddon[a.Key] = true
 		}
 	}
+	youtube := playsYouTube(r)
 	seen := map[string]int{}
 	channels = []tvChannel{}
 	order := 0
@@ -151,6 +153,9 @@ func (s *Server) tvChannels(w http.ResponseWriter, r *http.Request) (channels []
 			pending++
 		}
 		for _, m := range row.Items {
+			if !youtube && worldtv.NeedsYouTube(m.ID) {
+				continue
+			}
 			m.Name = cleanChannelName(m.Name)
 			key := epg.Normalize(m.Name)
 			if key == "" {
@@ -199,9 +204,75 @@ func (s *Server) tvChannels(w http.ResponseWriter, r *http.Request) (channels []
 	return channels, pending, true
 }
 
+// playsYouTube tells whether the screen can play YouTube's live videos (old
+// TVs cannot): without it, the channels that only broadcast there stay out.
+func playsYouTube(r *http.Request) bool { return r.URL.Query().Get("youtube") == "1" }
+
+// worldTV is the list of channels by country, or nil when it is off, when the
+// super admin switched its add-on off or on a kids profile (channels cannot be
+// checked for age).
+func (s *Server) worldTV(w http.ResponseWriter, r *http.Request) (list *worldtv.List, ok bool) {
+	if !s.World.Enabled() || principal(r).Kids {
+		return nil, true
+	}
+	installed, ok := s.enabledAddons(w, r)
+	if !ok {
+		return nil, false
+	}
+	if !slices.ContainsFunc(installed, func(a addons.Installed) bool { return a.Manifest.ID == worldtv.AddonID }) {
+		return nil, true
+	}
+	return s.World, true
+}
+
+// countryChannels are the channels of a country, by name. Only Brazilian ones
+// have a guide: abroad, a channel with the same name shows something else.
+func (s *Server) countryChannels(world *worldtv.List, country string, youtube bool) []tvChannel {
+	out := []tvChannel{}
+	for _, c := range world.Of(country, youtube) {
+		ch := tvChannel{MetaPreview: c.Meta(), Brazil: c.Country == "br"}
+		ch.Category = categoryOf(c.Name, c.Genres)
+		if ch.Brazil {
+			ch.Description = "" // elsewhere it says the country, for the favorites
+		}
+		if ch.Brazil && s.Guide != nil {
+			cur, next := s.Guide.Now(c.Name)
+			ch.Now, ch.Next = toProgram(cur), toProgram(next)
+		}
+		out = append(out, ch)
+	}
+	return out
+}
+
+// handleTVCountry answers ?country=: one group with the channels of the
+// country, in the same format as a category.
+func (s *Server) handleTVCountry(w http.ResponseWriter, r *http.Request, country string) {
+	world, ok := s.worldTV(w, r)
+	if !ok {
+		return
+	}
+	channels := []tvChannel{}
+	if world != nil {
+		channels = s.countryChannels(world, country, playsYouTube(r))
+	}
+	groups := []any{}
+	if total := len(channels); total > 0 {
+		from := min(queryInt(r, "skip", 0, 0, 100000), total)
+		groups = append(groups, map[string]any{
+			"id": country, "name": worldtv.CountryName(country), "count": total,
+			"channels": channels[from:min(from+queryInt(r, "limit", 24, 1, 300), total)],
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"categories": groups, "total": len(channels), "pending": 0, "now": time.Now().UTC()})
+}
+
 // handleTVChannels lists the live channels by category, with what is on now
 // and next (program guide).
 func (s *Server) handleTVChannels(w http.ResponseWriter, r *http.Request) {
+	if country := strings.ToLower(r.URL.Query().Get("country")); country != "" {
+		s.handleTVCountry(w, r, country)
+		return
+	}
 	channels, pending, ok := s.tvChannels(w, r)
 	if !ok {
 		return
@@ -240,13 +311,23 @@ func (s *Server) handleTVChannels(w http.ResponseWriter, r *http.Request) {
 		c.Channels = c.Channels[from:min(from+limit, c.Count)]
 		out = append(out, c)
 	}
+	countries := []worldtv.Country{}
+	if only == "" {
+		world, ok := s.worldTV(w, r)
+		if !ok {
+			return
+		}
+		if world != nil {
+			countries = world.Countries(playsYouTube(r))
+		}
+	}
 	var guide any
 	if s.Guide.Enabled() {
 		st := s.Guide.Status()
 		guide = map[string]any{"channels": st.Channels, "updatedAt": st.UpdatedAt}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"categories": out, "total": len(channels), "pending": pending, "guide": guide, "now": time.Now().UTC(),
+		"categories": out, "countries": countries, "total": len(channels), "pending": pending, "guide": guide, "now": time.Now().UTC(),
 	})
 }
 

@@ -729,7 +729,7 @@ func (s *Server) handleStreams(w http.ResponseWriter, r *http.Request) {
 		// With an original source that plays, the fallbacks get a short wait
 		// (the search keeps going and is cached for the next time).
 		wait := fallbackWaitNoSource
-		if slices.ContainsFunc(items, func(it StreamItem) bool { return it.Playable }) {
+		if slices.ContainsFunc(items, func(it StreamItem) bool { return it.Playable || it.Playback.Kind == streaming.KindYouTube }) {
 			wait = fallbackWaitWithSource
 		}
 		var found []channelFallback

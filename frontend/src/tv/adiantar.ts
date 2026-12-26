@@ -7,6 +7,7 @@
  */
 import { enc } from "../api";
 import { adiantarBoard, visiveis } from "../lib/board";
+import { IDEIAS_DE_BUSCA } from "../lib/buscar";
 import { adiantarCatalogos } from "../lib/catalogos";
 import { imagemPara } from "../lib/imagens";
 import { chaveDe } from "../lib/inicio";
@@ -84,6 +85,7 @@ export function adiantarTelas(): () => void {
     }),
     () => adiantar(LISTA),
     () => adiantar(CONTINUAR_DA_LISTA),
+    () => adiantar(IDEIAS_DE_BUSCA),
   ];
   const seguir = () => {
     if (!vivo) return;

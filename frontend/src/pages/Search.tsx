@@ -20,7 +20,7 @@ import "../styles/vod.css";
 import "../styles/telas-vs.css";
 import { imagemPara } from "../lib/imagens";
 import { generoDaBusca, rotaDoGenero, titulosDoGenero } from "../lib/porGenero";
-import { BuscasRecentes, GradeDeGeneros, useBuscasRecentes } from "../components/shell/Busca";
+import { AtalhosDaBusca, BuscasRecentes, GradeDeGeneros, IdeiasDeBusca, useBuscasRecentes } from "../components/shell/Busca";
 
 function Resultado({ m, aoAbrir }: { m: MetaPreview; aoAbrir: (m: MetaPreview) => void }) {
   const [quebrou, setQuebrou] = useState(false);
@@ -52,7 +52,7 @@ export default function Search({ route }: { route: Route }) {
   const [porAddon, setPorAddon] = useState(false);
 
   const { recentes, tirar, limpar } = useBuscasRecentes(!q);
-  const { achados, buscando, erro } = useBusca(q);
+  const { achados, frases, buscando, erro } = useBusca(q);
 
   // Parou de digitar: o endereço acompanha (abrir um título e voltar mostra a mesma busca).
   useEffect(() => {
@@ -79,9 +79,18 @@ export default function Search({ route }: { route: Route }) {
   // "terror", "filmes de comédia": os títulos do gênero numa grade antes dos resultados por nome.
   const generoBuscado = useMemo(() => generoDaBusca(q), [q]);
   const doGenero = useLoad(async () => (generoBuscado ? titulosDoGenero(generoBuscado.genero, generoBuscado.tipos) : null), [q]);
-  const itensDoGenero = doGenero.data ?? [];
+  const itensDoGenero = (generoBuscado && doGenero.data) || [];
 
-  const merged = achados?.itens ?? [];
+  // O pedido entendido ("filmes de terror") e o gênero são a mesma lista: os do catálogo primeiro, e o resto em seguida.
+  const entendido = achados?.entendido ?? "";
+  const umaLista = !!entendido && itensDoGenero.length > 0;
+  const merged = useMemo(() => {
+    const itens = achados?.itens ?? [];
+    if (!umaLista) return itens;
+    const vistos = new Set<string>();
+    return [...itensDoGenero.slice(0, 24), ...itens].filter((m) => { const k = `${m.type}/${m.id}`; return !vistos.has(k) && !!vistos.add(k); });
+  }, [achados, umaLista, doGenero.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const verGenero = generoBuscado && <button type="button" onClick={() => void rotaDoGenero(generoBuscado.genero, generoBuscado.tipos[0]).then((r) => r && navigate(r))}>Ver todos</button>;
   const rows = achados?.linhas ?? [];
   const pronto = !!achados?.completo && achados.q === q;
   const abrir = (m: MetaPreview) => { guardarBusca(q); abrirTitulo(m); };
@@ -101,10 +110,9 @@ export default function Search({ route }: { route: Route }) {
         </form>
         </div>
 
+        {q && <AtalhosDaBusca pessoas={achados?.pessoas} frases={frases} aoEscolher={setInput} />}
         {!q && !!recentes?.length && <BuscasRecentes termos={recentes} aoEscolher={setInput} aoTirar={tirar} aoLimpar={limpar} />}
-        {!q && recentes?.length === 0 && (
-          <div className="tela-vazio"><h2>O que vamos assistir?</h2><p>Digite o nome de um filme, série, anime ou canal, ou um gênero como “terror”.</p></div>
-        )}
+        {!q && <IdeiasDeBusca aoEscolher={setInput} />}
         {!q && (
           <section className="vs-busca-generos">
             <h2 className="grade-titulo">Explorar por gênero</h2>
@@ -113,13 +121,11 @@ export default function Search({ route }: { route: Route }) {
         )}
 
         {generoBuscado && doGenero.loading && <EsqueletoGrade quantos={8} rotulo={`Buscando ${generoBuscado.rotulo.toLowerCase()}`} className="vs-busca-esqueleto" />}
-        {generoBuscado && itensDoGenero.length > 0 && (
+        {generoBuscado && itensDoGenero.length > 0 && !umaLista && (
           <section className="vs-busca-genero">
             <div className="vs-busca-cabeca">
               <h2 className="grade-titulo">{generoBuscado.rotulo} <small>gênero</small></h2>
-              <div className="pilulas">
-                <button type="button" onClick={() => void rotaDoGenero(generoBuscado.genero, generoBuscado.tipos[0]).then((r) => r && navigate(r))}>Ver todos</button>
-              </div>
+              <div className="pilulas">{verGenero}</div>
             </div>
             <div className="vod-grade-cards">
               {itensDoGenero.slice(0, 24).map((m) => <Resultado key={`g/${m.type}/${m.id}`} m={m} aoAbrir={abrir} />)}
@@ -131,16 +137,20 @@ export default function Search({ route }: { route: Route }) {
         {erro && <ErrorBox error={erro} onRetry={() => { setInput(""); window.setTimeout(() => setInput(q)); }} />}
         {pronto && rows.length === 0 && !merged.length && !itensDoGenero.length && <div className="tela-vazio"><h2>Sem busca</h2><p>{veFontes() ? "Nenhum add-on instalado oferece busca." : "A busca não está disponível agora. Tente de novo em instantes."}</p></div>}
         {pronto && rows.length > 0 && merged.length === 0 && !itensDoGenero.length && (
-          <div className="tela-vazio"><h2>Nada encontrado para “{q}”</h2><p>Tente outra palavra ou só parte do nome.</p></div>
+          <>
+            <div className="tela-vazio"><h2>Nada encontrado para “{q}”</h2><p>Tente outra palavra ou só parte do nome.</p></div>
+            <IdeiasDeBusca aoEscolher={setInput} />
+          </>
         )}
 
         {merged.length > 0 && (
           <>
             <div className="vs-busca-cabeca">
-              <h2 className="grade-titulo">{generoBuscado && itensDoGenero.length ? "Com esse nome" : <>Resultados para “{achados?.corrigido || q}”</>} <small>{merged.length}</small></h2>
-              {veFontes() && <div className="pilulas">
-                <button type="button" className={porAddon ? "" : "on"} onClick={() => setPorAddon(false)}>Todos juntos</button>
-                <button type="button" className={porAddon ? "on" : ""} onClick={() => setPorAddon(true)}>Por add-on</button>
+              <h2 className="grade-titulo">{entendido || (generoBuscado && itensDoGenero.length ? "Com esse nome" : <>Resultados para “{achados?.corrigido || q}”</>)} <small>{merged.length}</small></h2>
+              {(veFontes() || umaLista) && <div className="pilulas">
+                {umaLista && verGenero}
+                {veFontes() && <button type="button" className={porAddon ? "" : "on"} onClick={() => setPorAddon(false)}>Todos juntos</button>}
+                {veFontes() && <button type="button" className={porAddon ? "on" : ""} onClick={() => setPorAddon(true)}>Por add-on</button>}
               </div>}
             </div>
             {!porAddon && (

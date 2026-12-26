@@ -244,13 +244,24 @@ type Reference struct {
 	Names  []string
 	TMDBID int
 	Person bool // found by someone in it, not by its name
+	Wish   Wish // what a search in plain words asked for ("filmes de terror")
 }
 
-// Scores of the titles TMDB vouches for whose names do not look like the query:
-// after every match by name, before nothing.
+// Wish is how sure it is that a title is what the phrase asks for.
+type Wish int
+
 const (
-	personScore = 30
-	otherScore  = 20
+	MaybeWished Wish = iota + 1 // the words may be a name too ("natal"): after the titles that have them all
+	Wished                      // "comédias dos anos 90": only a title with exactly that name comes before
+)
+
+// Scores of the titles TMDB vouches for whose names do not look like the query:
+// after every match by name, before nothing. The ones of a wish go among the names.
+const (
+	personScore      = 30
+	otherScore       = 20
+	wishedScore      = 99
+	maybeWishedScore = 75
 )
 
 // RankSearch joins the answers of a search (each list in its own order) without
@@ -278,7 +289,12 @@ func RankSearch(queries []string, refs []Reference, sure bool, lists ...[]stremi
 	for _, r := range refs {
 		k := titleKey{r.Meta.Type, r.Meta.ID}
 		v := vouched{score: otherScore, name: r.Meta.Name}
-		if r.Person {
+		switch {
+		case r.Wish == Wished:
+			v.score = wishedScore
+		case r.Wish == MaybeWished:
+			v.score = maybeWishedScore
+		case r.Person:
 			v.score = personScore
 		}
 		for _, n := range r.Names {

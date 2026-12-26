@@ -3,6 +3,7 @@ package aggregator
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -192,6 +193,35 @@ func TestRankSearchBothLanguages(t *testing.T) {
 	person := []Reference{{Meta: m("tt2", "O Poderoso Chefão", "1972"), Names: []string{"O Poderoso Chefão", "The Godfather"}, Person: true}}
 	if got := RankSearch([]string{"al pacino"}, person, true, popular); len(got) != 1 || got[0].ID != "tt2" {
 		t.Errorf("person = %+v", got)
+	}
+}
+
+// "Comédias dos anos 90": the titles that fit, in the order they came, and
+// nothing the add-ons answered just to answer something. "Natal" may be a name.
+func TestRankSearchWishes(t *testing.T) {
+	m := func(id, name string) stremio.MetaPreview {
+		return stremio.MetaPreview{ID: id, Type: "movie", Name: name}
+	}
+	ids := func(l []stremio.MetaPreview) string {
+		var out []string
+		for _, x := range l {
+			out = append(out, x.ID)
+		}
+		return strings.Join(out, " ")
+	}
+	refs := func(w Wish, l ...stremio.MetaPreview) (out []Reference) {
+		for i, x := range l {
+			out = append(out, Reference{Meta: x, Names: []string{x.Name}, TMDBID: i + 1, Wish: w})
+		}
+		return out
+	}
+	addon := []stremio.MetaPreview{m("tt90", "Popular Qualquer"), m("tt91", "Comédias"), m("tt92", "Comédias dos Anos 90"), m("tt2", "O Máskara")}
+	if got := ids(RankSearch([]string{"comédias dos anos 90"}, refs(Wished, m("tt1", "Debi & Lóide"), m("tt2", "O Máskara"), m("tt3", "Uma Babá Quase Perfeita")), true, addon)); !strings.HasPrefix(got, "tt92 tt2 tt1 tt3") && !strings.HasPrefix(got, "tt92 tt1 tt2 tt3") || strings.Contains(got, "tt90") {
+		t.Errorf("wished = %s", got)
+	}
+	addon = []stremio.MetaPreview{m("tt90", "Popular Qualquer"), m("tt91", "Um Natal Muito Louco"), m("tt92", "Natal")}
+	if got := ids(RankSearch([]string{"natal"}, refs(MaybeWished, m("tt1", "Esqueceram de Mim"), m("tt91", "Um Natal Muito Louco")), true, addon)); got != "tt92 tt91 tt1" {
+		t.Errorf("maybe wished = %s", got)
 	}
 }
 

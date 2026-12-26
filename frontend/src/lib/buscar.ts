@@ -3,9 +3,11 @@
  *
  * A cada letra o servidor responde na hora com os títulos que já conhece
  * (/api/search/suggest: aceita erro de digitação, falta de acento, palavras
- * juntas). Quando a pessoa para um instante, vem a busca nos add-ons, que
+ * juntas) e com frases que completam o que foi escrito ("filmes de te" → "Filmes
+ * de terror"). Quando a pessoa para um instante, vem a busca nos add-ons, que
  * completa a lista: primeiro o que já chegou, e de novo enquanto faltar algum.
- * O que está na tela só sai quando há outra coisa para pôr no lugar.
+ * Ela também entende pedidos ("comédias dos anos 90", "filmes com Tom Hanks") e
+ * diz o que entendeu. O que está na tela só sai quando há outra coisa para pôr no lugar.
  */
 import { useEffect, useRef, useState } from "react";
 import { enc, errorMessage, get, post } from "../api";
@@ -19,6 +21,9 @@ const DE_NOVO_MS = [500, 700, 1000, 1500, 2000, 3000];
 const VALE_MS = 5 * 60_000;
 const GUARDADOS = 60;
 
+/** Ator, atriz ou quem dirige. */
+export interface Pessoa { id: number; name: string; photo?: string }
+
 export interface Achados {
   /** O termo a que os títulos respondem. */
   q: string;
@@ -27,12 +32,24 @@ export interface Achados {
   linhas: CatalogRow[];
   /** O termo com os erros de digitação consertados. */
   corrigido: string;
+  /** O pedido como o servidor entendeu ("Filmes de terror dos anos 90"); vazio quando o termo é só um nome. */
+  entendido: string;
+  /** Quem tem esse nome no cinema e na TV. */
+  pessoas: Pessoa[];
+  /** Veio da busca de verdade; antes dela, são só as sugestões. */
+  daBusca: boolean;
   /** Todos os add-ons já responderam. */
   completo: boolean;
 }
 
-interface Sugestoes { items: MetaPreview[]; corrected?: string }
-interface Completa { rows: CatalogRow[]; merged: MetaPreview[]; corrected?: string; pending?: number }
+interface Sugestoes { items: MetaPreview[]; corrected?: string; phrases?: string[] }
+/** `late`: os títulos do pedido ainda não chegaram; o que veio só tem as palavras dele no nome. */
+interface Completa { rows: CatalogRow[]; merged: MetaPreview[]; corrected?: string; pending?: number; understood?: string; people?: Pessoa[]; late?: boolean }
+
+/** Frases para quem ainda não digitou nada, mostrando o que dá para pedir (mudam a cada dia). */
+export const IDEIAS_DE_BUSCA = "/api/search/ideas";
+/** O que se busca ao escolher uma pessoa (na busca, ou no elenco de um título). */
+export const buscaDaPessoa = (nome: string) => `Filmes e séries com ${nome}`;
 
 const guardados = new Map<string, { em: number; a: Achados }>();
 const guardar = (a: Achados) => {
@@ -45,9 +62,13 @@ const lembrar = (q: string) => {
   return g && Date.now() - g.em < VALE_MS ? g.a : null;
 };
 
-export function useBusca(termo: string): { achados: Achados | null; buscando: boolean; erro: string | null } {
+const SEM_FRASES: string[] = [];
+const mesmoTexto = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+export function useBusca(termo: string): { achados: Achados | null; frases: string[]; buscando: boolean; erro: string | null } {
   const t = termo.trim().replace(/\s+/g, " ").slice(0, 100);
   const [achados, setAchados] = useState<Achados | null>(null);
+  const [frases, setFrases] = useState<{ q: string; lista: string[] }>({ q: "", lista: SEM_FRASES });
   const [erro, setErro] = useState<string | null>(null);
   /** O que a pessoa digitou por último: resposta de um termo que ela já largou não entra. */
   const agora = useRef(t);
@@ -57,26 +78,28 @@ export function useBusca(termo: string): { achados: Achados | null; buscando: bo
     setErro(null);
     if (!t) { setAchados(null); return; }
     const antes = lembrar(t);
-    if (antes) { setAchados(antes); return; }
+    if (antes) setAchados(antes);
     let vivo = true;
     let relogio = 0;
-    let veioCompleta = false;
+    let veioCompleta = !!antes;
 
     get<Sugestoes>(`/api/search/suggest?q=${enc(t)}`).then((r) => {
+      if (vivo) setFrases({ q: t, lista: (r.phrases ?? SEM_FRASES).filter((f) => !mesmoTexto(f, t)) });
       // Digitando depressa, a resposta de "ving" ainda serve para "vinga" enquanto a dela não chega.
       const serve = vivo || (agora.current.startsWith(t) && agora.current !== t);
       if (!serve || veioCompleta || !r.items.length) return;
-      setAchados((a) => (a && a.q.length > t.length && agora.current.startsWith(a.q) ? a : { q: t, itens: r.items, linhas: [], corrigido: r.corrected ?? "", completo: false }));
+      setAchados((a) => (a && a.q.length > t.length && agora.current.startsWith(a.q) ? a : { q: t, itens: r.items, linhas: [], corrigido: r.corrected ?? "", entendido: "", pessoas: [], daBusca: false, completo: false }));
     }).catch(() => undefined); // sem as sugestões, a busca completa ainda vem
+    if (antes) return () => { vivo = false; };
 
     const completa = (vez: number) => {
       get<Completa>(`/api/search?q=${enc(t)}&save=false&quick=true`).then((r) => {
         if (!vivo) return;
         const falta = !!r.pending && vez < DE_NOVO_MS.length;
-        const a: Achados = { q: t, itens: r.merged ?? [], linhas: r.rows ?? [], corrigido: r.corrected ?? "", completo: !falta };
+        const a: Achados = { q: t, itens: r.merged ?? [], linhas: r.rows ?? [], corrigido: r.corrected ?? "", entendido: r.understood ?? "", pessoas: (r.people ?? []).filter((p) => !mesmoTexto(buscaDaPessoa(p.name), t)), daBusca: true, completo: !falta };
         if (a.completo) guardar(a);
-        // Ainda sem nada e faltando gente responder: não troca o que está na tela por um vazio.
-        if (a.itens.length || a.completo) { veioCompleta = true; setAchados(a); }
+        // Ainda sem nada (ou sem o que foi pedido) e faltando gente responder: não troca o que está na tela.
+        if ((a.itens.length && !r.late) || a.completo) { veioCompleta = true; setAchados(a); }
         if (falta) relogio = window.setTimeout(() => completa(vez + 1), DE_NOVO_MS[vez]);
       }).catch((e) => { if (vivo) setErro(errorMessage(e)); });
     };
@@ -88,7 +111,8 @@ export function useBusca(termo: string): { achados: Achados | null; buscando: bo
   const atual = t ? achados : null;
   // Mudou para outra coisa ("batman" → "shrek"): o que estava na tela não serve mais.
   const serve = atual && (t.startsWith(atual.q) || atual.q.startsWith(t)) ? atual : null;
-  return { achados: serve, buscando: !!t && !erro && !(serve?.q === t && (serve.completo || t.length === 1)), erro: serve ? null : erro };
+  const combinam = t && (t.startsWith(frases.q) || frases.q.startsWith(t)) ? frases.lista : SEM_FRASES;
+  return { achados: serve, frases: combinam, buscando: !!t && !erro && !(serve?.q === t && (serve.completo || t.length === 1)), erro: serve ? null : erro };
 }
 
 /** Guarda o termo nas buscas recentes (uma vez por termo seguido). */

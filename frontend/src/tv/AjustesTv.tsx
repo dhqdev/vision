@@ -25,6 +25,7 @@ import type { Settings, User } from "../types";
 import "../assinatura/assinatura.css";
 import { CenaTv } from "./ClimaTv";
 import { escolherModo, useEnfeitesTv, useModoDosEnfeites } from "./enfeites";
+import { escolherMovimento, useEscolhaDeMovimento, useMovimento } from "./movimento";
 import { NOMES_DA_TV, definirNomeDaTv, nomeDaTv } from "./remoto";
 import { avisarNaTv, noAppDaTv, versaoDoApp } from "./tv";
 
@@ -74,6 +75,7 @@ function AssinaturaTv() {
 
 /** Os enfeites das datas comemorativas (ClimaTv.tsx), que valem para esta TV. */
 function AparenciaTv() {
+  const transicoes = useEscolhaDeMovimento(), nivel = useMovimento();
   const modo = useModoDosEnfeites();
   const { folego } = useEnfeitesTv();
   const hoje = climaDaEpoca();
@@ -83,6 +85,9 @@ function AparenciaTv() {
         opcoes={[["mexe", "Com movimento"], ["parado", "Parados"], ["nao", "Desligados"]]} aoEscolher={escolherModo} />
       <p className="tva-nota">{hoje ? <><b>{TEMAS[hoje].nome}.</b> {TEMAS[hoje].descricao}.</> : `São ${EPOCAS.length} datas no ano, e os enfeites chegam sozinhos uns dias antes de cada uma: neve no Natal, confete no Carnaval, bandeirinhas no São João.`}</p>
       {hoje && modo === "mexe" && folego === 0 && <p className="tva-nota">Esta TV ficou lenta com eles se mexendo, então o Vision os deixou parados. Para tentar de novo, escolha “Com movimento”.</p>}
+      <Escolha titulo="Transições" sobre="Como uma tela passa para a outra e como o cartão vira a página do filme. Vale só para esta TV." valor={transicoes}
+        opcoes={[["auto", "Automáticas"], ["leve", "Leves"], ["nenhum", "Desligadas"]]} aoEscolher={escolherMovimento} />
+      {transicoes === "auto" && nivel !== "completo" && <p className="tva-nota">{nivel === "leve" ? "Esta TV é mais lenta, então o Vision usa as leves." : "Esta TV ficou lenta com elas, então o Vision as desligou."} Para medir de novo, escolha “Automáticas”.</p>}
       <CenaTv />
     </>
   );

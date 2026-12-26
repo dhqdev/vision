@@ -93,10 +93,12 @@ function ImagemLarga({ c }: { c: CartaoTv }) {
   return m?.poster ? <Img src={imagemPara(m.poster, "capa") ?? m.poster} classe="so-capa" /> : null;
 }
 
+/** A imagem que ainda vinha da internet aparece aos poucos no lugar dela; a que já estava aqui, na hora. */
+const semAparecer = (el: HTMLImageElement | null) => { if (el && !el.complete) el.classList.add("vindo"); };
 function Img({ src, classe }: { src: string; classe?: string }) {
   const [quebrou, setQuebrou] = useState(false);
   if (quebrou) return null;
-  return <img className={classe} src={src} alt="" decoding="async" referrerPolicy="no-referrer" draggable={false} onError={() => setQuebrou(true)} />;
+  return <img ref={semAparecer} className={classe} src={src} alt="" decoding="async" referrerPolicy="no-referrer" draggable={false} onLoad={(e) => e.currentTarget.classList.remove("vindo")} onError={() => setQuebrou(true)} />;
 }
 
 const Cartao = memo(function Cartao({ c, formato, posicao, coluna, comImagem }: { c: CartaoTv; formato: FormatoTv; posicao: number; coluna: number; comImagem: boolean }) {
@@ -236,11 +238,14 @@ export function Fileiras({ linhas, base, baseAlto, noAlto, acima, visivel = VISI
   const noFim = !noAlto && n === linhas.length - 1 && linhas.length > 0 && !linhas[n].pendente;
   return (
     <>
-      <div ref={raiz} className="tv-lista" data-tv-pilha="" data-tv-parado="" data-tv-cima={acima} style={{ transform: `translate3d(0,${y}px,0)` }}>
-        {linhas.slice(0, Math.max(ultima, aVoltar) + 1).map((l, i) => (
-          <Fileira key={l.chave} l={l} n={i} perto={(i >= n - ACIMA && i <= ultima) || i === aVoltar} passou={!noAlto && i < n} visivel={visivel}
-            aVoltar={i === aVoltar ? volta.current?.cartao : undefined} aoFocar={focou} />
-        ))}
+      {/* A lista anda com o foco; a caixa em volta dela é a que se mexe quando a tela inteira chega ou sai (styles/tv-movimento.css). */}
+      <div className="tv-fileiras">
+        <div ref={raiz} className="tv-lista" data-tv-pilha="" data-tv-parado="" data-tv-cima={acima} style={{ transform: `translate3d(0,${y}px,0)` }}>
+          {linhas.slice(0, Math.max(ultima, aVoltar) + 1).map((l, i) => (
+            <Fileira key={l.chave} l={l} n={i} perto={(i >= n - ACIMA && i <= ultima) || i === aVoltar} passou={!noAlto && i < n} visivel={visivel}
+              aVoltar={i === aVoltar ? volta.current?.cartao : undefined} aoFocar={focou} />
+          ))}
+        </div>
       </div>
       {noFim && <CenaTv sobra={ALTO - y - topos[n] - altura(linhas[n]) + (linhas[n].formato === "grade" ? 20 : MEDIDAS[linhas[n].formato].embaixo)} />}
     </>

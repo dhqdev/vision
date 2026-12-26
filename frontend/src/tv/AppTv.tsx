@@ -30,6 +30,8 @@ import { EntrarTv } from "./EntrarTv";
 import { InicioTv } from "./InicioTv";
 import { ListaTv } from "./ListaTv";
 import { MenuTv } from "./MenuTv";
+import { medirMovimento } from "./movimento";
+import { Palco } from "./Palco";
 import { ligarRemoto } from "./remoto";
 import { StreamingTv } from "./StreamingTv";
 
@@ -68,6 +70,8 @@ export function AppTv() {
   // Com a tela parada, as outras do menu já vão chegando.
   useEffect(() => (user && !bloqueio ? adiantarTelas() : undefined), [user?.id, !!bloqueio]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => (user && !bloqueio ? medirMovimento() : undefined), [user?.id, !!bloqueio]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // O celular da mesma conta acha esta TV e manda para ela o que está assistindo.
   useEffect(() => (user && !bloqueio ? ligarRemoto() : undefined), [user?.id, !!bloqueio]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -96,8 +100,8 @@ export function AppTv() {
   return (
     <ContextoCasca.Provider value={{ secao, user }}>
       <div className="app-vision app-tv">
-        {fundo && <div key={fundo.parts[0] ?? "inicio"} className={`tela-raiz${porCima ? " por-baixo" : ""}`} inert={porCima || undefined}>{telaDa(fundo, user)}</div>}
-        {!porCima && <MenuTv rota={fundo} user={user} />}
+        {fundo && <Palco rota={fundo} user={user} telaDa={telaDa} coberto={porCima} />}
+        {fundo && <MenuTv rota={fundo} user={user} coberto={porCima} />}
         {route.parts[0] === "detail" && <Detail key={route.parts.join("/")} route={route} />}
         {noPlayer && <div className="player-casca"><Player /></div>}
         {/* Nada se mexe por cima de um vídeo, nem atrás da ficha. */}

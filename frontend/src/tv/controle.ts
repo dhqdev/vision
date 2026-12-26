@@ -478,6 +478,7 @@ function aoApertar(e: KeyboardEvent) {
   e.stopPropagation();
   if (e.repeat) return;
   if (!foco || !naPagina(foco)) { comecar(); return; }
+  afundar(foco);
   if (ehCampo(foco)) { abrirTeclado(foco); return; }
   if (foco.tagName === "SELECT") { abrirEscolha(foco as HTMLSelectElement); return; }
   if (foco.hasAttribute("data-tv-segura")) {
@@ -508,9 +509,19 @@ function deslizar(barra: HTMLInputElement, lado: 1 | -1) {
   if (v !== barra.value) porValor(barra, v, "input");
 }
 
+/** O que está com o OK apertado afunda na tela (styles/tv-movimento.css): a pessoa vê na hora que a TV ouviu. */
+let fundo: { el: HTMLElement; relogio: number } | null = null;
+function afundar(el: HTMLElement | null) {
+  if (fundo) { window.clearTimeout(fundo.relogio); fundo.el.classList.remove("apertado"); fundo = null; }
+  if (!el) return;
+  el.classList.add("apertado");
+  fundo = { el, relogio: window.setTimeout(() => afundar(null), 700) }; // há controle que não avisa que soltou
+}
+
 let apertado: { el: HTMLElement; relogio: number } | null = null;
 function aoSoltar(e: KeyboardEvent) {
   if (e.key !== "Enter" && e.keyCode !== 13) return;
+  afundar(null);
   if (!apertado) return;
   const { el, relogio } = apertado;
   apertado = null;
@@ -577,8 +588,8 @@ function vigiar() {
       else if (!foco || !naPagina(foco) || !visivel(foco) || (nova && !nova.contains(foco))) comecar();
       return;
     }
-    // O elemento em foco saiu da tela: o foco vai para o começo do que entrou no lugar.
-    if (!foco || !naPagina(foco) || (janela && !janela.contains(foco))) {
+    // O elemento em foco saiu da tela (ou está na que vai saindo, Palco.tsx): o foco vai para o começo do que entrou no lugar.
+    if (!foco || !naPagina(foco) || foco.closest(".tela-raiz.sai") || (janela && !janela.contains(foco))) {
       if (foco) { foco.classList.remove("dpad-focused"); foco = null; semFoco = Date.now(); }
       if (!semFoco) semFoco = Date.now();
       // Só o menu na tela: espera o conteúdo chegar (até 8 s), senão ele abria por cima de tudo.

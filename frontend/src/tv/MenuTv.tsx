@@ -1,7 +1,7 @@
 /**
  * O menu lateral da TV: só os ícones, colado na esquerda; com o controle nele,
  * abre com os nomes por cima da tela. Escolhida a tela, o foco vai para ela e o
- * menu fecha.
+ * menu fecha. Com a ficha ou o player por cima (`coberto`), ele espera escondido.
  */
 import { useState, type ReactNode } from "react";
 import { IconeAjustes, IconeAoVivo, IconeBusca, IconeFilmes, IconeInicio, IconeLista, IconeSeries } from "../components/Icones";
@@ -44,13 +44,13 @@ function aceso(r: Route | null): string {
   }
 }
 
-export function MenuTv({ rota, user }: { rota: Route | null; user: User }) {
+export function MenuTv({ rota, user, coberto }: { rota: Route | null; user: User; coberto: boolean }) {
   const secoes = useSecoes();
   const [aberto, setAberto] = useState(false);
   const qual = aceso(rota);
   const perfil = ativo();
   return (
-    <aside className={`menu-tv${aberto ? " aberto" : ""}`} aria-label="Menu"
+    <aside className={`menu-tv${aberto ? " aberto" : ""}${coberto ? " por-baixo" : ""}`} aria-label="Menu" inert={coberto || undefined}
       onFocus={() => setAberto(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setAberto(false); }}>
       <nav data-tv-coluna="" data-tv-baixo="" data-tv-cima="">
         <button type="button" className="menu-tv-perfil" onClick={() => abrirPerfis("escolher")} aria-label={`Perfil ${perfil.name}. Trocar de perfil`}>

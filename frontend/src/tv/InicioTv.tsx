@@ -23,7 +23,7 @@ import { BASE, BASE_NO_ALTO, Fileiras, type CartaoTv, type LinhaTv } from "./Fil
 import { abrirNaTv, comFicha, useFicha } from "./ficha";
 import { guardarLugar } from "./lugares";
 import { useOpcoes, type Opcoes } from "./OpcoesTv";
-import { FundoTv, Vitrine, type NaVitrine } from "./Vitrine";
+import { FundoTv, useParado, Vitrine, type NaVitrine } from "./Vitrine";
 
 /** Um título dos catálogos, em cartão. */
 export function cartaoDe(m: MetaPreview, opcoes: (o: Opcoes) => void): CartaoTv {
@@ -77,7 +77,8 @@ export function InicioTv() {
   const servicos = useServicos();
   const { abrir, painel } = useOpcoes();
   const [noAlto, setNoAlto] = useState(true);
-  const [emFoco, setEmFoco] = useState<CartaoTv | null>(null);
+  const [focado, setEmFoco] = useState<CartaoTv | null>(null);
+  const emFoco = useParado(focado);
   const ficha = useFicha(noAlto ? null : emFoco?.meta ?? null);
   useAquecerParado(noAlto ? null : emFoco?.meta, undefined, noAlto ? undefined : emFoco?.aoParar);
 

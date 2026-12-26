@@ -30,7 +30,7 @@ import { BotoesDoDestaque, cartaoDe, linhaDoCatalogo, useAquecerParado } from ".
 import { guardarLugar } from "./lugares";
 import { useOpcoes, type Opcoes } from "./OpcoesTv";
 import { Pilulas } from "./Pilulas";
-import { FundoTv, Vitrine } from "./Vitrine";
+import { FundoTv, useParado, Vitrine } from "./Vitrine";
 
 const NOME: Record<string, string> = { movie: "Filmes", series: "Séries", anime: "Anime" };
 const CORES: readonly (readonly [string, string])[] = [["#4f46e5", "#1e1b4b"], ["#0f766e", "#042f2e"], ["#b45309", "#451a03"], ["#9d174d", "#500724"], ["#1d4ed8", "#172554"], ["#6d28d9", "#2e1065"]];
@@ -56,7 +56,8 @@ function Secao({ secao, lista }: { secao: string; lista: CatalogInfo[] }) {
   const rows = useMemo(() => visiveis(board.rows ?? []), [board.rows]);
   const { abrir, painel } = useOpcoes();
   const [noAlto, setNoAlto] = useState(true);
-  const [emFoco, setEmFoco] = useState<CartaoTv | null>(null);
+  const [focado, setEmFoco] = useState<CartaoTv | null>(null);
+  const emFoco = useParado(focado);
   const [sorteando, setSorteando] = useState(false);
 
   const destaque = useMemo(() => destaqueDa(secao, rows), [secao, rows]);

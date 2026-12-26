@@ -1,0 +1,136 @@
+/*
+ * O movimento na TV, num lugar só: como as fileiras andam, como uma tela vira outra e como o cartão vira a ficha.
+ * Quem diz quanto é tv/movimento.ts, pela classe no <html>: sem classe, tudo; tv-leve (a TV antiga ou fraca), as
+ * mesmas passagens com menos coisas se mexendo juntas; tv-parada, só troca.
+ * Só transform e opacity: quem mexe é a placa de vídeo da TV, e a página fica livre para o controle.
+ */
+@keyframes tv-aparece { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tv-some { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tv-sobe { from { opacity: 0; transform: translate3d(0, 26px, 0); } to { opacity: 1; transform: none; } }
+
+/* ───────────── As fileiras e o foco ───────────── */
+
+.tv-lista { transition: transform 0.36s cubic-bezier(0.22, 0.8, 0.26, 1); }
+.tv-trilho, .tv-fila > div, .tv-pilulas > div { transition: transform 0.32s cubic-bezier(0.22, 0.8, 0.26, 1); }
+.tv-secoes { transition: transform 0.42s cubic-bezier(0.22, 0.8, 0.26, 1); }
+.tv-fileira { transition: opacity 0.24s; }
+.tvc, .tvf-ep, .tv-botao { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1); }
+/* Com o OK apertado, o que está em foco afunda: a pessoa vê na hora que a TV ouviu. */
+.modo-tv .tvc.dpad-focused.apertado, .modo-tv .tvf-ep.dpad-focused.apertado, .modo-tv .tv-botao.dpad-focused.apertado { transform: scale(0.97); }
+/* A imagem que ainda vinha da internet aparece aos poucos no lugar dela. */
+.tvc-img img { transition: opacity 0.35s; }
+.tvc-img .vindo { opacity: 0; }
+
+.tv-leve .tv-lista, .tv-leve .tv-secoes { transition-duration: 0.24s; }
+.tv-leve .tv-trilho, .tv-leve .tv-fila > div, .tv-leve .tv-pilulas > div { transition-duration: 0.2s; }
+.tv-leve .tv-fileira, .tv-leve .tvc, .tv-leve .tvf-ep, .tv-leve .tv-botao, .tv-leve .tvc-img img { transition: none; }
+
+/* ───────────── A imagem e o texto do alto ───────────── */
+
+/* A imagem nova chega um pouco maior e assenta, por cima da de antes. */
+.tv-fundo .entrando { animation: tv-fundo-chega 0.8s cubic-bezier(0.25, 0.6, 0.35, 1) backwards; }
+@keyframes tv-fundo-chega { from { opacity: 0; transform: scale(1.05); } to { opacity: 1; transform: none; } }
+/* O nome, a linha e a sinopse sobem um depois do outro. */
+.tv-vitrine-texto > *, .tvf-alto > * { animation: tv-sobe 0.46s cubic-bezier(0.2, 0.75, 0.3, 1) backwards; }
+.tv-vitrine-texto > :nth-child(2) { animation-delay: 0.05s; }
+.tv-vitrine-texto > :nth-child(3) { animation-delay: 0.1s; }
+.tv-vitrine-texto > :nth-child(n + 4) { animation-delay: 0.15s; }
+/* Na ficha, quando o texto da tela de antes já saiu. */
+.tvf-alto > * { animation-delay: 0.1s; }
+.tvf-alto > :nth-child(2) { animation-delay: 0.15s; }
+.tvf-alto > :nth-child(3) { animation-delay: 0.2s; }
+.tvf-alto > :nth-child(n + 4) { animation-delay: 0.25s; }
+
+.tv-leve .tv-fundo .entrando { animation: tv-aparece 0.3s ease-out backwards; }
+.tv-leve .tv-vitrine-texto > *, .tv-leve .tvf-alto > * { animation: none; }
+.tv-leve .tv-vitrine-texto { animation: tv-aparece 0.22s ease-out backwards; }
+
+/* ───────────── De uma tela do menu para outra (tv/Palco.tsx) ───────────── */
+
+/* A cor do fundo é a da página: sem uma chapa em cada tela, a que chega e a que sai se misturam sem borda. */
+.tela-raiz > .tv-tela { background: none; }
+.tela-raiz.chega { animation: tv-aparece 0.34s 0.05s ease-out backwards; }
+.tela-raiz.sai { opacity: 0; pointer-events: none; animation: tv-some 0.16s ease-in backwards; }
+/* As fileiras andam mais que o resto: dá fundura. */
+.tv-fileiras { position: absolute; top: 0; left: 0; width: 1920px; height: 0; transform-origin: 960px 540px; animation: tv-vem-baixo 0.5s cubic-bezier(0.2, 0.75, 0.25, 1) backwards; }
+.tv-busca-resultados .tv-fileiras { width: 1258px; transform-origin: 600px 540px; }
+.vem-cima .tv-fileiras { animation-name: tv-vem-cima; }
+.vem-dentro .tv-fileiras { animation-name: tv-vem-dentro; }
+.vem-fora .tv-fileiras { animation-name: tv-vem-fora; }
+@keyframes tv-vem-baixo { from { opacity: 0; transform: translate3d(0, 90px, 0); } to { opacity: 1; transform: none; } }
+@keyframes tv-vem-cima { from { opacity: 0; transform: translate3d(0, -90px, 0); } to { opacity: 1; transform: none; } }
+@keyframes tv-vem-dentro { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes tv-vem-fora { from { opacity: 0; transform: scale(1.07); } to { opacity: 1; transform: none; } }
+.tela-raiz.sai .tv-fileiras { animation: none; transition: transform 0.22s ease-in; }
+.sai-baixo .tv-fileiras { transform: translate3d(0, -60px, 0); }
+.sai-cima .tv-fileiras { transform: translate3d(0, 60px, 0); }
+.sai-dentro .tv-fileiras { transform: scale(1.06); }
+.sai-fora .tv-fileiras { transform: scale(0.94); }
+
+/* Na leve, a de antes sai na hora e a nova só aparece. */
+.tv-leve .tela-raiz.chega { animation-duration: 0.22s; animation-delay: 0s; }
+.tv-leve .tv-fileiras { animation: none; }
+
+/* ───────────── O cartão vira a ficha, e volta ─────────────
+   A imagem do alto cresce do canto dela até a tela toda, enquanto as fileiras saem da frente. A da ficha é a
+   mesma, no mesmo lugar e no mesmo passo: 1500 px de 1920 são 0.78125. No Voltar, tudo faz o caminho contrário. */
+.tv-fundo { transform-origin: 100% 0; transition: opacity 0.3s, transform 0.5s cubic-bezier(0.3, 0.7, 0.2, 1); }
+.tv-fileiras { transition: opacity 0.3s 0.05s ease-out, transform 0.46s cubic-bezier(0.2, 0.75, 0.25, 1); }
+.tv-vitrine, .tv-heroi, .tv-grade-topo, .tv-busca-lado, .tv-grade-vazia, .cena-tv { transition: opacity 0.26s 0.07s; }
+.por-baixo .tv-fundo { opacity: 1; transform: scale(1.28); }
+.por-baixo .tv-fileiras { opacity: 0; transform: translate3d(0, 130px, 0); transition-duration: 0.22s, 0.36s; transition-delay: 0s; }
+.tela-raiz.por-baixo .tv-vitrine, .tela-raiz.por-baixo .tv-heroi, .por-baixo .tv-grade-topo, .por-baixo .tv-busca-lado, .por-baixo .tv-grade-vazia, .por-baixo .cena-tv { opacity: 0; transition-duration: 0.16s; transition-delay: 0s; }
+/* Depois, embaixo da ficha ou do player, a tela não é mais desenhada. */
+.app-tv > .tela-raiz.por-baixo { visibility: hidden; transition: visibility 0s 0.55s; }
+
+.modo-tv .vod-modal-backdrop.na-tv, .modo-tv .na-tv .vod-modal-janela { animation: none; }
+.tvf-fundo { animation: tv-aparece 0.34s ease-out backwards; }
+.tvf-imagem img { transform-origin: 100% 0; animation: tvf-cresce 0.5s cubic-bezier(0.3, 0.7, 0.2, 1) backwards; }
+@keyframes tvf-cresce { from { transform: scale(0.78125); } to { transform: none; } }
+.tvf-imagem.de-outra img { animation: none; }
+.tvf-imagem .chegou-depois { animation: tv-aparece 0.6s ease-out backwards; }
+.tvf-bloco { animation: tv-sobe 0.46s 0.3s cubic-bezier(0.2, 0.75, 0.3, 1) backwards; }
+
+/* A cópia do que saiu com a ficha (FichaTv.tsx, despedir). */
+.tv-adeus { position: absolute; top: 0; left: 0; z-index: 999; width: 1920px; height: 1080px; overflow: hidden; pointer-events: none; color: #fff; font-size: 26px; }
+.tv-adeus .tvf-fundo, .tv-adeus .tvf-imagem img, .tv-adeus .tvf-alto > * { animation: none; }
+.tv-adeus.desceu .tvf-fundo { opacity: 0.3; }
+.tv-adeus .tvf-alto { opacity: 0; animation: tv-some 0.12s ease-out backwards; }
+
+/* Na leve, a ficha aparece por cima da tela de antes, que fica onde está. */
+.tv-leve .por-baixo .tv-fundo, .tv-leve .por-baixo .tv-fileiras { transform: none; }
+.tv-leve .tv-fundo, .tv-leve .tv-fileiras, .tv-leve .tv-vitrine, .tv-leve .tv-heroi, .tv-leve .tv-grade-topo, .tv-leve .tv-busca-lado, .tv-leve .tv-grade-vazia, .tv-leve .cena-tv { transition: none; }
+.tv-leve .app-tv > .tela-raiz.por-baixo { transition-delay: 0.26s; }
+.tv-leve .tvf-fundo, .tv-leve .tvf-imagem img, .tv-leve .tvf-bloco { animation: none; }
+.modo-tv.tv-leve .vod-modal-backdrop.na-tv { animation: tv-aparece 0.24s ease-out backwards; }
+
+/* ───────────── O menu ───────────── */
+
+/* Fechando, ele só estreita depois que os nomes sumiram. Com a ficha ou o player por cima, sai. */
+.menu-tv { transition: opacity 0.24s, width 0s 0.2s; }
+.menu-tv.aberto { transition: opacity 0.24s, width 0s; }
+.menu-tv.por-baixo { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.2s, visibility 0s 0.22s, width 0s; }
+.menu-tv::before { transition: opacity 0.22s; }
+.menu-tv-nome { transform: translate3d(-22px, 0, 0); transition: opacity 0.18s, transform 0.28s cubic-bezier(0.2, 0.75, 0.25, 1); }
+.menu-tv.aberto .menu-tv-nome { transform: none; }
+
+.tv-leve .menu-tv-nome { transform: none; transition: opacity 0.16s; }
+
+/* ───────────── Os painéis do lado ───────────── */
+
+.tv-opcoes, .tv-escolha { animation: tv-aparece 0.24s ease-out backwards; }
+.tv-opcoes-painel, .tv-escolha-caixa { animation: tv-entra-direita 0.36s cubic-bezier(0.2, 0.75, 0.25, 1) backwards; }
+@keyframes tv-entra-direita { from { transform: translate3d(220px, 0, 0); } to { transform: none; } }
+
+.tv-leve .tv-opcoes-painel, .tv-leve .tv-escolha-caixa { animation-duration: 0.24s; }
+
+/* ───────────── Só troca ───────────── */
+
+.tv-parada .tv-lista, .tv-parada .tv-trilho, .tv-parada .tv-fila > div, .tv-parada .tv-pilulas > div, .tv-parada .tv-secoes, .tv-parada .tv-fileira,
+.tv-parada .tvc, .tv-parada .tvf-ep, .tv-parada .tv-botao, .tv-parada .tvc-img img, .tv-parada .tv-fundo, .tv-parada .tv-fileiras, .tv-parada .tv-vitrine,
+.tv-parada .tv-heroi, .tv-parada .tv-grade-topo, .tv-parada .tv-busca-lado, .tv-parada .tv-grade-vazia, .tv-parada .cena-tv, .tv-parada .app-tv > .tela-raiz,
+.tv-parada .menu-tv, .tv-parada .menu-tv::before, .tv-parada .menu-tv-nome, .tv-parada .tvv-trilho, .tv-parada .tvv-cats > div { transition: none !important; }
+.tv-parada .tv-fundo .entrando, .tv-parada .tv-vitrine-texto, .tv-parada .tv-vitrine-texto > *, .tv-parada .tvf-alto > *, .tv-parada .tvf-bloco, .tv-parada .tela-raiz,
+.tv-parada .tv-fileiras, .tv-parada .tvf-fundo, .tv-parada .tvf-imagem img, .tv-parada .tv-opcoes, .tv-parada .tv-opcoes-painel, .tv-parada .tv-escolha, .tv-parada .tv-escolha-caixa,
+.tv-parada .tv-aviso, .tv-parada .tvv, .tv-parada .pa-fundo, .tv-parada .pa-painel, .tv-parada .tva-miolo, .tv-parada .cena-tv { animation: none !important; }
+.tv-parada .por-baixo .tv-fundo, .tv-parada .por-baixo .tv-fileiras { transform: none; }

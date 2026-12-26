@@ -78,7 +78,6 @@
 .cena-tv { position: fixed; left: 0; bottom: 0; z-index: 4; width: 1920px; height: 160px; pointer-events: none; animation: tv-aparece 0.5s ease-out both; }
 .cena-tv canvas { display: block; }
 .cena-tv strong { position: absolute; left: 480px; bottom: 44px; width: 460px; font-size: 32px; line-height: 40px; font-weight: 800; letter-spacing: -0.01em; text-align: center; }
-.tv-lenta .cena-tv { animation: none; }
 /* A do Natal: uma vila na neve (240 px) e, só no pedaço da árvore, as luzes dela. */
 .vila-tv { height: 240px; background: url(../enfeites/natal/vila.png) no-repeat; }
 .vila-tv i { position: absolute; top: 0; left: 1730px; width: 164px; height: 240px; background: url(../enfeites/natal/vila-luzes.png) no-repeat; }

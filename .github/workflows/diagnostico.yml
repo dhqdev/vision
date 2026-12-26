@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [controle-a, controle-b, cena-parada-a, cena-parada-b, cena-parada-c, v0381-a, v0381-b, tudo-parado-a, sem-cena-a, sem-neve-a]
+        v: [hoje-a, hoje-b, hoje-c, hoje-d, soluzes-a, soluzes-b, data-reis, data-carnaval, data-pascoa, data-junina, data-independencia, data-criancas, data-halloween, data-consciencia, data-natal, data-mulher]
     steps:
       - uses: actions/checkout@v7
       - name: Ligar o KVM
@@ -44,11 +44,8 @@ jobs:
         run: |
           M=frontend/src/styles/tv-movimento.css
           case "$V" in
-            cena-parada-*) echo '.tv-lenta .cena-tv { animation: none; }' >> $M;;
-            v0381-*) git fetch -q --depth=1 origin cab98eb48bfac74d18a39dcc783bdfeec305a8f2 && git checkout -q FETCH_HEAD -- frontend;;
-            tudo-parado-*) sed -i 's/  if (escolha === "nenhum" || poucoMovimento()) return "nenhum";/  if (escolha) return "nenhum";/' frontend/src/tv/movimento.ts;;
-            sem-cena-*) sed -i 's/  if (!clima || !vez || sobra/  if (clima || !vez || sobra/' frontend/src/tv/ClimaTv.tsx;;
-            sem-neve-*) sed -i 's/const folegoAgora = (): Folego => (parado/const folegoAgora = (): Folego => (!parado || parado/' frontend/src/tv/enfeites.ts;;
+            soluzes-*) sed -i 's/willReadFrequently: true/willReadFrequently: false/' frontend/src/tv/ClimaTv.tsx;;
+            data-*) sed -i "s/^export function epocaAtual(): Epoca {/&\n  if (EPOCAS) return '${V#data-}' as Epoca;/" frontend/src/epoca/epocas.ts;;
           esac
           git diff HEAD --stat | tail -3
           (cd frontend && npm ci --no-audit --no-fund && npx vite build) > /tmp/montar.txt 2>&1 &

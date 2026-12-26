@@ -21,6 +21,7 @@ import { capaDoGenero } from "../lib/capaDoGenero";
 import { GENEROS } from "../onboarding/generos";
 import { definirGostos, useGostos } from "../perfis/gostos";
 import { abrirPerfis, ativo } from "../perfis/perfis";
+import { escolherModoDoTrailer, useModoDoTrailer } from "../trailer/trailer";
 import type { Settings, User } from "../types";
 import "../assinatura/assinatura.css";
 import { CenaTv } from "./ClimaTv";
@@ -126,6 +127,7 @@ export function AjustesTv({ user }: { user: User }) {
   const legenda = (p: Partial<typeof local.legenda>) => setLocal(gravarAjustes({ legenda: { ...lerAjustes().legenda, ...p } }));
 
   const [nomeTv, setNomeTv] = useState(nomeDaTv);
+  const trailer = useModoDoTrailer();
 
   const conteudo = (): ReactNode => {
     if (secao === "perfil") {
@@ -187,6 +189,7 @@ export function AjustesTv({ user }: { user: User }) {
         <>
           <Escolha titulo="Qualidade preferida" sobre="O Vision começa por ela e desce sozinho se a internet não aguentar." valor={form.preferredQuality || "any"} opcoes={QUALIDADES} aoEscolher={(v) => mudar({ preferredQuality: v })} />
           <Escolha titulo="Próximo episódio" valor={form.autoplayNextEpisode ? "sim" : "nao"} opcoes={[["sim", "Começa sozinho"], ["nao", "Pergunta antes"]]} aoEscolher={(v) => mudar({ autoplayNextEpisode: v === "sim" })} />
+          <Escolha titulo="Trailer ao abrir um título" sobre="Um instante depois de o título abrir, o trailer passa atrás das informações. Vale só para esta TV." valor={trailer} opcoes={[["som", "Com som"], ["mudo", "Sem som"], ["nao", "Desligado"]]} aoEscolher={escolherModoDoTrailer} />
           <Escolha titulo="Avançar e voltar" sobre="Quanto cada toque nas setas pula no vídeo." valor={local.pulo} opcoes={PULOS} aoEscolher={(v) => setLocal(gravarAjustes({ pulo: v }))} />
         </>
       );

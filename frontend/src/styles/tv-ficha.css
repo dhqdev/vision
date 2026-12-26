@@ -1,17 +1,18 @@
 /* A ficha de um título na TV (tv/FichaTv.tsx): 1920 x 1080, em blocos que andam por transform. */
 
-.modo-tv .vod-modal-backdrop.na-tv { position: fixed; top: 0; left: 0; width: 1920px; height: 1080px; display: block; padding: 0; background: var(--tv-fundo); backdrop-filter: none; -webkit-backdrop-filter: none; animation: tv-aparece 0.22s ease-out both; }
-.modo-tv .na-tv .vod-modal-janela { position: absolute; top: 0; left: 0; width: 1920px; max-width: none; height: 1080px; max-height: none; margin: 0; border: 0; border-radius: 0; background: var(--tv-fundo); box-shadow: none; overflow: hidden; animation: none; }
+.modo-tv .vod-modal-backdrop.na-tv { position: fixed; top: 0; left: 0; width: 1920px; height: 1080px; display: block; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.modo-tv .na-tv .vod-modal-janela { position: absolute; top: 0; left: 0; width: 1920px; max-width: none; height: 1080px; max-height: none; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: hidden; animation: none; }
 
 .tv-ficha { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; overflow: hidden; color: #fff; font-size: 26px; }
 .tvf-fundo { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; overflow: hidden; transition: opacity 0.3s; }
 .tv-ficha.desceu .tvf-fundo { opacity: 0.3; }
-.tvf-fundo img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; animation: tv-aparece 0.5s ease-out both; }
+/* A chapa escura vai com a imagem: a tela de antes some atrás dela, e o trailer passa por baixo das duas. */
+.tvf-imagem { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--tv-fundo); transition: opacity 0.45s ease-out; will-change: opacity; }
+.tvf-fundo img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
 .tvf-fundo .so-capa { opacity: 0.35; }
-.tvf-fundo i { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(90deg, rgba(10, 11, 18, 0.96) 0%, rgba(10, 11, 18, 0.82) 32%, rgba(10, 11, 18, 0.24) 66%, rgba(10, 11, 18, 0.1) 100%), linear-gradient(0deg, #0a0b12 0%, rgba(10, 11, 18, 0.72) 22%, rgba(10, 11, 18, 0) 55%); }
+.tvf-fundo i { transition: opacity 0.6s; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(90deg, rgba(10, 11, 18, 0.96) 0%, rgba(10, 11, 18, 0.82) 32%, rgba(10, 11, 18, 0.24) 66%, rgba(10, 11, 18, 0.1) 100%), linear-gradient(0deg, #0a0b12 0%, rgba(10, 11, 18, 0.72) 22%, rgba(10, 11, 18, 0) 55%); }
 
-.tv-secoes { position: absolute; top: 0; left: 0; width: 1920px; padding: 0 0 56px 110px; box-sizing: border-box; transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
-.tv-lenta .tv-secoes, .tv-lenta .tv-fila > div { transition: none; }
+.tv-secoes { position: absolute; top: 0; left: 0; width: 1920px; padding: 0 0 56px 110px; box-sizing: border-box; will-change: transform; }
 
 .tvf-alto { position: relative; height: 760px; padding-top: 90px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; }
 .tvf-alto { transition: opacity 0.2s; }
@@ -37,10 +38,10 @@
 
 /* A folga em volta é a do cartão em foco, que cresce e ganha o contorno. */
 .tv-fila { width: 1826px; margin: -8px 0 -8px -16px; padding: 18px 0 18px 16px; box-sizing: border-box; overflow: hidden; }
-.tv-fila > div { position: relative; display: flex; width: max-content; transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.2, 1); will-change: transform; }
+.tv-fila > div { position: relative; display: flex; width: max-content; will-change: transform; }
 .tvf-temporadas { margin-bottom: 14px; }
 
-.tvf-ep { flex: none; width: 480px; margin-right: 30px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; transition: transform 0.16s ease-out; }
+.tvf-ep { flex: none; width: 480px; margin-right: 30px; padding: 0; border: 0; background: none; color: #fff; font: inherit; text-align: left; }
 .tvf-ep-img { display: block; position: relative; width: 480px; height: 270px; margin-bottom: 16px; border-radius: 18px; overflow: hidden; background: var(--tv-cartao); }
 .tvf-ep-img img { width: 100%; height: 100%; object-fit: cover; }
 .tvf-ep-img .fraca { opacity: 0.3; }
@@ -72,9 +73,37 @@
 .modo-tv .tvf-pessoa.dpad-focused { outline: none; }
 .modo-tv .tvf-pessoa.dpad-focused .tvf-foto { box-shadow: 0 0 0 5px #fff; }
 
-.tv-trailer { position: fixed; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 1200; background: #000; }
-.tv-trailer iframe { width: 100%; height: 100%; border: 0; pointer-events: none; }
+/* ───────────── O trailer (tv/TrailerTv.tsx) ─────────────
+   O vídeo fica embaixo de tudo, e é a imagem que sai da frente dele: na LG e na Samsung ele passa num
+   buraco da página, e mexer na transparência do próprio vídeo piscava a tela. */
+.tvf-video { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; overflow: hidden; }
+.tvf-video .trailer-video { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; object-fit: cover; pointer-events: none; }
+.desceu .tvf-video { visibility: hidden; }
+.com-trailer .tvf-imagem { opacity: 0; transition-duration: 0.9s; }
+/* Ninguém mexe no controle: sai o texto, o logo desce até os botões e o vídeo aparece inteiro. */
+.tvf-alto h1 { transition: transform 0.7s cubic-bezier(0.3, 0.1, 0.2, 1); }
+.tvf-alto > p, .tvf-bloco { transition: opacity 0.5s; }
+.so-trailer .tvf-alto > p, .so-trailer .tvf-bloco { opacity: 0; }
+.so-trailer .tvf-fundo i { opacity: 0.6; }
+/* O botão Trailer: só ele na tela. */
+.trailer-cheio .tv-secoes, .trailer-cheio .tvf-fundo i { opacity: 0; }
+.trailer-cheio .trailer-video { object-fit: contain; }
+
+.tv-trailer { position: fixed; top: 0; left: 0; width: 1920px; height: 1080px; z-index: 1200; color: #fff; }
 .modo-tv .tv-trailer.dpad-focused { outline: none; }
-.tv-trailer .tv-entrar-passos { padding-top: 110px; }
-.tv-trailer .tv-entrar-passos p { padding-left: 0; }
-.tv-trailer .tv-entrar-passos .tv-botao { margin-left: 0; }
+.tv-trailer-espera { position: absolute; top: 420px; left: 0; width: 1920px; text-align: center; animation: tv-aparece 0.3s 0.3s ease-out both; }
+.tv-trailer-espera .pv-anel { display: block; margin: 0 auto 30px; }
+.tv-trailer-espera p { margin: 0; font-size: 30px; font-weight: 600; }
+.tv-trailer-barra { position: absolute; left: 0; right: 0; bottom: 0; padding: 190px 90px 60px; background: linear-gradient(0deg, rgba(4, 5, 10, 0.92) 0%, rgba(4, 5, 10, 0.6) 45%, rgba(4, 5, 10, 0) 100%); opacity: 0; transition: opacity 0.25s; }
+.tv-trailer-barra.visivel { opacity: 1; }
+.tv-trailer-barra > p { margin: 0 0 26px; font-size: 38px; line-height: 1.2; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tv-trailer-barra > p b { margin-right: 14px; font-weight: 500; color: rgba(255, 255, 255, 0.6); }
+.tv-trailer-trilho { height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.24); overflow: hidden; }
+.tv-trailer-trilho i { display: block; width: 100%; height: 100%; background: #8b5cf6; transform-origin: 0 50%; }
+.tv-trailer-pe { display: flex; justify-content: space-between; margin-top: 18px; font-size: 25px; line-height: 40px; color: rgba(255, 255, 255, 0.72); }
+.tv-trailer-pe b { display: inline-block; margin: 0 10px 0 34px; padding: 0 16px; border-radius: 20px; background: rgba(255, 255, 255, 0.16); font-size: 22px; font-weight: 700; color: #fff; }
+
+.tv-trailer-celular { z-index: 1200; }
+.tv-trailer-celular .tv-entrar-passos { padding-top: 110px; }
+.tv-trailer-celular .tv-entrar-passos p { padding-left: 0; }
+.tv-trailer-celular .tv-entrar-passos .tv-botao { margin-left: 0; }

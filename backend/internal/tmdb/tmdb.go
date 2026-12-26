@@ -64,6 +64,13 @@ type Person struct {
 	Photo string `json:"photo,omitempty"`
 }
 
+// Video is a trailer on YouTube.
+type Video struct {
+	ID       string
+	Name     string
+	Language string // ISO 639-1
+}
+
 // Provider is an official service that has the title in Brazil.
 type Provider struct {
 	Name string `json:"name"`
@@ -96,6 +103,7 @@ type Details struct {
 	Backdrop      string     `json:"backdrop,omitempty"`
 	Logo          string     `json:"logo,omitempty"`
 	Trailer       string     `json:"trailer,omitempty"` // YouTube id
+	Trailers      []Video    `json:"-"`                 // every one, the best first (GET /api/trailers)
 	Seasons       int        `json:"seasons,omitempty"`
 	Providers     []Provider `json:"providers"`
 	ProvidersLink string     `json:"providersLink,omitempty"`
@@ -406,6 +414,7 @@ type detailJSON struct {
 	Videos struct {
 		Results []struct {
 			Key      string `json:"key"`
+			Name     string `json:"name"`
 			Site     string `json:"site"`
 			Type     string `json:"type"`
 			Lang     string `json:"iso_639_1"`
@@ -542,25 +551,9 @@ func (r *detailJSON) toDetails(ref Ref) *Details {
 			d.Certification = res.Rating
 		}
 	}
-	// Trailer: official Portuguese first, then any Portuguese, then English.
-	best := -1
-	for _, v := range r.Videos.Results {
-		if v.Site != "YouTube" || v.Key == "" || (v.Type != "Trailer" && v.Type != "Teaser") {
-			continue
-		}
-		score := 0
-		if v.Lang == "pt" {
-			score += 4
-		}
-		if v.Type == "Trailer" {
-			score += 2
-		}
-		if v.Official {
-			score++
-		}
-		if score > best {
-			best, d.Trailer = score, v.Key
-		}
+	d.Trailers = r.trailers()
+	if len(d.Trailers) > 0 {
+		d.Trailer = d.Trailers[0].ID
 	}
 	d.Poster = image("w500", firstNonEmpty(bestImage(r.Images.Posters, "pt"), r.Poster))
 	d.PosterClean = image("w780", bestImage(r.Images.Posters, ""))
@@ -586,6 +579,38 @@ func (r *detailJSON) toDetails(ref Ref) *Details {
 		add(br.Buy, "buy")
 	}
 	return d
+}
+
+// trailers returns the videos of a title that are a trailer: official
+// Portuguese first, then any Portuguese, then English.
+func (r *detailJSON) trailers() []Video {
+	type scored struct {
+		Video
+		score int
+	}
+	var list []scored
+	for _, v := range r.Videos.Results {
+		if v.Site != "YouTube" || v.Key == "" || (v.Type != "Trailer" && v.Type != "Teaser") {
+			continue
+		}
+		score := 0
+		if v.Lang == "pt" {
+			score += 4
+		}
+		if v.Type == "Trailer" {
+			score += 2
+		}
+		if v.Official {
+			score++
+		}
+		list = append(list, scored{Video{ID: v.Key, Name: v.Name, Language: v.Lang}, score})
+	}
+	slices.SortStableFunc(list, func(a, b scored) int { return b.score - a.score })
+	out := make([]Video, 0, len(list))
+	for _, v := range list {
+		out = append(out, v.Video)
+	}
+	return out
 }
 
 func firstNonEmpty(v ...string) string {

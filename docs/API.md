@@ -1,6 +1,6 @@
 # API do Vision
 
-Referência completa das 198 rotas da API, separadas por tópico. Gerada a partir de
+Referência completa das 199 rotas da API, separadas por tópico. Gerada a partir de
 [`openapi.yaml`](../backend/internal/httpapi/openapi.yaml) por `scripts/docs/gen_api_md.py`.
 A mesma documentação, interativa, fica em `/api/docs` no servidor, e a aba **API** da
 interface tem exemplos prontos de cada tópico.
@@ -26,7 +26,7 @@ interface tem exemplos prontos de cada tópico.
 | [Assinatura](#assinatura) | 6 | Assinatura da conta e pagamento por Pix pelo Mercado Pago. A cobrança fica desligada até o super admin salvar o Access Token no painel (`/admin` › Pagamentos): sem ele, todos usam o app como sempre. Ligada, cada cliente ganha o teste grátis e depois precisa de um plano; sem assinatura, as rotas que tocam vídeo respondem 402 `subscription_required`. Administradores não pagam. Valores em centavos e datas em milissegundos (Unix). |
 | [Add-ons](#add-ons) | 11 | Add-ons pessoais do usuário e a lista (somente leitura) dos add-ons do sistema, ativos para todos. |
 | [Registro](#registro) | 4 | Catálogo de add-ons: os mais usados, a lista da comunidade do stremio-addons.net e as coleções sincronizadas. |
-| [Descoberta](#descoberta) | 23 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
+| [Descoberta](#descoberta) | 24 | Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamente) e legendas, agregando todos os add-ons. |
 | [Notificações](#notificações) | 7 | Avisos no celular (Web Push), mesmo com o app fechado: o perfil escolhe jogos e programas no guia da TV e recebe a notificação minutos antes; o toque abre o canal. |
 | [Comentários](#comentários) | 3 | Comentários embaixo de cada filme ou série, com o nome e o avatar do perfil. Perfis Kids não veem nem comentam. |
 | [Biblioteca](#biblioteca) | 9 | Biblioteca, progresso de reprodução, continuar assistindo e episódios assistidos. |
@@ -731,6 +731,7 @@ Catálogos, busca, detalhes, streams (com a melhor fonte escolhida automaticamen
 | `GET` | `/api/trending` | usuário logado | Em alta na semana (TMDB, pt-BR), o fundo da escolha de perfil |
 | `GET` | `/api/details/{type}/{id}` | usuário logado | Ficha do TMDB em pt-BR (capa, fundo, logo, sinopse, elenco, trailer, onde assistir) |
 | `GET` | `/api/details/{type}/{id}/season/{season}` | usuário logado | Episódios de uma temporada pelo TMDB (títulos e sinopses em pt-BR, imagens, duração) |
+| `GET` | `/api/trailers/{type}/{id}` | usuário logado | Trailers de um título, na ordem em que vale a pena tentar tocar |
 | `GET` | `/api/streams/{type}/{id}` | usuário logado (com assinatura, se a cobrança estiver ligada) | Streams de todos os add-ons, com a melhor fonte já escolhida automaticamente |
 | `POST` | `/api/streams/report` | usuário logado | O player informa se a fonte tocou (alimenta o ranking automático) |
 | `GET` | `/api/subtitles/{type}/{id}` | usuário logado | Legendas de todos os add-ons (com vttUrl assinada), idiomas preferidos primeiro |
@@ -1037,6 +1038,29 @@ Respostas:
 - `404`: erro no formato padrão
 - `502`: TMDB indisponível
 - `503`: TMDB desativado
+
+### `GET /api/trailers/{type}/{id}`
+
+Trailers de um título, na ordem em que vale a pena tentar tocar  
+Acesso: **usuário logado**
+
+Só entram vídeos que tocam dentro de uma página: os do YouTube são conferidos um a um (vídeo que
+saiu do ar ou que o canal não deixa abrir em outros sites fica de fora), os em português primeiro e,
+entre eles, o dublado ou o legendado, conforme o idioma de áudio do perfil. `kind: file` é um arquivo
+de vídeo comum, para as telas cujo navegador não abre o player do YouTube (TV LG até 2020): `url` é o
+endereço no site de origem e `relay` o mesmo vídeo passando por este servidor, sem gravar nada, para
+as TVs que recusam o certificado do site de origem.
+
+Parâmetros:
+
+- `type` (string, na rota, obrigatório): valores: `movie`, `series`
+- `id` (string, na rota, obrigatório): ex. `tt0133093`
+- `youtube` (string, na query): Vídeos do YouTube que a tela já conhece (os do add-on), separados por vírgula
+
+Respostas:
+
+- `200`: `{ trailers: [{ kind, id, url, relay, language, seconds }] }`, vazio quando não há nenhum
+- `401`: erro no formato padrão
 
 ### `GET /api/streams/{type}/{id}`
 

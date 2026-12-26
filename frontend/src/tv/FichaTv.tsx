@@ -4,21 +4,21 @@
  * elenco. Quem sabe tudo do título (e escolhe a fonte) é a ficha do site
  * (pages/Detail); aqui é só o desenho.
  */
-import { buildQrSvg } from "../admin/qrCode";
 import { LogoTitulo } from "../components/LogoTitulo";
-import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { IconeMais, IconeOk, IconePlay } from "../components/Icones";
-import { pausarClima } from "../epoca/efeitos";
 import { abrirTitulo } from "../lib/abrir";
+import { buscaDaPessoa } from "../lib/buscar";
 import { imagemPara } from "../lib/imagens";
 import { parecidosCom } from "../lib/porGenero";
 import { navigate, withQuery } from "../router";
 import type { MetaPreview } from "../types";
-import { aoTeclar, aoVoltar } from "./controle";
+import { aoTeclar } from "./controle";
+import { movimento } from "./movimento";
+import { enderecoDaImagem } from "./ponte";
 import { Fila, Secoes } from "./Secoes";
+import { TrailerDaFicha, type MandoDoTrailer } from "./TrailerTv";
 import { avisarNaTv } from "./tv";
-import { abrirNoYoutube, tocaYoutube } from "./youtube";
 
 export interface EpisodioTv {
   id: string;
@@ -71,7 +71,10 @@ export interface DadosDaFicha {
   alternarLista: () => void;
   visto: boolean;
   alternarVisto?: () => void;
-  trailer?: string;
+  /** Os trailers do YouTube que a ficha trouxe, o melhor primeiro. */
+  trailers: string[];
+  /** De Assistir até o player abrir. */
+  abrindo: boolean;
   elenco: { nome: string; papel?: string; foto?: string }[];
   fontes?: ReactNode;
 }
@@ -81,9 +84,29 @@ const t = { viewBox: "0 0 24 24", width: 30, height: 30, fill: "none", stroke: "
 const IconeOlho = () => <svg {...t}><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>;
 const IconeTrailer = () => <svg {...t}><rect x="2" y="5" width="20" height="14" rx="3" /><path d="m10 9 5 3-5 3z" /></svg>;
 
+/**
+ * A ficha vai sair da página: o texto dela ainda some por um instante, em vez de ser cortado. Indo para a
+ * ficha de outro título, é a imagem que espera a nova cobrir.
+ */
+function despedir(ficha: HTMLElement | null) {
+  const rota = window.location.hash;
+  if (!ficha || movimento() !== "completo" || /^#\/player/.test(rota)) return;
+  const outra = /^#\/detail\//.test(rota), desceu = ficha.classList.contains("desceu");
+  const alto = ficha.querySelector(".tvf-alto"), fundo = ficha.querySelector(".tvf-fundo");
+  const adeus = document.createElement("div");
+  adeus.className = `tv-adeus${outra ? " espera" : ""}${desceu ? " desceu" : ""}`;
+  adeus.setAttribute("aria-hidden", "true");
+  if (outra && fundo) adeus.appendChild(fundo.cloneNode(true));
+  if (alto?.parentElement && !desceu && !ficha.classList.contains("so-trailer")) adeus.appendChild(alto.parentElement.cloneNode(false)).appendChild(alto.cloneNode(true));
+  document.body.appendChild(adeus);
+  window.setTimeout(() => adeus.remove(), outra ? 520 : 220);
+}
+
 export function FichaTv(p: DadosDaFicha) {
-  const [trailer, setTrailer] = useState<"" | "aqui" | "celular">("");
-  const abrirTrailer = async () => { if (tocaYoutube()) setTrailer("aqui"); else if (!(await abrirNoYoutube(p.trailer!))) setTrailer("celular"); };
+  const raiz = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const el = raiz.current; return () => despedir(el); }, [!p.erro]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trailer = useRef<MandoDoTrailer | null>(null);
+  const [temTrailer, setTemTrailer] = useState(false);
   // O que está abaixo da dobra (o elenco, os parecidos) entra depois que a página apareceu, ou no primeiro toque do controle.
   const [resto, setResto] = useState(false);
   useEffect(() => {
@@ -103,12 +126,13 @@ export function FichaTv(p: DadosDaFicha) {
     );
   }
   return (
-    <div className="tv-ficha">
+    <div ref={raiz} className="tv-ficha" onScroll={(e) => { if (e.target === e.currentTarget) { e.currentTarget.scrollTop = 0; e.currentTarget.scrollLeft = 0; } }}>
+      <TrailerDaFicha key={`${p.type}/${p.id}`} type={p.type} id={p.id} titulo={p.titulo} trailers={p.trailers} pronta={!p.carregando} abrindo={p.abrindo} assistir={p.assistir} mando={trailer} aoAchar={() => setTemTrailer(true)} />
       <div className="tvf-fundo" aria-hidden="true">
-        {(p.fundo || p.capa) && <img key={p.fundo || p.capa} className={p.fundo ? "" : "so-capa"} src={imagemPara(p.fundo, "tela") ?? imagemPara(p.capa, "capa") ?? ""} alt="" referrerPolicy="no-referrer" />}
+        <Imagem fundo={imagemPara(p.fundo, "tela")} capa={imagemPara(p.capa, "capa")} />
         <i />
       </div>
-      <Secoes>
+      <Secoes aoMudar={(noAlto) => trailer.current?.noAlto(noAlto)}>
         <section className="tvf-alto">
           <LogoTitulo src={p.logo} alt={p.titulo} envolver={(img) => <h1 className="tvf-logo">{img}</h1>} senao={<h1>{p.titulo}</h1>} />
           <p className="tv-vitrine-linha">
@@ -128,7 +152,7 @@ export function FichaTv(p: DadosDaFicha) {
             </button>
             {!p.carregando && <button type="button" className="tv-botao" aria-pressed={p.naLista} onClick={p.alternarLista}>{p.naLista ? <IconeOk tamanho={30} /> : <IconeMais tamanho={30} />} Minha lista</button>}
             {!p.carregando && p.alternarVisto && <button type="button" className="tv-botao" onClick={p.alternarVisto}>{p.visto ? <IconeOk tamanho={30} /> : <IconeOlho />} {p.visto ? "Visto" : "Já vi"}</button>}
-            {p.trailer && <button type="button" className="tv-botao" onClick={() => void abrirTrailer()}><IconeTrailer /> Trailer</button>}
+            {(p.trailers.length > 0 || temTrailer) && <button type="button" className="tv-botao" onClick={() => trailer.current?.abrir()}><IconeTrailer /> Trailer</button>}
           </div>
         </section>
         {p.serie && p.episodios.length > 0 && <Episodios {...p} />}
@@ -138,8 +162,8 @@ export function FichaTv(p: DadosDaFicha) {
           <section className="tvf-bloco">
             <h2>Elenco</h2>
             <Fila className="tvf-elenco">
-              {p.elenco.slice(0, 18).map((e) => (
-                <button key={e.nome + e.papel} type="button" className="tvf-pessoa" onClick={() => navigate(withQuery("/search", { q: e.nome }))}>
+              {p.elenco.slice(0, 18).map((e, i) => (
+                <button key={i} type="button" className="tvf-pessoa" onClick={() => navigate(withQuery("/search", { q: buscaDaPessoa(e.nome) }))}>
                   <span className="tvf-foto">{e.foto ? <img src={e.foto} alt="" loading="lazy" referrerPolicy="no-referrer" /> : e.nome.charAt(0)}</span>
                   <b>{e.nome}</b>
                   {e.papel && <small>{e.papel}</small>}
@@ -149,8 +173,32 @@ export function FichaTv(p: DadosDaFicha) {
           </section>
         )}
       </Secoes>
-      {trailer === "aqui" && p.trailer && <TrailerTv id={p.trailer} titulo={p.titulo} aoFechar={() => setTrailer("")} />}
-      {trailer === "celular" && p.trailer && <TrailerNoCelular id={p.trailer} titulo={p.titulo} aoFechar={() => setTrailer("")} />}
+    </div>
+  );
+}
+
+/**
+ * A imagem do título. Abre com a que a tela de antes já mostrava; quando os dados trazem outra, a nova
+ * aparece por cima depois de baixar, sem a tela piscar.
+ */
+function Imagem({ fundo, capa }: { fundo?: string; capa?: string }) {
+  const url = fundo || capa || "";
+  const [camadas, setCamadas] = useState(() => (url ? [url] : []));
+  /** Veio da ficha de outro título: não há cartão de onde a imagem crescer. */
+  const [deOutra] = useState(() => !!document.querySelector(".tv-ficha"));
+  useEffect(() => {
+    if (!url || camadas[camadas.length - 1] === url) return;
+    if (!camadas.length) { setCamadas([url]); return; }
+    let vivo = true;
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => { if (vivo) setCamadas((c) => [c[c.length - 1], url]); };
+    img.src = enderecoDaImagem(url);
+    return () => { vivo = false; };
+  }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className={`tvf-imagem${deOutra ? " de-outra" : ""}`}>
+      {camadas.map((u, i) => <img key={u} className={`${u === capa && u !== fundo ? "so-capa" : ""}${i ? " chegou-depois" : ""}`.trim()} src={u} alt="" referrerPolicy="no-referrer" />)}
     </div>
   );
 }
@@ -233,45 +281,5 @@ function Parecidos({ type, id }: { type: string; id: string }) {
         ))}
       </Fila>
     </section>
-  );
-}
-
-/** O trailer (YouTube) na tela toda: OK pausa e continua, Voltar fecha. */
-function TrailerTv({ id, titulo, aoFechar }: { id: string; titulo: string; aoFechar: () => void }) {
-  const quadro = useRef<HTMLIFrameElement>(null);
-  const tocando = useRef(true);
-  useEffect(pausarClima, []);
-  useEffect(() => aoVoltar(() => { aoFechar(); return true; }), [aoFechar]);
-  useEffect(() => aoTeclar((tecla) => {
-    if (tecla === "Enter") {
-      tocando.current = !tocando.current;
-      quadro.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: tocando.current ? "playVideo" : "pauseVideo", args: [] }), "*");
-    }
-    return true;
-  }), []);
-  const src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&enablejsapi=1&rel=0&playsinline=1&hl=pt-BR&cc_lang_pref=pt&controls=0`;
-  return createPortal(
-    <div className="tv-trailer" role="dialog" aria-modal="true" aria-label={`Trailer de ${titulo}`} tabIndex={0} data-tv-inicio="">
-      <iframe ref={quadro} src={src} title={`Trailer de ${titulo}`} allow="autoplay; encrypted-media; fullscreen" referrerPolicy="strict-origin-when-cross-origin" tabIndex={-1} />
-    </div>,
-    document.body,
-  );
-}
-
-/** O navegador desta TV não abre o YouTube: o trailer fica para o celular. */
-function TrailerNoCelular({ id, titulo, aoFechar }: { id: string; titulo: string; aoFechar: () => void }) {
-  useEffect(() => aoVoltar(() => { aoFechar(); return true; }), [aoFechar]);
-  return createPortal(
-    <div className="tv-tela tv-entrar tv-trailer" role="dialog" aria-modal="true" aria-label={`Trailer de ${titulo}`}>
-      <div className="tv-entrar-codigo">
-        <div className="tv-entrar-qr" aria-hidden="true" dangerouslySetInnerHTML={{ __html: buildQrSvg(`https://youtu.be/${encodeURIComponent(id)}`, 420) }} />
-        <div className="tv-entrar-passos">
-          <h1>Veja o trailer no celular</h1>
-          <p>Aponte a câmera do celular para o código ao lado. O navegador desta TV não abre mais o YouTube.</p>
-          <button type="button" className="tv-botao principal" data-tv-inicio="" onClick={aoFechar}>Voltar</button>
-        </div>
-      </div>
-    </div>,
-    document.body,
   );
 }

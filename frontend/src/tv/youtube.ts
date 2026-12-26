@@ -1,7 +1,8 @@
 /**
  * Um vídeo do YouTube na TV. O player que vai dentro de uma página usa queueMicrotask, que só existe do
  * Chrome 71 em diante: nas LG até 2020, e nas outras TVs da mesma época, ele nem começa. Nessas LG, o app
- * do Vision pede à TV que abra o vídeo no YouTube dela; onde não dá, o trailer vai para o celular (FichaTv).
+ * do Vision pede à TV que abra o vídeo no YouTube dela; onde não dá, o trailer vai para o celular (TrailerTv).
+ * É o último recurso: antes vem o arquivo de vídeo, que toca em qualquer TV (trailer/trailer.ts).
  */
 import { pelaPonte } from "./ponte";
 
@@ -26,7 +27,7 @@ export function abrirNoYoutube(video: string): Promise<boolean> {
       const r = (e.data as { vision?: string } | null)?.vision;
       if (e.source === window.parent && (r === "youtube-abriu" || r === "youtube-nao")) fim(r === "youtube-abriu");
     };
-    const prazo = window.setTimeout(() => fim(false), 5000);
+    const prazo = window.setTimeout(() => fim(false), 2500);
     // Pela ponte, quem fala com a TV é a porta de entrada do app; sem ela, esta página mesmo.
     if (pelaPonte() && window.parent !== window) {
       window.addEventListener("message", ouvir);

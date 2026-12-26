@@ -21,10 +21,13 @@ import { Estudios, FichaInfo, duracao } from "../components/FichaInfo";
 import { marcarNaLista } from "../lib/biblioteca";
 import { aquecer, aquecerVideo, aquecido, esquecerAquecidos, urlDaFicha, urlDasFontes } from "../lib/aquecer";
 import { previaGuardada, rotaFicha, type PreviaDaFicha } from "../lib/abrir";
+import { buscaDaPessoa } from "../lib/buscar";
 import { idiomaDoTitulo, lembrarIdioma, nomeIdioma, rotuloDoIdioma, valeParaTodos } from "../lib/idiomas";
 import { imagemPara } from "../lib/imagens";
 import { Bandeira } from "../components/Bandeira";
 import { goBack, href, navigate, replaceRoute, withQuery, type Route } from "../router";
+import { JanelaDoTrailer } from "../trailer/JanelaDoTrailer";
+import { useTrailerNoTablet } from "../trailer/noTablet";
 import { pecasDaTv } from "../tv/pecas";
 import type { AddonRef, LibraryItem, Meta, StreamItem, StreamsResponse, TmdbDetails, TmdbEpisode, Video } from "../types";
 import "../styles/vod.css";
@@ -411,7 +414,11 @@ export default function Detail({ route }: { route: Route }) {
   const logo = d?.logo || m?.logo;
   const sinopse = d?.overview || m?.description;
   const generos = d?.genres?.length ? d.genres : m?.genres;
-  const trailer = d?.trailer || m?.trailers?.[0]?.source;
+  /** Os do YouTube que a ficha trouxe, o do TMDB (em português) primeiro. O servidor pode achar mais (trailer/trailer.ts). */
+  const trailers = Array.from(new Set([d?.trailer, ...(m?.trailers ?? []).map((t) => t.source)].filter((v): v is string => !!v)));
+
+  const [vendoTrailer, setVendoTrailer] = useState(false);
+  const doTablet = useTrailerNoTablet({ type, id, titulo, trailers, pronta: !carregandoFicha && !!m, ocupada: abrindo || vendoTrailer });
 
   // Os nomes e as sinopses dos episódios em português (TMDB), por temporada.
   const temporadaTmdb = useLoad(async () => {
@@ -474,7 +481,7 @@ export default function Detail({ route }: { route: Route }) {
         fracao={partida?.fracao || andamentoFilme?.fracao || 0} faltam={(partida?.comecado ? partida.faltam : andamentoFilme?.faltam) ?? 0}
         podeAssistir={carregandoFicha || (!!m && (!isSeries || !!partida))} assistir={assistir}
         naLista={inLibrary} alternarLista={() => void toggleLibrary()} visto={assistiuFilme} alternarVisto={isSeries ? undefined : () => void markWatched([], !assistiuFilme)}
-        trailer={trailer} elenco={d?.cast?.length ? d.cast.map((c) => ({ nome: c.name, papel: c.role, foto: c.photo })) : (m?.cast ?? []).map((nome) => ({ nome }))}
+        trailers={trailers} abrindo={abrindo} elenco={d?.cast?.length ? d.cast.map((c) => ({ nome: c.name, papel: c.role, foto: c.photo })) : (m?.cast ?? []).map((nome) => ({ nome }))}
         fontes={fontes}
       />
     );
@@ -499,12 +506,14 @@ export default function Detail({ route }: { route: Route }) {
               <img key={fundo} className="vod-ficha-banner-img" src={fundo} alt="" decoding="async" fetchPriority="high" referrerPolicy="no-referrer"
                 ref={(el) => { if (el?.complete && el.naturalWidth) el.classList.add("carregou", "ja"); }}
                 onLoad={(e) => e.currentTarget.classList.add("carregou")} />
+              {doTablet.video}
             </div>
           ) : capa ? (
             <img className="vod-ficha-hero-fundo borrado" src={capa} alt="" referrerPolicy="no-referrer" />
           ) : null}
           <div className="vod-ficha-hero-veu" />
           <button className="vod-btn-fechar" onClick={fechar} aria-label="Fechar">×</button>
+          {fundo && doTablet.botao}
 
           <div className="vod-ficha-hero-corpo">
             <div className="vod-ficha-hero-capa">
@@ -562,13 +571,13 @@ export default function Detail({ route }: { route: Route }) {
                       <span className="vod-acao-icone-rotulo">{assistiuFilme ? "Assistido" : "Já vi"}</span>
                     </button>
                   )}
-                  {trailer && (
-                    <a className="vod-acao-icone" href={`https://www.youtube.com/watch?v=${enc(trailer)}`} target="_blank" rel="noreferrer" title="Trailer">
+                  {(trailers.length > 0 || doTablet.tem) && (
+                    <button type="button" className="vod-acao-icone" onClick={() => setVendoTrailer(true)} title="Trailer">
                       <span className="vod-acao-icone-bola">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3" /><path d="m10 9 5 3-5 3z" /></svg>
                       </span>
                       <span className="vod-acao-icone-rotulo">Trailer</span>
-                    </a>
+                    </button>
                   )}
                   <button type="button" className="vod-acao-icone" onClick={compartilhar} title="Compartilhar">
                     <span className="vod-acao-icone-bola">
@@ -584,7 +593,7 @@ export default function Detail({ route }: { route: Route }) {
                 <p className="vs-ficha-direcao">
                   <span>{isSeries ? "Criação" : "Direção"}</span>
                   {(d?.signature?.length ? d.signature : m.director ?? []).slice(0, 2).map((n, i) => (
-                    <button key={n} type="button" onClick={() => navigate(withQuery("/search", { q: n }))} title={`Buscar ${n}`}>{i > 0 ? ", " : ""}{n}</button>
+                    <button key={n} type="button" onClick={() => navigate(withQuery("/search", { q: buscaDaPessoa(n) }))} title={buscaDaPessoa(n)}>{i > 0 ? ", " : ""}{n}</button>
                   ))}
                 </p>
               ) : null}
@@ -700,7 +709,7 @@ export default function Detail({ route }: { route: Route }) {
               <ul>
                 {d.cast.slice(0, 18).map((p) => (
                   <li key={p.id}>
-                    <button onClick={() => navigate(withQuery("/search", { q: p.name }))} title={`Buscar ${p.name}`}>
+                    <button onClick={() => navigate(withQuery("/search", { q: buscaDaPessoa(p.name) }))} title={buscaDaPessoa(p.name)}>
                       {p.photo ? <img className="vs-elenco-foto" src={p.photo} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span className="vod-ficha-sem-foto">{p.name.charAt(0)}</span>}
                       <strong>{p.name}</strong>
                       {p.role && <small className="vs-elenco-papel">{p.role}</small>}
@@ -715,7 +724,7 @@ export default function Detail({ route }: { route: Route }) {
               <ul>
                 {m.cast.slice(0, 18).map((nome) => (
                   <li key={nome}>
-                    <button onClick={() => navigate(withQuery("/search", { q: nome }))} title={`Buscar ${nome} nos add-ons`}>
+                    <button onClick={() => navigate(withQuery("/search", { q: buscaDaPessoa(nome) }))} title={buscaDaPessoa(nome)}>
                       <span className="vod-ficha-sem-foto">{nome.charAt(0)}</span>
                       <strong>{nome}</strong>
                     </button>
@@ -768,6 +777,7 @@ export default function Detail({ route }: { route: Route }) {
         />,
         document.body,
       )}
+      {vendoTrailer && <JanelaDoTrailer type={type} id={id} titulo={titulo} trailers={trailers} aoFechar={() => setVendoTrailer(false)} />}
       <Toast message={toast} onDone={() => setToast(null)} />
     </>
   );

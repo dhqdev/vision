@@ -37,6 +37,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/stremio"
 	"github.com/dhqdev/vision/backend/internal/telegram"
 	"github.com/dhqdev/vision/backend/internal/tmdb"
+	"github.com/dhqdev/vision/backend/internal/trailers"
 	"github.com/dhqdev/vision/backend/internal/updater"
 	"github.com/dhqdev/vision/backend/internal/version"
 )
@@ -211,7 +212,7 @@ func run() error {
 		Library: library.New(st), Client: client, Signer: signer, Torrents: torrents,
 		Proxy:      streaming.NewProxy(mediaHTTP, signer),
 		Subtitles:  streaming.NewSubtitleConverter(subsHTTP),
-		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Telegram: tg, Updater: upd, Guide: guide, Push: notifier,
+		Transcoder: transcoder, TMDB: tmdb.New(netguard.NewClient(policy, 15*time.Second), cfg.TMDBKeys), Trailers: trailers.New(netguard.NewClient(policy, 15*time.Second)), Telegram: tg, Updater: upd, Guide: guide, Push: notifier,
 		Log: log, StartedAt: time.Now(), Stopping: ctx.Done(),
 	})
 

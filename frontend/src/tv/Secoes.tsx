@@ -9,10 +9,12 @@ const ALTO = 1080;
 /** Do destaque, o que cabe os botões com folga: com menos do que isto à vista, ele some. */
 const RESTO_DO_ALTO = 210;
 
-/** `folga`: quanto do alto fica livre acima do bloco. O primeiro (o destaque) fica encostado no topo. */
-export function Secoes({ children, folga = 90, className = "" }: { children: ReactNode; folga?: number; className?: string }) {
+/** `folga`: quanto do alto fica livre acima do bloco. O primeiro (o destaque) fica encostado no topo. `aoMudar`: a tela saiu do destaque, ou voltou a ele. */
+export function Secoes({ children, folga = 90, className = "", aoMudar }: { children: ReactNode; folga?: number; className?: string; aoMudar?: (noAlto: boolean) => void }) {
   const pilha = useRef<HTMLDivElement>(null);
   const noFoco = useRef<HTMLElement | null>(null);
+  const avisar = useRef({ aoMudar, noAlto: true });
+  avisar.current.aoMudar = aoMudar;
   const alinhar = useRef(() => {
     const p = pilha.current, el = noFoco.current;
     let bloco = el;
@@ -28,6 +30,7 @@ export function Secoes({ children, folga = 90, className = "" }: { children: Rea
     const tela = p.parentElement?.classList;
     tela?.toggle("desceu", !primeiro);
     tela?.toggle("sem-alto", !primeiro && alto.offsetHeight - y < RESTO_DO_ALTO);
+    if (avisar.current.noAlto !== primeiro) { avisar.current.noAlto = primeiro; avisar.current.aoMudar?.(primeiro); }
   }).current;
   // Um bloco que chega depois (os parecidos, entre as fontes e o elenco) muda o lugar dos outros: o do foco continua à vista.
   useEffect(() => {

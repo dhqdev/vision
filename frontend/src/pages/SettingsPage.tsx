@@ -15,6 +15,8 @@ import { OPCOES_LEGENDA, aoMudarAjustes, gravarAjustes, lerAjustes, visualDaLege
 import { esquecerAquecidos } from "../lib/aquecer";
 import { IDIOMAS_DE_AUDIO, codigoIdioma, idiomaPreferido, nomeIdioma } from "../lib/idiomas";
 import { replaceRoute, withQuery, type Route } from "../router";
+import { useEhTablet } from "../trailer/noTablet";
+import { escolherModoDoTrailer, useModoDoTrailer } from "../trailer/trailer";
 import type { Settings, TokenPair, User } from "../types";
 import "../styles/ajustes.css";
 import "../styles/preferencias.css";
@@ -195,6 +197,8 @@ export default function SettingsPage({ route }: { route: Route }) {
 interface PropsDeSecao { form: Settings; mudar: (p: Partial<Settings>) => void }
 
 function Reproducao({ form, mudar, aoRestaurar }: PropsDeSecao & { aoRestaurar: () => void }) {
+  const tablet = useEhTablet();
+  const trailer = useModoDoTrailer();
   return (
     <>
       <section className="card pf-cartao">
@@ -204,6 +208,10 @@ function Reproducao({ form, mudar, aoRestaurar }: PropsDeSecao & { aoRestaurar: 
         </Linha>
         <Chave titulo="Próximo episódio automático" sobre="Ao terminar um episódio, o seguinte começa sozinho."
           ligada={form.autoplayNextEpisode} aoMudar={(v) => mudar({ autoplayNextEpisode: v })} />
+        {tablet && (
+          <Chave titulo="Trailer ao abrir um título" sobre="Neste tablet, o trailer passa sem som no alto da página do filme."
+            ligada={trailer !== "nao"} aoMudar={(v) => escolherModoDoTrailer(v ? "mudo" : "nao")} />
+        )}
       </section>
 
       {veFontes() && (

@@ -29,6 +29,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/stremio"
 	"github.com/dhqdev/vision/backend/internal/telegram"
 	"github.com/dhqdev/vision/backend/internal/tmdb"
+	"github.com/dhqdev/vision/backend/internal/trailers"
 	"github.com/dhqdev/vision/backend/internal/updater"
 )
 
@@ -48,6 +49,7 @@ type Deps struct {
 	Subtitles  *streaming.SubtitleConverter
 	Transcoder *streaming.Transcoder // nil when ffmpeg is unavailable
 	TMDB       *tmdb.Client          // posters, pt-BR synopsis, cast (nil or no key: disabled)
+	Trailers   *trailers.Finder      // trailers that play inside the pages (nil: off)
 	Telegram   *telegram.Service     // archive in a Telegram channel (nil: not configured)
 	Updater    *updater.Updater      // new versions from GitHub Packages (nil: off)
 	Guide      *epg.Guide            // TV program guide (nil: off)
@@ -266,6 +268,7 @@ func (s *Server) routes() {
 	m.Handle("GET /api/providers/{id}/titles", s.authed(s.handleProviderTitles))
 	m.Handle("GET /api/details/{type}/{id}", s.authed(s.handleDetails))
 	m.Handle("GET /api/details/{type}/{id}/season/{season}", s.authed(s.handleSeasonDetails))
+	m.Handle("GET /api/trailers/{type}/{id}", s.authed(s.handleTrailers))
 	m.Handle("GET /api/streams/{type}/{id}", s.paid(s.handleStreams))
 	m.Handle("POST /api/streams/report", s.authed(s.handleStreamReport))
 	m.Handle("GET /api/subtitles/{type}/{id}", s.authed(s.handleSubtitles))

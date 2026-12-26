@@ -911,6 +911,24 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "502": { description: TMDB indisponível }
         "503": { description: TMDB desativado }
+  /api/trailers/{type}/{id}:
+    get:
+      tags: [Descoberta]
+      summary: Trailers de um título, na ordem em que vale a pena tentar tocar
+      description: |
+        Só entram vídeos que tocam dentro de uma página: os do YouTube são conferidos um a um (vídeo que
+        saiu do ar ou que o canal não deixa abrir em outros sites fica de fora), os em português primeiro e,
+        entre eles, o dublado ou o legendado, conforme o idioma de áudio do perfil. `kind: file` é um arquivo
+        de vídeo comum, para as telas cujo navegador não abre o player do YouTube (TV LG até 2020): `url` é o
+        endereço no site de origem e `relay` o mesmo vídeo passando por este servidor, sem gravar nada, para
+        as TVs que recusam o certificado do site de origem.
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string, enum: [movie, series] } }
+        - { name: id, in: path, required: true, schema: { type: string, example: tt0133093 } }
+        - { name: youtube, in: query, description: "Vídeos do YouTube que a tela já conhece (os do add-on), separados por vírgula", schema: { type: string } }
+      responses:
+        "200": { description: "`{ trailers: [{ kind, id, url, relay, language, seconds }] }`, vazio quando não há nenhum" }
+        "401": { $ref: "#/components/responses/Error" }
   /api/streams/{type}/{id}:
     get:
       tags: [Descoberta]

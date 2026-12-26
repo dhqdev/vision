@@ -142,6 +142,9 @@ const pecas = TITULOS.map((name, i) => ({ id: `tt99900${10 + i}`, type: 'movie',
 const series = ['Cidade Baixa', 'Os Herdeiros', 'Último Trem'].map((name, i) => ({ id: `tt99901${10 + i}`, type: 'series', name, releaseInfo: `${2019 + i}-`, poster: pecas[i + 3].poster, background: pecas[i + 3].background, description: `${name}: uma série de teste.`, genres: ['Drama'],
   videos: [1, 2].flatMap((s) => Array.from({ length: 6 }, (_, e) => ({ id: `tt99901${10 + i}:${s}:${e + 1}`, season: s, episode: e + 1, title: `Episódio ${e + 1}`, released: '2020-01-01T00:00:00.000Z', overview: 'O que acontece neste episódio, em uma linha ou duas.', thumbnail: pecas[(e + s) % 12].background }))) }));
 const logo = (i) => `https://localhost:${P.capas}/logo/${i}.png`;
+// A lista de canais por país: doze países com cinco canais cada, e em Portugal mais um, que só transmite pelo YouTube.
+const MUNDO = ['pt', 'de', 'ar', 'au', 'ca', 'cl', 'es', 'fr', 'it', 'jp', 'mx', 'us'].flatMap((country, n) => Array.from({ length: 5 }, (_, i) => ({ nanoid: `canal-${country}-${i}`, name: country === 'pt' ? `Canal de Portugal ${i + 1}` : `Channel ${n}${i}`, sources: { streams: [`http://127.0.0.1:${P.addon}/filme.webm?${country}${i}`] }, languages: [], country, isGeoBlocked: false })))
+  .concat({ nanoid: 'canal-pt-youtube', name: 'Canal do YouTube', sources: { youtube: ['https://www.youtube-nocookie.com/embed/aaaaaaaaaaa'] }, languages: [], country: 'pt', isGeoBlocked: false });
 const canais = ['Canal Um', 'Notícias 24h', 'Esporte Total', 'Cine Clube', 'Infantil', 'Música Boa', 'Documentários', 'Culinária'].map((name, i) => ({ id: `canal:${i + 1}`, type: 'tv', name, poster: logo(i), logo: logo(i), genres: [i % 2 ? 'Notícias' : 'Variedades'] }));
 /** O que o TMDB diz de um dos filmes: logo no lugar do título, elenco com foto, trailer (só no YouTube). */
 const DETALHES = { tmdbId: 1, type: 'movie', title: pecas[2].name, overview: 'Numa cidade que o trem deixou de visitar, uma chefe de estação espera a última composição da noite.', runtime: 128, certification: '14', rating: 7.9, year: '2012', genres: ['Drama'], signature: ['Ana Ribeiro'], writers: [],
@@ -191,6 +194,7 @@ function ligarSite() {
     else if (u.startsWith('/meta/')) j({ meta: [...pecas, ...series].find((p) => p.id === id) ?? canais.find((c) => u.includes(c.id)) ?? {} });
     else if (u.startsWith('/stream/')) j({ streams: [['1080p', 'Dublado'], ['720p', 'Dublado'], ['720p', 'Legendado']].map(([q, a], i) => ({ name: `Teste ${q}`, title: `Filme de teste ${q} ${a}`, url: `http://127.0.0.1:${P.addon}/filme.webm?${i}` })) });
     else if (u.startsWith('/subtitles/')) j({ subtitles: [{ id: 'pt', lang: 'por', url: `http://127.0.0.1:${P.addon}/legenda.srt` }] });
+    else if (u === '/mundo/categories/all.json') j(MUNDO);
     else if (u === '/legenda.srt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(LEGENDA); }
     else if (u === '/filme.webm' && fs.existsSync(filme)) servirFilme(req, res);
     else { res.writeHead(404); res.end('{}'); }
@@ -224,7 +228,7 @@ function ligarSite() {
     req.pipe(p);
   }).listen(P.site, '127.0.0.1').on('connection', (s) => { dormir.add(s); s.on('close', () => dormir.delete(s)); });
   const dados = path.join(TV, 'dados');
-  const v = spawn(SERVIDOR, { env: { PATH: process.env.PATH, HOME: '/tmp', VISION_ADDR: `127.0.0.1:${P.api}`, VISION_WEB_DIR: SITE, VISION_DATA_DIR: dados, VISION_AUTO_UPDATE: 'false', VISION_TORRENT_ENABLED: 'false', VISION_ALLOW_LOOPBACK: 'true', VISION_SYSTEM_ADDONS: `http://127.0.0.1:${P.addon}/manifest.json`, VISION_DEFAULT_ADDONS: `http://127.0.0.1:${P.addon}/manifest.json`, VISION_REGISTRY_SYNC_INTERVAL: '0', VISION_ADDON_CHECK_INTERVAL: '0', VISION_AUTH_RATE_PER_MINUTE: '500', VISION_SUPERADMIN_EMAIL: CONTA.email, VISION_SUPERADMIN_PASSWORD: CONTA.password }, stdio: ['ignore', fs.openSync(path.join(FOTOS, 'servidor.txt'), 'w'), 'inherit'] });
+  const v = spawn(SERVIDOR, { env: { PATH: process.env.PATH, HOME: '/tmp', VISION_ADDR: `127.0.0.1:${P.api}`, VISION_WEB_DIR: SITE, VISION_DATA_DIR: dados, VISION_AUTO_UPDATE: 'false', VISION_TORRENT_ENABLED: 'false', VISION_ALLOW_LOOPBACK: 'true', VISION_SYSTEM_ADDONS: `http://127.0.0.1:${P.addon}/manifest.json,canais-do-mundo`, VISION_WORLD_TV_URL: `http://127.0.0.1:${P.addon}/mundo`, VISION_DEFAULT_ADDONS: `http://127.0.0.1:${P.addon}/manifest.json`, VISION_REGISTRY_SYNC_INTERVAL: '0', VISION_ADDON_CHECK_INTERVAL: '0', VISION_AUTH_RATE_PER_MINUTE: '500', VISION_SUPERADMIN_EMAIL: CONTA.email, VISION_SUPERADMIN_PASSWORD: CONTA.password }, stdio: ['ignore', fs.openSync(path.join(FOTOS, 'servidor.txt'), 'w'), 'inherit'] });
   v.on('exit', (c) => { if (!acabou) { falhas++; console.log(`  FALHOU o servidor do Vision saiu (${c}): há outro na porta ${P.api}?`); } });
   filhos.push(v);
 }
@@ -559,6 +563,22 @@ async function todasAsTelas(tela) {
   const canal = () => tela.vision(`return document.querySelector('.tvv-faixa-texto p').textContent`), eraNo = await canal();
   await tela.tecla(T.CANAL_MAIS);
   confere('o botão de canal do controle troca de canal', await ate(async () => (await canal()) !== eraNo, 3000), eraNo);
+
+  // Países: escolher um, ver os canais dele, voltar, e um que transmite pelo YouTube (só onde ele toca).
+  await ir('/library'); await ir('/tv'); await ate(() => parar('.tvv-cat[aria-pressed]'), 6000);
+  const pilulas = await tela.vision(`return Array.prototype.map.call(document.querySelectorAll('.tvv-cat'), function (b) { return b.textContent; })`);
+  await tela.vision(`document.querySelectorAll('.tvv-cat')[${pilulas.indexOf('Países')}].focus(); return 1`);
+  confere('TV ao vivo: a lista de países', await ate(() => tela.vision(`return document.querySelectorAll('.tvv-paises .tvv-canal').length === 12`), 5000), pilulas); await espera(300); await olhar('paises');
+  await tela.vision(`var i = window.bandeira = new Image(); i.src = /url\\("?([^")]+)/.exec(getComputedStyle(document.querySelector('.tvv-paises .bandeira-pais')).backgroundImage)[1]; return 1`);
+  confere('as bandeiras abrem nesta TV', await ate(() => tela.vision(`return window.bandeira.naturalWidth > 0`), 5000));
+  const focoTv = () => tela.vision(`return (document.querySelector('.dpad-focused') || {}).textContent`);
+  await tela.tecla(T.DIR); await tela.tecla(T.BAIXO); await tela.tecla(T.DIR); const pais = await focoTv(); confere('as setas andam pelos países', /^Canadá/.test(pais), pais);
+  await tela.tecla(T.OK); confere('os canais do país, com o foco no primeiro', await ate(async () => /Channel 40/.test(await focoTv()), 6000), await focoTv()); await espera(300); await olhar('pais');
+  await tela.tecla(T.VOLTAR); confere('o Voltar traz os países de novo, no mesmo', await ate(async () => (await focoTv()) === pais, 4000), await focoTv());
+  await tela.tecla(T.CIMA); await tela.tecla(T.ESQ); await tela.tecla(T.OK); await ate(async () => /Canal de Portugal/.test(await focoTv()), 6000);
+  const deLa = await tela.vision(`return document.querySelectorAll('.tvv-lista .tvv-canal').length`), semYoutube = await tela.vision(`return !('includes' in Array.prototype) || !window.queueMicrotask`);
+  confere('o canal do YouTube só aparece onde ele toca', deLa === 5 || deLa === 6, [deLa, semYoutube]);
+  await tela.tecla(T.OK); confere('o canal de outro país toca', await ate(() => tela.vision(`var v = document.querySelector('.tvo-video'); return !!v && v.currentTime > 0.2 && !document.querySelector('.tvv')`), 12000)); await olhar('pais-canal');
 
   await ir('/detail/movie/tt9990012'); await olhar('ficha');
   confere('o elenco tem foto', await parar('.tvf-pessoa') && await ate(() => tela.vision(`var f = document.querySelector('.tvf-foto img'); return !!f && f.naturalWidth > 0`), 8000)); await olhar('ficha-elenco');

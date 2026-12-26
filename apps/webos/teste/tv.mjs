@@ -143,10 +143,21 @@ const series = ['Cidade Baixa', 'Os Herdeiros', 'Último Trem'].map((name, i) =>
   videos: [1, 2].flatMap((s) => Array.from({ length: 6 }, (_, e) => ({ id: `tt99901${10 + i}:${s}:${e + 1}`, season: s, episode: e + 1, title: `Episódio ${e + 1}`, released: '2020-01-01T00:00:00.000Z', overview: 'O que acontece neste episódio, em uma linha ou duas.', thumbnail: pecas[(e + s) % 12].background }))) }));
 const logo = (i) => `https://localhost:${P.capas}/logo/${i}.png`;
 const canais = ['Canal Um', 'Notícias 24h', 'Esporte Total', 'Cine Clube', 'Infantil', 'Música Boa', 'Documentários', 'Culinária'].map((name, i) => ({ id: `canal:${i + 1}`, type: 'tv', name, poster: logo(i), logo: logo(i), genres: [i % 2 ? 'Notícias' : 'Variedades'] }));
-/** O que o TMDB diz de um dos filmes: logo no lugar do título, elenco com foto, trailer. */
+/** O que o TMDB diz de um dos filmes: logo no lugar do título, elenco com foto, trailer (só no YouTube). */
 const DETALHES = { tmdbId: 1, type: 'movie', title: pecas[2].name, overview: 'Numa cidade que o trem deixou de visitar, uma chefe de estação espera a última composição da noite.', runtime: 128, certification: '14', rating: 7.9, year: '2012', genres: ['Drama'], signature: ['Ana Ribeiro'], writers: [],
-  cast: ['Lia Prado', 'Caio Menezes', 'Rosa Teles', 'Ivo Braga', 'Nara Lopes'].map((name, id) => ({ id, name, role: `Papel ${id + 1}`, photo: `https://localhost:${P.capas}/capa/${id}.png` })), logo: logo(7), poster: pecas[2].poster, backdrop: pecas[2].background, trailer: 'trailer-de-teste', providers: [], spokenLanguages: [], companies: [] };
+  cast: ['Lia Prado', 'Caio Menezes', 'Rosa Teles', 'Ivo Braga', 'Nara Lopes'].map((name, id) => ({ id, name, role: `Papel ${id + 1}`, photo: `https://localhost:${P.capas}/capa/${id}.png` })), logo: logo(7), poster: pecas[2].poster, backdrop: pecas[2].background, trailer: 'trailerTest', providers: [], spokenLanguages: [], companies: [] };
 const GENEROS = ['Action', 'Comedy', 'Drama', 'Horror', 'Science Fiction', 'Animation'];
+/** O outro filme com trailer: um arquivo de vídeo, que toca em qualquer TV. */
+const COM_ARQUIVO = pecas[3].id;
+/** O player do YouTube, de mentira: conversa pelas mesmas mensagens que o de verdade. */
+const YOUTUBE = `<body style="margin:0;background:#1d3b2a"><script>
+var desde = 0, estado = -1, pronto = false;
+function diz(o) { o.id = 1; o.channel = 'widget'; parent.postMessage(JSON.stringify(o), '*'); }
+function muda(n) { estado = n; diz({ event: 'infoDelivery', info: { playerState: n, currentTime: desde ? (Date.now() - desde) / 1000 : 0, duration: 90 } }); }
+addEventListener('message', function (e) { var m = JSON.parse(e.data);
+  if (m.event === 'listening' && !pronto) { pronto = true; diz({ event: 'onReady' }); setTimeout(function () { desde = Date.now(); muda(1); }, 300); }
+  if (m.func === 'pauseVideo') muda(2); if (m.func === 'playVideo') muda(1); });
+</script>`;
 /** Uma fala a cada 2 segundos: a de número N vai de 2N até 2N + 1,9. */
 const LEGENDA = Array.from({ length: 75 }, (_, i) => { const h = (s) => `00:0${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; return `${i + 1}\r\n${h(2 * i)},000 --> ${h(2 * i + 1)},900\r\nFala ${i} da legenda, &amp; ela\r\n<i>continua na segunda linha</i>\r\n`; }).join('\r\n');
 let filme, capasPedidas = 0, foraDoAr = false;
@@ -164,6 +175,11 @@ function cobrar(rota) {
   return { enabled: true, allowed: paga, subscription: { id: 1, userId: 'x', email: CONTA.email, userName: 'TV', planId: 2, planName: 'Trimestral', planPriceCents: 4990, planDays: 90, status: 'active', startsAt: vence - 90 * dia, expiresAt: vence, priceCents: 4990, trial: false, note: '', createdAt: vence - 90 * dia, updatedAt: agora, state: paga ? 'active' : 'expired', daysLeft: Math.max(0, Math.round((vence - agora) / dia)) } };
 }
 const dormir = new Set();
+function servirFilme(req, res) {
+  const t = fs.statSync(filme).size, m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''), a = m ? +m[1] : 0, b = m?.[2] ? Math.min(+m[2], t - 1) : t - 1;
+  res.writeHead(m ? 206 : 200, { 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1, ...(m ? { 'Content-Range': `bytes ${a}-${b}/${t}` } : {}) });
+  if (req.method === 'HEAD') res.end(); else fs.createReadStream(filme, { start: a, end: b }).on('error', () => res.destroy()).pipe(res);
+}
 function ligarSite() {
   const cert = path.join(TV, 'cert');
   filme = process.env.FILME || path.join(TV, 'filme.webm');
@@ -177,11 +193,8 @@ function ligarSite() {
     else if (u.startsWith('/stream/')) j({ streams: [['1080p', 'Dublado'], ['720p', 'Dublado'], ['720p', 'Legendado']].map(([q, a], i) => ({ name: `Teste ${q}`, title: `Filme de teste ${q} ${a}`, url: `http://127.0.0.1:${P.addon}/filme.webm?${i}` })) });
     else if (u.startsWith('/subtitles/')) j({ subtitles: [{ id: 'pt', lang: 'por', url: `http://127.0.0.1:${P.addon}/legenda.srt` }] });
     else if (u === '/legenda.srt') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end(LEGENDA); }
-    else if (u === '/filme.webm' && fs.existsSync(filme)) {
-      const t = fs.statSync(filme).size, m = /bytes=(\d+)-(\d*)/.exec(req.headers.range || ''), a = m ? +m[1] : 0, b = m?.[2] ? Math.min(+m[2], t - 1) : t - 1;
-      res.writeHead(m ? 206 : 200, { 'Content-Type': 'video/webm', 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1, ...(m ? { 'Content-Range': `bytes ${a}-${b}/${t}` } : {}) });
-      if (req.method === 'HEAD') res.end(); else fs.createReadStream(filme, { start: a, end: b }).on('error', () => res.destroy()).pipe(res);
-    } else { res.writeHead(404); res.end('{}'); }
+    else if (u === '/filme.webm' && fs.existsSync(filme)) servirFilme(req, res);
+    else { res.writeHead(404); res.end('{}'); }
   }).listen(P.addon, '127.0.0.1');
   const tls = { key: fs.readFileSync(path.join(cert, 'l.key')), cert: fs.readFileSync(path.join(cert, 'l.pem')) };
   // Outro site, de onde vêm as capas: a TV também recusa o certificado dele.
@@ -190,6 +203,14 @@ function ligarSite() {
     if (foraDoAr) { req.socket.destroy(); return; }
     const conta = cobranca && /^\/api\/billing([\w/]*)/.exec(req.url);
     if (conta) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(cobrar(conta[1]))); return; }
+    if (/youtube/.test(req.headers.host)) { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(YOUTUBE); return; }
+    // Quem acha os trailers é o servidor, na internet: aqui, um filme tem o do YouTube, outro tem um arquivo, e o resto não tem.
+    const trailer = /^\/api\/trailers\/\w+\/(\w+)/.exec(req.url)?.[1];
+    if (trailer) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ trailers: trailer === pecas[2].id ? [{ kind: 'youtube', id: DETALHES.trailer }] : trailer === COM_ARQUIVO ? [{ kind: 'file', url: `http://127.0.0.1:${P.addon}/filme.webm?trailer`, relay: '/trailer.webm' }] : [] })); return; }
+    if (req.url === '/trailer.webm' && fs.existsSync(filme)) { servirFilme(req, res); return; }
+    // Quem conhece os gêneros e os atores também está na internet: aqui, um pedido e uma atriz.
+    const buscado = /^\/api\/search\?/.test(req.url) && new URL(req.url, ENDERECO).searchParams.get('q'), entendido = /terror|com Marina Prado/.exec(buscado);
+    if (entendido || buscado === 'mar') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ query: buscado, rows: [], merged: entendido ? pecas.slice(4, 10) : [pecas[5], pecas[9]], pending: 0, understood: entendido ? buscado : '', people: entendido ? [] : [{ id: 7, name: 'Marina Prado', photo: `https://localhost:${P.capas}/capa/7.png` }] })); return; }
     if (req.url.startsWith(`/api/details/movie/${pecas[2].id}`)) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ details: DETALHES })); return; }
     // O que muda no caminho: a página ganha o vídeo falso, e a ficha de um dos filmes, o que o TMDB diria.
     const muda = process.env.WEBKIT && /^\/(\?|$)/.test(req.url) ? (s) => s.replace('<head>', '<head><script src="/video-falso.js"></script>')
@@ -215,7 +236,7 @@ const api = async (c, corpo, ficha) => { const r = await fetch(`http://127.0.0.1
 class Tela {
   async ligar() {
     const perfil = `${TV_DENTRO}/perfil`;
-    this.filho = spawn(CHROME[0], [...CHROME.slice(1), '--no-sandbox', `--user-data-dir=${perfil}`, `--remote-debugging-port=${P.cdp}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--test-type', '--autoplay-policy=no-user-gesture-required', '--window-position=0,0', '--window-size=1920,1080', '--kiosk', 'about:blank'], { stdio: ['ignore', 'ignore', fs.openSync(path.join(FOTOS, 'navegador.txt'), 'w')], detached: true });
+    this.filho = spawn(CHROME[0], [...CHROME.slice(1), '--no-sandbox', `--user-data-dir=${perfil}`, `--remote-debugging-port=${P.cdp}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--test-type', '--autoplay-policy=no-user-gesture-required', '--window-position=0,0', '--window-size=1920,1080', '--kiosk', ...(DIRETO ? [`--host-resolver-rules=MAP www.youtube-nocookie.com 127.0.0.1:${P.site}`] : []), 'about:blank'], { stdio: ['ignore', 'ignore', fs.openSync(path.join(FOTOS, 'navegador.txt'), 'w')], detached: true });
     filhos.push(this.filho);
     const alvo = await ate(async () => { try { return (await (await fetch(`http://127.0.0.1:${P.cdp}/json`)).json()).find((x) => x.type === 'page' && x.webSocketDebuggerUrl); } catch { return null; } }, 40000);
     if (!alvo) throw new Error('o navegador não abriu');
@@ -502,11 +523,17 @@ async function todasAsTelas(tela) {
 
   // Abrir um título e voltar deixa a pessoa no mesmo cartão: na grade e no fim de uma fileira.
   const onde = () => tela.vision(`var e = document.activeElement, r = e.getBoundingClientRect(); return { nome: e.classList.contains('tvc') ? e.getAttribute('aria-label') || e.textContent : '', aVista: r.left >= 0 && r.right <= 1925 && r.top >= 0 && r.top < 1000 }`);
+  // Uma tela vira a outra (tv/Palco.tsx): a de antes sai de vez, e a que fica embaixo da ficha volta inteira e no lugar.
+  const palco = () => tela.vision(`var t = document.querySelectorAll('.tela-raiz'), e = getComputedStyle(t[0].querySelector('.tv-fileiras') || t[0]), i = getComputedStyle(t[0].querySelector('.tv-fundo') || t[0]), m = function (x) { return (x.transform || x.webkitTransform || 'none').replace(/^matrix\\(1, 0, 0, 1, 0, 0\\)$/, 'none'); };
+    return { telas: t.length, sobras: document.querySelectorAll('.tela-raiz.sai, .tv-adeus').length, escondida: getComputedStyle(t[0]).visibility === 'hidden', opaca: +e.opacity, mexida: m(e) + ' ' + m(i), menu: getComputedStyle(document.querySelector('.menu-tv')).visibility }`);
+  const inteira = (p) => p.telas === 1 && !p.sobras && !p.escondida && p.opaca === 1 && p.mexida === 'none none' && p.menu === 'visible';
   const abreEVolta = async (nome) => {
     const antes = await onde();
     await tela.tecla(T.OK); const abriu = await ate(() => tela.vision(`return !!document.querySelector('.tvf-botoes')`), 15000); await espera(900);
+    const embaixo = await palco();
     await tela.tecla(T.VOLTAR); await ate(() => tela.vision(`return !document.querySelector('.tvf-botoes')`), 8000); await espera(900);
     const depois = await onde(); confere(`${nome}: abrir e voltar fica no mesmo título`, !!antes.nome && abriu && depois.aVista && depois.nome === antes.nome, [antes, abriu, depois]);
+    const volta = await palco(); confere(`${nome}: a tela de baixo espera escondida e volta inteira`, embaixo.escondida && embaixo.menu === 'hidden' && inteira(volta), [embaixo, volta]);
   };
   for (let i = 0; i < 6 && !(await onde()).nome; i++) { await tela.tecla(T.BAIXO); await espera(250); }
   await tela.tecla(T.DIR); await tela.tecla(T.DIR); await espera(300); await abreEVolta('grade');
@@ -515,6 +542,11 @@ async function todasAsTelas(tela) {
   const longe = () => tela.vision(`var e = document.activeElement; return e.getAttribute('data-c') === '7' && !/tvc-(servico|genero)/.test(e.className)`);
   for (let l = 0; l < 5 && !(await longe()); l++) { await tela.tecla(T.BAIXO); await espera(400); for (let i = 0; i < 7; i++) { await tela.tecla(T.DIR); await espera(120); } }
   await espera(500); await abreEVolta('fileira');
+
+  // Pelo menu, o foco já cai na tela nova, mesmo com a de antes ainda saindo.
+  await tela.tecla(T.VOLTAR); for (let i = 0; i < 9 && !(await lugar()).menu; i++) { await tela.tecla(T.ESQ); await espera(200); }
+  await tela.tecla(T.BAIXO); await tela.tecla(T.OK); const caiu = await ate(() => tela.vision(`var e = document.activeElement, t = e.closest('.tela-raiz'); return !!t && !/ sai( |$)/.test(t.className) && location.hash.indexOf('discover') > 0`), 6000);
+  await espera(900); const trocada = await palco(); confere('pelo menu, o foco cai na tela nova e a de antes sai', caiu && inteira(trocada), [caiu, trocada]);
 
   await ir('/discover/series'); await olhar('series');
   await ir('/library'); await olhar('lista');
@@ -534,38 +566,70 @@ async function todasAsTelas(tela) {
   confere('o elenco tem foto', await parar('.tvf-pessoa') && await ate(() => tela.vision(`var f = document.querySelector('.tvf-foto img'); return !!f && f.naturalWidth > 0`), 8000)); await olhar('ficha-elenco');
   const vazio = await tela.vision(`var b = document.querySelector('.tvf-elenco').getBoundingClientRect(), f = document.activeElement.getBoundingClientRect(); return { embaixo: Math.round(1080 - b.bottom), inteiro: f.top >= 0 && f.bottom <= 1080 }`);
   confere('no elenco, a tela vai até o fim, sem um vazio embaixo', vazio && vazio.inteiro && vazio.embaixo >= 0 && vazio.embaixo < 110, vazio);
-  // O player do YouTube só abre do Chrome 71 em diante. Antes dele, o app do YouTube da TV; sem o app, o celular.
-  const trailer = () => tela.vision(`var q = document.querySelector('.tv-trailer'); return !q ? '' : q.querySelector('iframe') ? 'aqui' : q.querySelector('.tv-entrar-qr svg') ? 'celular' : 'vazio'`);
-  const pedirTrailer = () => existe('Trailer', '.tv-botao', 'Trailer'), fechou = async () => { await tela.tecla(T.VOLTAR); confere('Voltar fecha o trailer', await ate(async () => !(await trailer()), 3000)); };
+  // Um trailer que só existe no YouTube: o player dele abre do Chrome 71 em diante. Antes, o app do YouTube da TV; sem o app, o celular.
+  const naFicha = () => tela.vision(`var f = document.querySelector('.tv-ficha'), c = f ? f.className : '', v = document.querySelector('.tvf-video video');
+    return { toca: !!v && !v.paused && v.currentTime > 0, t: v ? Math.round(v.currentTime * 10) / 10 : -1, visto: /com-trailer/.test(c), limpa: /so-trailer/.test(c), cheio: !!document.querySelector('.tv-trailer'), youtube: !!document.querySelector('.tvf-video iframe'), celular: !!document.querySelector('.tv-trailer-celular .tv-entrar-qr svg') }`);
+  const trailer = async (nome, serve, ms = 8000) => { let f; const sim = await ate(async () => serve(f = await naFicha()), ms); return confere(nome, sim, f); };
   if (DIRETO) {
-    await pedirTrailer(); confere('o trailer abre no Vision', await ate(async () => (await trailer()) === 'aqui', 8000)); await fechou();
-    await tela.vision('window.DE_2020 = 1; return 1');
+    await parar('.tvf-botoes button'); await trailer('no alto da ficha, o do YouTube passa atrás do texto', (f) => f.youtube && f.visto);
+    await existe('Trailer', '.tv-botao', 'Trailer'); await trailer('o botão Trailer mostra o do YouTube sozinho na tela', (f) => f.youtube && f.cheio);
+    await tela.tecla(T.VOLTAR); await trailer('Voltar fecha o trailer', (f) => !f.cheio && !f.youtube, 4000);
+    // De novo, agora como numa TV que ainda não toca o YouTube.
+    await ir('/'); await tela.vision('location.reload(); return 1'); await espera(1500); await ate(() => tela.vision(`return !!document.querySelector('.tv-heroi')`), 20000);
+    await tela.vision('window.DE_2020 = 1; return 1'); await ir('/detail/movie/tt9990012'); await ate(() => tela.vision(`return !!document.querySelector('.tvf-botoes')`), 8000);
   }
-  await pedirTrailer();
-  confere('navegador antigo: o trailer abre no app do YouTube da TV', await ate(() => luna.registro.includes(`abre youtube.leanback.v4 v=${DETALHES.trailer}`), 5000) && !(await trailer()), luna.registro.slice(-3));
+  await existe('Trailer', '.tv-botao', 'Trailer');
+  confere('navegador antigo: o trailer abre no app do YouTube da TV', await ate(() => luna.registro.includes(`abre youtube.leanback.v4 v=${DETALHES.trailer}`), 6000), luna.registro.slice(-3));
+  await trailer('e a ficha continua ali', (f) => !f.cheio && !f.celular, 3000);
   luna.semYoutube = true;
-  await pedirTrailer(); confere('TV sem esse app: o QR Code do trailer', await ate(async () => (await trailer()) === 'celular', 8000)); await olhar('trailer-celular'); await fechou();
+  await existe('Trailer', '.tv-botao', 'Trailer'); await trailer('TV sem esse app: o QR Code do trailer', (f) => f.celular); await olhar('trailer-celular');
+  await tela.tecla(T.VOLTAR); await trailer('Voltar fecha o QR Code', (f) => !f.celular, 3000);
   confere('a ficha oferece áudio e qualidade', await parar('.tvf-fontes button')); await olhar('ficha-fontes');
+  // Um arquivo de vídeo toca em qualquer TV: sozinho atrás do texto, e pelo botão, sozinho na tela.
+  await ir(`/detail/movie/${COM_ARQUIVO}`);
+  await trailer('o trailer começa sozinho atrás da ficha', (f) => f.toca && f.visto, 12000); await olhar('ficha-trailer');
+  await trailer('sem ninguém mexer no controle, o texto sai da frente', (f) => f.limpa, 9000); await espera(900); await tela.foto('tela-ficha-so-trailer');
+  await tela.tecla(T.DIR); await trailer('uma tecla traz o texto de volta', (f) => !f.limpa && f.toca, 3000);
+  await tela.tecla(T.BAIXO); await trailer('descendo a ficha, ele para', (f) => !f.toca && !f.visto, 3000);
+  await tela.tecla(T.CIMA); await trailer('subindo, ele continua', (f) => f.toca && f.visto, 4000);
+  await existe('Trailer', '.tv-botao', 'Trailer'); await trailer('o botão Trailer mostra só ele, desde o começo', (f) => f.cheio && f.toca && f.t < 4, 5000); await espera(600); await tela.foto('tela-trailer');
+  await tela.tecla(T.OK); await trailer('OK pausa', (f) => f.cheio && !f.toca, 3000); await tela.tecla(T.OK); await trailer('OK continua', (f) => f.cheio && f.toca, 4000);
+  const tempoDele = (await naFicha()).t; await tela.tecla(T.DIR); await trailer('a seta anda 10 segundos', (f) => f.t > tempoDele + 8, 5000);
+  await tela.tecla(T.VOLTAR); await trailer('Voltar fecha o trailer e fica na ficha', (f) => !f.cheio && f.t < 0, 4000);
+  confere('e a ficha volta com o texto', await ate(() => tela.vision(`var s = document.querySelector('.tvf-sinopse'); return !!s && getComputedStyle(s).opacity === '1' && /Trailer/.test(document.activeElement.textContent)`), 3000));
+
   await ir('/detail/series/tt9990110'); await olhar('serie');
   confere('a série tem os episódios', await parar('.tvf-ep')); await olhar('serie-episodios');
   await tela.vision(`window.dispatchEvent(new Event('offline')); return 1`); await olhar('sem-internet');
   await tela.vision(`window.dispatchEvent(new Event('online')); return 1`);
 
-  await ir('/search'); await olhar('busca');
+  await ir('/search');
+  const frases = () => tela.vision(`var l = document.querySelectorAll('.tv-frase'), o = [], i; for (i = 0; i < l.length; i++) o.push(l[i].textContent.trim()); return o`);
+  confere('sem nada digitado, a busca dá ideias', await ate(async () => (await frases()).length === 5, 6000), await frases()); await olhar('busca');
   // As setas andam de letra em letra; só na ponta da linha a da direita vai para os resultados.
   const naBusca = () => tela.vision(`var e = document.activeElement; return e.closest('.tv-busca-resultados') ? 'resultados' : e.textContent.trim()`), letras = [];
   await parar('.tv-teclado button');
   for (const t of [T.DIR, T.DIR, T.ESQ, T.BAIXO, T.DIR]) { await tela.tecla(t); await espera(200); letras.push(await naBusca()); }
   for (let i = 0; i < 6 && letras[letras.length - 1] !== 'resultados'; i++) { await tela.tecla(T.DIR); await espera(200); letras.push(await naBusca()); }
   confere('no teclado da busca, a seta anda de letra em letra', letras.slice(0, 5).join('') === 'bcbhi' && letras[letras.length - 1] === 'resultados' && letras.length < 11, letras);
-  for (const letra of 'faro') await tocar(tela, '.tv-teclado button', letra);
+  // Uma frase pronta ou um ator levam direto aos títulos, com o título dizendo o que foi entendido; a seta volta ao teclado.
+  const digitar = async (texto) => { for (let i = 0; i < 6 && await tela.vision(`return !!document.querySelector('.tv-busca-campo input').value`); i++) { await tocar(tela, '.tv-teclado button', 'Limpar'); await espera(400); } for (const letra of texto) await tocar(tela, '.tv-teclado button', letra); };
+  for (const [texto, frase, titulo, foto] of [['terr', 'terror', 'terror', 'busca-frases'], ['mar', 'Marina Prado', 'Filmes e séries com Marina Prado', 'busca-pessoas']]) {
+    await digitar(texto);
+    confere(`"${texto}" oferece ${frase}`, await ate(async () => (await frases()).some((f) => f.includes(frase)), 8000), await frases()); await olhar(foto);
+    await tocar(tela, '.tv-frase', frase);
+    const deu = await ate(() => tela.vision(`var e = document.activeElement, h = document.querySelector('.tv-busca-resultados h2'); return !!e.closest('.tv-busca-resultados') && /Jardineiro/.test(e.textContent) && !!h && h.textContent.indexOf('${titulo}') >= 0`), 8000);
+    await tela.tecla(T.ESQ); await espera(300);
+    confere(`${frase} leva aos títulos`, deu && await tela.vision(`return !!document.activeElement.closest('.tv-busca-lado')`), await tela.vision(`var h = document.querySelector('.tv-busca-resultados h2'); return [h && h.textContent, document.activeElement.textContent.slice(0, 40)]`));
+  }
+  await digitar('faro');
   await espera(1500);
   confere('a busca acha', await ate(() => tela.vision(`return document.body.innerText.indexOf('O Farol de Vidro') >= 0`), 8000)); await olhar('busca-achou');
   // A busca que levou a um título fica nas recentes, e "Limpar as buscas" apaga de verdade.
   const recente = () => tela.vision(`var l = document.querySelectorAll('.tv-busca-resultados .tvc-genero'), i; for (i = 0; i < l.length; i++) if (l[i].textContent.trim() === 'faro') return true; return false`);
   await clicar('.tv-busca-resultados .tvc'); await espera(1500); await tela.tecla(T.VOLTAR); await espera(900);
   await ir('/'); await ir('/search');
-  for (let i = 0; i < 6 && await tela.vision(`return !!document.querySelector('.tv-busca-campo input').value`); i++) { await tocar(tela, '.tv-teclado button', 'Limpar'); await espera(500); }
+  await digitar('');
   confere('a busca fica nas recentes', await ate(recente, 6000)); await existe('Limpar as buscas', '.tvc-genero', 'Limpar as buscas'); await espera(900);
   const sumiu = !(await recente()); await ir('/'); await ir('/search'); await espera(1200);
   confere('Limpar as buscas apaga e elas não voltam', sumiu && !(await recente()), sumiu);
@@ -577,6 +641,11 @@ async function todasAsTelas(tela) {
   await ir('/ajustes');
   for (const [texto, nome] of [['Perfil e conta', 'perfil'], ['Reprodução', 'reproducao'], ['Idioma do áudio', 'audio'], ['Legendas', 'legendas'], ['Gêneros favoritos', 'generos'], ['Sobre', 'sobre']]) { await existe(texto, '.tvv-cat', texto); await olhar(`ajustes-${nome}`); }
   confere('Sobre mostra a versão do app instalado', vistas['ajustes-sobre']?.escrito.some((x) => / app da TV \d/.test(x[0])), vistas['ajustes-sobre']?.escrito.slice(-6));
+  // As transições: a TV antiga começa nas leves, e a pessoa pode desligar.
+  await existe('Aparência', '.tvv-cat', 'Aparência'); await olhar('ajustes-aparencia');
+  const nivel = () => tela.vision(`return (/tv-(leve|parada)/.exec(document.documentElement.className) || [])[1] || 'tudo'`), primeiro = await nivel();
+  await existe('Desligadas', '.tva-opcao', 'Desligadas'); const sem = await nivel(); await existe('Automáticas', '.tva-opcao', 'Automáticas');
+  confere('as transições se desligam e voltam', (DIRETO || primeiro !== 'tudo') && sem === 'parada' && (await nivel()) !== 'parada', [primeiro, sem, await nivel()]);
   await tocar(tela, '.tvv-cat', 'Perfil e conta'); await espera(500);
   await existe('Sair desta conta', '.tva-linha', 'Sair desta conta'); await olhar('pergunta'); await tela.tecla(T.VOLTAR);
   const fecharPerfis = async () => { for (let i = 0; i < 5 && await tela.vision(`return !!document.querySelector('.perfis-fundo')`); i++) { await tela.tecla(T.VOLTAR); await espera(700); } };

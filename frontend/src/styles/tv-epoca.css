@@ -37,7 +37,7 @@
 .anda .varal-tv-pecas-1 { -webkit-animation-duration: 4.1s; -webkit-animation-direction: alternate-reverse; }
 @-webkit-keyframes ct-varal { from { transform: translateZ(0.01px) skewX(5deg); } to { transform: translateZ(0.01px) skewX(-5deg); } }
 /* A onda de luz: cada terço das lâmpadas acende na sua vez. */
-.varal-tv-luz { opacity: 0.6; }
+.varal-tv-luz { position: absolute; top: 0; left: 0; width: 1920px; height: 70px; background-repeat: repeat-x; opacity: 0.6; }
 .anda .varal-tv-luz { will-change: opacity; -webkit-animation: ct-luz 3.6s ease-in-out infinite paused; }
 .anda .varal-tv-luz-1 { -webkit-animation-delay: -2.4s; }
 .anda .varal-tv-luz-2 { -webkit-animation-delay: -1.2s; }
@@ -85,4 +85,4 @@
 .vila-tv strong { left: 500px; bottom: 78px; color: #ffe2a0; font-size: 50px; line-height: 60px; text-shadow: 0 2px 0 rgba(10, 16, 36, 0.8); }
 
 /* Só com a classe `mexe` algo se move. Sem ela (o controle foi apertado agora há pouco), tudo espera onde está. */
-.enfeites-tv.mexe .ct, .enfeites-tv.mexe .varal-tv svg, .enfeites-tv.mexe .festao-tv i { -webkit-animation-play-state: running; }
+.enfeites-tv.mexe .ct, .enfeites-tv.mexe .varal-tv svg, .enfeites-tv.mexe .varal-tv i { -webkit-animation-play-state: running; }

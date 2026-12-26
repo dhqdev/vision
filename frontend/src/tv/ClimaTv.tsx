@@ -14,7 +14,7 @@
  *    os enfeites parados (enfeites.ts guarda o resultado);
  *  - sem ninguém mexer por uns minutos, para de cair.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { EnfeiteDaMarca } from "../epoca/Ambiente";
 import { useClimaPausado } from "../epoca/efeitos";
 import { PECAS_VARAL } from "../epoca/enfeites";
@@ -51,11 +51,17 @@ function comCalma(ms: number, f: () => void): () => void {
 
 /* ───────────── O que cai ───────────── */
 
+/**
+ * Tudo aqui é desenhado uma vez só: o desenho sai do processador, e a placa de vídeo recebe a imagem
+ * pronta. Os degradês dos fogos, desenhados por ela, derrubavam o emulador do Google TV (Android 14).
+ */
+const UMA_VEZ: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+
 function tela(larg: number, alt: number): [HTMLCanvasElement, CanvasRenderingContext2D | null] {
   const cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.round(larg));
   cv.height = Math.max(1, Math.round(alt));
-  return [cv, cv.getContext("2d")];
+  return [cv, cv.getContext("2d", UMA_VEZ)];
 }
 
 /** Uma cópia do desenho pronto, no tamanho em que aparece. */
@@ -260,6 +266,24 @@ function Caindo({ clima, folego }: { clima: Clima; folego: Folego }) {
 /** Os arcos do fio. Começam um pouco para fora, para a primeira peça inteira ficar logo depois do menu. */
 const ARCO = 64, ARCOS = 31, ANTES = -16, LARGURA = 1920;
 
+const comAlfa = (cor: string, a: number) => tom(cor, 0).replace("rgb(", "rgba(").replace(")", `, ${a})`);
+/** O clarão de uma em cada três lâmpadas: um pedaço do varal, que se repete na tela toda. Imagem pronta: como degradê da página, derrubava o Google TV. */
+function luzAcesa(n: number, cor: string, y: number): string {
+  const larg = ARCO * 3, raio = 34, [cv, c] = tela(larg, 70), meio = ANTES + (n + 0.5) * ARCO;
+  if (!c) return "";
+  // Quem passa da borda do pedaço continua do outro lado.
+  for (const x of [meio - larg, meio, meio + larg]) {
+    const g = c.createRadialGradient(x, y, 0, x, y, raio);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.22, comAlfa(tom(cor, 0.35), 0.9));
+    g.addColorStop(0.45, comAlfa(cor, 0.4));
+    g.addColorStop(1, comAlfa(cor, 0));
+    c.fillStyle = g;
+    c.fillRect(x - raio, y - raio, raio * 2, raio * 2);
+  }
+  return cv.toDataURL();
+}
+
 /** O varal na borda de cima da tela: o fio e, em dois grupos que balançam um para cada lado, as peças da data. */
 function Varal({ clima }: { clima: Clima }) {
   const { tipo, cores, fio } = TEMAS[clima].varal;
@@ -270,6 +294,7 @@ function Varal({ clima }: { clima: Clima }) {
     Array.from({ length: ARCOS }, (_, i) => i).filter((i) => i % cada === n).map((i) => <g key={i} transform={`translate(${ANTES + (i + 0.5) * ARCO} ${alto})`}>{desenho(i)}</g>);
   const caixa = { width: LARGURA, height: 70, viewBox: `0 0 ${LARGURA} 70` };
   const cor = (i: number) => cores[i % cores.length];
+  const luzes = useMemo(() => (tipo === "luzes" ? [0, 1, 2].map((n) => luzAcesa(n, cores[n % cores.length], alto + 15)) : []), [tipo, cores, alto]);
   return (
     <div className="varal-tv">
       <svg {...caixa}>
@@ -278,12 +303,7 @@ function Varal({ clima }: { clima: Clima }) {
         {tipo === "luzes" && grupo(0, 1, (i) => <Lampada cor={cor(i)} />)}
       </svg>
       {tipo === "luzes"
-        ? [0, 1, 2].map((n) => (
-          <svg key={n} {...caixa} className={`varal-tv-luz varal-tv-luz-${n}`}>
-            <defs>{cores.map((c, i) => <radialGradient key={c} id={`vtl${n}${i}`}><stop offset="0" stopColor="#fff" /><stop offset="0.22" stopColor={tom(c, 0.35)} stopOpacity="0.9" /><stop offset="0.45" stopColor={c} stopOpacity="0.4" /><stop offset="1" stopColor={c} stopOpacity="0" /></radialGradient>)}</defs>
-            {grupo(n, 3, (i) => <circle cy="15" r="34" fill={`url(#vtl${n}${i % cores.length})`} />)}
-          </svg>
-        ))
+        ? luzes.map((luz, n) => <i key={n} className={`varal-tv-luz varal-tv-luz-${n}`} style={{ backgroundImage: `url(${luz})` }} />)
         : [0, 1].map((n) => (
           <svg key={n} {...caixa} className={`varal-tv-pecas varal-tv-pecas-${n}`}>
             {grupo(n, 2, (i) => <g transform="scale(1.8) translate(-10 -1)">{PECAS_VARAL[tipo](cor(i), i)}</g>)}
@@ -385,7 +405,7 @@ export function MonteTv() {
   useLayoutEffect(() => {
     const cv = ref.current, larg = cv?.parentElement?.offsetWidth ?? 0;
     if (!cv || !junta || !larg) return;
-    const raio = 36, c = cv.getContext("2d");
+    const raio = 36, c = cv.getContext("2d", UMA_VEZ);
     cv.width = larg;
     cv.height = Math.ceil(ACIMA * MAIOR + raio);
     cv.style.top = `${-ACIMA * MAIOR}px`;
@@ -426,7 +446,7 @@ function Cena({ clima }: { clima: Clima }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const tema = TEMAS[clima];
   useLayoutEffect(() => {
-    const cv = ref.current, c = cv?.getContext("2d");
+    const cv = ref.current, c = cv?.getContext("2d", UMA_VEZ);
     if (!cv || !c) return;
     const { grupos, chao } = tema.cena, piso = CENA.a - CENA.chao;
     c.clearRect(0, 0, CENA.l, CENA.a);

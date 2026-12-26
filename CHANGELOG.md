@@ -10,6 +10,12 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-26
+
+### Novidades
+
+- **tv:** o trailer toca dentro do Vision também nas LG de 2018 e, onde não toca, passam cenas do filme (e9862d4)
+
 ## [0.39.0] - 2026-12-26
 
 ### Novidades
@@ -683,7 +689,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.39.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.40.0...HEAD
+[0.40.0]: https://github.com/dhqdev/vision/releases/tag/v0.40.0
 [0.39.0]: https://github.com/dhqdev/vision/releases/tag/v0.39.0
 [0.38.1]: https://github.com/dhqdev/vision/releases/tag/v0.38.1
 [0.38.0]: https://github.com/dhqdev/vision/releases/tag/v0.38.0

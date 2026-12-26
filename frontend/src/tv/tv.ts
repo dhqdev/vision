@@ -258,10 +258,13 @@ export function avisarNaTv(texto: string, ms = 2600) {
 
 /* ───────────── Ligar ───────────── */
 
-/** TV antiga ou fraca: telas sem animação. No navegador de antes de 2017 elas travavam por cima do vídeo. */
+/**
+ * TV antiga ou fraca: transições leves (movimento.ts) e enfeites mais simples (enfeites.ts). Sem "Chrome" no
+ * nome do navegador, é o WebKit das primeiras LG e Samsung (2014 a 2016), as mais fracas de todas.
+ */
 function tvLenta(): boolean {
   const n = navigator as Navigator & { deviceMemory?: number };
-  const chrome = Number(/Chrome\/(\d+)/.exec(n.userAgent)?.[1] ?? 99);
+  const chrome = Number(/Chrome\/(\d+)/.exec(n.userAgent)?.[1] ?? 0);
   return chrome < 60 || (n.hardwareConcurrency || 4) <= 2 || (n.deviceMemory ?? 4) <= 1;
 }
 

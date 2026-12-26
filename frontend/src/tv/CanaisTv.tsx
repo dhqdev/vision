@@ -234,6 +234,8 @@ export function AoVivoTv(p: DadosDoAoVivo) {
   const id = chave(p.canal);
   const d = useRef({ ...p, botoes, digitos });
   d.current = { ...p, botoes, digitos };
+  /** Um filme mandado do celular (ou uma ficha) abriu por cima: o controle é dele. */
+  const coberto = () => !!tela.current?.closest("[inert]");
 
   const mostrar = useCallback(() => {
     setFaixa(true);
@@ -243,11 +245,12 @@ export function AoVivoTv(p: DadosDoAoVivo) {
   useEffect(() => { mostrar(); }, [id, p.listaAberta, mostrar]);
   useEffect(() => () => { window.clearTimeout(relogio.current); window.clearTimeout(discar.current); }, []);
   // Fechou a lista (ou os botões): o foco fica na tela, e as setas trocam de canal.
-  useEffect(() => { if (!p.listaAberta && !botoes) focar(tela.current, { rolar: false }); }, [p.listaAberta, botoes]);
+  useEffect(() => { if (!p.listaAberta && !botoes && !coberto()) focar(tela.current, { rolar: false }); }, [p.listaAberta, botoes]);
   useEffect(() => { if (botoes) focar(linha.current?.querySelector("button") ?? null, { rolar: false }); }, [botoes]);
 
   useEffect(() => aoTeclar((tecla) => {
     const c = d.current;
+    if (coberto()) return false;
     if (tecla === "PageUp" || tecla === "ChannelUp") { c.aoZapear?.(1); return true; }
     if (tecla === "PageDown" || tecla === "ChannelDown") { c.aoZapear?.(-1); return true; }
     if (/^[0-9]$/.test(tecla)) {
@@ -278,7 +281,7 @@ export function AoVivoTv(p: DadosDoAoVivo) {
   }), [mostrar]);
   useEffect(() => aoVoltar(() => {
     const c = d.current;
-    if (c.listaAberta) return false;
+    if (c.listaAberta || coberto()) return false;
     if (c.botoes) { setBotoes(false); return true; }
     c.aoAbrirLista();
     return true;

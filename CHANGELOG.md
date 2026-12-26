@@ -10,6 +10,26 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-26
+
+### Novidades
+
+- **trailer:** o trailer toca dentro do Vision: sozinho na TV e no tablet, e pelo botão no celular e no computador (8fdaad2)
+- **tv:** transições novas, com uma tela passando pela outra e o cartão virando a página do filme (e094d78)
+- **busca:** a busca entende pedidos como "comédias dos anos 90" e oferece frases, pessoas e ideias (9f84e48)
+
+### Correções
+
+- **tv:** o ícone da porta de entrada do app da LG tem os cantos arredondados, e o instalador atualiza os apps com a marca nova (13d1b92)
+- **tv:** os enfeites do Ano-Novo não derrubam mais o app no Google TV (2b3959c)
+- **admin:** numa instalação nova, a página de administração não fica mais em branco até a primeira sincronização dos add-ons (4d7d5d4)
+- **tv:** a TV ao vivo não disputa mais o controle com um filme aberto por cima, e as LG de 2014 a 2016 ficam no modo leve (def8672)
+
+### Outras mudanças
+
+- **tv:** o passeio pelas TVs confere o trailer, as ideias da busca e as pessoas (d0a6153)
+- busca por pedidos, trailer e transições no README e na arquitetura (2e85073)
+
 ## [0.38.1] - 2026-12-25
 
 ### Correções
@@ -663,7 +683,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.38.1...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.39.0...HEAD
+[0.39.0]: https://github.com/dhqdev/vision/releases/tag/v0.39.0
 [0.38.1]: https://github.com/dhqdev/vision/releases/tag/v0.38.1
 [0.38.0]: https://github.com/dhqdev/vision/releases/tag/v0.38.0
 [0.37.0]: https://github.com/dhqdev/vision/releases/tag/v0.37.0

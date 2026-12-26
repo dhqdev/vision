@@ -374,6 +374,13 @@ apertou uma tecla, eles esperam. O app mede os quadros por segundo e, na TV que 
 dá conta, põe menos peças ou só as que não se mexem (`frontend/src/tv/ClimaTv.tsx`).
 As imagens do Natal e os caminhos do que cai saem de `scripts/enfeites/gerar.mjs`.
 
+### Gêneros com um filme de verdade
+
+Cada gênero mostra um título que o representa, e não só uma cor: Terror é o balão de
+It, Romance é o Titanic. Séries e animes têm os deles. A lista é escolhida a dedo em
+`frontend/src/lib/capaDoGenero.ts`; o gênero que não está nela, ou a imagem fora do
+ar, fica na cor dele.
+
 ### Busca que entende pedidos
 
 Além do nome, a busca entende o que a pessoa pede com as palavras dela: "comédias
@@ -703,6 +710,8 @@ deploy/swarm/vision.yml  stack Swarm + Traefik
 docs/ARQUITETURA.md      detalhes de arquitetura e decisões
 docs/API.md              todas as rotas por tópico (gerado do OpenAPI)
 scripts/docs/            gerador do docs/API.md
+scripts/marca/           o desenho da marca e o gerador de todos os ícones
+scripts/enfeites/        o desenho dos enfeites de Natal
 ```
 
 ## Licença

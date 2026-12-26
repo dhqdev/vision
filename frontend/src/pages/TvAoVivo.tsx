@@ -6,13 +6,14 @@
  * O Guia abre a grade de programação por cima de tudo.
  *
  * Os dados são os mesmos de antes, das mesmas rotas: /api/tv/channels (as
- * categorias, com o que passa agora), /api/tv/guide (a programação),
+ * categorias, com o que passa agora, e os países), /api/tv/guide (a programação),
  * /api/search (a busca) e /api/streams (as fontes de cada canal, com a troca
  * automática de lib/aoVivo). Favoritos e o último canal ficam no aparelho.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { enc, errorMessage, get, veFontes } from "../api";
+import { BandeiraPais } from "../components/bandeiras/BandeiraPais";
 import { EsqueletoLinhas } from "../components/Carregando";
 import { GradeProgramacao, LogoCanal, corDe, hora, progresso, useAgora } from "../components/GuiaTv";
 import { BotaoAviso, ListaJogos } from "../components/Sino";
@@ -21,19 +22,26 @@ import { useClasseDaPagina, useDeitado, useEhCelular } from "../components/tela"
 import { Trilho } from "../components/Trilho";
 import { ErrorBox, useLoad } from "../components/ui";
 import { pausarClima } from "../epoca/efeitos";
-import { aquecerAoParar, aquecerCanal, buscarFontes, carregarHls, naoAquecer, tentativasDe, tocarAoVivo, type Fase, type Tentativa } from "../lib/aoVivo";
+import { aquecerAoParar, aquecerCanal, buscarFontes, carregarHls, legendaDoCanal, naoAquecer, PAIS, paisDoCanal, paisDoFiltro, pilulaDe, queTocamAqui, semGuia, tentativasDe, tocarAoVivo, type CanalNoYoutube, type Fase, type Tentativa } from "../lib/aoVivo";
 import { encerrarJanela } from "../lib/janelaFlutuante";
 import { idAtivo } from "../perfis/perfis";
 import { replaceRoute, withQuery, type Route } from "../router";
-import type { MetaPreview, TvChannelsResponse, TvProgram } from "../types";
+import { VideoDoTrailer, type ControleDoTrailer } from "../trailer/VideoDoTrailer";
+import type { MetaPreview, TvChannelsResponse, TvCountry, TvProgram } from "../types";
 import { startPlayback } from "./Detail";
 import { pecasDaTv } from "../tv/pecas";
+import { youtubeAqui } from "../tv/youtube";
 import "../styles/tv-ovion.css";
 
 /** Um canal da lista (das categorias, com o que passa agora) ou da busca (sem guia). */
 export type Canal = MetaPreview & { category?: string; now?: TvProgram; next?: TvProgram };
 
-interface Grupo { id: string; nome: string; canais: Canal[]; total?: number; inicio?: number }
+interface Grupo { id: string; nome: string; canais: Canal[]; total?: number; inicio?: number; pais?: string }
+
+/** Os canais de uma categoria ou de um país. Os que só passam no YouTube vêm onde ele toca. */
+const pedirCanais = (filtro: string, limit: number, skip = 0) =>
+  get<TvChannelsResponse>(withQuery("/api/tv/channels", { [filtro.startsWith(PAIS) ? "country" : "category"]: filtro ? paisDoFiltro(filtro) || filtro : undefined, limit, skip: skip || undefined, youtube: youtubeAqui() === "nao" ? undefined : 1 }));
+
 
 const chave = (c: { type: string; id: string }) => `${c.type}/${c.id}`;
 const normal = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -60,7 +68,7 @@ function gravar(k: string, v: unknown) {
   }
 }
 /** O canal sem o guia (que envelhece): só o que precisa para achar e tocar de novo. */
-const enxuto = (c: Canal): Canal => ({ id: c.id, type: c.type, name: c.name, logo: c.logo, poster: c.poster, category: c.category, genres: c.genres?.slice(0, 3) });
+const enxuto = (c: Canal): Canal => ({ id: c.id, type: c.type, name: c.name, logo: c.logo, poster: c.poster, category: c.category, genres: c.genres?.slice(0, 3), description: paisDoCanal(c) && c.description });
 
 /** O canal que vem no endereço (o toque no aviso de um jogo). */
 function canalDoEndereco(q: URLSearchParams): Canal | null {
@@ -100,6 +108,7 @@ const IconePlayer = () => <Icone><rect x="2.5" y="4" width="19" height="14" rx="
 const IconeBusca = () => <Icone><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></Icone>;
 const IconeFechar = () => <Icone><path d="M18 6 6 18M6 6l12 12" /></Icone>;
 const IconeBola = () => <Icone><circle cx="12" cy="12" r="9.2" /><path d="m12 7.6 4.2 3-1.6 5h-5.2l-1.6-5L12 7.6zM12 2.8v4.8M16.2 10.6l4.7-1.4M14.6 15.6l2.8 4M9.4 15.6l-2.8 4M7.8 10.6 3.1 9.2" /></Icone>;
+const IconeMundo = () => <Icone><circle cx="12" cy="12" r="9.2" /><path d="M2.8 12h18.4M12 2.8c2.6 2.6 3.9 5.7 3.9 9.2s-1.3 6.6-3.9 9.2c-2.6-2.6-3.9-5.7-3.9-9.2S9.4 5.4 12 2.8z" /></Icone>;
 const IconeEstrela = ({ cheia }: { cheia: boolean }) => (
   <svg viewBox="0 0 24 24" fill={cheia ? "#facc15" : "none"} stroke={cheia ? "#facc15" : "currentColor"} strokeWidth="2" aria-hidden="true">
     <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -140,6 +149,9 @@ function Palco({ canal, numero, celular, deitado, painelAberto, aoAlternarPainel
   const [mexendo, setMexendo] = useState(true);
   const [programas, setProgramas] = useState<TvProgram[] | null>(null);
   // O player completo abre por cima desta tela: o canal para enquanto ele está aberto.
+  // O canal transmite pelo YouTube: o player dele entra no lugar do vídeo.
+  const [noYoutube, setNoYoutube] = useState<CanalNoYoutube | null>(null);
+  const controleYoutube = useRef<ControleDoTrailer | null>(null);
   const [longe, setLonge] = useState(() => location.hash.startsWith("#/player"));
   const relogio = useRef(0);
   const agora = useAgora();
@@ -184,7 +196,7 @@ function Palco({ canal, numero, celular, deitado, painelAberto, aoAlternarPainel
           return;
         }
         setFase(f);
-      });
+      }, setNoYoutube);
     };
     trocarPara.current = tocar;
     buscarFontes(canal, "tv", { novas: rodada > 0 })
@@ -196,12 +208,23 @@ function Palco({ canal, numero, celular, deitado, painelAberto, aoAlternarPainel
   // Com o canal passando, a neve (ou o confete) da época para de cair por cima da imagem.
   useEffect(() => (fase.tipo === "tocando" ? pausarClima() : undefined), [fase.tipo]);
 
+  // O celular pausa o YouTube quando a pessoa sai do app: na volta (ou num toque na tela), ele segue.
+  useEffect(() => {
+    const el = caixa.current;
+    if (!noYoutube || !el) return;
+    const seguir = () => { if (!document.hidden) controleYoutube.current?.tocar(); };
+    document.addEventListener("visibilitychange", seguir);
+    el.addEventListener("pointerup", seguir);
+    return () => { document.removeEventListener("visibilitychange", seguir); el.removeEventListener("pointerup", seguir); };
+  }, [noYoutube]);
+
   // A programação do canal (a faixa do alto e o "a seguir").
   useEffect(() => {
     if (!canal) return;
     let vivo = true;
-    setProgramas(null);
+    setProgramas(semGuia(canal) ? [] : null);
     setExpandido(false);
+    if (semGuia(canal)) return;
     get<{ programs: TvProgram[] }>(`/api/tv/guide?name=${enc(canal.name)}&hours=12`)
       .then((r) => vivo && setProgramas(r.programs))
       .catch(() => vivo && setProgramas([]));
@@ -213,6 +236,8 @@ function Palco({ canal, numero, celular, deitado, painelAberto, aoAlternarPainel
     if (!el) return;
     el.volume = Math.max(0, Math.min(1, volume));
     el.muted = mudo || volume === 0;
+    controleYoutube.current?.som(!el.muted);
+    controleYoutube.current?.volume(el.volume);
   }, [volume, mudo, fase.tipo]);
 
   useEffect(() => {
@@ -255,7 +280,7 @@ function Palco({ canal, numero, celular, deitado, painelAberto, aoAlternarPainel
   const abrirNoPlayer = () => {
     if (!canal) return;
     const n = fase.tipo === "tocando" ? fase.n - 1 : 0;
-    const itens = Array.from(new Set(tentativas.slice(n).map((t) => t.item)));
+    const itens = Array.from(new Set(tentativas.slice(n).filter((t) => !t.youtube).map((t) => t.item)));
     if (!itens.length) return;
     startPlayback({ type: canal.type, id: canal.id, videoId: canal.id, name: canal.name, poster: canal.poster, posterShape: "landscape", item: itens[0], alternatives: itens.slice(1) });
   };
@@ -318,6 +343,12 @@ function Palco({ canal, numero, celular, deitado, painelAberto, aoAlternarPainel
       onPointerMove={(e) => { if (e.pointerType === "mouse") mexeu(); }}
       onPointerDown={(e) => { if (e.pointerType !== "mouse") { if (deitado && painelAberto && e.target === video.current) { aoAlternarPainel(); setMexendo(false); } else if (mexendo && fase.tipo === "tocando" && e.target === video.current) setMexendo(false); else mexeu(); } }}>
       <video ref={video} className="tvo-video" playsInline autoPlay onDoubleClick={alternarTelaCheia} />
+      {noYoutube && (
+        <div className="tvo-youtube">
+          <VideoDoTrailer key={noYoutube.video} fontes={[noYoutube.video]} titulo={canal.name} som={!mudo && volume > 0} aoVivo controle={controleYoutube}
+            aoEmudecer={() => setMudo(true)} aoEstado={(e) => { if (e === "tocando") noYoutube.tocou(); else if (e === "falhou" || e === "fim") noYoutube.falhou(); }} />
+        </div>
+      )}
       <div className="tvo-veu-topo" aria-hidden="true" />
       <div className="tvo-veu-fundo" aria-hidden="true" />
 
@@ -362,7 +393,7 @@ function Palco({ canal, numero, celular, deitado, painelAberto, aoAlternarPainel
                     {duracao(atual) && <span>{duracao(atual)}</span>}
                     {atual.category && <span className="tvo-tag">{atual.category}</span>}
                   </>
-                ) : <span>{programas === null ? "Aguarde…" : canal.category || canal.genres?.slice(0, 2).join(" · ") || "Sem informação de programação"}</span>}
+                ) : <span>{programas === null ? "Aguarde…" : legendaDoCanal(canal)}</span>}
               </p>
               {atual?.description && <p className="tvo-programa-desc">{atual.description}</p>}
               {seguinte && <p className="tvo-programa-seguir"><b>A seguir</b> {hora(seguinte.start)} · {seguinte.title}</p>}
@@ -413,9 +444,10 @@ function Palco({ canal, numero, celular, deitado, painelAberto, aoAlternarPainel
             )}
           </div>
           <span className="tvo-espaco" />
-          {tentativas.length > 0 && <button type="button" className="tvo-ctl" onClick={abrirNoPlayer} title="Abrir no player completo (legendas, VLC)" aria-label="Abrir no player completo"><IconePlayer /></button>}
+          {!noYoutube && tentativas.some((t) => !t.youtube) && <button type="button" className="tvo-ctl" onClick={abrirNoPlayer} title="Abrir no player completo (legendas, VLC)" aria-label="Abrir no player completo"><IconePlayer /></button>}
           <button type="button" className="tvo-ctl" onClick={aoAbrirGuia} title="Guia de programação (G)" aria-label="Guia de programação"><IconeGuia /></button>
-          <button type="button" className="tvo-ctl" onClick={alternarTelaCheia} title="Tela cheia (F)" aria-label={cheia ? "Sair da tela cheia" : "Tela cheia"}><IconeTelaCheia sair={cheia} /></button>
+          {/* No iPhone só o <video> vai à tela cheia; o player do YouTube, não. */}
+          {(!noYoutube || document.fullscreenEnabled) && <button type="button" className="tvo-ctl" onClick={alternarTelaCheia} title="Tela cheia (F)" aria-label={cheia ? "Sair da tela cheia" : "Tela cheia"}><IconeTelaCheia sair={cheia} /></button>}
         </div>
       </div>}
     </div>
@@ -430,11 +462,13 @@ interface PropsLinha {
   noAr: boolean;
   fav: boolean;
   agora: number;
+  /** Na lista de um país, que já tem o nome dele em cima. */
+  noPais: boolean;
   aoTocar: (c: Canal) => void;
   aoFavoritar: (c: Canal) => void;
 }
 
-const LinhaCanal = memo(function LinhaCanal({ c, numero, noAr, fav, agora, aoTocar, aoFavoritar }: PropsLinha) {
+const LinhaCanal = memo(function LinhaCanal({ c, numero, noAr, fav, agora, noPais, aoTocar, aoFavoritar }: PropsLinha) {
   const { atual, seguinte } = noArAgora(c, agora);
   return (
     <div className={`tvo-linha${noAr ? " no-ar" : ""}`} data-canal={chave(c)} role="button" tabIndex={0} aria-pressed={noAr}
@@ -459,7 +493,7 @@ const LinhaCanal = memo(function LinhaCanal({ c, numero, noAr, fav, agora, aoToc
             {seguinte && <span className="tvo-linha-seguir" title={seguinte.title}><b>A seguir</b> {seguinte.title}</span>}
           </>
         ) : (
-          <span className="tvo-linha-categoria">{c.category || c.genres?.slice(0, 2).join(" · ") || "Ao vivo"}</span>
+          <span className="tvo-linha-categoria">{legendaDoCanal(c, noPais)}</span>
         )}
       </span>
       <button type="button" className={`tvo-estrela${fav ? " favorito" : ""}`} onClick={(e) => { e.stopPropagation(); aoFavoritar(c); }}
@@ -492,11 +526,29 @@ interface PropsPainel {
   temMaisNoServidor: boolean;
   aoPedirMais: () => void;
   vazio: string;
-  /** No lugar da lista de canais (a aba "Jogos"). */
+  /** No lugar da lista de canais (as abas "Jogos" e "Países"). */
   conteudo?: ReactNode;
 }
 
 const PEDACO = 60;
+const IconeVoltar = () => <Icone><path d="m15 5-7 7 7 7" /></Icone>;
+
+/** Os países com canais; escolher um mostra os canais dele. */
+function ListaPaises({ paises, visto, tocando, aoEscolher }: { paises: TvCountry[]; visto: string; tocando?: string; aoEscolher: (codigo: string) => void }) {
+  // Voltando de um país, a lista volta nele.
+  const caixa = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (visto) caixa.current?.querySelector(`[data-pais="${visto}"]`)?.scrollIntoView({ block: "center" }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!paises.length) return <div className="tvo-painel-vazio">A lista de países ainda não chegou. Tente de novo daqui a pouco.</div>;
+  return (
+    <div ref={caixa} className="tvo-paises">
+      {paises.map((x) => (
+        <button key={x.code} type="button" data-pais={x.code} className={x.code === tocando ? "tocando" : ""} onClick={() => aoEscolher(x.code)}>
+          <BandeiraPais codigo={x.code} /><span>{x.name}</span><small>{x.count.toLocaleString("pt-BR")}</small>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function PainelCanais(p: PropsPainel) {
   const lista = useRef<HTMLDivElement>(null);
@@ -565,6 +617,9 @@ function PainelCanais(p: PropsPainel) {
     p.aoFiltrar(id);
     lista.current?.scrollTo({ top: 0 });
   };
+  // Abriu um país: os canais dele começam do primeiro.
+  const pais = paisDoFiltro(p.filtro);
+  useEffect(() => { if (pais) lista.current?.scrollTo({ top: 0 }); }, [pais]);
   const numAtivo = useMemo(() => {
     for (const g of p.grupos) {
       const c = g.canais.find((x) => chave(x) === p.ativo);
@@ -593,12 +648,15 @@ function PainelCanais(p: PropsPainel) {
         {p.busca && <button type="button" onClick={() => { p.aoBuscar(""); campo.current?.focus(); }} aria-label="Limpar a busca"><IconeFechar /></button>}
       </label>
 
-      <Trilho rotulo="Categorias" className="tvo-painel-pilulas-caixa" faixaClassName="tvo-painel-pilulas" ativo={p.busca ? "" : p.filtro}>
-        {p.pilulas.map((c) => (
-          <button key={c.id} type="button" className={p.filtro === c.id && !p.busca ? "ativa" : ""} aria-pressed={p.filtro === c.id && !p.busca} onClick={() => { p.aoBuscar(""); escolherPilula(c.id); }}>
-            {c.id === "favoritos" && <IconeEstrela cheia={p.filtro === c.id} />}{c.id === "jogos" && <IconeBola />}{c.nome}
-          </button>
-        ))}
+      <Trilho rotulo="Categorias" className="tvo-painel-pilulas-caixa" faixaClassName="tvo-painel-pilulas" ativo={p.busca ? "" : pilulaDe(p.filtro)}>
+        {p.pilulas.map((c) => {
+          const ativa = !p.busca && pilulaDe(p.filtro) === c.id;
+          return (
+            <button key={c.id} type="button" className={ativa ? "ativa" : ""} aria-pressed={ativa} onClick={() => { p.aoBuscar(""); escolherPilula(c.id); }}>
+              {c.id === "favoritos" && <IconeEstrela cheia={p.filtro === c.id} />}{c.id === "jogos" && <IconeBola />}{c.id === "paises" && <IconeMundo />}{c.nome}
+            </button>
+          );
+        })}
       </Trilho>
 
       <div className="tvo-painel-lista" ref={lista}>
@@ -607,13 +665,15 @@ function PainelCanais(p: PropsPainel) {
         {!p.conteudo && p.carregando && totalNaTela === 0 && <EsqueletoLinhas linhas={8} rotulo="Carregando os canais" />}
         {!p.conteudo && !p.carregando && !p.erro && totalNaTela === 0 && <div className="tvo-painel-vazio">{p.vazio}</div>}
         {visiveis.map((g) => (
-          <section key={g.id} className="tvo-grupo" aria-label={g.nome}>
+          <section key={g.id} className={`tvo-grupo${g.pais ? " do-pais" : ""}`} aria-label={g.nome}>
             <h3 className="tvo-grupo-titulo">
+              {g.pais && <button type="button" className="tvo-grupo-volta" onClick={() => escolherPilula("paises")}><IconeVoltar />Países</button>}
+              {g.pais && <BandeiraPais codigo={g.pais} />}
               <span>{g.nome}</span>
               {g.total !== undefined && g.total > 0 && <small>{g.total.toLocaleString("pt-BR")}</small>}
             </h3>
             {g.canais.map((c) => (
-              <LinhaCanal key={chave(c)} c={c} numero={p.numeroDe(c)} noAr={chave(c) === p.ativo} fav={p.favoritos.has(chave(c))} agora={agora}
+              <LinhaCanal key={chave(c)} c={c} numero={p.numeroDe(c)} noAr={chave(c) === p.ativo} fav={p.favoritos.has(chave(c))} agora={agora} noPais={!!g.pais}
                 aoTocar={p.aoTocar} aoFavoritar={p.aoFavoritar} />
             ))}
             {p.filtro === "todos" && !p.busca && g.total !== undefined && g.total > g.canais.length && g.canais.length === p.grupos.find((x) => x.id === g.id)?.canais.length && (
@@ -703,7 +763,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
   const [favoritos, setFavoritos] = useState<Canal[]>(() => ler<Canal[]>(chaveFavoritos(), []));
 
   // Os canais de todos os add-ons juntos, por categoria, com o que passa agora.
-  const tv = useLoad(() => get<TvChannelsResponse>("/api/tv/channels?limit=40"), []);
+  const tv = useLoad(() => pedirCanais("", 40), []);
   const tentativasTv = useRef(0);
   useEffect(() => {
     if (!tv.data?.pending || tentativasTv.current >= 3) return;
@@ -711,9 +771,13 @@ export default function TvAoVivo({ route }: { route: Route }) {
     return () => window.clearTimeout(t);
   }, [tv.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const categorias = useMemo(() => tv.data?.categories ?? [], [tv.data]);
+  const paises = useMemo(() => tv.data?.countries ?? [], [tv.data]);
 
-  // Uma categoria inteira, em pedaços de 100 conforme a lista rola.
-  const catAtiva = filtro !== "todos" && filtro !== "favoritos" && filtro !== "jogos" ? filtro : "";
+  // Uma categoria inteira (ou um país), em pedaços de 100 conforme a lista rola.
+  const catAtiva = ["todos", "favoritos", "jogos", "paises"].includes(filtro) ? "" : filtro;
+  const paisAtivo = paisDoFiltro(filtro);
+  const paisVisto = useRef("");
+  if (paisAtivo) paisVisto.current = paisAtivo;
   const [paginaCat, setPaginaCat] = useState<{ id: string; canais: Canal[]; total: number; carregando: boolean; erro: string | null } | null>(null);
   const [rodadaCat, setRodadaCat] = useState(0);
   const pedindo = useRef(false);
@@ -722,7 +786,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
     if (!catAtiva) return;
     let vivo = true;
     setPaginaCat({ id: catAtiva, canais: [], total: 0, carregando: true, erro: null });
-    get<TvChannelsResponse>(withQuery("/api/tv/channels", { category: catAtiva, limit: 100 }))
+    pedirCanais(catAtiva, 100)
       .then((r) => vivo && setPaginaCat({ id: catAtiva, canais: r.categories[0]?.channels ?? [], total: r.categories[0]?.count ?? 0, carregando: false, erro: null }))
       .catch((e) => vivo && setPaginaCat({ id: catAtiva, canais: [], total: 0, carregando: false, erro: errorMessage(e) }));
     return () => { vivo = false; };
@@ -732,7 +796,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
     if (!p || p.carregando || pedindo.current || p.canais.length >= p.total) return;
     pedindo.current = true;
     setBuscandoMais(true);
-    get<TvChannelsResponse>(withQuery("/api/tv/channels", { category: p.id, limit: 100, skip: p.canais.length }))
+    pedirCanais(p.id, 100, p.canais.length)
       .then((r) => setPaginaCat((a) => (a && a.id === p.id ? { ...a, canais: [...a.canais, ...(r.categories[0]?.channels ?? [])] } : a)))
       .catch(() => undefined)
       .finally(() => { pedindo.current = false; setBuscandoMais(false); });
@@ -746,7 +810,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
     let vivo = true;
     const t = window.setTimeout(() => {
       get<{ merged: MetaPreview[] }>(withQuery("/api/search", { q: termo, section: "tv", limit: 60, save: false }))
-        .then((r) => vivo && setRemotos({ termo, itens: r.merged }))
+        .then((r) => vivo && setRemotos({ termo, itens: queTocamAqui(r.merged) }))
         .catch(() => vivo && setRemotos({ termo, itens: [] }));
     }, 350);
     return () => { vivo = false; window.clearTimeout(t); };
@@ -760,9 +824,12 @@ export default function TvAoVivo({ route }: { route: Route }) {
     return m;
   }, [categorias]);
   const conhecidos = useMemo(() => {
-    const m = new Map<string, { c: Canal; n: number }>();
+    const m = new Map<string, { c: Canal; n?: number }>(); // os canais de um país não têm número
     for (const cat of categorias) cat.channels.forEach((c, i) => m.set(chave(c), { c, n: (inicioDa.get(cat.id) ?? 0) + i + 1 }));
-    if (paginaCat) paginaCat.canais.forEach((c, i) => { if (!m.has(chave(c))) m.set(chave(c), { c, n: (inicioDa.get(paginaCat.id) ?? 0) + i + 1 }); });
+    if (paginaCat) {
+      const inicio = inicioDa.get(paginaCat.id);
+      paginaCat.canais.forEach((c, i) => { if (!m.has(chave(c))) m.set(chave(c), { c, n: inicio === undefined ? undefined : inicio + i + 1 }); });
+    }
     return m;
   }, [categorias, inicioDa, paginaCat]);
   const numeroDe = useCallback((c: Canal) => conhecidos.get(chave(c))?.n, [conhecidos]);
@@ -782,8 +849,9 @@ export default function TvAoVivo({ route }: { route: Route }) {
     { id: "todos", nome: "Todos" },
     { id: "favoritos", nome: "Favoritos" },
     ...(tv.data?.guide ? [{ id: "jogos", nome: "Jogos" }] : []),
+    ...(paises.length ? [{ id: "paises", nome: "Países" }] : []),
     ...categorias.map((c) => ({ id: c.id, nome: c.name })),
-  ], [categorias, tv.data?.guide]);
+  ], [categorias, paises.length, tv.data?.guide]);
 
   const grupos = useMemo<Grupo[]>(() => {
     if (termo) {
@@ -805,11 +873,11 @@ export default function TvAoVivo({ route }: { route: Route }) {
     }
     if (filtro === "favoritos") return [{ id: "favoritos", nome: "Favoritos", canais: favoritos.map(atualizado) }];
     if (catAtiva) {
-      const nome = categorias.find((c) => c.id === catAtiva)?.name ?? "Canais";
-      return [{ id: catAtiva, nome, canais: paginaCat?.id === catAtiva ? paginaCat.canais : [], total: paginaCat?.total, inicio: inicioDa.get(catAtiva) }];
+      const nome = (paisAtivo ? paises.find((c) => c.code === paisAtivo) : categorias.find((c) => c.id === catAtiva))?.name ?? "Canais";
+      return [{ id: catAtiva, nome, pais: paisAtivo || undefined, canais: paginaCat?.id === catAtiva ? paginaCat.canais : [], total: paginaCat?.total, inicio: inicioDa.get(catAtiva) }];
     }
     return categorias.map((c) => ({ id: c.id, nome: c.name, canais: c.channels, total: c.count, inicio: inicioDa.get(c.id) }));
-  }, [termo, conhecidos, remotos, atualizado, filtro, favoritos, catAtiva, categorias, paginaCat, inicioDa]);
+  }, [termo, conhecidos, remotos, atualizado, filtro, favoritos, catAtiva, paisAtivo, categorias, paises, paginaCat, inicioDa]);
 
   // A lista que está na tela, para o anterior/próximo (zapping).
   const plana = useMemo(() => grupos.flatMap((g) => g.canais), [grupos]);
@@ -884,7 +952,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
     for (const x of conhecidos.values()) if (x.n === n) { tocarNaTv(x.c); return true; }
     const cat = categorias.find((c) => { const i = inicioDa.get(c.id) ?? 0; return n > i && n <= i + c.count; });
     if (!cat) return false;
-    const r = await get<TvChannelsResponse>(withQuery("/api/tv/channels", { category: cat.id, limit: 1, skip: n - 1 - (inicioDa.get(cat.id) ?? 0) })).catch(() => null);
+    const r = await pedirCanais(cat.id, 1, n - 1 - (inicioDa.get(cat.id) ?? 0)).catch(() => null);
     const c = r?.categories[0]?.channels[0];
     // A lista passa a ser a da categoria dele: as setas seguem dali.
     if (c) { setFiltro(cat.id); tocarNaTv(c); }
@@ -895,12 +963,12 @@ export default function TvAoVivo({ route }: { route: Route }) {
   const canalNaTela = canal ? atualizado(canal) : null;
   const zap = plana.length > 1 || categorias.length > 0;
   const semCanais = tv.data && tv.data.total === 0;
-  const carregando = (tv.loading && !tv.data) || (!!catAtiva && !!paginaCat?.carregando && !termo) || (!!termo && termo.length >= 2 && !remotos && plana.length === 0);
+  const carregando = (tv.loading && !tv.data) || (!!catAtiva && (paginaCat?.id !== catAtiva || paginaCat.carregando) && !termo) || (!!termo && termo.length >= 2 && !remotos && plana.length === 0);
   const erro = catAtiva && !termo ? paginaCat?.erro ?? null : tv.error;
   const vazio = termo
     ? (termo.length < 2 ? "Digite mais uma letra para buscar." : remotos ? "Nenhum canal com esse nome. Tente outra palavra." : "Buscando…")
     : filtro === "favoritos" ? "Toque na estrela ao lado de um canal para ele aparecer aqui."
-      : semCanais ? "Nenhum canal disponível agora. Tente de novo daqui a pouco." : "Nenhum canal nesta categoria.";
+      : semCanais ? "Nenhum canal disponível agora. Tente de novo daqui a pouco." : paisAtivo ? "Nenhum canal deste país agora." : "Nenhum canal nesta categoria.";
 
   return (
     <Tela className="tela-tvo">
@@ -912,7 +980,7 @@ export default function TvAoVivo({ route }: { route: Route }) {
             aoAnterior={zap ? () => zapear(-1) : undefined} aoProximo={zap ? () => zapear(1) : undefined} />
         )}
         {CanaisTv && (painelAberto || !canalNaTela) && (
-          <CanaisTv pilulas={pilulas} filtro={filtro} aoFiltrar={setFiltro} canais={plana} ativo={atual} numeroDe={numeroDe} favoritos={favSet} aoFavoritar={favoritar} aoTocar={tocarNaTv}
+          <CanaisTv pilulas={pilulas} paises={paises} paisVisto={paisVisto.current} filtro={filtro} aoFiltrar={setFiltro} canais={plana} ativo={atual} numeroDe={numeroDe} favoritos={favSet} aoFavoritar={favoritar} aoTocar={tocarNaTv}
             carregando={carregando} erro={erro} aoTentar={() => (catAtiva ? setRodadaCat((r) => r + 1) : tv.reload())}
             temMais={!!catAtiva && !!paginaCat && !paginaCat.carregando && paginaCat.canais.length < paginaCat.total} aoPedirMais={pedirMaisCat} vazio={vazio} />
         )}
@@ -924,10 +992,11 @@ export default function TvAoVivo({ route }: { route: Route }) {
             aoTentar={() => (catAtiva ? setRodadaCat((r) => r + 1) : tv.reload())}
             temMaisNoServidor={!termo && !!catAtiva && !!paginaCat && !paginaCat.carregando && paginaCat.canais.length < paginaCat.total}
             aoPedirMais={pedirMaisCat} vazio={vazio}
-            conteudo={filtro === "jogos" && !termo ? <ListaJogos ativo={atual} aoTocar={(c) => tocar(atualizado(c as Canal))} /> : undefined} />
+            conteudo={termo ? undefined : filtro === "jogos" ? <ListaJogos ativo={atual} aoTocar={(c) => tocar(atualizado(c as Canal))} />
+              : filtro === "paises" ? <ListaPaises paises={paises} visto={paisVisto.current} tocando={canal ? paisDoCanal(canal) : undefined} aoEscolher={(c) => setFiltro(PAIS + c)} /> : undefined} />
         )}
       </div>
-      {guia && <GuiaPorCima pilulas={pilulas.filter((p) => p.id !== "jogos")} canaisDe={canaisDe} ativo={atual} aoTocar={tocar} aoFechar={fecharGuia} />}
+      {guia && <GuiaPorCima pilulas={pilulas.filter((p) => p.id !== "jogos" && p.id !== "paises")} canaisDe={canaisDe} ativo={atual} aoTocar={tocar} aoFechar={fecharGuia} />}
     </Tela>
   );
 }

@@ -6,10 +6,12 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent } from "react";
 import { enc, get } from "../api";
+import { BandeiraPais } from "../components/bandeiras/BandeiraPais";
 import { LogoCanal, corDe, hora, progresso, useAgora } from "../components/GuiaTv";
+import { legendaDoCanal, PAIS, paisDoFiltro, pilulaDe, semGuia } from "../lib/aoVivo";
 import type { Canal } from "../pages/TvAoVivo";
 import { navigate } from "../router";
-import type { TvProgram } from "../types";
+import type { TvCountry, TvProgram } from "../types";
 import { aoTeclar, aoVoltar, focar, focoAtual } from "./controle";
 import { avisarNaTv } from "./tv";
 
@@ -17,6 +19,9 @@ const chave = (c: { type: string; id: string }) => `${c.type}/${c.id}`;
 
 export interface DadosDosCanais {
   pilulas: { id: string; nome: string }[];
+  paises: TvCountry[];
+  /** O último país aberto: a lista de países volta nele. */
+  paisVisto: string;
   filtro: string;
   aoFiltrar: (id: string) => void;
   canais: Canal[];
@@ -39,7 +44,10 @@ const ACIMA = 3;
 
 export function CanaisTv(p: DadosDosCanais) {
   const agora = useAgora(60_000);
-  const jogos = p.filtro === "jogos";
+  // "Países" mostra a lista deles; um país escolhido, os canais dele, e o Voltar traz a lista de novo.
+  const outra = p.filtro === "jogos" || p.filtro === "paises";
+  const pais = paisDoFiltro(p.filtro);
+  const doPais = p.paises.find((x) => x.code === pais);
   const [pos, setPos] = useState(() => Math.max(0, p.canais.findIndex((c) => chave(c) === p.ativo)));
   const filtroDaLista = useRef(p.filtro);
   useEffect(() => { if (filtroDaLista.current !== p.filtro) { filtroDaLista.current = p.filtro; setPos(0); } }, [p.filtro]);
@@ -57,6 +65,17 @@ export function CanaisTv(p: DadosDosCanais) {
       if (!f || f.matches(".tvv-tela") || (f.matches(".tvv-cat") && !mexeu.current)) focar(lista.current?.querySelector<HTMLElement>("[data-tv-inicio]") ?? null, { rolar: false });
     }, 80);
   }, [p.canais, p.ativo]);
+  // Os canais do país escolhido chegaram: o foco vai para o primeiro.
+  const abriu = useRef("");
+  useEffect(() => {
+    if (!pais || abriu.current !== pais || p.carregando) return;
+    abriu.current = "";
+    const t = window.setTimeout(() => {
+      const f = focoAtual();
+      if (!f || !f.closest(".tvv-cats, .menu-tv")) focar(lista.current?.querySelector<HTMLElement>("[data-tv-inicio]") ?? null, { rolar: false });
+    }, 0);
+    return () => window.clearTimeout(t);
+  }, [pais, p.carregando]);
   const mexeu = useRef(false);
   useEffect(() => aoTeclar(() => { mexeu.current = true; return false; }), []);
 
@@ -68,6 +87,14 @@ export function CanaisTv(p: DadosDosCanais) {
     espera.current = window.setTimeout(() => aoFiltrar(id), 260);
   };
   useEffect(() => () => window.clearTimeout(espera.current), []);
+  useEffect(() => {
+    if (!pais) return;
+    return aoVoltar(() => {
+      if (!lista.current || lista.current.closest("[inert]") || focoAtual()?.closest(".menu-tv")) return false;
+      aoFiltrar("paises");
+      return true;
+    });
+  }, [pais, aoFiltrar]);
 
   const atual = Math.min(pos, Math.max(0, p.canais.length - 1));
   const emFoco: Canal | undefined = p.canais[atual];
@@ -96,22 +123,25 @@ export function CanaisTv(p: DadosDosCanais) {
     return () => el.removeEventListener("tv:segurar", f);
   }, []);
 
-  const pilula = p.pilulas.findIndex((x) => x.id === p.filtro);
+  const marcada = pilulaDe(p.filtro);
+  const pilula = p.pilulas.findIndex((x) => x.id === marcada);
   return (
     <aside className="tvv" aria-label="Canais" data-tv-parado="">
       <div className="tvv-cats">
         <h2>TV ao vivo</h2>
-        <div data-tv-coluna="" data-tv-direita=".tvv-lista" data-tv-baixo="" data-tv-cima="" style={{ transform: `translate3d(0,${-Math.max(0, Math.min(pilula - 4, p.pilulas.length - 10)) * 72}px,0)` }}>
+        <div data-tv-coluna="" data-tv-direita={p.filtro === "paises" ? ".tvv-lista [data-tv-inicio]" : ".tvv-lista"} data-tv-baixo="" data-tv-cima="" style={{ transform: `translate3d(0,${-Math.max(0, Math.min(pilula - 4, p.pilulas.length - 10)) * 72}px,0)` }}>
           <button type="button" className="tvv-cat" onClick={() => navigate("/search")}>Buscar canal</button>
           {p.pilulas.map((x) => (
-            <button key={x.id} type="button" className="tvv-cat" aria-pressed={x.id === p.filtro} onFocus={() => pararNa(x.id)} onClick={() => aoFiltrar(x.id)}>{x.nome}</button>
+            <button key={x.id} type="button" className="tvv-cat" aria-pressed={x.id === marcada} onFocus={() => pararNa(x.id)} onClick={() => aoFiltrar(x.id)}>{x.nome}</button>
           ))}
         </div>
       </div>
-      <div ref={lista} className="tvv-lista" data-tv-esquerda=".tvv-cats" data-tv-direita="">
-        {jogos ? <JogosTv ativo={p.ativo} aoTocar={p.aoTocar} /> : p.erro ? (
+      {doPais && <h3 className="tvv-pais"><BandeiraPais codigo={pais} />{doPais.name}<small>{doPais.count === 1 ? "1 canal" : `${doPais.count} canais`}</small></h3>}
+      <div ref={lista} className={`tvv-lista${p.filtro === "paises" ? " larga" : doPais ? " do-pais" : ""}`} data-tv-esquerda=".tvv-cats" data-tv-direita="">
+        {p.filtro === "jogos" ? <JogosTv ativo={p.ativo} aoTocar={p.aoTocar} />
+        : p.filtro === "paises" ? <PaisesTv paises={p.paises} visto={p.paisVisto} aoEscolher={(c) => { abriu.current = c; aoFiltrar(PAIS + c); }} /> : p.erro ? (
           <div className="tvv-vazio"><p>Não deu para carregar os canais. Confira a internet da TV.</p><button type="button" className="tv-botao" data-tv-inicio="" onClick={p.aoTentar}>Tentar de novo</button></div>
-        ) : p.canais.length === 0 ? <div className="tvv-vazio"><p>{p.carregando ? "Carregando os canais…" : p.filtro === "favoritos" ? "Segure OK num canal para ele aparecer aqui." : p.vazio}</p></div> : (
+        ) : p.canais.length === 0 ? <div className="tvv-vazio"><p>{p.carregando ? "Carregando os canais…" : p.filtro === "favoritos" ? "Segure OK num canal para ele aparecer aqui." : p.vazio}</p>{pais && <button type="button" className="tv-botao" data-tv-inicio="" onClick={() => aoFiltrar("paises")}>Voltar aos países</button>}</div> : (
           <div className="tvv-trilho" data-tv-coluna="" data-tv-baixo="" data-tv-cima="" onFocus={focou} style={{ transform: `translate3d(0,${-y}px,0)`, height: p.canais.length * ALTO }}>
             {p.canais.slice(Math.max(0, atual - 9), atual + 14).map((c, n) => {
               const i = Math.max(0, atual - 9) + n;
@@ -120,11 +150,11 @@ export function CanaisTv(p: DadosDosCanais) {
               return (
                 <button key={chave(c)} type="button" className={`tvv-canal${noAr ? " no-ar" : ""}`} style={{ top: i * ALTO }} data-i={i} data-tv-segura="" data-tv-inicio={i === atual ? "" : undefined}
                   aria-pressed={i === atual} onClick={() => p.aoTocar(c)}>
-                  <span className="tvv-numero">{p.numeroDe(c) ?? ""}</span>
+                  <span className={`tvv-numero${doPais ? " sem" : ""}`}>{p.numeroDe(c) ?? ""}</span>
                   <LogoCanal c={c} />
                   <span className="tvv-texto">
                     <b>{c.name}{p.favoritos.has(chave(c)) && <i className="tvv-estrela">★</i>}</b>
-                    <small>{prog ? prog.title : p.pilulas.find((x) => x.id === c.category)?.nome || "Ao vivo"}</small>
+                    <small>{prog ? prog.title : legendaDoCanal(c, !!pais)}</small>
                     {prog && <span className="tvv-barra"><i style={{ width: `${progresso(prog, agora)}%` }} /></span>}
                   </span>
                   {noAr && <span className="tvv-selo">No ar</span>}
@@ -134,7 +164,7 @@ export function CanaisTv(p: DadosDosCanais) {
           </div>
         )}
       </div>
-      {!jogos && emFoco && <Programacao canal={emFoco} agora={agora} />}
+      {!outra && emFoco && <Programacao canal={emFoco} agora={agora} />}
     </aside>
   );
 }
@@ -144,13 +174,14 @@ function Programacao({ canal, agora }: { canal: Canal; agora: number }) {
   const [lista, setLista] = useState<{ de: string; programas: TvProgram[] } | null>(null);
   const id = chave(canal);
   useEffect(() => {
+    if (semGuia(canal)) return;
     let vivo = true;
     const t = window.setTimeout(() => {
       get<{ programs: TvProgram[] }>(`/api/tv/guide?name=${enc(canal.name)}&hours=12`)
         .then((r) => vivo && setLista({ de: id, programas: r.programs })).catch(() => vivo && setLista({ de: id, programas: [] }));
     }, 450);
     return () => { vivo = false; window.clearTimeout(t); };
-  }, [id, canal.name]);
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const doGuia = (lista?.de === id ? lista.programas : []).filter((x) => Date.parse(x.end) > agora);
   const itens = (doGuia.length ? doGuia : [canal.now, canal.next].filter((x): x is TvProgram => !!x && Date.parse(x.end) > agora)).slice(0, 6);
   const primeiro = itens[0];
@@ -164,8 +195,36 @@ function Programacao({ canal, agora }: { canal: Canal; agora: number }) {
           {primeiro.description && <p className="tvv-guia-texto">{primeiro.description}</p>}
           <ol>{itens.slice(1).map((x) => <li key={x.start + x.title}><time>{hora(x.start)}</time><span>{x.title}</span></li>)}</ol>
         </>
-      ) : <p className="tvv-guia-texto">Este canal não informa a programação.</p>}
+      ) : <p className="tvv-guia-texto">{legendaDoCanal(canal)}<br />Este canal não informa a programação.</p>}
       <p className="tvv-dica">OK assiste · Segure OK para favoritar</p>
+    </div>
+  );
+}
+
+/** Três países por linha: são mais de 170, e assim se chega ao último em menos apertos. */
+const POR_LINHA = 3;
+function PaisesTv({ paises, visto, aoEscolher }: { paises: TvCountry[]; visto: string; aoEscolher: (codigo: string) => void }) {
+  const [pos, setPos] = useState(() => Math.max(0, paises.findIndex((x) => x.code === visto)));
+  const linhas = Math.ceil(paises.length / POR_LINHA);
+  const linha = Math.floor(pos / POR_LINHA);
+  const y = Math.max(0, Math.min(linha - ACIMA, linhas - 8)) * ALTO;
+  const de = Math.max(0, linha - 6);
+  return (
+    <div className="tvv-trilho" data-tv-pilha="" data-tv-baixo="" data-tv-cima="" style={{ transform: `translate3d(0,${-y}px,0)`, height: linhas * ALTO }}
+      onFocus={(e) => { const b = (e.target as HTMLElement).closest<HTMLElement>("[data-i]"); if (b) setPos(Number(b.dataset.i)); }}>
+      {Array.from({ length: Math.max(0, Math.min(linhas, linha + 11) - de) }, (_, n) => de + n).map((l) => (
+        <div key={l} className="tvv-paises" data-tv-linha="" style={{ top: l * ALTO }}>
+          {paises.slice(l * POR_LINHA, (l + 1) * POR_LINHA).map((x, n) => {
+            const i = l * POR_LINHA + n;
+            return (
+              <button key={x.code} type="button" className="tvv-canal" data-i={i} data-tv-inicio={i === pos ? "" : undefined} onClick={() => aoEscolher(x.code)}>
+                <BandeiraPais codigo={x.code} />
+                <span className="tvv-texto"><b>{x.name}</b><small>{x.count === 1 ? "1 canal" : `${x.count} canais`}</small></span>
+              </button>
+            );
+          })}
+        </div>
+      ))}
     </div>
   );
 }

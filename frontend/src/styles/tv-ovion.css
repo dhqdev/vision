@@ -17,6 +17,9 @@ html.tv-aberta body { overflow: hidden; }
 .tvo-palco { position: absolute; inset: 0; background: #000; overflow: hidden; user-select: none; }
 .tvo-palco:not(.mostrando) { cursor: none; }
 .tvo-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* O canal que transmite pelo YouTube: o player dele, sem os botões, no lugar do vídeo. */
+.tvo-youtube { position: absolute; inset: 0; background: #000; pointer-events: none; }
+.tvo-youtube .trailer-video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .tvo-veu-topo, .tvo-veu-fundo { position: absolute; left: 0; right: 0; pointer-events: none; opacity: 0; transition: opacity 0.3s ease; z-index: 2; }
 .tvo-veu-topo { top: 0; height: 46%; background: linear-gradient(180deg, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0.55) 45%, transparent); }
 .tvo-veu-fundo { bottom: 0; height: 30%; background: linear-gradient(0deg, rgba(0, 0, 0, 0.8), transparent); }
@@ -243,6 +246,27 @@ html.tv-aberta body { overflow: hidden; }
   background: linear-gradient(180deg, rgba(14, 12, 22, 0.98) 70%, rgba(14, 12, 22, 0));
 }
 .tvo-grupo-titulo small { font-size: 0.7rem; letter-spacing: 0.02em; font-weight: 600; color: rgba(255, 255, 255, 0.35); font-variant-numeric: tabular-nums; }
+.tvo-grupo.do-pais .tvo-grupo-titulo { align-items: center; }
+.tvo-grupo-titulo .bandeira-pais { width: 24px; height: 16px; border-radius: 3px; }
+.tvo-grupo-titulo .bandeira-pais + span { flex: 1; color: #fff; font-size: 0.95rem; letter-spacing: 0; text-transform: none; }
+/* Na lista de um país não há números; nas outras, só não tem quem veio de fora do Brasil. */
+.tvo-grupo.do-pais .tvo-linha-numero, .tvo-linha-numero:empty { display: none; }
+.tvo-grupo-volta {
+  display: inline-flex; align-items: center; gap: 4px; margin-right: 4px; padding: 6px 12px 6px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); color: #fff;
+  font-size: 0.78rem; font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer;
+}
+.tvo-grupo-volta svg { width: 14px; height: 14px; }
+.tvo-grupo-volta:hover { background: rgba(255, 255, 255, 0.18); }
+.bandeira-pais { flex: none; display: inline-block; width: 36px; height: 24px; border-radius: 4px; background-color: rgba(255, 255, 255, 0.12); }
+.tvo-paises { display: grid; gap: 2px; }
+.tvo-paises button {
+  display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 8px 12px; border-radius: 14px; border: 2px solid transparent; color: #fff; font-size: 0.93rem; font-weight: 600; text-align: left; cursor: pointer;
+  transition: background 0.15s ease; content-visibility: auto; contain-intrinsic-size: auto 48px;
+}
+.tvo-paises button:hover, .tvo-paises button:focus-visible { background: rgba(255, 255, 255, 0.07); }
+.tvo-paises button.tocando { background: rgba(255, 255, 255, 0.12); border-color: var(--tvo-acento); }
+.tvo-paises span:nth-child(2) { flex: 1; min-width: 0; }
+.tvo-paises small { font-size: 0.78rem; color: rgba(255, 255, 255, 0.5); font-variant-numeric: tabular-nums; }
 .tvo-grupo-mais {
   margin: 4px 0 10px; height: 36px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px dashed rgba(255, 255, 255, 0.14);
   color: rgba(255, 255, 255, 0.8); font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: background 0.15s ease;

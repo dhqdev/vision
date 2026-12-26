@@ -1,6 +1,6 @@
 /**
- * O vídeo de um trailer, sozinho, no player do YouTube. Se um não abre, tenta o próximo. Quem usa cuida do
- * resto (a ficha da TV, o banner do tablet, a janela do site).
+ * O vídeo de um trailer (ou de um canal que transmite pelo YouTube), sozinho, no player do YouTube. Se um não
+ * abre, tenta o próximo. Quem usa cuida do resto (a ficha da TV, o banner do tablet, a janela do site, a TV ao vivo).
  */
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { guardarYoutube, youtubeAqui } from "../tv/youtube";
@@ -12,6 +12,8 @@ export interface ControleDoTrailer {
   tocar: () => void;
   pausar: () => void;
   som: (sim: boolean) => void;
+  /** De 0 a 1. */
+  volume: (v: number) => void;
   irPara: (segundos: number) => void;
   tempo: () => { agora: number; total: number };
 }
@@ -22,6 +24,8 @@ interface Props {
   som: boolean;
   /** Com os botões do próprio player (a janela do site). */
   botoes?: boolean;
+  /** Um canal ao vivo: se ele estiver fora do ar, a culpa não é desta TV. */
+  aoVivo?: boolean;
   controle: RefObject<ControleDoTrailer | null>;
   /** `n`: qual das fontes. "falhou": nenhuma abriu. */
   aoEstado: (e: EstadoDoTrailer, n: number) => void;
@@ -51,7 +55,7 @@ const NOME_DO_YOUTUBE = 2600;
 const DO_YOUTUBE = /^https:\/\/www\.youtube(-nocookie)?\.com$/;
 
 /** O player do YouTube conversa por mensagens: https://developers.google.com/youtube/iframe_api_reference */
-function VideoDoYoutube({ video, titulo, som, botoes, controle, aoEstado, aoEmudecer }: PropsDoVideo) {
+function VideoDoYoutube({ video, titulo, som, botoes, aoVivo, controle, aoEstado, aoEmudecer }: PropsDoVideo) {
   const quadro = useRef<HTMLIFrameElement>(null);
   const avisar = useRef({ aoEstado, aoEmudecer });
   avisar.current = { aoEstado, aoEmudecer };
@@ -59,13 +63,13 @@ function VideoDoYoutube({ video, titulo, som, botoes, controle, aoEstado, aoEmud
   const [src] = useState(() => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(video)}?autoplay=1&enablejsapi=1&rel=0&playsinline=1&hl=pt-BR&cc_lang_pref=pt&iv_load_policy=3`
     + `&controls=${botoes ? 1 : 0}&fs=${botoes ? 1 : 0}&disablekb=${botoes ? 0 : 1}&mute=${som ? 0 : 1}&origin=${encodeURIComponent(window.location.origin)}`);
   useEffect(() => {
-    let vivo = true, comecou = false, estado = -1, mudo = !som;
+    let vivo = true, atendeu = false, comecou = false, estado = -1, mudo = !som;
     let agora = 0, total = 0, em = 0, revelar = 0, parado = false;
     const mandar = (o: object) => quadro.current?.contentWindow?.postMessage(JSON.stringify({ id: 1, channel: "widget", ...o }), "*");
     const pedir = (func: string, ...args: unknown[]) => mandar({ event: "command", func, args });
     const falhar = () => { if (vivo) { vivo = false; avisar.current.aoEstado("falhou"); } };
     // Nem começou: nesta TV, o player do YouTube não toca.
-    const desistir = () => { guardarYoutube(false); falhar(); };
+    const desistir = () => { if (!aoVivo || !atendeu) guardarYoutube(false); falhar(); };
     let prazo = window.setTimeout(desistir, PACIENCIA);
     // Ele só responde depois de abrir, e não avisa quando: a pergunta se repete até a primeira resposta.
     const chamar = window.setInterval(() => mandar({ event: "listening" }), 250);
@@ -85,7 +89,6 @@ function VideoDoYoutube({ video, titulo, som, botoes, controle, aoEstado, aoEmud
       } else if (novo === 2 && comecou) avisar.current.aoEstado("pausado");
       else if (novo === 0 && comecou) avisar.current.aoEstado("fim");
     };
-    let atendeu = false;
     const ouvir = (e: MessageEvent) => {
       if (!vivo || e.source !== quadro.current?.contentWindow || !DO_YOUTUBE.test(e.origin) || typeof e.data !== "string") return;
       let r: { event?: string; info?: number | { currentTime?: number; duration?: number; playerState?: number } | null };
@@ -116,6 +119,7 @@ function VideoDoYoutube({ video, titulo, som, botoes, controle, aoEstado, aoEmud
       tocar: () => { parado = false; if (!comecou && !botoes) { window.clearTimeout(prazo); prazo = window.setTimeout(desistir, PACIENCIA); } pedir("playVideo"); },
       pausar: () => { parado = true; window.clearTimeout(prazo); pedir("pauseVideo"); },
       som: (sim) => { mudo = !sim; pedir(sim ? "unMute" : "mute"); if (sim) pedir("setVolume", 100); },
+      volume: (v) => pedir("setVolume", Math.round(v * 100)),
       irPara: (s) => { agora = Math.max(0, total ? Math.min(s, total - 0.5) : s); em = Date.now(); pedir("seekTo", agora, true); },
       tempo: () => ({ agora: Math.min(total || Infinity, agora + (estado === 1 && em ? (Date.now() - em) / 1000 : 0)), total }),
     };
@@ -128,7 +132,7 @@ function VideoDoYoutube({ video, titulo, som, botoes, controle, aoEstado, aoEmud
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <iframe ref={quadro} className="trailer-video" src={src} title={`Trailer de ${titulo}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen={botoes}
+    <iframe ref={quadro} className="trailer-video" src={src} title={aoVivo ? `${titulo} ao vivo` : `Trailer de ${titulo}`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen={botoes}
       referrerPolicy="strict-origin-when-cross-origin" tabIndex={botoes ? 0 : -1} />
   );
 }

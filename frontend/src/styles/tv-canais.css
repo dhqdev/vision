@@ -72,3 +72,18 @@
 .tvv-faixa-dica { flex: none; margin: 12px 0 0; font-size: 21px; color: rgba(255, 255, 255, 0.55); }
 .tvv-botoes { flex: none; display: flex; margin-top: 44px; }
 html.legado .gt-logo { background: #37296b; }
+
+/* Países: três por linha, com a bandeira; o país aberto tem o nome em cima da lista dele. */
+.modo-tv .bandeira-pais { flex: none; display: inline-block; width: 72px; height: 48px; border-radius: 6px; background-color: rgba(255, 255, 255, 0.12); }
+.tvv-lista.larga { width: 1380px; }
+.tvv-lista.do-pais { top: 136px; height: 944px; }
+.tvv-paises { position: absolute; left: 0; width: 1380px; height: 98px; }
+.tvv-paises .tvv-canal { position: static; float: left; width: 444px; margin-right: 16px; padding: 0 20px 0 22px; }
+.tvv-paises .tvv-texto b { font-size: 24px; }
+.tvv-pais { position: absolute; top: 48px; left: 500px; width: 760px; margin: 0; display: flex; align-items: center; font-size: 34px; line-height: 48px; font-weight: 800; }
+.tvv-pais .bandeira-pais { margin-right: 22px; }
+.tvv-pais small { margin-left: 18px; font-size: 23px; font-weight: 600; color: rgba(255, 255, 255, 0.6); }
+.tvv-numero.sem { width: 22px; }
+
+/* O canal que transmite pelo YouTube: o player dele fica no lugar do vídeo. */
+.modo-tv .tvo-youtube, .modo-tv .tvo-youtube .trailer-video { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; pointer-events: none; }

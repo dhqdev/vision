@@ -580,8 +580,13 @@ export interface TvCategory {
   channels: TvChannel[];
 }
 
+/** Um país com canais (código ISO em minúsculas). */
+export interface TvCountry { code: string; name: string; count: number }
+
 export interface TvChannelsResponse {
   categories: TvCategory[];
+  /** Vazio com a lista por país desligada; não vem nos pedidos de uma categoria só. */
+  countries?: TvCountry[];
   total: number;
   pending: number;
   guide?: { channels: number; updatedAt: string } | null;

@@ -7,9 +7,11 @@
  */
 import { enc, get, mediaUrl, post } from "../api";
 import { withQuery } from "../router";
+import { youtubeAqui } from "../tv/youtube";
 import type { MetaPreview, StreamItem, StreamsResponse } from "../types";
 
-export interface Tentativa { item: StreamItem; url: string; hls: boolean; viaServidor: boolean }
+/** `youtube`: o vídeo, quando o canal transmite por lá (toca no player do YouTube, e não no <video>). */
+export interface Tentativa { item: StreamItem; url: string; hls: boolean; viaServidor: boolean; youtube?: string }
 
 export type Fase =
   | { tipo: "buscando" }
@@ -17,6 +19,25 @@ export type Fase =
   | { tipo: "tocando"; fonte: string; n: number; de: number }
   | { tipo: "bloqueado" } // o navegador pediu um toque para tocar com som
   | { tipo: "fora"; motivo: string };
+
+/** O canal só transmite pelo YouTube? E de que país ele é? Quem diz é o endereço dele ("mundo:pt:…", "mundo:br:yt:…"). */
+export const soNoYoutube = (c: { id: string }) => /^mundo:[a-z]{2}:yt:/.test(c.id);
+export const paisDoCanal = (c: { id: string }) => /^mundo:([a-z]{2}):/.exec(c.id)?.[1];
+/** Os filtros de países: "paises" mostra a lista deles, e "pais:pt", os canais de um. */
+export const PAIS = "pais:";
+export const paisDoFiltro = (f: string) => (f.startsWith(PAIS) ? f.slice(PAIS.length) : "");
+export const pilulaDe = (filtro: string) => (paisDoFiltro(filtro) ? "paises" : filtro);
+/** O que se lê embaixo do nome do canal quando não há programação: o país (se não é daqui, nem já está em cima da lista) e o tipo. */
+export function legendaDoCanal(c: MetaPreview, noPais = false): string {
+  const generos = (c.genres ?? []).filter((g) => g !== "Geral").slice(0, 2);
+  const pais = paisDoCanal(c);
+  return [...(!noPais && pais && pais !== "br" && c.description ? [c.description] : []), ...generos].join(" · ") || "Ao vivo";
+}
+/** O guia é dos canais do Brasil: lá fora, um canal com o mesmo nome passa outra coisa. */
+export const semGuia = (c: { id: string }) => (paisDoCanal(c) ?? "br") !== "br";
+/** Sem os canais que esta TV não toca. */
+export const queTocamAqui = <T extends { id: string }>(l: T[]) => (youtubeAqui() === "nao" ? l.filter((c) => !soNoYoutube(c)) : l);
+const videoDoYoutube = (s: StreamItem) => (s.playback.kind === "youtube" ? /\/embed\/([\w-]{11})/.exec(s.playback.embedUrl ?? "")?.[1] : undefined);
 
 const tocaNoNavegador = (s: StreamItem) => (s.playback.kind === "hls" || s.playback.kind === "http") && !!s.playback.url;
 
@@ -39,7 +60,12 @@ export function tentativasDe(r: StreamsResponse, maximo = 12): Tentativa[] {
     }
     if (out.length >= maximo) break;
   }
-  return out.slice(0, maximo);
+  // O YouTube por último, com lugar garantido: as outras fontes tocam no nosso player.
+  const doYoutube = youtubeAqui() === "nao" ? [] : r.streams.flatMap((item): Tentativa[] => {
+    const youtube = videoDoYoutube(item);
+    return youtube ? [{ item, url: `youtube:${youtube}`, hls: false, viaServidor: false, youtube }] : [];
+  }).slice(0, 2);
+  return [...out.slice(0, maximo - doYoutube.length), ...doYoutube];
 }
 
 /**
@@ -93,11 +119,14 @@ export function quebraDemais(): () => boolean {
   };
 }
 
+/** O vídeo do YouTube que a tela tem de mostrar agora; ela conta se tocou ou se é a vez da próxima fonte. */
+export interface CanalNoYoutube { video: string; tocou: () => void; falhou: () => void }
+
 /**
  * Liga as tentativas ao elemento de mídia. Devolve a função que para tudo.
- * `espera`: quanto cada fonte tem para começar a tocar.
+ * `aoYoutube`: põe na tela o player do YouTube (null: tira). `espera`: quanto cada fonte tem para começar a tocar.
  */
-export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tentativa[], aoMudar: (f: Fase) => void, espera = 10000): () => void {
+export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tentativa[], aoMudar: (f: Fase) => void, aoYoutube: (v: CanalNoYoutube | null) => void, espera = 10000): () => void {
   let parado = false;
   let n = -1;
   let timer = 0;
@@ -139,6 +168,15 @@ export function tocarAoVivo(el: HTMLMediaElement, tipo: string, tentativas: Tent
   const iniciar = (t: Tentativa) => {
     comecou = false;
     aoMudar({ tipo: "conectando", n: n + 1, de: tentativas.length, fonte: nomeDaFonte(t.item), troca: n > 0 });
+    if (t.youtube) {
+      // O <video> fica vazio (as TVs só abrem um vídeo por vez), e o prazo é o do player do YouTube.
+      el.removeAttribute("src");
+      el.load();
+      const minha = n;
+      soltar = () => aoYoutube(null);
+      aoYoutube({ video: t.youtube, tocou: () => { if (n === minha) aoTocar(); }, falhou: () => { if (n === minha) proxima(); } });
+      return;
+    }
     el.addEventListener("playing", aoTocar);
     el.addEventListener("error", aoErro);
     timer = window.setTimeout(proxima, espera);

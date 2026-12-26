@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from "react";
 import { enc, errorMessage, get, post } from "../api";
 import type { CatalogRow, MetaPreview } from "../types";
+import { queTocamAqui } from "./aoVivo";
 
 /** Parou de digitar por este tempo: busca nos add-ons. */
 const PAROU_MS = 260;
@@ -88,7 +89,7 @@ export function useBusca(termo: string): { achados: Achados | null; frases: stri
       // Digitando depressa, a resposta de "ving" ainda serve para "vinga" enquanto a dela não chega.
       const serve = vivo || (agora.current.startsWith(t) && agora.current !== t);
       if (!serve || veioCompleta || !r.items.length) return;
-      setAchados((a) => (a && a.q.length > t.length && agora.current.startsWith(a.q) ? a : { q: t, itens: r.items, linhas: [], corrigido: r.corrected ?? "", entendido: "", pessoas: [], daBusca: false, completo: false }));
+      setAchados((a) => (a && a.q.length > t.length && agora.current.startsWith(a.q) ? a : { q: t, itens: queTocamAqui(r.items), linhas: [], corrigido: r.corrected ?? "", entendido: "", pessoas: [], daBusca: false, completo: false }));
     }).catch(() => undefined); // sem as sugestões, a busca completa ainda vem
     if (antes) return () => { vivo = false; };
 
@@ -96,7 +97,7 @@ export function useBusca(termo: string): { achados: Achados | null; frases: stri
       get<Completa>(`/api/search?q=${enc(t)}&save=false&quick=true`).then((r) => {
         if (!vivo) return;
         const falta = !!r.pending && vez < DE_NOVO_MS.length;
-        const a: Achados = { q: t, itens: r.merged ?? [], linhas: r.rows ?? [], corrigido: r.corrected ?? "", entendido: r.understood ?? "", pessoas: (r.people ?? []).filter((p) => !mesmoTexto(buscaDaPessoa(p.name), t)), daBusca: true, completo: !falta };
+        const a: Achados = { q: t, itens: queTocamAqui(r.merged ?? []), linhas: (r.rows ?? []).map((l) => ({ ...l, items: queTocamAqui(l.items ?? []) })), corrigido: r.corrected ?? "", entendido: r.understood ?? "", pessoas: (r.people ?? []).filter((p) => !mesmoTexto(buscaDaPessoa(p.name), t)), daBusca: true, completo: !falta };
         if (a.completo) guardar(a);
         // Ainda sem nada (ou sem o que foi pedido) e faltando gente responder: não troca o que está na tela.
         if ((a.itens.length && !r.late) || a.completo) { veioCompleta = true; setAchados(a); }

@@ -402,11 +402,13 @@ tablet, sem som: o navegador só deixa o som começar com um toque). No celular 
 computador, ele abre pelo botão **Trailer**. Em **Ajustes** dá para deixar só pelo
 botão, em cada aparelho.
 
-O servidor acha os vídeos (`backend/internal/trailers`) e a tela toca o primeiro que
-abrir: os do YouTube em português, um arquivo de vídeo comum e os outros do YouTube.
-O arquivo existe por causa das TVs antigas, onde o player do YouTube não funciona. Ele
-toca direto do site de origem ou, na TV que recusa o certificado de lá, passa pelo
-servidor sem ser gravado.
+O servidor confere os vídeos no YouTube (`backend/internal/trailers`) e a tela toca o
+primeiro que abrir, os em português antes. Nenhum vídeo passa pelo servidor.
+
+O player do YouTube não toca em todo navegador de TV: nas LG até 2017 ele nem abre, e nas
+de 2018 e 2019 a TV tenta e lembra o que aconteceu (`frontend/src/tv/youtube.ts`). Onde não
+toca, a página do título fica com cenas do filme se revezando no fundo, e o botão
+**Trailer** abre o app do YouTube da própria TV ou, sem ele, um código para o celular.
 
 ### Telas que abrem na hora
 
@@ -464,9 +466,8 @@ abre e escolhe a TV.
   dentro da própria TV (Node 0.10 em diante), fala com o site usando os certificados
   de hoje e entrega tudo ao app em `127.0.0.1`: telas, capas e vídeo. A ponte só
   atende o app, renova o prazo do modo desenvolvedor e se encerra quando ele fecha.
-  O player do YouTube não abre em navegador de antes de 2019: nessas TVs o trailer é
-  um arquivo de vídeo comum e, quando só existe no YouTube, o app pede ao YouTube da
-  própria TV (`frontend/src/tv/youtube.ts`) ou mostra um código para o celular.
+  Onde o player do YouTube não toca, é a porta de entrada do app que pede à TV para abrir
+  o trailer no YouTube dela (`frontend/src/tv/youtube.ts`).
   As LG de 2014 e 2015 recebem ainda o que falta no navegador delas
   (`frontend/src/legado/tv2014`, `frontend/vite/tv2014.ts`). `teste/testar.sh` abre
   o pacote, roda o serviço e usa o app pelo controle nos navegadores de cada época.

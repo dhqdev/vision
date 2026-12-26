@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { pausarClima } from "../epoca/efeitos";
 import { VideoDoTrailer, type ControleDoTrailer, type EstadoDoTrailer } from "./VideoDoTrailer";
-import { buscarTrailers, type Fonte } from "./trailer";
+import { buscarTrailers } from "./trailer";
 import "./trailer.css";
 
 interface Props { type: string; id: string; titulo: string; trailers: string[]; aoFechar: () => void }
 
 export function JanelaDoTrailer({ type, id, titulo, trailers, aoFechar }: Props) {
-  const [fontes, setFontes] = useState<Fonte[] | null>(null);
+  const [fontes, setFontes] = useState<string[] | null>(null);
   const [estado, setEstado] = useState<EstadoDoTrailer>("abrindo");
   const caixa = useRef<HTMLDivElement>(null);
   const controle = useRef<ControleDoTrailer | null>(null);
@@ -28,7 +28,7 @@ export function JanelaDoTrailer({ type, id, titulo, trailers, aoFechar }: Props)
     const tecla = (e: KeyboardEvent) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); fechar.current(); return; }
       if (e.key !== "Tab" || !caixa.current) return;
-      const itens = [...caixa.current.querySelectorAll<HTMLElement>("button, a[href], video, iframe")];
+      const itens = [...caixa.current.querySelectorAll<HTMLElement>("button, a[href], iframe")];
       const i = itens.indexOf(document.activeElement as HTMLElement);
       e.preventDefault();
       itens[e.shiftKey ? (i <= 0 ? itens.length - 1 : i - 1) : (i + 1) % itens.length]?.focus();

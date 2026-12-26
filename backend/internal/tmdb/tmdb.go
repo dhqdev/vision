@@ -9,6 +9,7 @@
 package tmdb
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -101,6 +102,7 @@ type Details struct {
 	Poster        string     `json:"poster,omitempty"`
 	PosterClean   string     `json:"posterClean,omitempty"` // poster without text (for a logo on top)
 	Backdrop      string     `json:"backdrop,omitempty"`
+	Scenes        []string   `json:"scenes,omitempty"` // other pictures of it, without text
 	Logo          string     `json:"logo,omitempty"`
 	Trailer       string     `json:"trailer,omitempty"` // YouTube id
 	Trailers      []Video    `json:"-"`                 // every one, the best first (GET /api/trailers)
@@ -463,6 +465,22 @@ func bestImage(list []imageJSON, langs ...string) string {
 	return ""
 }
 
+// scenes returns the best rated pictures without text, but the one already in
+// use as the backdrop.
+func scenes(list []imageJSON, backdrop string) []string {
+	clean := slices.Clone(list)
+	slices.SortStableFunc(clean, func(a, b imageJSON) int { return cmp.Compare(b.Vote, a.Vote) })
+	var out []string
+	for _, im := range clean {
+		if u := image("w1280", im.Path); im.Lang == "" && u != "" && u != backdrop && len(out) < maxScenes {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+const maxScenes = 4
+
 func (r *detailJSON) toDetails(ref Ref) *Details {
 	d := &Details{
 		TMDBID: ref.ID, Type: "movie", Title: r.Title, OriginalTitle: r.OriginalTitle, Overview: r.Overview,
@@ -558,6 +576,7 @@ func (r *detailJSON) toDetails(ref Ref) *Details {
 	d.Poster = image("w500", firstNonEmpty(bestImage(r.Images.Posters, "pt"), r.Poster))
 	d.PosterClean = image("w780", bestImage(r.Images.Posters, ""))
 	d.Backdrop = image("w1280", firstNonEmpty(bestImage(r.Images.Backdrops, ""), r.Backdrop))
+	d.Scenes = scenes(r.Images.Backdrops, d.Backdrop)
 	d.Logo = image("w500", bestImage(r.Images.Logos, "pt", "en", ""))
 	if br, ok := r.Providers.Results["BR"]; ok {
 		d.ProvidersLink = br.Link

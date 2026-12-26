@@ -48,6 +48,8 @@ func fakeTMDB(t *testing.T) (*httptest.Server, *atomic.Int32) {
 				                     {"key":"pt1","site":"YouTube","type":"Trailer","iso_639_1":"pt"}]},
 				"images":{"logos":[{"file_path":"/logo-en.png","iso_639_1":"en","vote_average":5},
 				                   {"file_path":"/logo-pt.png","iso_639_1":"pt","vote_average":1}],
+				          "backdrops":[{"file_path":"/fundo.jpg","iso_639_1":null,"vote_average":9},{"file_path":"/com-nome.jpg","iso_639_1":"en","vote_average":8},
+				                       {"file_path":"/cena-1.jpg","iso_639_1":null,"vote_average":3},{"file_path":"/cena-2.jpg","iso_639_1":null,"vote_average":7}],
 				          "posters":[{"file_path":"/poster-pt.jpg","iso_639_1":"pt","vote_average":3},
 				                     {"file_path":"/poster-clean.jpg","iso_639_1":null,"vote_average":2}]},
 				"watch/providers":{"results":{"BR":{"link":"https://example.org/w","flatrate":[{"provider_name":"Max","logo_path":"/max.png"}]}}}}`))
@@ -134,6 +136,9 @@ func TestDetailsRotatesKeysAndMaps(t *testing.T) {
 	}
 	if d.Collection == nil || d.Collection.Name != "Matrix: Coleção" || !strings.HasSuffix(d.Collection.Poster, "/w342/c.jpg") {
 		t.Errorf("collection = %+v", d.Collection)
+	}
+	if d.Backdrop != img+"w1280/fundo.jpg" || strings.Join(d.Scenes, " ") != img+"w1280/cena-2.jpg "+img+"w1280/cena-1.jpg" {
+		t.Errorf("backdrop = %s, scenes = %v", d.Backdrop, d.Scenes)
 	}
 	if len(d.Companies) != 2 || d.Companies[0].Name != "Warner Bros." || !strings.HasSuffix(d.Companies[0].Logo, "/w185/wb.png") || d.Companies[1].Logo != "" || d.Studio != "Warner Bros." {
 		t.Errorf("companies = %+v (studio %q)", d.Companies, d.Studio)

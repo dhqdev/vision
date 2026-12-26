@@ -12,13 +12,15 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { createPortal } from "react-dom";
 import { buildQrSvg } from "../admin/qrCode";
 import { VideoDoTrailer, type ControleDoTrailer, type EstadoDoTrailer } from "../trailer/VideoDoTrailer";
-import { VISTO_EM, buscarTrailers, jaPassou, modoDoTrailer, passou, type Fonte } from "../trailer/trailer";
+import { VISTO_EM, buscarTrailers, jaPassou, modoDoTrailer, passou } from "../trailer/trailer";
 import { aoTeclar, aoVoltar } from "./controle";
 import { aoApertarMidia, avisarNaTv } from "./tv";
-import { abrirNoYoutube } from "./youtube";
+import { abrirNoYoutube, youtubeAqui } from "./youtube";
 
 /** A imagem fica na tela este tempo antes de o trailer entrar. */
 const ESPERA = 1200;
+/** Na TV antiga, abrir o player segura o controle por uns segundos: ele espera a pessoa parar de mexer. */
+const ESPERA_NA_LENTA = 3500;
 /** Sem ninguém mexer no controle por este tempo, o texto sai da frente. */
 const QUIETA = 5000;
 /** A imagem cobre o vídeo antes de ele sair da página. */
@@ -45,15 +47,17 @@ interface Props {
   abrindo: boolean;
   assistir: () => void;
   mando: RefObject<MandoDoTrailer | null>;
-  /** Há o que tocar mesmo sem nada do YouTube. */
+  /** O servidor achou um trailer que a ficha não trouxe. */
   aoAchar: () => void;
+  /** O trailer passaria sozinho, mas não há vídeo que toque nesta TV. */
+  aoFicarSem: () => void;
 }
-interface Tela { modo: "" | "fundo" | "cheio" | "saindo"; fontes: Fonte[]; vez: number }
+interface Tela { modo: "" | "fundo" | "cheio" | "saindo"; fontes: string[]; vez: number }
 
-export function TrailerDaFicha({ type, id, titulo, trailers, pronta, abrindo, assistir, mando, aoAchar }: Props) {
+export function TrailerDaFicha({ type, id, titulo, trailers, pronta, abrindo, assistir, mando, aoAchar, aoFicarSem }: Props) {
   const caixa = useRef<HTMLDivElement>(null);
   const controle = useRef<ControleDoTrailer | null>(null);
-  const [achados, setAchados] = useState<Fonte[]>([]);
+  const [achados, setAchados] = useState<string[]>([]);
   const [tela, setTela] = useState<Tela>({ modo: "", fontes: [], vez: 0 });
   const [estado, setEstado] = useState<EstadoDoTrailer>("abrindo");
   const [noAlto, setNoAlto] = useState(true);
@@ -69,10 +73,11 @@ export function TrailerDaFicha({ type, id, titulo, trailers, pronta, abrindo, as
   useEffect(() => {
     if (!pronta || (type !== "movie" && type !== "series")) return;
     let vivo = true;
-    void buscarTrailers(type, id, trailers).then((l) => { if (vivo && l.length) { setAchados(l); aoAchar(); } });
+    void buscarTrailers(type, id, trailers).then((l) => { if (!vivo) return; if (l.length) { setAchados(l); aoAchar(); } else semVideo(); });
     return () => { vivo = false; };
   }, [type, id, pronta]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const semVideo = () => { if (modoDoTrailer() !== "nao") aoFicarSem(); };
   const naoVolta = () => { passou(type, id); setSozinho(false); };
   const sair = () => { setQuieta(false); setTela((t) => ({ modo: "", fontes: [], vez: t.vez })); };
   const fechar = () => {
@@ -90,8 +95,15 @@ export function TrailerDaFicha({ type, id, titulo, trailers, pronta, abrindo, as
   const comeca = sozinho && achados.length > 0 && noAlto && !modo && !abrindo;
   useEffect(() => {
     if (!comeca) return;
-    const r = window.setTimeout(() => { setSozinho(false); setEstado("abrindo"); setTela((t) => ({ modo: "fundo", fontes: achados, vez: t.vez + 1 })); }, ESPERA);
-    return () => window.clearTimeout(r);
+    const lenta = document.documentElement.classList.contains("tv-lenta") || youtubeAqui() === "talvez";
+    let r = 0;
+    const contar = () => {
+      window.clearTimeout(r);
+      r = window.setTimeout(() => { setSozinho(false); setEstado("abrindo"); setTela((t) => ({ modo: "fundo", fontes: achados, vez: t.vez + 1 })); }, lenta ? ESPERA_NA_LENTA : ESPERA);
+    };
+    contar();
+    const tirar = lenta ? aoTeclar(() => { contar(); return false; }) : undefined;
+    return () => { window.clearTimeout(r); tirar?.(); };
   }, [comeca]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!visto || modo !== "fundo") return;
@@ -136,7 +148,7 @@ export function TrailerDaFicha({ type, id, titulo, trailers, pronta, abrindo, as
   const mudou = (e: EstadoDoTrailer) => {
     setEstado(e);
     if (e === "fim") { passou(type, id); fechar(); }
-    else if (e === "falhou") { if (modo === "cheio") void foraDaqui(); else sair(); }
+    else if (e === "falhou") { if (modo === "cheio") void foraDaqui(); else { sair(); semVideo(); } }
   };
   useLayoutEffect(() => { mando.current = { abrir, noAlto: setNoAlto }; });
 
@@ -249,7 +261,7 @@ function TrailerNoCelular({ id, titulo, aoFechar }: { id: string; titulo: string
         <div className="tv-entrar-qr" aria-hidden="true" dangerouslySetInnerHTML={{ __html: buildQrSvg(`https://youtu.be/${encodeURIComponent(id)}`, 420) }} />
         <div className="tv-entrar-passos">
           <h1>Veja o trailer no celular</h1>
-          <p>Aponte a câmera do celular para o código ao lado. Este trailer só existe no YouTube, que não abre mais no navegador desta TV.</p>
+          <p>Aponte a câmera do celular para o código ao lado. O trailer está no YouTube, que não toca dentro do navegador desta TV.</p>
           <button type="button" className="tv-botao principal" data-tv-inicio="" onClick={aoFechar}>Voltar</button>
         </div>
       </div>

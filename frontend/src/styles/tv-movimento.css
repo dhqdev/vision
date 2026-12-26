@@ -89,6 +89,7 @@
 @keyframes tvf-cresce { from { transform: scale(0.78125); } to { transform: none; } }
 .tvf-imagem.de-outra img { animation: none; }
 .tvf-imagem .chegou-depois { animation: tv-aparece 0.6s ease-out backwards; }
+.tvf-imagem .nova-cena, .tv-leve .tvf-imagem .nova-cena { animation: tv-aparece 1.4s ease-in-out backwards; }
 .tvf-bloco { animation: tv-sobe 0.46s 0.3s cubic-bezier(0.2, 0.75, 0.3, 1) backwards; }
 
 /* A cópia do que saiu com a ficha (FichaTv.tsx, despedir). */

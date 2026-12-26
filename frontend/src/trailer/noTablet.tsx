@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { poucoMovimento, useConsulta } from "../components/tela";
 import { ehTv } from "../tv/tv";
 import { VideoDoTrailer, type ControleDoTrailer, type EstadoDoTrailer } from "./VideoDoTrailer";
-import { VISTO_EM, buscarTrailers, jaPassou, passou, useModoDoTrailer, type Fonte } from "./trailer";
+import { VISTO_EM, buscarTrailers, jaPassou, passou, useModoDoTrailer } from "./trailer";
 import "./trailer.css";
 
 /** Tela de toque com 600 px ou mais dos dois lados: o tablet, em pé ou deitado. O celular fica de fora. */
@@ -34,7 +34,7 @@ export function useTrailerNoTablet({ type, id, titulo, trailers, pronta, ocupada
   const chave = `${type}/${id}`;
   const caixa = useRef<HTMLDivElement>(null);
   const controle = useRef<ControleDoTrailer | null>(null);
-  const [achados, setAchados] = useState<{ chave: string; fontes: Fonte[] }>({ chave: "", fontes: [] });
+  const [achados, setAchados] = useState<{ chave: string; fontes: string[] }>({ chave: "", fontes: [] });
   const [passando, setPassando] = useState<{ chave: string; vez: number } | null>(null);
   const [estado, setEstado] = useState<EstadoDoTrailer>("abrindo");
   const [som, setSom] = useState(false);
@@ -46,8 +46,7 @@ export function useTrailerNoTablet({ type, id, titulo, trailers, pronta, ocupada
   useEffect(() => {
     if (!serve || !pronta) return;
     let vivo = true;
-    // Atrás do título, sem som, o arquivo fica melhor que o player do YouTube: vem sem nada escrito por cima.
-    void buscarTrailers(type, id, trailers).then((l) => { if (vivo) setAchados({ chave, fontes: [...l.filter((f) => f.arquivo), ...l.filter((f) => f.youtube)] }); });
+    void buscarTrailers(type, id, trailers).then((l) => { if (vivo) setAchados({ chave, fontes: l }); });
     return () => { vivo = false; };
   }, [serve, pronta, chave]); // eslint-disable-line react-hooks/exhaustive-deps
 

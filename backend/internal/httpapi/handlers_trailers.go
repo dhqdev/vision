@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -11,10 +10,6 @@ import (
 	"github.com/dhqdev/vision/backend/internal/trailers"
 )
 
-// trailerRelay is how long the address of a trailer through this server
-// works: the page asks again when it is opened again.
-const trailerRelay = 6 * time.Hour
-
 // handleTrailers returns the trailers of a movie or series, in the order worth
 // trying. ?youtube= brings the videos the page already knows (the add-on's),
 // tried after the ones of TMDB.
@@ -22,29 +17,20 @@ func (s *Server) handleTrailers(w http.ResponseWriter, r *http.Request) {
 	typ, id := r.PathValue("type"), r.PathValue("id")
 	list := []trailers.Trailer{}
 	if s.Trailers != nil && (typ == "movie" || typ == "series") {
-		var t trailers.Title
+		var known []trailers.Trailer
 		if d := s.tmdbDetails(r.Context(), typ, id, 2500*time.Millisecond); d != nil {
-			t.IMDb = d.IMDbID
 			dubbed := true
 			if set, err := s.Library.GetSettings(r.Context(), owner(r)); err == nil {
 				dubbed = preferredAudio(r, set.AudioLanguage) != audioSubbed
 			}
 			for _, v := range byVoice(d.Trailers, dubbed) {
-				t.Videos = append(t.Videos, trailers.Video{ID: v.ID, Language: v.Language})
+				known = append(known, trailers.Trailer{ID: v.ID, Language: v.Language})
 			}
-		}
-		if t.IMDb == "" {
-			t.IMDb, _, _ = strings.Cut(id, ":")
 		}
 		for _, v := range strings.Split(r.URL.Query().Get("youtube"), ",") {
-			t.Videos = append(t.Videos, trailers.Video{ID: strings.TrimSpace(v)})
+			known = append(known, trailers.Trailer{ID: strings.TrimSpace(v)})
 		}
-		list = s.Trailers.Find(r.Context(), t)
-		for i, v := range list {
-			if v.Kind == trailers.KindFile {
-				list[i].Relay = s.Signer.SignFor("/api/stream/proxy", url.Values{"u": {v.URL}}, trailerRelay)
-			}
-		}
+		list = s.Trailers.Find(r.Context(), known)
 	}
 	w.Header().Set("Cache-Control", "private, max-age=600")
 	writeJSON(w, http.StatusOK, map[string]any{"trailers": list})

@@ -374,6 +374,33 @@ apertou uma tecla, eles esperam. O app mede os quadros por segundo e, na TV que 
 dá conta, põe menos peças ou só as que não se mexem (`frontend/src/tv/ClimaTv.tsx`).
 As imagens do Natal e os caminhos do que cai saem de `scripts/enfeites/gerar.mjs`.
 
+### Busca que entende pedidos
+
+Além do nome, a busca entende o que a pessoa pede com as palavras dela: "comédias
+dos anos 90", "séries coreanas na Netflix", "os melhores filmes brasileiros",
+"filmes de tubarão", "filmes com Tom Hanks", "parecidos com Matrix". Ela diz no
+título o que entendeu, completa a frase enquanto se digita ("filmes de te" → "Filmes
+de terror"), mostra os atores com aquele nome e, antes de digitar, dá exemplos que
+mudam a cada dia. Vale no celular, no computador e na TV, onde poupa de escrever
+letra por letra.
+
+Quem lê a frase é o próprio servidor (`backend/internal/phrase`), sem nenhum serviço
+de fora; os títulos vêm do TMDB (`backend/internal/tmdb/wishes.go`). Sem o TMDB, a
+busca continua pelo nome.
+
+### Trailer
+
+Na TV e no tablet, abriu um título, o trailer começa sozinho atrás do nome dele (no
+tablet, sem som: o navegador só deixa o som começar com um toque). No celular e no
+computador, ele abre pelo botão **Trailer**. Em **Ajustes** dá para deixar só pelo
+botão, em cada aparelho.
+
+O servidor acha os vídeos (`backend/internal/trailers`) e a tela toca o primeiro que
+abrir: os do YouTube em português, um arquivo de vídeo comum e os outros do YouTube.
+O arquivo existe por causa das TVs antigas, onde o player do YouTube não funciona. Ele
+toca direto do site de origem ou, na TV que recusa o certificado de lá, passa pelo
+servidor sem ser gravado.
+
 ### Telas que abrem na hora
 
 As respostas dos catálogos e das fichas ficam em cache e, vencidas, ainda são
@@ -387,6 +414,13 @@ ficha não espera mais que 1,2 s por ele quando outro add-on já respondeu.
 Aberto numa TV, o site vira um app feito para o controle remoto
 (`frontend/src/tv/`): telas em 1920 x 1080 lógicos, foco pelas setas, teclas de
 mídia e de canal, login por código e uma versão própria para navegadores antigos.
+
+As telas entram e saem com um movimento curto, que diz de onde se veio: a ficha
+cresce a partir do que estava na tela, e Voltar faz o caminho contrário. Só se mexe o
+que a placa de vídeo da TV move sozinha (posição e transparência). O app mede os
+quadros por segundo e, na TV que não dá conta, encurta o movimento ou o desliga
+(`frontend/src/tv/movimento.ts`); em **Ajustes › Aparência › Transições** a pessoa
+escolhe.
 
 No filme, as setas andam pela barra de tempo: ele pausa e uma caixinha mostra a
 imagem de cada ponto. **OK** (ou parar de apertar por um instante) continua dali,
@@ -423,8 +457,9 @@ abre e escolhe a TV.
   dentro da própria TV (Node 0.10 em diante), fala com o site usando os certificados
   de hoje e entrega tudo ao app em `127.0.0.1`: telas, capas e vídeo. A ponte só
   atende o app, renova o prazo do modo desenvolvedor e se encerra quando ele fecha.
-  O player do YouTube não abre em navegador de antes de 2019: nas LG até 2020 o app
-  pede o trailer ao YouTube da própria TV (`frontend/src/tv/youtube.ts`).
+  O player do YouTube não abre em navegador de antes de 2019: nessas TVs o trailer é
+  um arquivo de vídeo comum e, quando só existe no YouTube, o app pede ao YouTube da
+  própria TV (`frontend/src/tv/youtube.ts`) ou mostra um código para o celular.
   As LG de 2014 e 2015 recebem ainda o que falta no navegador delas
   (`frontend/src/legado/tv2014`, `frontend/vite/tv2014.ts`). `teste/testar.sh` abre
   o pacote, roda o serviço e usa o app pelo controle nos navegadores de cada época.
@@ -644,6 +679,9 @@ backend/
   internal/stremio/      protocolo de add-ons (tipos, URLs, cliente, lint)
   internal/addons/       coleção por usuário, add-ons do sistema, saúde, catálogo
   internal/aggregator/   catálogos, busca, meta, streams, legendas em paralelo
+  internal/phrase/       entende a busca em palavras comuns ("comédias dos anos 90")
+  internal/tmdb/         fichas, elenco, streaming e os títulos de um pedido
+  internal/trailers/     acha o trailer que cada tela consegue tocar
   internal/routing/      nota por tipo, líder automático, disjuntor, histórico
   internal/library/      biblioteca, progresso, configurações do usuário
   internal/streaming/    torrent, proxy, legendas, transcode, URLs assinadas

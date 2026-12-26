@@ -781,6 +781,12 @@ paths:
     get:
       tags: [Descoberta]
       summary: Busca em todos os catálogos com suporte a "search"
+      description: |
+        Com o TMDB configurado, entende também um pedido em palavras comuns, digitado ou falado para a TV:
+        "comédias dos anos 90", "filmes de terror de 2023", "séries coreanas na Netflix", "os melhores filmes
+        brasileiros", "filmes de Natal", "filmes com Wagner Moura", "parecidos com Matrix". Aí a lista mesclada traz
+        os títulos que cabem no pedido, e `understood` diz de volta o que foi entendido. O nome de uma pessoa traz
+        também os títulos dela, e `people` diz quem é (`{ id, name, photo }`).
       parameters:
         - { name: q, in: query, required: true, schema: { type: string } }
         - { name: type, in: query, schema: { type: string } }
@@ -798,7 +804,7 @@ paths:
           description: "`true` responde logo com o que já chegou; `pending` diz quantos catálogos faltam (peça de novo)"
           schema: { type: boolean, default: false }
       responses:
-        "200": { description: "Linhas por catálogo + lista mesclada, a que mais combina primeiro. `corrected` é o termo com os erros de digitação consertados (vazio se não houver)" }
+        "200": { description: "Linhas por catálogo + lista mesclada, a que mais combina primeiro. `corrected` é o termo com os erros de digitação consertados (vazio se não houver); `understood`, o pedido entendido (\"Filmes de terror dos anos 90\", vazio quando é só um nome); `people`, as pessoas com esse nome; `late`, que os títulos do pedido ainda estão a caminho e o que veio só tem as palavras dele no nome" }
   /api/search/suggest:
     get:
       tags: [Descoberta]
@@ -806,14 +812,26 @@ paths:
       description: |
         Procura nos títulos que o servidor já viu nos catálogos dos add-ons da pessoa. Aceita erro de digitação,
         falta de acento e palavras juntas; entende o ano ("matrix 1999") e "filme"/"série" no meio do termo.
+        `phrases` completa um pedido que está sendo digitado: "filmes de te" → "Filmes de terror" (só com o TMDB
+        configurado, e nunca num perfil infantil).
       parameters:
         - { name: q, in: query, required: true, schema: { type: string } }
         - { name: type, in: query, schema: { type: string } }
         - { name: section, in: query, schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, default: 40 } }
       responses:
-        "200": { description: "`{ query, items, corrected }`" }
+        "200": { description: "`{ query, items, corrected, phrases }`" }
         "400": { $ref: "#/components/responses/Error" }
+  /api/search/ideas:
+    get:
+      tags: [Descoberta]
+      summary: Ideias de pedidos para mostrar antes de alguém digitar
+      description: |
+        Frases que a busca entende ("Comédias dos anos 90", "Filmes com Tom Hanks", "Parecidos com Matrix"), outras
+        a cada dia, com a da época na frente ("Filmes de Natal"). Num perfil infantil, só as de criança. Vazio sem o
+        TMDB configurado.
+      responses:
+        "200": { description: "`{ ideas: [\"Filmes de Natal\", …] }`" }
   /api/search/history:
     get:
       tags: [Descoberta]

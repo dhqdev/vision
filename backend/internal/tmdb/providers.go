@@ -2,12 +2,14 @@ package tmdb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -210,8 +212,16 @@ type foundJSON struct {
 	GenreIDs      []int   `json:"genre_ids"`
 	Adult         bool    `json:"adult"`
 	Popularity    float64 `json:"popularity"`
-	// People: what they are best known for.
+	// People: their picture and what they are best known for.
+	Photo    string      `json:"profile_path"`
 	KnownFor []foundJSON `json:"known_for"`
+}
+
+// nameSearch is what a search by name found.
+type nameSearch struct {
+	byName, byPerson []SearchItem
+	people           []FoundPerson
+	personFirst      bool // the best answer is a person, not a title
 }
 
 // searchMax: titles looked up per search (each one costs a request for its IMDb id).
@@ -221,7 +231,11 @@ const searchMax = 10
 // included, or by the name of someone in them. byPerson are the titles of the
 // people found.
 func (c *Client) Search(ctx context.Context, query string) (byName, byPerson []SearchItem, err error) {
-	type found struct{ byName, byPerson []SearchItem }
+	f, err := c.search(ctx, query)
+	return f.byName, f.byPerson, err
+}
+
+func (c *Client) search(ctx context.Context, query string) (nameSearch, error) {
 	v, err := c.cached(ctx, "search:"+strings.ToLower(query), 12*time.Hour, func(ctx context.Context) (any, error) {
 		var raw struct {
 			Results []foundJSON `json:"results"`
@@ -252,40 +266,54 @@ func (c *Client) Search(ctx context.Context, query string) (byName, byPerson []S
 		for i, x := range raw.Results {
 			raw.Results[i].english = english[ref{x.MediaType, x.ID}]
 		}
-		var titles, people []foundJSON
+		var titles, known []foundJSON
+		f := nameSearch{personFirst: len(raw.Results) > 0 && raw.Results[0].MediaType == "person"}
 		for _, x := range raw.Results {
 			if x.MediaType == "person" {
-				if len(people) == 0 && x.Popularity >= 1 { // the first one is who was meant
-					people = append(people, x.KnownFor...)
+				if x.Popularity < 0.5 || x.Adult {
+					continue
 				}
+				if len(f.people) == 0 && x.Popularity >= 1 { // the first one is who was meant
+					known = x.KnownFor
+				}
+				f.people = append(f.people, FoundPerson{ID: x.ID, Name: x.Name, Photo: image("w185", x.Photo)})
 				continue
 			}
 			titles = append(titles, x)
 		}
-		return found{c.searchItems(ctx, titles), c.searchItems(ctx, people)}, nil
+		f.byName, _ = c.searchItems(ctx, titles, searchMax)
+		f.byPerson, _ = c.searchItems(ctx, known, searchMax)
+		return f, nil
 	})
 	if err != nil {
-		return nil, nil, err
+		return nameSearch{}, err
 	}
-	f := v.(found)
-	return f.byName, f.byPerson, nil
+	return v.(nameSearch), nil
 }
 
 // searchItems turns what TMDB found into titles the add-ons know (IMDb id).
-func (c *Client) searchItems(ctx context.Context, list []foundJSON) []SearchItem {
+// missed: how many were left out because TMDB did not say which one they are.
+func (c *Client) searchItems(ctx context.Context, list []foundJSON, limit int) (found []SearchItem, missed int) {
 	list = slices.DeleteFunc(slices.Clone(list), func(x foundJSON) bool {
 		return x.Adult || x.Poster == "" || (x.MediaType != "movie" && x.MediaType != "tv")
 	})
-	if len(list) > searchMax {
-		list = list[:searchMax]
+	if len(list) > limit {
+		list = list[:limit]
 	}
 	items := make([]SearchItem, len(list))
+	var failed atomic.Int32
 	var wg sync.WaitGroup
+	sem := make(chan struct{}, 10)
 	for i, x := range list {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
 			imdb, err := c.imdbOf(ctx, x.MediaType, x.ID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				failed.Add(1)
+			}
 			if err != nil || imdb == "" {
 				return
 			}
@@ -315,5 +343,5 @@ func (c *Client) searchItems(ctx context.Context, list []foundJSON) []SearchItem
 		}()
 	}
 	wg.Wait()
-	return slices.DeleteFunc(items, func(it SearchItem) bool { return it.ID == "" })
+	return slices.DeleteFunc(items, func(it SearchItem) bool { return it.ID == "" }), int(failed.Load())
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/dhqdev/vision/backend/internal/aggregator"
 	"github.com/dhqdev/vision/backend/internal/auth"
 	"github.com/dhqdev/vision/backend/internal/library"
+	"github.com/dhqdev/vision/backend/internal/phrase"
 	"github.com/dhqdev/vision/backend/internal/routing"
 	"github.com/dhqdev/vision/backend/internal/store"
 	"github.com/dhqdev/vision/backend/internal/streaming"
@@ -178,17 +179,26 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	if quick {
 		ask = s.Agg.QuickSearch
 	}
+	// "Filmes de terror dos anos 90", "filmes com Wagner Moura": what is asked for, when it is not just a name.
+	wish, phrased := phrase.Parse(query, time.Now())
 	// What the server already knows: titles seen in the catalogs, typos forgiven.
 	known, corrected := s.Agg.Suggest(list, query, typ, section, suggestMax, kidsFilter(p))
+	if phrased && wish.Clear {
+		corrected = ""
+	}
 	queries := []string{query}
 	if corrected != "" { // the add-ons rarely forgive a typo: ask them for the right name too
 		queries = append(queries, corrected)
+	}
+	askTMDB := s.TMDB.Enabled() && typ != "tv" && typ != "channel" && section != aggregator.SectionTV
+	// "filme do Homem-Aranha": they only know the name. The titles of a person come from TMDB, when it is there.
+	if phrased && wish.Sure && !wish.Like && (!wish.Who || !askTMDB) {
+		queries = append(queries, wish.Name)
 	}
 	var wg sync.WaitGroup
 	answers := make([][]aggregator.CatalogRow, len(queries))
 	refs := make([][]aggregator.Reference, len(queries))
 	errs := make([]error, len(queries))
-	askTMDB := s.TMDB.Enabled() && typ != "tv" && typ != "channel" && section != aggregator.SectionTV
 	budget := 2500 * time.Millisecond
 	if quick {
 		budget = 900 * time.Millisecond
@@ -206,12 +216,50 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 			}()
 		}
 	}
+	var wished []aggregator.Reference
+	var answer tmdb.Answer
+	late := false // the wish's titles are still on their way
+	if askTMDB {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			wait := budget
+			if phrased { // the names found by the words of a request are not what was asked for: worth waiting
+				wait = max(wait, 2*time.Second)
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), wait)
+			defer cancel()
+			var err error
+			if answer, err = s.TMDB.Wished(ctx, query, ofType(wish, typ, section), !phrased); err != nil {
+				late, answer = quick && errors.Is(err, context.DeadlineExceeded), tmdb.Answer{}
+				return // the search by name goes on without it
+			}
+			ref := aggregator.Reference{Person: true}
+			switch {
+			case !phrased:
+			case wish.Clear || wish.Sure:
+				ref.Wish = aggregator.Wished
+			default:
+				ref.Wish = aggregator.MaybeWished
+			}
+			for _, x := range answer.Titles {
+				s.Agg.LearnNames(x.Type, x.ID, x.Names)
+				for _, m := range searchPreviews([]tmdb.SearchItem{x}, typ, section) {
+					ref.Meta, ref.TMDBID, ref.Names = m, x.TMDBID, x.Names
+					wished = append(wished, ref)
+				}
+			}
+		}()
+	}
 	wg.Wait()
 	// save=false: busca ao vivo (enquanto se digita) não entra no histórico.
 	if r.URL.Query().Get("save") != "false" {
 		_ = s.Store.AddSearch(r.Context(), owner(r), query)
 	}
 	pending, sure := 0, askTMDB && section != aggregator.SectionAnime && section != aggregator.SectionOther
+	if late {
+		pending++
+	}
 	for _, err := range errs {
 		switch {
 		case err == nil:
@@ -235,7 +283,7 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 		}
 		lists = append(lists, found)
 	}
-	vouched := slices.DeleteFunc(slices.Concat(refs...), func(x aggregator.Reference) bool {
+	vouched := slices.DeleteFunc(slices.Concat(slices.Concat(refs...), wished), func(x aggregator.Reference) bool {
 		return p.Kids && !aggregator.KidsAllowed(x.Meta, p.MaxAge)
 	})
 	slices.Reverse(lists) // what answers the right name first
@@ -243,11 +291,26 @@ func (s *Server) handleSearch(w http.ResponseWriter, r *http.Request) {
 	rows := answers[0]
 	writeJSON(w, http.StatusOK, map[string]any{
 		"query": query, "rows": s.names.rows(aggregator.SlimRows(rows)), "merged": s.names.items(stremio.Previews(merged)), "corrected": corrected, "pending": pending,
+		"understood": answer.Understood, "late": late && phrased, "people": append([]tmdb.FoundPerson{}, answer.People...),
 	})
 }
 
-// suggestMax: titles answered from memory while the person types.
-const suggestMax = 40
+// ofType limits a wish to the type or section being searched.
+func ofType(w phrase.Wish, typ, section string) phrase.Wish {
+	for _, k := range []string{typ, section} {
+		if k == phrase.Movie || k == phrase.Series {
+			w.Kind = k
+		}
+	}
+	return w
+}
+
+const (
+	// suggestMax: titles answered from memory while the person types.
+	suggestMax = 40
+	// phrasesMax: ways of finishing a phrase offered with them ("filmes de te" → "Filmes de terror").
+	phrasesMax = 4
+)
 
 // handleSearchSuggest answers each letter typed with the titles the server has
 // already seen in the person's catalogs: no add-on is asked, so it is instant.
@@ -261,8 +324,23 @@ func (s *Server) handleSearchSuggest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	items, corrected := s.Agg.Suggest(list, query, r.URL.Query().Get("type"), sectionParam(r), queryInt(r, "limit", suggestMax, 1, 100), kidsFilter(principal(r)))
-	writeJSON(w, http.StatusOK, map[string]any{"query": query, "items": s.names.items(items), "corrected": corrected})
+	p := principal(r)
+	items, corrected := s.Agg.Suggest(list, query, r.URL.Query().Get("type"), sectionParam(r), queryInt(r, "limit", suggestMax, 1, 100), kidsFilter(p))
+	phrases := []string{}
+	if s.TMDB.Enabled() && !p.Kids { // it is TMDB that answers them, and they offer "Filmes de terror" too
+		phrases = append(phrases, phrase.Suggest(query, time.Now(), phrasesMax)...)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"query": query, "items": s.names.items(items), "corrected": corrected, "phrases": phrases})
+}
+
+// handleSearchIdeas says what can be asked for before anything is typed
+// ("Comédias dos anos 90"). Without TMDB there is nobody to answer them.
+func (s *Server) handleSearchIdeas(w http.ResponseWriter, r *http.Request) {
+	ideas := []string{}
+	if s.TMDB.Enabled() {
+		ideas = phrase.Ideas(time.Now(), principal(r).Kids)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ideas": ideas})
 }
 
 // kidsFilter keeps what the profile may see (nil: everything).

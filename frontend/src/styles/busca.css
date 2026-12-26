@@ -210,6 +210,20 @@ html.busca-no-topo .tela-raiz { visibility: hidden; }
 .busca-genero i { width: 10px; height: 10px; border-radius: 50%; background: linear-gradient(135deg, var(--g1), var(--g2)); box-shadow: 0 0 10px var(--g1); }
 .busca-genero:hover { background: rgba(255, 255, 255, 0.12); }
 .busca-genero:active { transform: scale(0.96); }
+/* ── Atalhos: frases prontas e pessoas, para não precisar digitar tudo ── */
+.busca-atalhos { margin: 4px 0 16px; }
+.busca-atalhos > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.busca-atalhos .busca-genero { flex: none; max-width: 100%; white-space: nowrap; }
+.busca-frase svg { flex: none; width: 15px; height: 15px; color: var(--ovion-acento); opacity: 0.85; }
+.busca-genero.busca-pessoa { padding-left: 4px; }
+.busca-pessoa span { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; background: rgba(255, 255, 255, 0.14); font-size: 0.8rem; }
+.busca-pessoa img { width: 100%; height: 100%; object-fit: cover; }
+/* No celular, uma linha só, que corre para o lado até a beirada: o lugar é dos resultados. */
+@media (max-width: 768px) {
+  .busca-atalhos { margin: 2px 0 12px; }
+  .busca-atalhos > div { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+  .busca-atalhos > div::-webkit-scrollbar { display: none; }
+}
 /* Faixas: 15 gêneros, em 5 × 3 no computador, 3 × 5 no tablet e aos pares no celular. */
 .busca-generos-grade { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 10px 0 28px; }
 .busca-genero-bloco {

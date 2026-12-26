@@ -13,8 +13,9 @@ import { del, get, veFontes } from "../../api";
 import { navigate, withQuery } from "../../router";
 import type { MetaPreview } from "../../types";
 import { abrirTitulo } from "../../lib/abrir";
-import { esquecerBuscaGuardada, guardarBusca, porTipo, useBusca } from "../../lib/buscar";
+import { buscaDaPessoa, esquecerBuscaGuardada, guardarBusca, IDEIAS_DE_BUSCA, porTipo, useBusca, type Pessoa } from "../../lib/buscar";
 import { capaDoGenero } from "../../lib/capaDoGenero";
+import { useLembrado } from "../../lib/lembrado";
 import { generoDaBusca, generosQueComecamCom, rotaDoGenero, titulosDoGenero } from "../../lib/porGenero";
 import { GENEROS, type Genero } from "../../onboarding/generos";
 import { CartaoCapa, Fileira } from "../Cartoes";
@@ -284,6 +285,38 @@ export function BuscasRecentes({ termos, aoEscolher, aoTirar, aoLimpar }: {
   );
 }
 
+/* ───────────── atalhos ───────────── */
+
+/** O que poupa de digitar: pessoas com esse nome e frases prontas. Com `titulo`, são exemplos do que dá para pedir. */
+export function AtalhosDaBusca({ titulo, pessoas = [], frases, aoEscolher }: {
+  titulo?: string; pessoas?: Pessoa[]; frases: string[]; aoEscolher: (t: string) => void;
+}) {
+  if (!frases.length && !pessoas.length) return null;
+  return (
+    <section className="busca-atalhos">
+      {titulo && <h2 className="grade-titulo">{titulo}</h2>}
+      <div role="group" aria-label={titulo ?? "Sugestões"}>
+        {pessoas.map((p) => (
+          <button key={p.id} type="button" className="busca-genero busca-pessoa" onClick={() => aoEscolher(buscaDaPessoa(p.name))}>
+            <span aria-hidden="true">{p.photo ? <img src={p.photo} alt="" decoding="async" referrerPolicy="no-referrer" /> : p.name.charAt(0)}</span>{p.name}
+          </button>
+        ))}
+        {frases.map((f) => (
+          <button key={f} type="button" className="busca-genero busca-frase" onClick={() => aoEscolher(f)}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>{f}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Exemplos do que dá para pedir, antes de digitar. */
+export function IdeiasDeBusca({ aoEscolher }: { aoEscolher: (t: string) => void }) {
+  const ideias = useLembrado<{ ideas: string[] | null }>(IDEIAS_DE_BUSCA, 3_600_000).data?.ideas ?? [];
+  return <AtalhosDaBusca titulo="Experimente buscar" frases={ideias} aoEscolher={aoEscolher} />;
+}
+
 /* ───────────── resultados ───────────── */
 
 const ABERTOS = "vision.busca.abertos";
@@ -304,7 +337,7 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
   const { guardar } = historico;
   const recentes = historico.recentes ?? [];
   const [abertos, setAbertos] = useState<Aberto[]>(lerAbertos);
-  const { achados, buscando: procurando, erro } = useBusca(t);
+  const { achados, frases, buscando: procurando, erro } = useBusca(t);
 
   // Digitou um gênero ("terror", "filmes de comédia"): os títulos dele vêm primeiro.
   const generoBuscado = useMemo(() => generoDaBusca(t), [t]);
@@ -321,7 +354,12 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
   const itensDoGenero = generoBuscado && doGenero?.chave === chaveGenero ? doGenero.itens : null;
   const sugeridos = useMemo(() => (generoBuscado ? [] : generosQueComecamCom(t)), [t, generoBuscado]);
 
-  const grupos = useMemo(() => porTipo(achados?.itens ?? []), [achados]);
+  // O pedido entendido é o próprio gênero ("filmes de terror"): os do catálogo vêm primeiro, e aqui só o que não está lá.
+  const soOGenero = !!achados?.entendido && !!itensDoGenero?.length;
+  const grupos = useMemo(() => {
+    const jaEstao = new Set(soOGenero ? itensDoGenero?.slice(0, 30).map((m) => `${m.type}/${m.id}`) : []);
+    return porTipo((achados?.itens ?? []).filter((m) => !jaEstao.has(`${m.type}/${m.id}`)));
+  }, [achados, soOGenero, itensDoGenero]);
   const temAlgo = grupos.length > 0 || !!itensDoGenero?.length;
   const buscando = procurando && !temAlgo;
   const pronto = !!achados?.completo && achados.q === t && !temAlgo;
@@ -357,17 +395,20 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
           <BuscasRecentes termos={recentes.slice(0, 10)} aoEscolher={aoTrocarTermo} aoTirar={historico.tirar}
             aoLimpar={() => { historico.limpar(); localStorage.removeItem(ABERTOS); setAbertos([]); }} />
         )}
-        {!t && !recentes.length && !abertos.length && <p className="busca-dica">Busque pelo nome ou por um gênero: “terror”, “filmes de comédia”, “séries de crime”…</p>}
+        {!t && <IdeiasDeBusca aoEscolher={aoTrocarTermo} />}
         {sugeridos.length > 0 && (
           <div className="busca-generos" role="group" aria-label="Gêneros">
             {sugeridos.map((g) => <ChipGenero key={g.id} g={g} aoEscolher={() => aoTrocarTermo(g.nome)} />)}
           </div>
         )}
-        {temAlgo && achados?.corrigido && <p className="busca-dica">Mostrando resultados para <strong>{achados.corrigido}</strong></p>}
+        {t && <AtalhosDaBusca pessoas={achados?.pessoas} frases={frases} aoEscolher={aoTrocarTermo} />}
+        {temAlgo && achados?.entendido ? !soOGenero && <p className="busca-dica">Mostrando <strong>{achados.entendido}</strong></p>
+          : temAlgo && achados?.corrigido && <p className="busca-dica">Mostrando resultados para <strong>{achados.corrigido}</strong></p>}
         {t.length === 1 && !temAlgo && <p className="busca-dica">Continue digitando…</p>}
         {erro && <div className="tela-vazio"><h2>Não deu para buscar</h2><p>{erro}</p></div>}
         {semBusca && <div className="tela-vazio"><h2>Sem busca disponível</h2><p>Nenhum add-on instalado oferece busca. Instale um em Add-ons.</p></div>}
-        {nada && <div className="tela-vazio"><h2>Nada encontrado</h2><p>Nada para “{t}”. Tente outro nome.</p></div>}
+        {nada && <div className="tela-vazio"><h2>Nada encontrado</h2><p>Nada para “{t}”. Tente só o começo do nome.</p></div>}
+        {nada && <IdeiasDeBusca aoEscolher={aoTrocarTermo} />}
       </div>
       {!t && abertos.length > 0 && <Fileira titulo="Vistos na busca">{abertos.map(cartao)}</Fileira>}
       {!t && (
@@ -388,7 +429,7 @@ export function ResultadosBusca({ termo, aoTrocarTermo, aoEscolher }: {
       )}
       {buscando && t.length > 1 && <EsqueletoFileiras quantas={2} rotulo={`Buscando “${t}”`} />}
       {grupos.map(([tipo, itens]) => (
-        <Fileira key={tipo} titulo={tituloDoTipo(tipo)}
+        <Fileira key={tipo} titulo={soOGenero ? `Mais ${tituloDoTipo(tipo).toLowerCase()}` : tituloDoTipo(tipo)}
           aoVerTodos={() => { guardar(t); aoEscolher?.(); navigate(withQuery("/search", { q: t })); }} rotuloVerTodos={veFontes() ? "Por add-on" : "Ver todos"}>
           {itens.map(cartao)}
         </Fileira>

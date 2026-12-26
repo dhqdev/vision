@@ -570,11 +570,12 @@ func (s *Service) SyncCommunity(ctx context.Context) []SyncResult {
 	return results
 }
 
-// LastSync returns the result of the previous sync (nil before the first one).
+// LastSync returns the result of the previous sync: an empty list, never nil
+// (the admin page reads it as a list), before the first one.
 func (s *Service) LastSync() []SyncResult {
 	s.syncMu.Lock()
 	defer s.syncMu.Unlock()
-	return append([]SyncResult(nil), s.lastSync...)
+	return append([]SyncResult{}, s.lastSync...)
 }
 
 func (s *Service) fetchCollection(ctx context.Context, src string) ([]store.CommunityAddon, int, error) {

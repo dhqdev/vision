@@ -10,6 +10,17 @@ em `Unreleased`).
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-26
+
+### Novidades
+
+- **tv:** Países na TV ao vivo, e canais que só passam no YouTube tocam no Vision (fcb1513)
+- **tv:** lista de canais de mais de 170 países, lida direto do Famelack (42990b6)
+
+### Correções
+
+- **tv:** a aba Jogos mostrava todos os canais embaixo da lista de jogos (2bd89cd)
+
 ## [0.40.0] - 2026-12-26
 
 ### Novidades
@@ -689,7 +700,8 @@ Primeira versão.
 - Stack Docker Swarm + Traefik (`deploy/swarm/vision.yml`) para
   `vision.tekvosoft.com`.
 
-[Unreleased]: https://github.com/dhqdev/vision/compare/v0.40.0...HEAD
+[Unreleased]: https://github.com/dhqdev/vision/compare/v0.41.0...HEAD
+[0.41.0]: https://github.com/dhqdev/vision/releases/tag/v0.41.0
 [0.40.0]: https://github.com/dhqdev/vision/releases/tag/v0.40.0
 [0.39.0]: https://github.com/dhqdev/vision/releases/tag/v0.39.0
 [0.38.1]: https://github.com/dhqdev/vision/releases/tag/v0.38.1

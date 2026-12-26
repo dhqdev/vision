@@ -65,6 +65,9 @@ e por que algumas decisões foram tomadas.
    3.1).
 5. **Busca**: catálogos com extra `search` de todos os add-ons; os resultados
    são devolvidos por linha (`rows`) e mesclados sem duplicatas (`merged`).
+   O termo passa antes por `internal/phrase`: se for um pedido ("terror dos anos
+   90", "filmes com Tom Hanks"), `internal/tmdb` acha os títulos que cabem nele, e
+   eles vêm na frente dos que só têm aquelas palavras no nome.
 
 ### 3.1 Escolha automática da fonte (`internal/routing`)
 
